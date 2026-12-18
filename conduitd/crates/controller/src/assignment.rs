@@ -252,6 +252,9 @@ pub(crate) fn capacity(state: &State, id: &Value, time: &str) -> std::result::Re
 
 // IMP-013. No signed spending approval is available in this build. Preserve a
 // guard's own denial. An uncertain allowance cannot spend a single use.
+// Like `guard_ask::spending_failure`, an LGN-006 check on any guarded login
+// that can only add a hold. It runs in the same transition as the one
+// decision (`guard::judge`), which alone applies the included-first rule.
 pub(crate) fn spending_hold(
     state: &State,
     target: &Value,
@@ -328,7 +331,8 @@ pub(crate) fn debit(
         return Ok(Err(("unavailable", "IMP-013")));
     }
     if let Some(login) = login_resource::id(target).and_then(Value::as_str)
-        && !guard::current(state, login, time).is_some_and(|r| r["allow"] == true)
+        && (!guard::current(state, login, time).is_some_and(|r| r["allow"] == true)
+            || v["guard_invocation"] != state.guard_reports[login].invocation)
     {
         return Ok(Err(("unavailable", "LGN-006")));
     }
@@ -360,18 +364,8 @@ pub(crate) fn debit(
         return Ok(Err(("unavailable", "LGN-006")));
     }
     state.assignment_usage.get_mut(id).unwrap().used = used;
-    if let Some(login) = single {
-        state.invocations[i]["singleUse"] = json!({
-            "login": login, "report": state.guard_reports[&login].invocation
-        });
-        guard::end(
-            &mut state.guard_reports,
-            &login,
-            time,
-            guard::End::SingleUse,
-            None,
-        );
-    }
+    // record_dispatch spends the matching guard use in this transition,
+    // for both assigned and ordinary model work.
     Ok(Ok(debit))
 }
 
@@ -396,12 +390,9 @@ pub(crate) fn unsent(state: &mut State, v: &Value, route: &mut Value) -> Result<
             stone["assignment"]["used"] = json!(u.used);
             stone["assignment"]["remaining"] = json!(u.turns.checked_sub(u.used));
         }
-        if let Some(single) = v.get("singleUse") {
-            guard::undo_single_use(state, single);
-        }
         route["debitReversed"] = debit.clone();
     }
-    Ok(())
+    guard::undo_dispatch(state, v)
 }
 
 #[cfg(test)]

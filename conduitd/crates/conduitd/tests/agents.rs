@@ -200,7 +200,7 @@ fn agent_package_templates_resolve_through_the_controller() {
         });
         if codex {
             objects["pools"] = json!({"logins":{"type":"github.com/shrav-k/conduit/core#pool.v1"}});
-            objects["resources"] = json!({"login":{"type":format!("{address}#codex-login.v1"),"machine":"local","owner":"logins","config":{"account":"account-a"}}});
+            objects["resources"] = json!({"login":{"type":format!("{address}#codex-login.v1"),"machine":"local","owner":"logins","config":{"account":"account-a","guard":trial_guard()}}});
         }
         fs::write(
             project_dir.join("agents.json"),
@@ -268,6 +268,11 @@ fn live_s1_scripted_agents_call_controller_with_distinct_run_identities() {
 }
 
 // IFC-033: register the same S1 project for the live run and latency measurement.
+fn trial_guard() -> Value {
+    json!({"billing":"included","paidUsage":"refuse","whenUnknown":"hold","staleAfterMinutes":1,
+        "windows":{"default":{"warnAt":80,"refuseAt":90}}})
+}
+
 fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
     let root = repo();
     let store = parent.join("store");
@@ -292,7 +297,7 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
     );
     let agent = pack("agent");
     boundary::install_package(&shell, &root, &agent).unwrap();
-    for name in ["agent-claude-code", "agent-codex"] {
+    for name in ["agent-codex", "agent-claude-code"] {
         let codex = name == "agent-codex";
         if !codex {
             for file in ["conduit.yaml", "contracts.yaml"] {
@@ -371,7 +376,9 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
             json!({"version":installed.package.version,"digest":installed.package.digest});
     }
     for d in &mut project.documents {
-        if d["metadata"]["name"] == "writer-agent" {
+        if d["metadata"]["name"] == "reader-agent" {
+            d["spec"]["config"]["login"] = json!("login");
+        } else if d["metadata"]["name"] == "writer-agent" {
             d["spec"]["config"] = json!({"accountServices":false,"login":"login"});
         } else if d["metadata"]["name"] == "codex-turn" {
             d["spec"] =
@@ -384,7 +391,7 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
     }
     let api = &spec.names().api_version;
     project.documents.push(json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"codex-login"},
-        "spec":{"type":"example.org/conduit/agent-codex#codex-login.v1","config":{"account":"fixture-account"}}}));
+        "spec":{"type":"example.org/conduit/agent-codex#codex-login.v1","config":{"account":"fixture-account","guard":trial_guard()}}}));
     project.documents.push(
         json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"login"},
         "from":"codex-login","machine":"local","owner":"workspace"}),
@@ -531,6 +538,16 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
             count
         );
         let state = shell.state().unwrap();
+        assert!(state.records.iter().any(|r| r["type"] == "invocation-ended"
+            && r["data"]["guard"]["reason"] == "within-levers"
+            && r["data"]["guard"]["paidUsage"]["inUse"].is_null()
+            && r["data"]["limits"]["usageAllowed"] == true
+            && r["data"]["limits"].get("paidUsage").is_none()));
+        assert!(
+            reply["_meta"]
+                .get("io.github.shrav-k.conduit/limits")
+                .is_none()
+        );
         let agent = id(&shell, name);
         let ends: Vec<_> = state
             .records
@@ -707,6 +724,14 @@ fn scripted_package(package: &str, name: &str, parent: &Path) -> String {
         let mode = entry.header().mode().unwrap();
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).unwrap();
+        // The scripted reader and writer share the fixture's guard. The
+        // reader has no environment binding for the login directory.
+        if name == "agent-claude-code" && path == Path::new("contracts.yaml") {
+            bytes=String::from_utf8(bytes).unwrap()
+                .replacen("      accountServices: {type: boolean}", "      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}\n      accountServices: {type: boolean}",1)
+                .replacen("    required: [accountServices, peerMessaging, model]","    required: [accountServices, peerMessaging, model, login]",1)
+                .replacen("  offers: ['#conversation.v1']", "  login: {place: /login}\n  guard: {loginTypes: ['example.org/conduit/agent-codex#codex-login.v1']}\n  offers: ['#conversation.v1']",1).into_bytes();
+        }
         if name == "agent-codex" && path == Path::new("bin/agent-codex") {
             // Only this synthetic archive trusts the scripted signing authority.
             bytes = fs::read(scripted_client(name).with_file_name("scripted-worker")).unwrap();
@@ -722,7 +747,10 @@ fn scripted_package(package: &str, name: &str, parent: &Path) -> String {
             let source = if name == "agent-codex" {
                 source.replace(&prefix, &scripted)
             } else {
+                let login = fs::read(parent.join("agent-codex-scripted.tar.gz")).unwrap();
+                let digest = conduit_controller::packages::bytes_digest(&login);
                 source.replace(&format!("{prefix}]"), &format!("{scripted}]"))
+                    .replacen("exports:",&format!("packages:\n  example.org/conduit/agent-codex: {{version: 0.1.0, digest: '{digest}'}}\nexports:"),1)
             };
             if name == "agent-codex" {
                 let mut count = 0;
@@ -911,7 +939,7 @@ fn codex_login_resource_registers_through_the_controller() {
                 "resources": {
                     "login": {
                         "type": format!("{address}#codex-login.v1"), "machine":"local",
-                        "owner": "logins", "config": {"account": "account-a"}
+                        "owner": "logins", "config": {"account": "account-a","guard":trial_guard()}
                     }
                 },
                 "agents": {
@@ -935,22 +963,52 @@ fn codex_login_resource_registers_through_the_controller() {
         .iter()
         .find(|object| object["local_name"] == "management" && object["consumer"] == root_id)
         .unwrap();
-    let reply = shell
-        .submit(
-            json!({
-                "kind": "register-project",
-                "snapshots": [],
-                "builtin": shell.context.builtin,
-                "project": project,
-                "request": {
-                    "sender": root_id, "caller": root_id, "conduit": route["id"],
-                    "target": route["target"],
-                    "operation": format!("{}#register.v1", shell.context.core_package),
-                },
-            }),
-            &MissingExecutor,
-        )
-        .unwrap();
+    let register = |submitted: &conduit_controller::packages::Project| {
+        shell
+            .submit(
+                json!({
+                    "kind": "register-project",
+                    "snapshots": [],
+                    "builtin": shell.context.builtin,
+                    "project": submitted,
+                    "request": {
+                        "sender": root_id, "caller": root_id, "conduit": route["id"],
+                        "target": route["target"],
+                        "operation": format!("{}#register.v1", shell.context.core_package),
+                    },
+                }),
+                &MissingExecutor,
+            )
+            .unwrap()
+    };
+    for (key, invalid) in [
+        ("billing", json!("paid-from-first-token")),
+        ("paidUsage", json!("allow")),
+        ("whenUnknown", json!("one-trial")),
+        ("staleAfterMinutes", json!(10)),
+    ] {
+        let mut refused = project.clone();
+        let config = refused
+            .documents
+            .iter_mut()
+            .find_map(|doc| doc.pointer_mut("/spec/config/guard"))
+            .unwrap();
+        config[key] = invalid;
+        let r = register(&refused);
+        assert_ne!(r["accepted"], true, "{key} escaped the trial limits");
+        assert!(
+            r["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(
+                    |d| matches!(d["ruleId"].as_str(), Some("TPL-114" | "LGN-002"))
+                        && d.to_string().contains(&format!("/guard/{key}"))
+                ),
+            "{r}"
+        );
+    }
+    let reply = register(&project);
     assert_eq!(reply["accepted"], true, "{reply}");
     let state = shell.state().unwrap();
     let login = id(&shell, "login");
@@ -1118,7 +1176,7 @@ fn codex_roles_register_through_the_controller() {
                 "resources": {
                     "login": {
                         "type": format!("{address}#codex-login.v1"), "machine":"local",
-                        "owner": "logins", "config": {"account": "account-a"}
+                        "owner": "logins", "config": {"account": "account-a","guard":trial_guard()}
                     }
                 },
                 "agents": {

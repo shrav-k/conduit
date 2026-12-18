@@ -6,31 +6,6 @@
       "reason": "LGN-001 now covers only Resource `signIn`. The build still accepts Agent `signIn` and requires `carried` for page and redirect logins in contracts-sign-in-logins. V-17b builds the login Conduit and sign-in flow, replaces the interim `login.place` checks in contracts-login-resource-misplaced and aligns those sign-in cases. Cross-address client IDs are already checked under LGN-012."
     },
     {
-      "id": "LGN-006",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-guard-hold, requests-guard-no-report, requests-guard-not-checked, requests-guard-report-kept, requests-guard-single-use, requests-guard-wait-ends, requests-guard-warning."
-    },
-    {
-      "id": "LGN-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-turn-names-fleet-and-login, requests-usage-kept."
-    },
-    {
-      "id": "LGN-008",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-limits-kept, requests-limits-paid-usage."
-    },
-    {
-      "id": "LGN-009",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-limits-latest, requests-limits-signals."
-    },
-    {
-      "id": "LGN-010",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-guard-hold, requests-guard-no-report, requests-guard-not-checked, requests-guard-report-kept, requests-guard-single-use, requests-guard-wait-ends, requests-guard-warning."
-    },
-    {
       "id": "LGN-011",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleets-retire-login-resource, fleets-retire-with-resources."

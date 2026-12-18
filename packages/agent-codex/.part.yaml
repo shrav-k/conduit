@@ -7,3 +7,4 @@ provides:
 dependsOn:
 - core-package
 - example.org/conduit/agent
+- conduit-controller

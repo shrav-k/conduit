@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines},
     process::{Child, ChildStderr, ChildStdin, ChildStdout},
     time::{Instant, sleep_until, timeout},
 };
@@ -318,6 +318,9 @@ impl Isolation {
 pub struct Config {
     pub isolation: Isolation,
     pub program: PathBuf,
+    /// Set only by the scripted binary. No runtime option enables synthetic evidence.
+    pub scripted_limits: bool,
+    pub scripted_reader: Option<guard::ScriptedReader>,
     pub client_provenance: fn(Option<i32>, &fs::File) -> Option<&'static str>,
     pub helper: PathBuf,
     pub cwd: PathBuf,
@@ -341,6 +344,8 @@ impl Config {
         let mut c = Self {
             isolation: Isolation::None,
             client_provenance: client_version::provenance,
+            scripted_limits: false,
+            scripted_reader: None,
             program: if CLAUDE { "claude" } else { "codex" }.into(),
             helper: std::env::current_exe()?,
             cwd: std::env::current_dir()?,
@@ -693,7 +698,7 @@ enum Reply {
 
 async fn ask(
     input: &mut ChildStdin,
-    lines: &mut Lines<BufReader<ChildStdout>>,
+    lines: &mut Lines<BufReader<tokio::io::Take<ChildStdout>>>,
     id: u64,
     method: &str,
     params: Value,
@@ -844,7 +849,8 @@ async fn read_app_server<T>(
         let start = process(pid).ok().flatten().map(|p| p.start);
         state.groups.insert(pid, start);
         let input = child.stdin.take().context(start_error)?;
-        let lines = BufReader::new(child.stdout.take().context(start_error)?).lines();
+        let lines =
+            BufReader::new(child.stdout.take().context(start_error)?.take(1024 * 1024)).lines();
         (child, input, lines, pid, start)
     };
 
@@ -1758,6 +1764,7 @@ pub struct FailedTurn {
     pub stop: StopReport,
     limit: Option<Value>,
     limit_note: Option<&'static str>,
+    pub limits: Option<Value>,
 }
 
 impl std::fmt::Display for FailedTurn {
@@ -2321,11 +2328,11 @@ impl Session {
         if let Some((k, cause)) = &self.failed {
             bail!("session failed at turn {k}: {cause}; implicit restart refused");
         }
-        let version = launch
+        let client = launch
             .as_ref()
             .ok()
             .and_then(|s| s.as_ref())
-            .map(|s| s.verified.version.clone());
+            .map(|s| s.verified.clone());
         let duration = self.config.timeout;
         let result = match tokio::time::timeout_at(deadline, self.run_turn(message, launch)).await {
             Ok(result) => result,
@@ -2336,9 +2343,16 @@ impl Session {
         };
         match result {
             Ok((mut value, totals)) => {
+                if let Some(client) = &client
+                    && let Ok(answer) = self.read_rate_limits(deadline, client.clone()).await
+                    && let Some(limits) =
+                        guard::closing_limits(&answer, &client.version, self.config.scripted_limits)
+                {
+                    value["_meta"][guard::LIMITS_MEMBER] = limits;
+                }
                 if let Some(totals) = totals {
                     let previous = self.usage_totals.replace(totals);
-                    if let Some(version) = version
+                    if let Some(client) = client
                         && let Some(counts) = totals.since(previous)
                         && let Some(model) = self
                             .config
@@ -2347,7 +2361,7 @@ impl Session {
                             .filter(|model| !model.is_empty() && model.chars().count() <= 256)
                     {
                         value["_meta"][usage::MEMBER] = json!({
-                            "client": {"name": "codex", "version": version},
+                            "client": {"name": "codex", "version": client.version},
                             "models": {model: counts}
                         });
                     }
@@ -2514,16 +2528,23 @@ impl Session {
         let client_started = self.stream.is_some();
         let client = self.stream.as_ref().map(|stream| stream.verified.clone());
         let stop = self.shutdown().await;
+        let mut limits = None;
+        let result = if let Some(client) = client
+            && stop.note().is_none()
+            && cause != "cancelled"
+        {
+            let result = self.read_rate_limits(deadline, client.clone()).await;
+            if let Ok(answer) = &result {
+                limits =
+                    guard::closing_limits(answer, &client.version, self.config.scripted_limits);
+            }
+            result
+        } else {
+            Err(
+                "Limit unknown. The worker could not confirm that the turn client stopped, so it skipped the read.",
+            )
+        };
         let (limit, limit_note) = if cause == "client failure: usage-limit" {
-            let result = if let Some(client) = client
-                && stop.note().is_none()
-            {
-                self.read_rate_limits(deadline, client).await
-            } else {
-                Err(
-                    "Limit unknown. The worker could not confirm that the turn client stopped, so it skipped the read.",
-                )
-            };
             let (window, note) = match result {
                 Ok(report) => usage::limit(&report),
                 Err(reason) => (usage::limit(&Value::Null).0, Some(reason)),
@@ -2539,6 +2560,7 @@ impl Session {
             stop,
             limit,
             limit_note,
+            limits,
         })
     }
 
@@ -2569,7 +2591,7 @@ impl Session {
                 &tree,
                 AppServerDeadline::RateLimit(until, client),
                 "account/rateLimits/read",
-                json!({}),
+                json!({"excludeResetCreditDetails":true}),
                 |result| Some(result.clone()),
             )
             .await
@@ -2867,6 +2889,7 @@ mod tests {
             stop,
             limit: None,
             limit_note: None,
+            limits: None,
         };
         let fields = failure.fields();
         assert_eq!(fields["failedTurn"]["survivors"], json!([41, 42, 43]));

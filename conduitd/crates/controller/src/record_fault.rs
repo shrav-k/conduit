@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 pub struct RecordFault {
     evidence: Evidence,
     action: Action,
+    pending: Option<crate::guard::Pending>,
 }
 
 /// A decision serialized with stop and cancellation by the machine writer.
@@ -62,6 +63,11 @@ enum Boundary {
 }
 
 impl RecordFault {
+    #[doc(hidden)]
+    pub fn has_guard_evidence(&self) -> bool {
+        self.pending.is_some()
+    }
+
     /// A durable handoff decision is retried like a record correction. It
     /// never repeats an executor call, even when its own write is lost.
     #[doc(hidden)]
@@ -73,6 +79,7 @@ impl RecordFault {
     ) -> Self {
         Self {
             evidence,
+            pending: None,
             action: Action::Delivery {
                 invocation,
                 attempt,
@@ -103,6 +110,7 @@ impl RecordFault {
         }
         Ok(Self {
             evidence,
+            pending: None,
             action: Action::Git {
                 decision: entry["type"] == "access-decision",
                 data: data.clone(),
@@ -128,6 +136,12 @@ impl RecordFault {
     }
 
     pub fn from_trial(input: Input, trial: &Transition, renamed: bool) -> Result<Self> {
+        let pending = match &input {
+            Input::Complete { invocation, .. } if !renamed && trial.reply["ignored"] != true => {
+                crate::guard::Pending::capture(&trial.state, invocation)
+            }
+            _ => None,
+        };
         let reason = trial.validated_reason.clone();
         let boundary = if matches!(&input, Input::Invoke { .. }) {
             Boundary::Tool
@@ -257,7 +271,11 @@ impl RecordFault {
         } else {
             action
         };
-        Ok(Self { evidence, action })
+        Ok(Self {
+            evidence,
+            action,
+            pending,
+        })
     }
 
     pub fn step(&self, state: State, c: &Context) -> Result<Transition> {
@@ -288,6 +306,9 @@ impl RecordFault {
             validated_reason: None,
         };
         crate::assignment::observe(&mut t.state, &self.evidence.time);
+        if let Some(pending) = &self.pending {
+            pending.apply(&mut t.state, &self.evidence.time);
+        }
         let mut propagate_cause = false;
         match &self.action {
             Action::Delivery {
@@ -508,7 +529,7 @@ fn continuation(
         let data = &r["data"];
         data["invocation"] == invocation
             && attempt.is_some_and(|n| data["attempt"] == n)
-            && data["debitReversed"].is_object()
+            && (data["debitReversed"].is_object() || data["dispatched"] == false)
     });
     // A refusal can answer a live discovery and transfer its claim. Preserving
     // only the outer error would discard both the answer and the transfer.

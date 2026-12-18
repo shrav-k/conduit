@@ -8,14 +8,7 @@ const KEPT: &str =
 const KEY: &str = "io.github.shrav-k.conduit/limits";
 
 fn login_project() -> packages::Project {
-    project(
-        include_str!(
-            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/conduit.json"
-        ),
-        include_str!(
-            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/documents.json"
-        ),
-    )
+    crate::guard_tests::guarded()
 }
 
 fn with_read(mut project: packages::Project) -> packages::Project {
@@ -79,10 +72,22 @@ fn limits_case(
             reply.remove("structuredContent");
         }
     }
-    run_case(&fixture.to_string(), project, steps)
+    if source == LATEST {
+        crate::login_resource_tests::included_case(&fixture.to_string(), project, steps)
+    } else {
+        run_case(&fixture.to_string(), project, steps)
+    }
 }
 
 fn root_call(state: &State, c: &Context, serial: u32, tool: &str, arguments: Value) -> Transition {
+    let mut permitted;
+    let state = if tool.ends_with(".turn.v1") {
+        permitted = state.clone();
+        crate::login_resource_tests::included(&mut permitted, "2026-11-21T13:00:00Z");
+        &permitted
+    } else {
+        state
+    };
     invoke(
         state,
         c,
@@ -397,18 +402,52 @@ fn only_agents_and_login_resources_show_limits() {
         );
     }
 
-    let (state, c, captures) = limits_case(
-        KEPT,
-        project(
-            include_str!(
-                "../../../../conformance/conventions/explain/failed-model-turn-content/conduit.json"
-            ),
-            include_str!(
-                "../../../../conformance/conventions/explain/failed-model-turn-content/documents.json"
-            ),
+    // A loginless Agent can still report limits on a non-model operation.
+    let mut status_project = project(
+        include_str!(
+            "../../../../conformance/conventions/explain/failed-model-turn-content/conduit.json"
         ),
-        usize::MAX,
+        include_str!(
+            "../../../../conformance/conventions/explain/failed-model-turn-content/documents.json"
+        ),
     );
+    status_project.documents.retain(|d| {
+        !matches!(
+            d["metadata"]["name"].as_str(),
+            Some(
+                "login-pool"
+                    | "logins"
+                    | "login-holder.v1"
+                    | "login-holder"
+                    | "login"
+                    | "set-guard.v1"
+            )
+        )
+    });
+    status_project.manifest.as_mut().unwrap()["implementations"]
+        .as_object_mut()
+        .unwrap()
+        .remove("resource");
+    for d in &mut status_project.documents {
+        match d["metadata"]["name"].as_str() {
+            Some("turn.v1") => {
+                d["spec"]["startsModelWork"] = json!(false);
+                d["spec"]["effect"] = json!("Updates the scripted local conversation.");
+            }
+            Some("scripted-agent.v1") => {
+                let spec = d["spec"].as_object_mut().unwrap();
+                spec.remove("login");
+                spec.remove("guard");
+                spec.insert(
+                    "schema".into(),
+                    json!({"type":"object","additionalProperties":false}),
+                );
+            }
+            Some("agent-template") => d["spec"]["config"] = json!({}),
+            _ => {}
+        }
+    }
+    let (state, c, captures) = limits_case(KEPT, status_project, usize::MAX);
     assert!(login_resource::id(subject(&state, "Agent", "agent")).is_none());
     let status = inspect(&state, &c, 250, "fleet", "Agent", "agent");
     assert_eq!(status["limits"]["state"], "observed");

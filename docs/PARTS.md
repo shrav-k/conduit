@@ -31,7 +31,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [packages](../packages/AGENTS.md) | `packages` | group | packages | built |  |  |
 | [agent](../packages/agent/AGENTS.md) | `packages/agent` | package | packages | built | `example.org/conduit/agent` |  |
 | [agent-claude-code](../packages/agent-claude-code/AGENTS.md) | `packages/agent-claude-code` | package | packages | built | `example.org/conduit/agent-claude-code` | `core-package` |
-| [agent-codex](../packages/agent-codex/AGENTS.md) | `packages/agent-codex` | package | packages | built | `example.org/conduit/agent-codex` | `core-package`, `example.org/conduit/agent` |
+| [agent-codex](../packages/agent-codex/AGENTS.md) | `packages/agent-codex` | package | packages | built | `example.org/conduit/agent-codex` | `core-package`, `example.org/conduit/agent`, `conduit-controller` |
 | [app](../packages/conduit-app/AGENTS.md) | `packages/conduit-app` | package | packages | partial | `example.org/conduit/app` | `conduit-client`, `conduit-loader`, `core-package`, `promises`, `example.org/conduit/tracker` |
 | [docker](../packages/docker/AGENTS.md) | `packages/docker` | package | packages | partial | `example.org/conduit/docker` | `core-package`, `runtime-provider-kit` |
 | [egress](../packages/egress/AGENTS.md) | `packages/egress` | package | packages | partial | `example.org/conduit/egress` | `core-package` |

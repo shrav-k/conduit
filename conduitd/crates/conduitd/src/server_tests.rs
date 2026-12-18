@@ -202,6 +202,23 @@ impl Executor for Memory {
                 .any(|r| r["type"] == "invocation-dispatched"
                     && r["data"]["invocation"] == intent["invocation"])
         );
+        if intent["call"]["params"]["name"] == "guard" {
+            assert!(
+                intent["call"]["params"]["_meta"]
+                    .as_object()
+                    .is_none_or(|meta| meta
+                        .keys()
+                        .all(|key| !key.starts_with(&shell.context.meta_prefix)))
+            );
+            let mut report = boundary::value(
+                &repository().join("conformance/conventions/requests/guarded-turn/case.yaml"),
+            )?["steps"][17]["input"]["completion"]["result"]["structuredContent"]["guard"]
+                .clone();
+            report["observedAt"] = json!(chrono::Utc::now().to_rfc3339());
+            return Ok(Execution::Complete(
+                json!({"kind":"result","result":{"isError":false,"structuredContent":{"guard":report}}}),
+            ));
+        }
         assert!(intent["call"]["params"].get("_meta").is_none());
         self.dispatches.fetch_add(1, Ordering::SeqCst);
         if self.deferred.load(Ordering::SeqCst) {
@@ -238,6 +255,35 @@ impl Executor for ObservedAsks {
     fn guard_asks_started(&self, asks: &[Value]) -> Result<()> {
         self.0.lock().unwrap().extend_from_slice(asks);
         Ok(())
+    }
+}
+
+fn single_use_warning() -> Value {
+    let vector: Value = serde_json::from_str(include_str!(
+        "../../controller/tests/fixtures/cases/conventions/requests/guard-warning/case.yaml"
+    ))
+    .unwrap();
+    let mut warning =
+        vector["steps"][21]["input"]["completion"]["result"]["structuredContent"]["guard"].clone();
+    warning["singleUse"] = json!(true);
+    warning["validForSeconds"] = json!(0);
+    warning["window"]["resetsAt"] = json!("2099-01-01T00:00:00Z");
+    warning
+}
+
+// The guard histories supply each completion themselves, including a
+// Machine role's proof that a released call was never sent. Return each
+// transport permit to its live owner without claiming a send.
+fn scripted_step(shell: &Shell, input: Value) {
+    for intent in shell.commit(input).unwrap().intents {
+        if let Some(permit) = intent.permit {
+            shell
+                .writer
+                .lock()
+                .unwrap()
+                .reservations
+                .await_scripted_completion(permit);
+        }
     }
 }
 
@@ -281,7 +327,19 @@ fn established_case_with(
     }
 
     let shell = open(path);
-    let vector = boundary::value(&case.join("case.yaml")).unwrap();
+    let mut vector = boundary::value(&case.join("case.yaml")).unwrap();
+    if case.ends_with("sign-in-hold") {
+        // Elicit LGN-003 on the same Agent without starting unguarded model work.
+        let tool = &mut vector["steps"][8]["input"]["request"]["tool"];
+        assert_eq!(*tool, "to-signed.work.v1");
+        *tool = json!("to-signed.ping.v1");
+    }
+    if case.ends_with("guard-single-use") {
+        // The mid-ask control race needs the first single use to dispatch.
+        // The retired vector used an uncertain permission, now held by IMP-013.
+        vector["steps"][18]["input"]["completion"]["result"]["structuredContent"]["guard"] =
+            single_use_warning();
+    }
     let files = vector["files"].as_object().unwrap();
     let fixture_path = |alias: &str| case.join(files[alias].as_str().unwrap());
     let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
@@ -3350,8 +3408,14 @@ async fn stop_progress(mut condition: impl FnMut() -> bool) {
 async fn check_serving_stop(agent_work: bool, cut: bool) {
     let temp = temporary();
     let shell = if agent_work {
-        let case = fixtures::cases().join("conventions/requests/limits-latest");
+        let case = fixtures::cases().join("conventions/requests/guard-report-kept");
         drop(established_case_with(temp.path(), &case, 10, |project| {
+            let item = &mut project.manifest.as_mut().unwrap()["implementations"]["resource"];
+            item["plain"] = json!(true);
+            item["tools"] = json!({"github.com/shrav-k/conduit/core#guard-hook.v1":"guard",
+                "github.com/shrav-k/conduit/core#model-account-hook.v1":"account",
+                "github.com/shrav-k/conduit/core#sign-in-hook.v1":"sign-in",
+                "github.com/shrav-k/conduit/core#sign-out-hook.v1":"sign-out","#set-guard.v1":"set-guard"});
             let api = project.manifest.as_ref().unwrap()["apiVersion"].clone();
             project.documents.push(json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"agent-read"},"from":"turns","consumer":{"kind":"Agent","name":"a"},"target":{"kind":"Agent","name":"b"}}));
         }));
@@ -3608,3 +3672,301 @@ async fn stalled_response_drain_is_bounded() {
         .expect("a stalled response must not hold shutdown open");
     assert_eq!(pending.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+#[test]
+fn guard_racing_starts_share_one_ask_and_spend_only_on_dispatch() {
+    use std::sync::Barrier;
+    #[derive(Default)]
+    struct Calls(Mutex<Vec<String>>);
+    impl Executor for Calls {
+        fn dispatch(&self, intent: &Value) -> Result<Execution> {
+            if let Some(discovery) = scripted_discovery(intent) {
+                return Ok(discovery);
+            }
+            self.0
+                .lock()
+                .unwrap()
+                .push(intent["invocation"].as_str().unwrap().into());
+            Ok(Execution::Deferred)
+        }
+    }
+
+    for uncertain in [true, false] {
+        let temp = temporary();
+        let case = fixtures::cases().join("conventions/requests/guard-report-kept");
+        let shell = established_case(temp.path(), &case, 15);
+        let calls = Calls::default();
+        let barrier = Barrier::new(2);
+        let tickets = std::thread::scope(|scope| {
+            let start = |tool: &str| {
+                let input = json!({"kind":"invoke","request":{
+                    "identity":{"kind":"object","id":actor(&shell,"root")},
+                    "tool":tool,"arguments":{}
+                }});
+                barrier.wait();
+                shell.begin(input, &calls).unwrap()
+            };
+            let a = scope.spawn(move || start("call-a.turn.v1"));
+            let b = start("call-b.turn.v1");
+            [a.join().unwrap(), b]
+        });
+        let before = shell.state().unwrap();
+        assert_eq!(before.guard_asks.len(), 1);
+        let (login, ask) = before.guard_asks.iter().next().unwrap();
+        assert_eq!(
+            calls.0.lock().unwrap().as_slice(),
+            std::slice::from_ref(&ask.invocation)
+        );
+        assert!(
+            tickets
+                .iter()
+                .all(|ticket| ticket.try_reply().unwrap().is_none())
+        );
+
+        let mut completion = boundary::value(
+            &fixtures::cases().join("conventions/requests/guard-single-use/case.yaml"),
+        )
+        .unwrap()["steps"][18]["input"]["completion"]
+            .clone();
+        let report = &mut completion["result"]["structuredContent"]["guard"];
+        if !uncertain {
+            *report = single_use_warning();
+        }
+        report["observedAt"] = json!(chrono::Utc::now().to_rfc3339());
+        shell
+            .complete(&ask.invocation, 1, completion, &calls)
+            .unwrap();
+        let sent = usize::from(!uncertain);
+        assert_eq!(calls.0.lock().unwrap().len(), 1 + sent);
+        let replies: Vec<_> = tickets
+            .iter()
+            .filter_map(|t| t.try_reply().unwrap())
+            .collect();
+        assert_eq!(replies.len(), 2 - sent);
+        for reply in replies {
+            let d = &reply["structuredContent"]["diagnostics"][0];
+            if uncertain {
+                assert_eq!(d["ruleId"], "IMP-013");
+                assert!(d["properties"].get("guard").is_none());
+            } else {
+                assert_eq!(d["properties"]["guard"]["lifts"], "after-call");
+            }
+        }
+        let disk = crate::store_checks::committed_document(temp.path());
+        assert_eq!(
+            disk["guard_reports"][login]["ended"],
+            if uncertain {
+                Value::Null
+            } else {
+                json!("single-use")
+            }
+        );
+        assert_eq!(
+            disk["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r["type"] == "invocation-dispatched"
+                    && r["data"]["guardWarning"].is_object())
+                .count(),
+            sent
+        );
+        assert_memory_equals_disk(&shell);
+    }
+}
+
+#[test]
+fn guard_role_margin_and_crossing_survive_the_store_reopening() {
+    let temp = temporary();
+    let case = repository().join("conformance/conventions/requests/role-margin");
+    let steps = boundary::value(&case.join("case.yaml")).unwrap()["steps"]
+        .as_array()
+        .unwrap()
+        .len();
+    let shell = established_case(temp.path(), &case, steps - 1);
+    let login = actor(&shell, "login");
+    assert_memory_equals_disk(&shell);
+    let before = crate::store_checks::committed_document(temp.path());
+    let margins = &before["guard_reports"][&login]["margins"];
+    assert_eq!(
+        margins["rows"][0]["window"]["pairs"],
+        json!([[10, 21], [21, 23], [23, 26]])
+    );
+    assert_eq!(margins["gaps"], 2);
+    assert_eq!(margins["crossing"]["reason"], "included-spent");
+    drop(shell);
+    let shell = open(temp.path());
+    // Check within the epoch. After reset a fresh ask advances the sequence.
+    shell
+        .evidence
+        .lock()
+        .unwrap()
+        .push_back(evidence("invoke", "2026-11-21T13:02:23Z", 48).unwrap());
+    let held = shell
+        .submit(
+            json!({"kind":"invoke","request":{
+                "identity":{"kind":"object","id":actor(&shell,"root")},
+                "tool":"call-b.turn.v1","arguments":{}
+            }}),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(
+        held["structuredContent"]["diagnostics"][0]["ruleId"],
+        "IMP-013"
+    );
+    let after = crate::store_checks::committed_document(temp.path());
+    assert_eq!(after["guard_reports"][&login]["margins"], *margins);
+    assert_memory_equals_disk(&shell);
+}
+
+// Commit each generated event through the selected store. The fixture owns
+// both the read stamps and event order. No sleeps or host clock races.
+fn guard_event(shell: &Shell, time: &str, input: Value) -> conduit_controller::Transition {
+    shell
+        .evidence
+        .lock()
+        .unwrap()
+        .push_back(evidence(input["kind"].as_str().unwrap(), time, 48).unwrap());
+    *shell.trace.lock().unwrap() = Some(Vec::new());
+    scripted_step(shell, input);
+    let result = shell.trace.lock().unwrap().take().unwrap().pop().unwrap();
+    assert_memory_equals_disk(shell);
+    result
+}
+
+#[test]
+fn guard_ordering_interleaves_asks_closes_dispatches_and_resets() {
+    const KEY: &str = "io.github.shrav-k.conduit/limits";
+    const START: &str = "2026-11-21T13:01:00Z";
+    const ASK: &str = "2026-11-21T13:02:00Z";
+    const SAMPLE: &str = "2026-11-21T13:02:01Z";
+    const END: &str = "2026-11-21T13:02:02Z";
+    const RESET: &str = "2026-11-21T14:00:00Z";
+    const NEXT: &str = "2026-11-21T19:00:00Z";
+    let case = repository().join("conformance/conventions/requests/role-margin");
+    let vector = boundary::value(&case.join("case.yaml")).unwrap();
+    let inputs = &vector["steps"];
+    let complete = |id: &Value, payload: Value| json!({"kind":"complete","invocation":id,"attempt":1,"completion":payload});
+    let opening = |id: &Value, at: &str, epoch: &str| {
+        let mut reply = inputs[17]["input"]["completion"].clone();
+        let read = &mut reply["result"]["_meta"][KEY];
+        read["observedAt"] = json!(at);
+        read["windows"][0]["resetsAt"] = json!(epoch);
+        read["windows"][0]["usedPercent"] = json!(25);
+        reply["result"]["structuredContent"]["guard"]["observedAt"] = json!(at);
+        complete(id, reply)
+    };
+    // Insert a close before discovery, between discovery and answer or after
+    // dispatch. Alternate ordinary denials with the paid-in-use channel.
+    for position in 0..3 {
+        let temp = temporary();
+        let shell = established_case(temp.path(), &case, 18);
+        let login = actor(&shell, "login");
+        let call = json!({"kind":"invoke","request":{"identity":{"kind":"object","id":actor(&shell,"root")},
+            "tool":"call-b.turn.v1","arguments":{}}});
+        let first = shell
+            .state()
+            .unwrap()
+            .invocations
+            .iter()
+            .find(|v| v["margin_start"].is_object())
+            .unwrap()["id"]
+            .clone();
+        let second = guard_event(&shell, START, call.clone()).reply["invocation"].clone();
+        let missing = json!({"kind":"result","result":{"isError":false,"content":[]}});
+        guard_event(&shell, START, complete(&second, missing.clone()));
+        let waiting = guard_event(&shell, ASK, call.clone());
+        let ask = &waiting.reply["hook"];
+        assert!(ask.is_string());
+        let core = shell.context.core_package.clone();
+        let discover = |id: &Value| {
+            complete(
+                id,
+                expand(&inputs[16]["input"]["completion"], &BTreeMap::new(), &core),
+            )
+        };
+        let mut high = inputs[35]["input"]["completion"].clone();
+        let read = &mut high["result"]["_meta"][KEY];
+        read["observedAt"] = json!(SAMPLE);
+        read["windows"][0]["usedPercent"] = json!(96);
+        read["usageAllowed"] = json!(position != 0);
+        if position == 2 {
+            read["paidUsage"] = json!({"possible":null,"inUse":true,"resetsAt":null});
+        }
+        let mut schedule = vec![discover(ask), opening(ask, ASK, RESET)];
+        schedule.insert(position, complete(&first, high));
+        let mut sent = 0;
+        for (n, input) in schedule.into_iter().enumerate() {
+            let step = guard_event(&shell, if n == 0 { SAMPLE } else { END }, input);
+            sent += step
+                .external_intents
+                .iter()
+                .filter(|e| e["invocation"] == waiting.reply["invocation"])
+                .count();
+            if n == position && position != 1 {
+                let disk = crate::store_checks::committed_document(temp.path());
+                assert_eq!(
+                    disk["guard_reports"][&login]["margins"]["crossing"]["invocation"],
+                    first
+                );
+            }
+        }
+        assert_eq!(
+            sent,
+            usize::from(position == 2),
+            "close at position {position}"
+        );
+        let disk = crate::store_checks::committed_document(temp.path());
+        let latest = &disk["guard_reports"][&login]["margins"]["latest"]["example/all/300m"];
+        assert_eq!(latest["invocation"], first);
+        if position == 1 {
+            // Newer evidence alone fences the older 25% ask, without a crossing.
+            assert!(disk["guard_reports"][&login]["margins"]["crossing"].is_null());
+            continue;
+        }
+        if sent == 1 {
+            guard_event(&shell, END, complete(&waiting.reply["invocation"], missing));
+        }
+        drop(shell);
+        let reopened = open(temp.path());
+        let held = guard_event(&reopened, END, call.clone());
+        assert!(held.external_intents.is_empty());
+        assert_eq!(
+            held.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+            "IMP-013"
+        );
+        // Time passing only permits a fresh check. A rolled-over client
+        // window is required to make that check succeed.
+        for epoch in [RESET, NEXT] {
+            let retry = guard_event(&reopened, RESET, call.clone());
+            let hook = &retry.reply["hook"];
+            assert!(hook.is_string());
+            let online = guard_event(&reopened, RESET, discover(hook));
+            assert_eq!(
+                online.external_intents[0]["call"]["params"]["arguments"]["crossing"]["windows"][0]
+                    ["resetsAt"],
+                RESET
+            );
+            let decision = guard_event(&reopened, RESET, opening(hook, RESET, epoch));
+            let crossed = crate::store_checks::committed_document(temp.path())["guard_reports"]
+                [&login]["margins"]["crossing"]
+                .is_object();
+            assert_eq!(crossed, epoch == RESET);
+            assert_eq!(decision.external_intents.len(), usize::from(epoch == NEXT));
+            if epoch == NEXT {
+                guard_event(
+                    &reopened,
+                    RESET,
+                    complete(
+                        &retry.reply["invocation"],
+                        json!({"kind":"result","result":{"isError":false,"content":[]}}),
+                    ),
+                );
+            }
+        }
+    }
+}
+
+#[path = "guard_evidence_tests.rs"]
+mod guard_evidence_tests;

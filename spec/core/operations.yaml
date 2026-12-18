@@ -2176,13 +2176,62 @@ metadata:
     inspection calls it (OBS-006). It starts no model work and changes nothing of the
     login. `levers` is the value at the Type's levers place, `limits` the login's limits
     as inspection shows them (LGN-009), and `previous` the newest report the hook gave,
-    a single-use one included, or null.
+    a single-use one included, or null. For the included-usage profile of IMP-013,
+    roleMargins gives one row per role, client and window. Each row's position
+    identifies it for this ask alone. Each pair gives the opening and closing
+    percentages in order. Return one answer per row in that order, outside the
+    report. Set discardLast for a reversed final pair and hold for insufficient
+    room on that row's window. After a recorded crossing, crossing.windows
+    identifies the reset epochs a fresh reading must supersede before a start.
+    The controller never relays this input, the rows or their answers.
 spec:
   inputSchema:
     type: object
     properties:
       levers: {type: object}
       limits: {$ref: github.com/shrav-k/conduit/core#limit-status.v1}
+      crossing:
+        type: object
+        properties:
+          windows:
+            type: array
+            minItems: 1
+            maxItems: 16
+            items:
+              type: object
+              properties:
+                id: {type: string, maxLength: 194}
+                resetsAt: {type: string, format: date-time}
+              required: [id, resetsAt]
+              additionalProperties: false
+        required: [windows]
+        additionalProperties: false
+      roleMargins:
+        type: array
+        maxItems: 64
+        items:
+          type: object
+          properties:
+            client:
+              type: object
+              properties:
+                name: {type: string, minLength: 1, maxLength: 256}
+                version: {type: string, minLength: 1, maxLength: 256}
+              required: [name, version]
+              additionalProperties: false
+            id: {type: string, maxLength: 194}
+            resetsAt: {type: string, format: date-time}
+            pairs:
+              type: array
+              minItems: 1
+              maxItems: 9
+              items:
+                type: array
+                minItems: 2
+                maxItems: 2
+                items: {type: number, minimum: 0}
+          required: [client, id, resetsAt, pairs]
+          additionalProperties: false
       previous:
         anyOf:
         - $ref: github.com/shrav-k/conduit/core#guard-report.v1
@@ -2193,6 +2242,16 @@ spec:
     type: object
     properties:
       guard: {$ref: github.com/shrav-k/conduit/core#guard-report.v1}
+      roleMargins:
+        type: array
+        maxItems: 64
+        items:
+          type: object
+          properties:
+            hold: {type: boolean}
+            discardLast: {type: boolean}
+          required: [hold, discardLast]
+          additionalProperties: false
     required: [guard]
     additionalProperties: false
 

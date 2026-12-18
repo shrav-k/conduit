@@ -54,6 +54,8 @@ fn config(parent: &std::path::Path, account_services: bool) -> Config {
     env.insert("ANTHROPIC_API_KEY".into(), "synthetic-anthropic-key".into());
     env.insert("OPENAI_API_KEY".into(), "synthetic-openai-key".into());
     Config {
+        scripted_limits: true,
+        scripted_reader: None,
         client_provenance: scripted::fixture,
         program: env!("CARGO_BIN_EXE_scripted-client").into(),
         helper: binary().into(),
@@ -884,7 +886,9 @@ async fn v2_exact_launch_directories_and_private_files() {
                     names,
                     if directory {
                         vec![
-                            std::ffi::OsString::from("client-started"),
+                            std::ffi::OsString::from("account-reads.jsonl"),
+                            "account-requests.jsonl".into(),
+                            "client-started".into(),
                             "version-invocations".into(),
                         ]
                     } else {
@@ -3829,7 +3833,7 @@ async fn v2_refresh_override_reaches_only_the_account_check() {
     let reads = account_log(&c.cwd, "account-reads.jsonl");
     assert_eq!(logins.len(), 1);
     assert_eq!(logouts.len(), 2);
-    assert_eq!(reads.len(), 1);
+    assert_eq!(reads.len(), 2);
     let mut expected = hook_environment(&c, &home);
     expected.remove(REFRESH_OVERRIDE_VARIABLE);
     expected.remove(REVOKE_OVERRIDE_VARIABLE);
@@ -3845,12 +3849,15 @@ async fn v2_refresh_override_reaches_only_the_account_check() {
             .display()
             .to_string(),
     );
+    let mut closing_environment = worker_expected.clone();
+    closing_environment.insert(REFRESH_OVERRIDE_VARIABLE.into(), REFRESH_BLOCKED.into());
     for (name, evidence, expected) in [
         ("turn", &turn, &worker_expected),
         ("sign-in", &logins[0], &expected),
         ("sign-out", &logouts[0], &expected),
         ("retire", &logouts[1], &expected),
-        ("account", &reads[0], &account_environment),
+        ("closing usage", &reads[0], &closing_environment),
+        ("account", &reads[1], &account_environment),
     ] {
         let wire = evidence.to_string();
         assert_login_text(&wire);
@@ -4648,6 +4655,11 @@ async fn codex_turns_report_their_usage() {
         json!({"client":{"name":"codex","version":"0.177.3"},
                                "models":{"example-model":counts}})
     };
+    fs::write(
+        c.cwd.join("usage-limits.json"),
+        json!({"answer":guard_answer(42)}).to_string(),
+    )
+    .unwrap();
     let first = usage(json!({"input":24763,"cachedInput":24448,"output":82,"reasoning":16}));
     let reply = scripted_turn(&mut wrapper, json!({"usage":totals})).await;
     assert_eq!(
@@ -4655,6 +4667,11 @@ async fn codex_turns_report_their_usage() {
         "first turn has no reported usage"
     );
     assert!(reply["structuredContent"].get("_meta").is_none());
+    assert_eq!(
+        reply["_meta"][LIMITS_MEMBER]["windows"][0]["usedPercent"],
+        42.0
+    );
+    assert_eq!(reply["_meta"][LIMITS_MEMBER]["client"], first["client"]);
     let next_totals = json!({"input_tokens":24863,"cached_input_tokens":24508,"output_tokens":92,"reasoning_output_tokens":19});
     let reply = scripted_turn(&mut wrapper, json!({"usage":next_totals})).await;
     assert_eq!(
@@ -4838,7 +4855,7 @@ async fn usage_limit_reports_the_codex_window_and_reset() {
         scripted_failed_turn(&reply).get("limit"),
         Some(&Value::Null)
     );
-    assert!(!c.cwd.join("rate-limit-read").exists());
+    assert!(c.cwd.join("rate-limit-read").exists());
     wrapper.close().await;
 }
 
@@ -5913,12 +5930,18 @@ fn guard_levers() -> Value {
         "staleAfterMinutes":15, "windows":{"default":{"warnAt":80,"refuseAt":90}}})
 }
 
-fn guard_time(age: i64) -> String {
-    let seconds = std::time::SystemTime::now()
+fn guard_now() -> i64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64
-        - age;
+}
+
+fn guard_time(age: i64) -> String {
+    guard_timestamp(guard_now() - age)
+}
+
+fn guard_timestamp(seconds: i64) -> String {
     let mut tm = unsafe { std::mem::zeroed::<libc::tm>() };
     assert!(!unsafe { libc::gmtime_r(&seconds, &mut tm) }.is_null());
     format!(
@@ -5933,18 +5956,32 @@ fn guard_time(age: i64) -> String {
 }
 
 fn guard_answer(percent: u64) -> Value {
-    json!({"ordinaryUsageAllowed":true, "rateLimitsByLimitId":{"codex":{
-        "primary":{"windowDurationMins":15,"usedPercent":percent,"resetsAt":null},
+    json!({"ordinaryUsageAllowed":true, "paidUsage":{"possible":false,"inUse":false}, "rateLimitsByLimitId":{"codex":{
+        "primary":{"windowDurationMins":15,"usedPercent":percent,"resetsAt":4102444800_i64},
         "secondary":null, "credits":{"hasCredits":false,"unlimited":false},
         "spendControlReached":false}}})
 }
 
 fn guard_kept(age: i64) -> Value {
-    let time = guard_time(age);
-    json!({"state":"observed", "newest":{"observedAt":time,"usageAllowed":true},
+    guard_kept_at(guard_now(), age)
+}
+
+fn guard_kept_at(now: i64, age: i64) -> Value {
+    let time = guard_timestamp(now - age);
+    json!({"state":"observed", "newest":{"observedAt":time,"usageAllowed":true,"paidUsage":{"possible":false,"inUse":false,"resetsAt":null}},
         "signals":{"usageAllowed":{"value":true,"observedAt":time}},
         "windows":[{"id":"codex/codex/15m","windowMinutes":15,"usedPercent":50,
-            "state":"allowed","resetsAt":null,"scope":null,"observedAt":time}]})
+            "state":"allowed","resetsAt":guard_timestamp(now + 3600),"scope":null,"observedAt":time}]})
+}
+
+// Write before starting the scripted worker to select its in-process reader.
+// Each call still crosses the wrapper's MCP boundary.
+fn guard_read(c: &Config, answer: Value, observed: i64) {
+    fs::write(
+        c.cwd.join("guard-read.json"),
+        serde_json::to_vec(&(answer, observed)).unwrap(),
+    )
+    .unwrap();
 }
 
 async fn guard_wrapper(c: &Config) -> LoginTestWrapper {
@@ -6155,10 +6192,11 @@ async fn guard_hook_reads_the_documented_shape() {
     // An empty placeholder has no credential to read.
     fs::write(home.join("auth.json"), []).unwrap();
     let mut documented = guard_answer(40);
+    documented["paidUsage"]["possible"] = json!(true);
     documented["rateLimitsByLimitId"]["codex"]["credits"] =
         json!({"hasCredits":true,"unlimited":false,"balance":"fake-balance"});
     documented["rateLimitsByLimitId"]["codex_other"] = json!({
-        "primary":{"windowDurationMins":60,"usedPercent":10,"resetsAt":null}});
+        "primary":{"windowDurationMins":60,"usedPercent":10,"resetsAt":4102444800_i64}});
     documented["rateLimits"] = documented["rateLimitsByLimitId"]["codex"].clone();
     for key in [
         "individualLimit",
@@ -6196,7 +6234,7 @@ async fn guard_hook_reads_the_documented_shape() {
         assert_eq!(report["reason"], "within-levers");
         assert_eq!(
             report["paidUsage"],
-            json!({"possible":possible,"inUse":null,"resetsAt":null})
+            json!({"possible":possible,"inUse":false,"resetsAt":null})
         );
         assert!([899, 900].contains(&report["validForSeconds"].as_u64().unwrap()));
         let limits = &result["_meta"][LIMITS_MEMBER];
@@ -6439,6 +6477,7 @@ async fn guard_hook_follows_its_decision_order() {
                 )
             }
             "credits" => {
+                answer["paidUsage"]["possible"] = json!(true);
                 levers["paidUsage"] = json!("refuse-if-possible");
                 answer["rateLimitsByLimitId"]["codex"]["credits"]["hasCredits"] = json!(true);
                 (
@@ -6487,6 +6526,9 @@ async fn guard_hook_follows_its_decision_order() {
                 if case == "warning" {
                     levers["windows"]["codex/codex/15m"] = json!({"refuseAt":95});
                 }
+                if case != "warning" {
+                    answer["rateLimitsByLimitId"]["codex"]["primary"]["resetsAt"] = Value::Null;
+                }
                 if case == "prefix" {
                     levers["windows"]["codex/*"] = json!({"refuseAt":50});
                 }
@@ -6511,8 +6553,8 @@ async fn guard_hook_follows_its_decision_order() {
                     true,
                     None,
                     if warning { None } else { Some("newer-report") },
-                    900,
-                    false,
+                    if warning { 0 } else { 900 },
+                    warning,
                 )
             }
             _ => {
@@ -6645,6 +6687,9 @@ async fn guard_hook_follows_its_decision_order() {
                 lifts = json!("newer-report");
             }
             "no-windows" => {
+                reason = "cannot-tell";
+                cannot = json!("not-reported");
+                lifts = json!("newer-report");
                 answer["rateLimitsByLimitId"] = json!({});
             }
             "fallback" => {
@@ -6660,6 +6705,7 @@ async fn guard_hook_follows_its_decision_order() {
                 lifts = json!("newer-report");
             }
             "paid-null" => {
+                answer["paidUsage"] = json!({"inUse":null});
                 levers["paidUsage"] = json!("refuse-if-possible");
                 answer["rateLimitsByLimitId"]["codex"]["credits"] = Value::Null;
                 reason = "cannot-tell";
@@ -6667,6 +6713,10 @@ async fn guard_hook_follows_its_decision_order() {
                 lifts = json!("newer-report");
             }
             "spend-control" | "depleted" => {
+                answer.as_object_mut().unwrap().remove("paidUsage");
+                reason = "cannot-tell";
+                cannot = json!("not-reported");
+                lifts = json!("newer-report");
                 levers["paidUsage"] = json!("refuse-if-possible");
                 answer["rateLimitsByLimitId"]["codex"]["credits"]["hasCredits"] = json!(true);
                 if case == "spend-control" {
@@ -6680,11 +6730,13 @@ async fn guard_hook_follows_its_decision_order() {
                 answer["ordinaryUsageAllowed"] = Value::Null;
                 answer["rateLimitsByLimitId"]["codex"]["rateLimitReachedType"] =
                     json!("workspace_member_usage_limit_reached");
-                reason = "included-spent";
+                reason = "cannot-tell";
+                cannot = json!("not-reported");
                 lifts = json!("newer-report");
             }
             "reached-no-reset" => {
                 answer = guard_answer(100);
+                answer["rateLimitsByLimitId"]["codex"]["primary"]["resetsAt"] = Value::Null;
                 reason = "included-spent";
                 lifts = json!("newer-report");
             }
@@ -6741,7 +6793,7 @@ async fn guard_hook_follows_its_decision_order() {
                 member["paidUsage"],
                 json!({"possible":null,"inUse":null,"resetsAt":null})
             ),
-            "spend-control" | "depleted" => assert_eq!(member["paidUsage"]["possible"], false),
+            "spend-control" | "depleted" => assert!(member.get("paidUsage").is_none()),
             "latest-reset" | "null-reset-latest" => {
                 assert_eq!(report["window"]["id"], "codex/codex/300m")
             }
@@ -6796,6 +6848,8 @@ async fn guard_read_times_out_and_stops_its_client() {
     .unwrap()
     .unwrap();
     let report = guard_report(&result);
+    assert_eq!(report["allow"], false);
+    assert_eq!(report["reason"], "cannot-tell");
     assert_eq!(report["cannotTell"], "read-timed-out");
     assert_eq!(report["validForSeconds"], 60);
     assert_eq!(report["lifts"], "newer-report");
@@ -7870,5 +7924,358 @@ async fn packaged_worker_rejects_an_adhoc_client_before_input() {
             .join("client-versions.jsonl")
             .exists()
     );
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn guard_requires_direct_inclusion_and_vetoes_observed_paid_use() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false);
+    let mut wrapper = guard_wrapper(&c).await;
+    let signals = [
+        Some(true.into()),
+        Some(false.into()),
+        Some(Value::Null),
+        None,
+    ];
+    for ordinary in &signals {
+        for possible in &signals {
+            for active in &signals {
+                let mut answer = guard_answer(40);
+                let fields = answer.as_object_mut().unwrap();
+                fields.remove("ordinaryUsageAllowed");
+                fields.remove("paidUsage");
+                if let Some(value) = ordinary {
+                    answer["ordinaryUsageAllowed"] = value.clone();
+                }
+                for (name, value) in [("possible", possible), ("inUse", active)] {
+                    if let Some(value) = value {
+                        answer["paidUsage"][name] = value.clone();
+                    }
+                }
+                let bucket = &mut answer["rateLimitsByLimitId"]["codex"];
+                bucket["ordinaryUsageAllowed"] = json!(true);
+                bucket["credits"] =
+                    json!({"hasCredits":true,"unlimited":true,"balance":"private-marker"});
+                bucket["spendControlReached"] = json!(true);
+                bucket["rateLimitReachedType"] = json!("workspace_credits_depleted");
+                fs::write(
+                    c.cwd.join("usage-limits.json"),
+                    json!({"answer":answer}).to_string(),
+                )
+                .unwrap();
+                let reply = guard_call(
+                    &mut wrapper,
+                    guard_levers(),
+                    json!({"state":"unknown","windows":[]}),
+                    Value::Null,
+                )
+                .await;
+                let _: rmcp::model::CallToolResult = serde_json::from_value(reply.clone()).unwrap();
+                let report = guard_report(&reply);
+                let limits = &reply["_meta"][LIMITS_MEMBER];
+                assert!(!reply.to_string().contains("private-marker"));
+                assert_eq!(limits["usageAllowed"], json!(ordinary));
+                assert_eq!(
+                    limits.get("paidUsage").is_some(),
+                    possible.is_some() || active.is_some()
+                );
+                assert_eq!(
+                    report["paidUsage"],
+                    json!({"possible":possible,"inUse":active,"resetsAt":null})
+                );
+                let reason = match (
+                    ordinary.as_ref().and_then(Value::as_bool),
+                    possible.as_ref().and_then(Value::as_bool),
+                    active.as_ref().and_then(Value::as_bool),
+                ) {
+                    (Some(false), _, _) => "included-spent",
+                    (Some(true), _, Some(true)) => "paid-in-use",
+                    (Some(true), _, _) => "within-levers",
+                    _ => "cannot-tell",
+                };
+                assert_eq!(report["reason"], reason);
+                assert_eq!(report["allow"], reason == "within-levers");
+            }
+        }
+    }
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn guard_checks_every_window_and_never_revives_an_older_signal() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false);
+    let now = scripted::GUARD_NOW;
+    guard_read(&c, Value::Null, now);
+    let mut wrapper = guard_wrapper(&c).await;
+    for case in [
+        "warning",
+        "secondary",
+        "unknown",
+        "mirror",
+        "missing",
+        "reset",
+        "paid-reset",
+        "paid-gap",
+        "empty-bucket",
+        "bad-bucket",
+    ] {
+        let mut answer = guard_answer(80);
+        let mut previous = Value::Null;
+        let mut kept = guard_kept_at(now, 10);
+        kept["newest"]["paidUsage"]["possible"] = Value::Null;
+        kept["signals"]["paidUsage"]["possible"] =
+            json!({"value":false,"observedAt":guard_timestamp(now - 10)});
+        let bucket = &mut answer["rateLimitsByLimitId"]["codex"];
+        match case {
+            "warning" => {
+                kept["newest"]["paidUsage"]["possible"] = json!(false);
+                previous = json!({"reason":"warning"});
+            }
+            "secondary" => {
+                bucket["secondary"] =
+                    json!({"usedPercent":99,"windowDurationMins":300,"resetsAt":now+300})
+            }
+            "unknown" => {
+                answer["rateLimitsByLimitId"]["private-marker"] =
+                    json!({"primary":{"windowDurationMins":15}})
+            }
+            "mirror" => {
+                answer["rateLimits"] = json!({"limitId":"codex","primary":{"usedPercent":100}})
+            }
+            "missing" => bucket["primary"]["usedPercent"] = Value::Null,
+            "reset" => bucket["primary"]["resetsAt"] = json!(now),
+            "paid-reset" => answer["paidUsage"]["resetsAt"] = json!(now),
+            "paid-gap" => {
+                answer.as_object_mut().unwrap().remove("paidUsage");
+            }
+            "empty-bucket" => answer["rateLimitsByLimitId"]["codex_other"] = json!({}),
+            "bad-bucket" => answer["rateLimitsByLimitId"] = json!("private-marker"),
+            _ => unreachable!(),
+        }
+        guard_read(&c, answer, now);
+        let mut levers = guard_levers();
+        levers["staleAfterMinutes"] = json!(1);
+        let reply = guard_call(&mut wrapper, levers, kept, previous).await;
+        let report = guard_report(&reply);
+        assert!(!reply.to_string().contains("private-marker"));
+        assert_eq!(report["source"]["method"], "account/rateLimits/read");
+        if case == "paid-gap" {
+            assert!(report["paidUsage"]["possible"].is_null());
+            assert!(report["paidUsage"]["inUse"].is_null());
+        }
+        assert_eq!(
+            report["reason"],
+            match case {
+                "warning" | "paid-gap" => "warning",
+                "secondary" => "threshold",
+                _ => "cannot-tell",
+            },
+            "{case}"
+        );
+        assert_eq!(report["singleUse"], matches!(case, "warning" | "paid-gap"));
+        assert_eq!(report["allow"], matches!(case, "warning" | "paid-gap"));
+    }
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn guard_late_read_holds_despite_recent_kept_permission() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false);
+    let now = scripted::GUARD_NOW;
+    let mut levers = guard_levers();
+    levers["staleAfterMinutes"] = json!(1);
+    let kept = guard_kept_at(now, 1);
+    guard_read(&c, guard_answer(12), now - 59);
+    let mut wrapper = guard_wrapper(&c).await;
+    for age in [59, 60] {
+        guard_read(&c, guard_answer(12), now - age);
+        let reply = guard_call(&mut wrapper, levers.clone(), kept.clone(), Value::Null).await;
+        let report = guard_report(&reply);
+        // A decoded reading remains in metadata even when too late to allow a start.
+        let read = &reply["_meta"][LIMITS_MEMBER];
+        assert_eq!(read["observedAt"], guard_timestamp(now - age));
+        assert_eq!(read["windows"][0]["usedPercent"].as_f64(), Some(12.0));
+        assert_eq!(report["allow"], age == 59);
+        assert_eq!(
+            report["reason"],
+            if age == 59 {
+                "within-levers"
+            } else {
+                "cannot-tell"
+            }
+        );
+        if age == 60 {
+            assert_eq!(report["singleUse"], false);
+            assert_eq!(report["lifts"], "newer-report");
+        }
+    }
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn guard_expired_read_deadline_never_reuses_an_older_signal() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = login_config(parent.path());
+    prepare(&c).unwrap();
+    let mut session = Session::new(c);
+    let guard = session.enable_guard();
+    let mut levers = guard_levers();
+    levers["staleAfterMinutes"] = json!(1);
+    let mut args = json!({"levers":levers,"limits":guard_kept(0),"previous":{"reason":"warning"}});
+    for crossing in [false, true] {
+        if crossing {
+            args["crossing"] =
+                json!({"windows":[{"id":"codex/codex/15m","resetsAt":guard_time(60)}]});
+            args["roleMargins"] = json!([]);
+        }
+        let reply = guard
+            .ask_within(args.as_object().unwrap(), Duration::ZERO)
+            .await
+            .unwrap();
+        let report = guard_report(&reply);
+        assert_eq!(report["allow"], false);
+        assert_eq!(report["reason"], "cannot-tell");
+        assert_eq!(report["cannotTell"], "read-timed-out");
+        assert_eq!(report["lifts"], "newer-report");
+        assert_eq!(report["singleUse"], false);
+        assert!(report["observedAt"].is_null());
+        assert!(reply["_meta"].get(LIMITS_MEMBER).is_none());
+    }
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn guard_pinned_protocol_allows_inclusion_independently_of_credits_and_labels() {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = config(parent.path(), false);
+    c.mode = agent_adapter::Mode::LoginResource;
+    c.scripted_limits = false;
+    c.scripted_reader = Some(agent_adapter::guard::ScriptedReader {
+        now: scripted::GUARD_NOW,
+        version: "0.177.3",
+        read: || panic!("the pinned protocol must use the verified client"),
+    });
+    prepare(&c).unwrap();
+    let mut session = Session::new(c.clone());
+    let reader = session.enable_guard();
+    for credits in [false, true] {
+        for control in [false, true] {
+            let mut answer = guard_answer(1);
+            answer["paidUsage"]["inUse"] = json!(true);
+            let bucket = &mut answer["rateLimitsByLimitId"]["codex"];
+            bucket["credits"] =
+                json!({"hasCredits":credits,"unlimited":!credits,"balance":"private-marker"});
+            bucket["spendControlReached"] = json!(control);
+            bucket["rateLimitReachedType"] = json!("workspace_credits_depleted");
+            fs::write(
+                c.cwd.join("usage-limits.json"),
+                json!({"answer":answer}).to_string(),
+            )
+            .unwrap();
+            let arguments = json!({"levers":guard_levers(),"limits":guard_kept(1),"previous":null});
+            let result = reader.ask(arguments.as_object().unwrap()).await.unwrap();
+            let report = guard_report(&result);
+            assert_eq!(report["allow"], true);
+            assert_eq!(report["reason"], "within-levers");
+            assert_eq!(
+                report["paidUsage"],
+                json!({"possible":null,"inUse":null,"resetsAt":null})
+            );
+            assert_eq!(result["_meta"][LIMITS_MEMBER]["usageAllowed"], true);
+            assert!(result["_meta"][LIMITS_MEMBER].get("paidUsage").is_none());
+            assert!(!result.to_string().contains("private-marker"));
+        }
+    }
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn guard_uses_the_last_eight_complete_pairs_for_each_window() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false);
+    let mut wrapper = guard_wrapper(&c).await;
+    let mut levers = guard_levers();
+    levers["staleAfterMinutes"] = json!(1);
+    let mut reading = guard_answer(40);
+    reading.as_object_mut().unwrap().remove("paidUsage");
+    reading["rateLimitsByLimitId"]["codex"]["secondary"] =
+        json!({"usedPercent":88,"windowDurationMins":300,"resetsAt":4102444800_i64});
+    fs::write(
+        c.cwd.join("usage-limits.json"),
+        json!({"answer":reading}).to_string(),
+    )
+    .unwrap();
+    let empty = json!({"state":"unknown","windows":[]});
+    let first = guard_call(&mut wrapper, levers.clone(), empty.clone(), Value::Null).await;
+    let member = &first["_meta"][LIMITS_MEMBER];
+    let series = |pairs: Value| {
+        json!({"client":member["client"],"id":"codex/codex/300m",
+         "resetsAt":member["windows"][1]["resetsAt"],"pairs":pairs})
+    };
+    let worker = series(json!([[0, 11], [11, 13], [13, 16]]));
+    let mut other = worker.clone();
+    other["client"]["version"] = json!("other");
+    let mut reset = worker.clone();
+    reset["resetsAt"] = json!("2099-01-01T00:00:00Z");
+    let answer = wrapper
+        .call(
+            "guard",
+            json!({"levers":levers,"limits":empty,"previous":null,
+         "roleMargins":[worker,series(json!([[1,7],[7,8],[8,9]])),
+         series(json!([[1,12],[12,13]])),series(json!([[1,11],[11,13],[13,14]])),
+         series(json!([[0,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19]])),
+         series(json!([[0,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,17]])),
+         other,reset]}),
+        )
+        .await;
+    let _: rmcp::model::CallToolResult = serde_json::from_value(answer.clone()).unwrap();
+    assert_eq!(guard_report(&answer)["reason"], "warning");
+    let verdicts = &answer["structuredContent"]["roleMargins"];
+    for (i, held) in [true, false, false, false, false, true, false, false]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(verdicts[i]["hold"], held, "series {i}");
+        assert_eq!(verdicts[i]["discardLast"], i == 5);
+    }
+    assert!(!guard_report(&answer).to_string().contains("pairs"));
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn guard_hook_checks_crossings_against_the_fresh_read() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false);
+    let now = scripted::GUARD_NOW;
+    guard_read(&c, guard_answer(12), now);
+    let mut wrapper = guard_wrapper(&c).await;
+    let mut levers = guard_levers();
+    levers["staleAfterMinutes"] = json!(1);
+    let id = "codex/codex/15m";
+    for (epoch, expected) in [
+        (guard_timestamp(now + 60), false),
+        (guard_timestamp(now - 60), true),
+    ] {
+        let reply = wrapper
+            .call(
+                "guard",
+                json!({"levers":levers,"limits":guard_kept_at(now, 0),"previous":null,
+                    "roleMargins":[], "crossing":{"windows":[{"id":id,"resetsAt":epoch}]}}),
+            )
+            .await;
+        assert_eq!(
+            reply["_meta"][LIMITS_MEMBER]["windows"][0]["usedPercent"].as_f64(),
+            Some(12.0)
+        );
+        let report = guard_report(&reply);
+        assert_eq!(report["observedAt"], guard_timestamp(now));
+        assert_eq!(report["allow"], expected);
+        if !expected {
+            assert_eq!(report["window"]["id"], id);
+        }
+    }
     wrapper.close().await;
 }

@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "id": "requests-guarded-turn",
+      "case": "conventions/requests/guarded-turn/case.yaml",
+      "promises": [
+        "IMP-013",
+        "LGN-006",
+        "LGN-007",
+        "LGN-008",
+        "LGN-009",
+        "LGN-010"
+      ]
+    },
+    {
+      "id": "requests-role-margin",
+      "case": "conventions/requests/role-margin/case.yaml",
+      "promises": [
+        "IMP-013",
+        "LGN-006",
+        "LGN-007",
+        "LGN-008",
+        "LGN-009",
+        "LGN-010"
+      ]
+    }
+  ]
+}

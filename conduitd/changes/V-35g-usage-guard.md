@@ -1,0 +1,9 @@
+- Changed: the controller holds model work under IMP-013 when the login is unchecked or included usage is uncertain. It spends single-use permission only when dispatch is recorded (D-43).
+- Added: the shared guard checks each role before dispatch, preserves its measured margin across gaps and holds further starts on a recorded crossing (owner, 2026-12-16).
+- Changed: the guard rejects superseded readings, retains each crossing through restart, applies new levers immediately and settles unsent starts with their turn debit (D-43).
+- Changed: one guard decision checks the login’s durable evidence before model work. Record correction preserves denials and restores an unsent warning through the original dispatch settlement (D-43).
+- Changed: a crossing whose reset was unknown lets a later start ask, and holds until a reading of its window made after it reports a reset, then until that reset passes. A crossing that meets an earlier one is joined, never lost (D-43).
+- Changed: a turn’s reading on a measured login records its crossing before the login’s first ask (owner, 2026-12-16).
+- Changed: a rejected write never clears an earlier crossing (D-43).
+- Changed: a crossing that names no usage window holds without an ask, and its refusal says that no reported reset can end it (D-43).
+- Changed: the login’s guard ledger keeps only live epochs, each window’s latest reading and recent crossings (D-43).

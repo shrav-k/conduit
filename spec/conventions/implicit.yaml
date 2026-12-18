@@ -90,16 +90,54 @@
     An operation marked `startsModelWork: true` would start on an Agent, by a Hook firing or
     otherwise (an ordinary turn).
   then: >-
-    Preserve LGN-006 denials and failed dispatch checks. Override LGN-006 dispatch permission,
+    Preserve LGN-006 denials outside the included-usage profile below and preserve failed
+    dispatch checks. Override LGN-006 dispatch permission,
     including `allow: true`. On a login whose Type states no `guard` included usage is always
     uncertain, and this check also overrides the unchecked dispatch of LGN-006 and LGN-010.
     On spent or uncertain included usage (including `cannot-tell`), hold ordinary turns unless
     an approval signed under CNF-001 binds the subscription, amount and period under a
     verifiable, unspent, unexpired cap. Hold Hooks at or beyond the margin before exhaustion
     or on uncertainty regardless of approval.
+    For included billing with paid usage refused, unknowns held, one minute of freshness
+    and a default window refusal threshold, apply the included-usage profile. Require the
+    deciding ask's own limits to confirm included usage with exactly true, all windows
+    known, current and below refusal, initially 90 percent used. Require no paid signal.
+    Keep one private ledger per login, independent of record pruning. Keep each
+    observation by window, reset epoch or unknown, and harness sequence, including
+    its used percentage and ordinary-usage flag. An unknown reset or order holds.
+    Order by reset epoch and harness sequence. An older read never replaces newer
+    evidence. An intervening reading
+    of the same window invalidates an outstanding ask in that epoch even if the
+    reading gave no pair. A close must follow its dispatch, preserving the full
+    precision of the reported instant. Record a direct denial of ordinary usage
+    or observed paid use durably before reporting the hold, including a failed
+    ask's valid limits and a successful report alone. A conflict between views
+    of a window prevents a start and cannot hide a denial. Every start checks
+    the crossing. Keep each crossing against the reset epoch covering the
+    observation. An elapsed window cannot supply that epoch. Combining crossings
+    never loses or weakens one, in any order. While a write is
+    outstanding, keep the denial through record correction and block starts.
+    Only a fresh reading confirming inclusion in a later reset epoch for every
+    affected window can clear the hold. An epoch unknown when the crossing was
+    observed holds until a reading of that window made at or after its latest
+    crossing reports a reset still ahead; that reset then bounds the epoch. A
+    window's length never ends an unknown epoch, and a crossing that names no
+    window keeps holding. The login and controller apply the same
+    decision at ask, dispatch and recovery using the current levers and approved
+    role revision. Recovery requires a fresh ask even for a permission stored
+    before this profile existed.
+    The login package checks room for each role on every window. From three good pairs
+    require at least the largest increase of the last eight plus two percentage points
+    remaining. Use the approved Agent ID, revision, model, client version, window and
+    reset. Match the opening to the dispatched invocation and attempt and its own closing
+    reading. Count overlaps, late, reversed, missing and mismatched readings as gaps.
+    No gap replaces a pair or lowers the margin. A new revision starts at the default.
   observable: >-
     Before LGN-006 single-use selection exclude all spending holds. End each unavailable
-    under IMP-013, naming the failed check, without `properties.guard`, queue or debit.
+    under IMP-013, naming the failed check and any live deciding window, without
+    `properties.guard`, queue or debit. This includes a denying report in this profile.
+    Only the login's shared ask receives bounded pairs by opaque position. Apply its
+    answers per waiter. Hold on an absent or mismatched answer.
     Only the earliest remaining request whose dispatch-time check passes spends the use at
     dispatch. Only then give every later waiter `after-call` without its own dispatch-time
     check (LGN-006). Without dispatch keep the use unspent (LGN-010).

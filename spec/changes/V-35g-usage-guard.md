@@ -1,0 +1,4 @@
+- Changed: IMP-013 requires direct inclusion and room for the role on every window. The shared guard hook checks bounded pairs separately for each role (owner, 2026-12-16).
+- Changed: IMP-013 and LGN-010 order window evidence, keep crossings until a later reset epoch and restore unused permission on proved non-send (D-43).
+- Changed: IMP-013 orders the login’s evidence and requires a live deciding window. LGN-010 refreshes included-usage permissions on recovery (D-43).
+- Changed: IMP-013 holds a crossing whose reset was unknown until a later reading of its window reports a reset, then until that reset passes. Combining crossings never loses one (D-43).

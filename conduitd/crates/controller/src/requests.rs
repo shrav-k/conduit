@@ -208,6 +208,12 @@ fn guard_reply(c: &Context, v: &Value, reply: &mut Value) {
     }
 }
 
+/// A dispatch has one delivery reservation, including when the only
+/// reserved items are guard permission and the opening measurement.
+pub fn dispatch_reserved(v: &Value) -> bool {
+    v.get("debit").is_some() || v.get("singleUse").is_some() || v.get("margin_start").is_some()
+}
+
 fn record_dispatch(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -263,6 +269,7 @@ fn record_dispatch(
         data["guardWarning"] = warning.clone();
     }
     record(t, a, c, "invocation-dispatched", data)?;
+    crate::guard::spend(&mut t.state, i, &a.evidence.time);
     if warning.is_some() {
         t.state.invocations[i]["guard_warning_dispatched"] = json!(true);
     }
@@ -540,6 +547,13 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
             continue;
         }
         if let Some(mut value) = value {
+            if op == c.qualified("guard-hook.v1")
+                && let Some(fields) = value.as_object_mut()
+            {
+                // Positions and pairs are private to the login and this ask.
+                fields.remove("roleMargins");
+                fields.remove("crossing");
+            }
             // Implementation selections, contract digests, pending inspection evidence and
             // unknown settings stay in the reply and its retained repeats.
             if setting == "outputs" && op == c.qualified("inspect.v1") {
@@ -2481,6 +2495,9 @@ fn invoke_inner(
     invocation["named_subject"] = json!(subject);
     if contract["spec"]["startsModelWork"] == true && crate::login_resource::id(&target).is_some() {
         invocation["login_request_record"] = json!(access_record_id);
+        if let Some(path) = access::object_by_id(&t.state, &route["conduit"]) {
+            invocation["grant_revision"] = path["revision"].clone();
+        }
     }
     if ["open.v1", "close.v1"]
         .iter()
@@ -2759,7 +2776,7 @@ pub(crate) fn refuse_revoked_client(
     // still attribute the original debit, even after client removal.
     let mut route = json!({"invocation":v["id"],"attempt":v["attempt"],
         "operation":v["operation"],"identityStatus":"not-established","dispatched":false});
-    if v.get("debit").is_some() {
+    if dispatch_reserved(&v) {
         route = recorded_route(&v);
         route["identityStatus"] = json!("not-established");
         route["dispatched"] = json!(false);
@@ -2785,8 +2802,10 @@ pub(crate) fn dispatch_waiting(
     }
     let v = &mut t.state.invocations[i];
     v.as_object_mut().unwrap().remove("guard_wait");
-    v.as_object_mut().unwrap().remove("guard_tool");
     v.as_object_mut().unwrap().remove("discovery");
+    if v["plain"] == true {
+        v.as_object_mut().unwrap().remove("guard_tool");
+    }
     if v["plain"] != true {
         v["discovery"] = json!("pending");
     }
@@ -2825,6 +2844,55 @@ pub(crate) fn reject_waiting(
         Some(json!([{"ruleId":"LGN-006","level":"error","message":{"text":message}}])),
     )?;
     end_waiting(t, i)
+}
+
+/// IMP-013 excludes a request before selection. There is no LGN-006 guard
+/// diagnostic on this path, even when the login returned an allowing report.
+pub(crate) fn spending_hold(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    check: &str,
+) -> Result<()> {
+    let v = t.state.invocations[i].clone();
+    let mut route = recorded_route(&v);
+    route["dispatched"] = json!(false);
+    // D-06: a crossing that names no usage window has no reset to observe,
+    // so no check can end it (IMP-013).
+    let remedy = match crate::login_resource::id(&v["held_target"])
+        .and_then(Value::as_str)
+        .and_then(|login| crate::guard::crossing(&t.state, login))
+    {
+        Some(crossing)
+            if crossing["windows"]
+                .as_array()
+                .is_some_and(|w| w.iter().any(|w| w["id"].is_null())) =>
+        {
+            "The crossing names no usage window, so no reported reset can end this hold."
+        }
+        Some(_) => "Further starts are held until the client confirms a later reset epoch.",
+        None => "Retry after a fresh guard check can confirm included usage.",
+    };
+    let message = format!(
+        "Model work is unavailable under IMP-013 because {check}. The controller did not dispatch or queue the call. {remedy}"
+    );
+    reject_diagnostics(
+        t,
+        a,
+        c,
+        &route,
+        "unavailable",
+        "IMP-013",
+        Some(&v["id"]),
+        None,
+        Some(json!([{"ruleId":"IMP-013","level":"error","message":{"text":message}}])),
+    )?;
+    if v.get("guard_wait").is_some() || v["discovery"] == "pending" {
+        fault_reply(t, &v)?;
+    }
+    restore_or_remove_invocation(&mut t.state, i, &v);
+    Ok(())
 }
 
 /// End a LGN-006 hold with the same identity whether it arrived now or waited.
@@ -3030,6 +3098,7 @@ pub(crate) fn finish(
             }
         }
     }
+    v.as_object_mut().unwrap().remove("margin_start");
     v.as_object_mut().unwrap().remove("hook_input");
     if let Some(w) = v.get_mut("sign_in_wait").and_then(Value::as_object_mut) {
         w.remove("url");
@@ -3179,12 +3248,16 @@ pub(crate) fn complete(
         return Ok(());
     }
     if matches!(completion, Completion::NotSent) {
-        if v.get("debit").is_some() || v.get("guard_selection").is_some() {
+        if dispatch_reserved(&v)
+            || v.get("guard_selection").is_some()
+            || t.state.guard_asks.values().any(|ask| ask.invocation == id)
+        {
             let mut a = Allocation {
                 evidence,
                 cursor: 0,
             };
-            return record_fault_unavailable(t, &mut a, c, i, UnsentDispatch::NotSent);
+            record_fault_unavailable(t, &mut a, c, i, UnsentDispatch::NotSent)?;
+            return crate::guard_ask::settle(t, evidence, c);
         }
         // Unbounded calls retain their existing missing-result behavior.
         completion = Completion::Missing;
@@ -3217,6 +3290,10 @@ pub(crate) fn complete(
             crate::guard::Report::take(&completion, &v, c),
         )
     };
+    let asked = guard
+        .as_ref()
+        .map(|_| v["held_target"]["id"].as_str().unwrap().to_owned());
+    let measured = v.get("margin_start").map(|_| v.clone());
     complete_call(t, evidence, c, i, v, completion)?;
     if let Some(usage) = usage {
         crate::usage::record_end(t, c, first_record, id, usage);
@@ -3226,6 +3303,16 @@ pub(crate) fn complete(
     }
     if let Some(limits) = limits {
         limits.record_end(t, c, first_record, id);
+    }
+    if let Some(login) = asked {
+        crate::guard::observe_report(&mut t.state, &login, id);
+    }
+    if let Some(turn) = measured
+        && let Some(end) = t.records[first_record..]
+            .iter()
+            .find(|r| r["type"] == "invocation-ended" && r["data"]["invocation"] == id)
+    {
+        crate::guard::close(&mut t.state, &turn, end);
     }
     crate::guard_ask::settle(t, evidence, c)
 }
@@ -3497,7 +3584,7 @@ fn complete_call(
     crate::lifecycle::child_ended(t, &mut a, c, i)
 }
 
-fn recorded_route(v: &Value) -> Value {
+pub(crate) fn recorded_route(v: &Value) -> Value {
     let mut route = json!({"target":v["target"],"caller":v["caller"],"consumer":v["sender"],
         "conduit":v["conduit"],"operation":v["operation"],"serving":v["serving"],
         "invocation":v["id"],"attempt":v["attempt"],"idempotencyKey":v["key"],"causedBy":v["causedBy"]});
@@ -3626,7 +3713,7 @@ fn reject_unsent(
 ) -> Result<Value> {
     let v = t.state.invocations[i].clone();
     let mut route = recorded_route(&v);
-    if v.get("guard_wait").is_some() {
+    if v.get("guard_wait").is_some() || dispatch_reserved(&v) {
         route["dispatched"] = json!(false);
     }
     crate::assignment::unsent(&mut t.state, &v, &mut route)?;
@@ -3721,6 +3808,14 @@ fn fault_reply(t: &mut Transition, invocation: &Value) -> Result<()> {
 fn restore_or_remove_invocation(state: &mut State, i: usize, v: &Value) -> Option<usize> {
     if let Some(previous) = v.get("previous") {
         let invocation = &mut state.invocations[i];
+        for name in [
+            "guard_tool",
+            "guard_wait",
+            "grant_revision",
+            "guard_invocation",
+        ] {
+            invocation.as_object_mut().unwrap().remove(name);
+        }
         invocation["state"] = previous["state"].clone();
         if let Some(retained) = previous.get("retained") {
             invocation["retained"] = retained.clone();
@@ -3758,6 +3853,7 @@ fn restore_or_remove_invocation(state: &mut State, i: usize, v: &Value) -> Optio
                 fields.remove(name);
             }
         }
+        fields.remove("margin_start");
         fields.remove("debit");
         fields.remove("singleUse");
         fields.remove("dispatchConfirmed");
@@ -3815,6 +3911,9 @@ fn complete_discovery(
         );
     }
     if has_extension && !retired {
+        if crate::guard_ask::hold_after_discovery(t, a, c, i)? {
+            return Ok(());
+        }
         t.state.invocations[i]["discovery"] = json!("read");
         if v["hook"] == true {
             record_hook_dispatch(t, a, c, v)?;
@@ -4047,7 +4146,7 @@ pub(crate) fn cancel_with_allocation(
         .to_owned();
     let in_adapter = handed(&t.state.invocations[i]);
     if !in_adapter
-        && t.state.invocations[i].get("debit").is_some()
+        && dispatch_reserved(&t.state.invocations[i])
         && t.state.invocations[i]["dispatchConfirmed"] != true
     {
         return record_fault_unavailable(

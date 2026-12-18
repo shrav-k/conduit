@@ -6,7 +6,7 @@ const CHECKS: &str =
 const REPORT: &str =
     include_str!("../tests/fixtures/cases/conventions/requests/guard-report-kept/case.yaml");
 
-fn guarded() -> packages::Project {
+pub(super) fn guarded() -> packages::Project {
     project(
         include_str!("../../../../conformance/language/contracts/guard-shape/conduit.json"),
         include_str!("../../../../conformance/language/contracts/guard-shape/valid-documents.json"),
@@ -575,11 +575,12 @@ fn guard_control_pair_refused_before_dispatch() {
     assert_eq!(repeated.state.invocations, sent.state.invocations);
 }
 
-fn report_one() -> Value {
+pub(super) fn report_one() -> Value {
     let case: Value = serde_json::from_str(REPORT).unwrap();
     let mut report =
         case["steps"][17]["input"]["completion"]["result"]["structuredContent"]["guard"].clone();
     report["observedAt"] = json!("2026-11-21T12:00:00Z");
+    report["paidUsage"] = json!({"possible":false,"inUse":false,"resetsAt":null});
     report
 }
 
@@ -897,6 +898,7 @@ fn guard_report_ended_early() {
     newer["observedAt"] = json!("2026-11-21T13:03:00Z");
     s.keep("2026-11-21T13:03:00Z", &newer, Some(limits_member()));
     assert_eq!(s.login_status("2026-11-21T13:03:00Z")["state"], "current");
+    let mut config = subject(&s.state, "Resource", "login")["config"].clone();
     for (outcome, supplied) in [("failed", true), ("unknown", true), ("succeeded", false)] {
         let mut args = json!({"revision":subject(&s.state,"Resource","login")["revision"]});
         if supplied {
@@ -915,10 +917,11 @@ fn guard_report_ended_early() {
             assert_eq!(reconciled.reply["isError"], false);
             assert_eq!(s.login_status("2026-11-21T13:03:11Z")["state"], "current");
         }
+        assert_eq!(subject(&s.state, "Resource", "login")["config"], config);
     }
-    let config = subject(&s.state, "Resource", "login")["config"].clone();
     let args = json!({"revision":subject(&s.state,"Resource","login")["revision"],
         "levers":{"billing":"included","paidUsage":"allow","whenUnknown":"allow"}});
+    config["guard"] = args["levers"].clone();
     let id = s.dispatch("2026-11-21T13:04:00Z", "tune-login.set-guard.v1", args);
     let t = s.finish(&id, "2026-11-21T13:04:00Z", result("succeeded", json!({})));
     assert!(t.external_intents.is_empty());
@@ -940,7 +943,7 @@ fn guard_report_ended_early() {
     // REV-007: retirement itself and a success after retirement store no levers.
     s.keep("2026-11-21T13:08:00Z", &r1, None);
     let args = json!({"revision":subject(&s.state,"Resource","login")["revision"],
-        "levers":{"billing":"included","paidUsage":"allow","whenUnknown":"allow"}});
+        "levers":{"billing":"included","paidUsage":"refuse","whenUnknown":"hold"}});
     let id = s.dispatch("2026-11-21T13:08:00Z", "tune-login.set-guard.v1", args);
     s.state
         .objects
@@ -950,6 +953,7 @@ fn guard_report_ended_early() {
     let before = report_map(&s.state);
     s.finish(&id, "2026-11-21T13:08:01Z", result("succeeded", json!({})));
     assert_eq!(report_map(&s.state), before);
+    assert_eq!(subject(&s.state, "Resource", "login")["config"], config);
 }
 
 #[test]
@@ -1615,12 +1619,7 @@ fn guard_ask_started_once_for_waiting_calls() {
 #[test]
 fn guard_single_use_report_spent_once() {
     let time = "2026-11-21T13:01:00Z";
-    let case: Value = serde_json::from_str(include_str!(
-        "../tests/fixtures/cases/conventions/requests/guard-single-use/case.yaml"
-    ))
-    .unwrap();
-    let r3 =
-        case["steps"][18]["input"]["completion"]["result"]["structuredContent"]["guard"].clone();
+    let r3 = single_use_report();
     assert_eq!(r3["singleUse"], true);
     let mut s = GuardScenario::new(guarded());
     let (a, k) = waiting(&s.guard_call(time, "call-a.turn.v1"));
@@ -1643,6 +1642,7 @@ fn guard_single_use_report_spent_once() {
         "LGN-006"
     );
     assert_eq!(s.login_status(time)["ended"], "single-use");
+    s.finish(&b, time, json!({"isError":false,"content":[]}));
     s.keep("2026-11-21T13:02:00Z", &r3, None);
     let t = s.guard_call("2026-11-21T13:02:10Z", "call-b.turn.v1");
     assert!(t.reply["hook"].is_null());
@@ -2016,7 +2016,7 @@ fn guard_levers_changed_while_asking() {
         );
         assert_eq!(
             t.external_intents[0]["call"]["params"]["arguments"]["levers"],
-            json!({"billing":"included","paidUsage":"refuse","whenUnknown":"hold"})
+            json!({"billing":"included","paidUsage":"allow","whenUnknown":"allow"})
         );
         let record = t
             .records
@@ -2320,6 +2320,13 @@ fn refusing_report() -> Value {
 }
 
 fn single_use_report() -> Value {
+    let mut report = warning_report();
+    report["singleUse"] = json!(true);
+    report["validForSeconds"] = json!(0);
+    report
+}
+
+fn uncertain_report() -> Value {
     let case: Value = serde_json::from_str(include_str!(
         "../tests/fixtures/cases/conventions/requests/guard-single-use/case.yaml"
     ))
@@ -3004,7 +3011,7 @@ fn warning_report() -> Value {
     case["steps"][21]["input"]["completion"]["result"]["structuredContent"]["guard"].clone()
 }
 
-fn discovered_guarded() -> packages::Project {
+pub(super) fn discovered_guarded() -> packages::Project {
     let mut p = guarded();
     document_mut(&mut p, "shared-agent.v1")["spec"]["implementation"] =
         json!({"#turn.v1":"#agent","#status.v1":"#agent"});
@@ -3156,11 +3163,6 @@ fn guard_warning_on_a_single_use_report() {
         s.discover_ask(&k, time);
         let r3 = single_use_report();
         let t = s.finish(&k, time, result("succeeded", json!({"guard":r3})));
-        assert_eq!(
-            hold_reply(&t, &b)["structuredContent"]["diagnostics"][0]["properties"]["guard"]["lifts"],
-            "after-call"
-        );
-        assert!(hold_reply(&t, &b)["_meta"].get(GUARD_KEY).is_none());
         assert!(
             t.records
                 .iter()
@@ -3177,14 +3179,36 @@ fn guard_warning_on_a_single_use_report() {
         } else {
             t
         };
+        // A discovered worker owns a provisional single-use selection.
+        // Only its durable delivery settlement releases dependent holds.
+        let delivery;
+        let settled = if discover {
+            assert!(t.request_replies.iter().all(|r| r.invocation != b));
+            delivery = RecordFault::delivery(
+                s.evidence("2026-11-21T13:01:11Z"),
+                a.clone(),
+                1,
+                Delivery::Confirmed,
+            )
+            .step(s.state.clone(), &s.c)
+            .unwrap();
+            assert_eq!(delivery.reply["confirmed"], true);
+            s.state = delivery.state.clone();
+            &delivery
+        } else {
+            &t
+        };
+        assert_eq!(
+            hold_reply(settled, &b)["structuredContent"]["diagnostics"][0]["properties"]["guard"]["lifts"],
+            "after-call"
+        );
+        assert!(hold_reply(settled, &b)["_meta"].get(GUARD_KEY).is_none());
         let w = dispatch_warning(&t, &a).clone();
         assert_warning(&s, &w, &r3, json!(k));
         let text = w["message"]["text"].as_str().unwrap();
         for word in [
-            "never-observed",
-            "`limits` is `unknown`",
-            "/guard/whenUnknown",
-            "one-trial",
+            "/guard/warnAt",
+            "85",
             "allowed this call alone",
             "is spent",
             "new ask",
@@ -3377,10 +3401,18 @@ fn guard_warned_call_is_sent_as_without_the_guard() {
                 }
             }
             let mut s = GuardScenario::new(p);
-            if let Some(report) = report {
-                s.keep("2026-11-21T13:02:00Z", &report, None);
+            if let Some(report) = &report {
+                s.keep("2026-11-21T13:02:00Z", report, None);
             }
             let t = s.guard_call("2026-11-21T13:02:10Z", "call-a.turn.v1");
+            if report.is_none() {
+                assert!(t.external_intents.is_empty());
+                assert_eq!(
+                    t.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+                    "IMP-013"
+                );
+                continue;
+            }
             let a = t.reply["invocation"].as_str().unwrap().to_owned();
             let mut intents = t.external_intents;
             if discover {
@@ -3585,15 +3617,7 @@ fn guard_refusal_fixes_preserve_root_login_notice_facts() {
     let source = include_str!(
         "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
     );
-    let p = project(
-        include_str!(
-            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/conduit.json"
-        ),
-        include_str!(
-            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/documents.json"
-        ),
-    );
-    let (state, c, captures) = run_case(source, p, 20);
+    let (state, c, captures) = crate::login_resource_tests::included_case(source, guarded(), 20);
     for kind in ["invoke", "access"] {
         let mut s = GuardScenario {
             state: state.clone(),
@@ -3626,4 +3650,1133 @@ fn guard_refusal_fixes_preserve_root_login_notice_facts() {
             }
         }
     }
+}
+
+#[test]
+fn uncertain_permission_never_spends_a_single_use() {
+    let time = "2026-11-21T13:01:00Z";
+    let mut reports = vec![uncertain_report()];
+    for (key, value) in [("inUse", json!(true)), ("resetsAt", json!(time))] {
+        let mut report = single_use_report();
+        report["paidUsage"][key] = value;
+        reports.push(report);
+    }
+    for report in reports {
+        let mut s = GuardScenario::new(guarded());
+        let (a, ask) = waiting(&s.guard_call(time, "call-a.turn.v1"));
+        let (b, other) = waiting(&s.guard_call(time, "call-b.turn.v1"));
+        assert_eq!(ask, other);
+        s.discover_ask(&ask, time);
+        let t = s.finish(&ask, time, result("succeeded", json!({"guard":report})));
+        assert!(t.external_intents.is_empty());
+        for id in [&a, &b] {
+            let d = &hold_reply(&t, id)["structuredContent"]["diagnostics"][0];
+            assert_eq!(d["ruleId"], "IMP-013");
+            assert!(d["properties"].get("guard").is_none());
+        }
+        assert_eq!(s.login_status(time)["state"], "current");
+        let again = s.guard_call(time, "call-a.turn.v1");
+        assert_eq!(
+            again.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+            "IMP-013"
+        );
+        assert!(again.external_intents.is_empty());
+        assert_eq!(s.login_status(time)["state"], "current");
+    }
+}
+
+#[test]
+fn guard_single_use_waits_for_actual_discovery_dispatch() {
+    let time = "2026-11-21T13:01:00Z";
+    let mut s = GuardScenario::new(discovered_guarded());
+    let (a, k) = waiting(&s.guard_call(time, "call-a.turn.v1"));
+    let (b, _) = waiting(&s.guard_call(time, "call-b.turn.v1"));
+    s.discover_ask(&k, time);
+    let t = s.finish(
+        &k,
+        time,
+        result("succeeded", json!({"guard":single_use_report()})),
+    );
+    assert_eq!(dispatched_ids(&t), vec![json!(a)]);
+    assert!(t.request_replies.iter().all(|r| r.invocation != b));
+    assert_eq!(s.login_status(time)["state"], "current");
+    let t = s.finish(&a, time, json!({"capabilities":{}}));
+    assert_eq!(dispatched_ids(&t), vec![json!(b)]);
+    assert_eq!(s.login_status(time)["state"], "current");
+    let t = s.discover_ask(&b, time);
+    assert_eq!(dispatch_warning(&t, &b)["ruleId"], "LGN-006");
+    assert_eq!(s.login_status(time)["ended"], "single-use");
+}
+
+#[test]
+fn later_waiter_gets_after_call_even_if_its_grant_closed() {
+    let time = "2026-11-21T13:01:00Z";
+    let mut s = GuardScenario::new(guarded());
+    let (a, k) = waiting(&s.guard_call(time, "call-a.turn.v1"));
+    let (b, _) = waiting(&s.guard_call(time, "call-b.turn.v1"));
+    s.call(time, "access.close.v1", json!({"conduit":"call-b"}));
+    s.discover_ask(&k, time);
+    let t = s.finish(
+        &k,
+        time,
+        result("succeeded", json!({"guard":single_use_report()})),
+    );
+    assert_eq!(dispatched_ids(&t), vec![json!(a)]);
+    assert_eq!(
+        hold_reply(&t, &b)["structuredContent"]["diagnostics"][0]["properties"]["guard"]["lifts"],
+        "after-call"
+    );
+}
+
+#[test]
+fn guard_rechecks_grant_and_all_resets_at_discovery() {
+    for expired in [false, true] {
+        let time = "2026-11-21T13:01:00Z";
+        let mut s = GuardScenario::new(discovered_guarded());
+        let mut limits = limits_member();
+        limits["observedAt"] = json!(time);
+        limits["windows"][0]["resetsAt"] = json!("2026-11-21T13:01:01Z");
+        s.keep(time, &single_use_report(), Some(limits));
+        let t = s.guard_call(time, "call-a.turn.v1");
+        let call = t.reply["invocation"].as_str().unwrap();
+        if !expired {
+            let path = s
+                .state
+                .objects
+                .iter_mut()
+                .find(|o| o["kind"] == "Conduit" && o["name"] == "call-a")
+                .unwrap();
+            path["revision"] = json!("replaced-grant");
+        }
+        let answer = s.discover_ask(
+            call,
+            if expired {
+                "2026-11-21T13:01:01Z"
+            } else {
+                time
+            },
+        );
+        assert!(answer.external_intents.is_empty());
+        let d = &answer.reply["structuredContent"]["diagnostics"][0];
+        assert_eq!(
+            d["ruleId"],
+            if expired { "IMP-013" } else { "LGN-006" },
+            "{d}"
+        );
+        assert!(d["properties"].get("guard").is_none());
+        assert_eq!(s.login_status(time)["state"], "current");
+    }
+}
+
+#[test]
+fn guard_warning_waits_for_existing_work_and_never_resumes_itself() {
+    let mut s = GuardScenario::new(guarded());
+    let time = "2026-11-21T13:01:00Z";
+    s.keep(time, &report_one(), None);
+    let running = s.dispatch(time, "call-a.turn.v1", json!({}));
+    s.keep(time, &single_use_report(), None);
+    let held = s.guard_call(time, "call-b.turn.v1");
+    assert_eq!(
+        held.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "IMP-013"
+    );
+    assert!(held.external_intents.is_empty());
+    assert_eq!(s.login_status(time)["state"], "current");
+    let ended = s.finish(&running, time, json!({"isError":false,"content":[]}));
+    assert!(ended.external_intents.is_empty());
+    let fresh = s.guard_call(time, "call-b.turn.v1");
+    assert_eq!(
+        dispatched_ids(&fresh),
+        vec![fresh.reply["invocation"].clone()]
+    );
+    assert_eq!(s.login_status(time)["ended"], "single-use");
+}
+
+const START: &str = "2026-11-21T13:01:00Z";
+const CLOSE: &str = "2026-11-21T13:01:10Z";
+const LIMIT_KEY: &str = "io.github.shrav-k.conduit/limits";
+
+fn margin_scenario() -> GuardScenario {
+    measured(guarded())
+}
+
+fn measured(mut p: packages::Project) -> GuardScenario {
+    document_mut(&mut p, "login-holder.v1")["spec"]["records"] =
+        json!({"inputs":true,"outputs":true});
+    let levers = &mut document_mut(&mut p, "login-holder")["spec"]["config"]["guard"];
+    levers["staleAfterMinutes"] = json!(1);
+    levers["windows"] = json!({"default":{"warnAt":80,"refuseAt":90}});
+    document_mut(&mut p, "shared-agent.v1")["spec"]["schema"]["properties"]["model"] =
+        json!({"type":"string"});
+    document_mut(&mut p, "worker")["spec"]["config"]["model"] = json!("example-model");
+    GuardScenario::new(p)
+}
+
+fn reading(time: &str, used: u32) -> Value {
+    json!({"client":{"name":"example-client","version":"1"},"method":"example-read",
+        "observedAt":time,"usageAllowed":true,"windows":[{"id":"example/all/300m",
+        "windowMinutes":300,"usedPercent":used,"resetsAt":"2026-11-21T14:00:00Z","state":"allowed","scope":null}]})
+}
+
+fn margin_result(read: Value, answers: Value) -> Value {
+    let mut r = report_one();
+    r["source"]["client"] = read["client"].clone();
+    r["observedAt"] = read["observedAt"].clone();
+    r["paidUsage"] = json!({"possible":null,"inUse":null,"resetsAt":null});
+    let mut response = result("succeeded", json!({"guard":r,"roleMargins":answers}));
+    response["_meta"][LIMIT_KEY] = read;
+    response
+}
+
+fn closing(read: Value) -> Value {
+    let mut response = json!({"isError":false,"content":[]});
+    response["_meta"][LIMIT_KEY] = read;
+    response
+}
+
+fn private_margins(s: &GuardScenario) -> Value {
+    let login = subject(&s.state, "Resource", "login")["id"]
+        .as_str()
+        .unwrap();
+    serde_json::to_value(&s.state.guard_reports[login]).unwrap()["margins"].clone()
+}
+
+fn margin_ask(s: &mut GuardScenario, time: &str, tool: &str) -> (String, String, Value) {
+    let (turn, ask) = waiting(&s.guard_call(time, tool));
+    let dispatch = s.discover_ask(&ask, time);
+    let rows = dispatch.external_intents[0]["call"]["params"]["arguments"]["roleMargins"].clone();
+    assert!(rows.is_array());
+    (turn, ask, rows)
+}
+
+fn first_turn(s: &mut GuardScenario) -> String {
+    let (id, ask, rows) = margin_ask(s, START, "call-a.turn.v1");
+    assert_eq!(rows, json!([]));
+    let sent = s.finish(&ask, START, margin_result(reading(START, 10), json!([])));
+    assert_eq!(dispatched_ids(&sent), vec![json!(id)]);
+    id
+}
+
+#[test]
+fn guard_margin_requires_the_deciding_read_and_every_current_window() {
+    let mut s = margin_scenario();
+    let (id, ask, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+    let before = s.state.clone();
+    for case in [
+        "missing",
+        "absent",
+        "null",
+        "denial",
+        "stale",
+        "future",
+        "reset",
+        "omitted",
+        "scope",
+        "empty",
+        "client",
+        "answer",
+        "paid",
+        "changed",
+        "threshold",
+    ] {
+        s.state = before.clone();
+        let mut reply = margin_result(reading(START, 10), json!([]));
+        let read = &mut reply["_meta"][LIMIT_KEY];
+        match case {
+            "changed" => {
+                s.state
+                    .objects
+                    .iter_mut()
+                    .find(|o| o["kind"] == "Agent" && o["name"] == "a")
+                    .unwrap()["revision"] = json!("replaced");
+            }
+            "threshold" => {
+                let r = &mut reply["structuredContent"]["guard"];
+                r["allow"] = json!(false);
+                r["reason"] = json!("threshold");
+                r["lever"] = json!({"pointer":"/guard/windows/default/refuseAt","value":90});
+                r["window"] = json!({"id":"example/all/300m","usedPercent":90,"resetsAt":"2026-11-21T14:00:00Z"});
+                r["lifts"] = json!("at-time");
+            }
+            "missing" => {
+                reply["_meta"].as_object_mut().unwrap().remove(LIMIT_KEY);
+            }
+            "absent" => {
+                read.as_object_mut().unwrap().remove("usageAllowed");
+            }
+            "null" => read["usageAllowed"] = Value::Null,
+            "denial" => read["usageAllowed"] = json!(false),
+            "stale" | "future" => {
+                let time = if case == "stale" {
+                    "2026-11-21T13:00:00Z"
+                } else {
+                    CLOSE
+                };
+                read["observedAt"] = json!(time);
+                reply["structuredContent"]["guard"]["observedAt"] = json!(time);
+            }
+            "reset" => read["windows"][0]["resetsAt"] = json!(START),
+            "omitted" => read["windowsOmitted"] = json!(1),
+            "scope" => read["windows"][0]["scope"] = json!("unknown"),
+            "empty" => {
+                read["windows"] = json!([]);
+                read["noWindows"] = json!("no-event");
+            }
+            "client" => read["client"]["version"] = json!("other"),
+            "answer" => {
+                reply["structuredContent"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("roleMargins");
+            }
+            "paid" => read["paidUsage"] = json!({"possible":null,"inUse":true,"resetsAt":null}),
+            _ => unreachable!(),
+        }
+        let end = s.finish(&ask, START, reply);
+        assert!(end.external_intents.is_empty(), "{case}");
+        let d = &hold_reply(&end, &id)["structuredContent"]["diagnostics"][0];
+        assert_eq!(d["ruleId"], "IMP-013", "{case}");
+        if case == "reset" {
+            assert!(
+                !d["message"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("example/all/300m")
+            );
+        }
+        if matches!(case, "scope" | "threshold") {
+            assert!(
+                d["message"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("example/all/300m")
+            );
+        }
+    }
+}
+
+#[test]
+fn guard_margin_excludes_bad_pairs_and_preserves_the_peak() {
+    let mut s = margin_scenario();
+    let id = first_turn(&mut s);
+    let before = s.state.clone();
+    for case in [
+        "missing",
+        "overlap",
+        "attempt",
+        "invocation",
+        "late",
+        "early",
+        "future",
+        "version",
+        "model",
+        "revision",
+        "window",
+        "reset",
+        "null",
+        "gap",
+    ] {
+        s.state = before.clone();
+        let mut read = reading(CLOSE, 21);
+        let v = s
+            .state
+            .invocations
+            .iter_mut()
+            .find(|v| v["id"] == id)
+            .unwrap();
+        match case {
+            "missing" => read = Value::Null,
+            "overlap" => {
+                s.dispatch(START, "call-b.turn.v1", json!({}));
+            }
+            "attempt" => v["margin_start"]["attempt"] = json!(2),
+            "invocation" => v["margin_start"]["invocation"] = json!("other"),
+            "late" => read["observedAt"] = json!(START),
+            "early" => {
+                v["margin_start"]["time"] = json!(CLOSE);
+                read["observedAt"] = json!(START);
+            }
+            "future" => read["observedAt"] = json!("2026-11-21T13:01:11Z"),
+            "version" => read["client"]["version"] = json!("2"),
+            "model" => v["held_target"]["config"]["model"] = json!("other"),
+            "revision" => v["held_target"]["revision"] = json!("other"),
+            "window" => read["windows"][0]["id"] = json!("example/all/15m"),
+            "reset" => read["windows"][0]["resetsAt"] = json!("2026-11-21T15:00:00Z"),
+            "null" => read["windows"][0]["usedPercent"] = Value::Null,
+            "gap" => read["usageAllowed"] = Value::Null,
+            _ => unreachable!(),
+        }
+        let finished = if case == "late" {
+            "2026-11-21T13:02:00Z"
+        } else {
+            CLOSE
+        };
+        s.finish(&id, finished, closing(read));
+        let m = private_margins(&s);
+        assert_eq!(m["gaps"], if case == "overlap" { 2 } else { 1 }, "{case}");
+        assert_eq!(m["rows"], json!([]), "{case}");
+        assert_eq!(
+            s.finish(&id, finished, closing(reading(CLOSE, 22))).reply["ignored"],
+            true
+        );
+        assert_eq!(private_margins(&s), m);
+    }
+    // The first closing read is missing. Reuse cannot attribute the combined
+    // increase to the next turn, even if that turn reports complete limits.
+    s.state = before.clone();
+    s.finish(&id, CLOSE, json!({"isError":false,"content":[]}));
+    let next = s.dispatch(CLOSE, "call-a.turn.v1", json!({}));
+    s.finish(&next, CLOSE, closing(reading(CLOSE, 21)));
+    assert_eq!(private_margins(&s)["gaps"], 2);
+    assert_eq!(private_margins(&s)["rows"], json!([]));
+
+    s.state = before;
+    s.finish(&id, CLOSE, closing(reading(CLOSE, 21)));
+    let complete = s.state.clone();
+    let (turn, ask, _) = margin_ask(&mut s, CLOSE, "call-a.turn.v1");
+    let mut other = reading(CLOSE, 10);
+    other["windows"][0]["id"] = json!("example/all/15m");
+    other["windows"][0]["windowMinutes"] = json!(15);
+    let held = s.finish(
+        &ask,
+        CLOSE,
+        margin_result(other, json!([{"hold":false,"discardLast":false}])),
+    );
+    assert!(held.external_intents.is_empty());
+    let d = &hold_reply(&held, &turn)["structuredContent"]["diagnostics"][0];
+    assert_eq!(d["ruleId"], "IMP-013");
+    assert!(
+        d["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("example/all/300m")
+    );
+    s.state = complete;
+    for (start, stop, discard) in [
+        (21, 23, false),
+        (23, 26, false),
+        (26, 25, false),
+        (25, 27, true),
+    ] {
+        let (id, ask, rows) = margin_ask(&mut s, CLOSE, "call-a.turn.v1");
+        assert_eq!(rows[0]["pairs"][0], json!([10, 21]));
+        s.finish(
+            &ask,
+            CLOSE,
+            margin_result(
+                reading(CLOSE, start),
+                json!([{"hold":false,"discardLast":discard}]),
+            ),
+        );
+        s.finish(&id, CLOSE, closing(reading(CLOSE, stop)));
+    }
+    let m = private_margins(&s);
+    assert_eq!(m["gaps"], 1);
+    assert_eq!(
+        m["rows"][0]["window"]["pairs"],
+        json!([[10, 21], [21, 23], [23, 26], [25, 27]])
+    );
+}
+
+#[test]
+fn guard_margin_binds_shared_answers_to_the_approved_role() {
+    let mut s = margin_scenario();
+    let id = first_turn(&mut s);
+    s.finish(&id, CLOSE, closing(reading(CLOSE, 21)));
+    let (a, ask, _) = margin_ask(&mut s, CLOSE, "call-a.turn.v1");
+    let (b, _) = waiting(&s.guard_call(CLOSE, "call-b.turn.v1"));
+    let t = s.finish(
+        &ask,
+        CLOSE,
+        margin_result(
+            reading(CLOSE, 88),
+            json!([{"hold":true,"discardLast":false}]),
+        ),
+    );
+    assert_eq!(dispatched_ids(&t), vec![json!(b)]);
+    let d = &hold_reply(&t, &a)["structuredContent"]["diagnostics"][0];
+    assert_eq!(d["ruleId"], "IMP-013");
+    assert!(
+        d["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("example/all/300m")
+    );
+    assert!(!s.login_status(CLOSE).to_string().contains("pairs"));
+    assert!(
+        !serde_json::to_string(&s.state.records)
+            .unwrap()
+            .contains("roleMargins")
+    );
+    let unchanged = s.state.clone();
+    for field in ["revision", "model"] {
+        s.state = unchanged.clone();
+        let agent = s
+            .state
+            .objects
+            .iter_mut()
+            .find(|o| o["kind"] == "Agent" && o["name"] == "a")
+            .unwrap();
+        if field == "revision" {
+            agent["revision"] = json!("new");
+        } else {
+            agent["config"]["model"] = json!("other");
+        }
+        let t = s.guard_call(CLOSE, "call-a.turn.v1");
+        assert_eq!(t.external_intents.len(), 1, "{field}");
+    }
+}
+
+#[test]
+fn guard_crossing_survives_newer_signals_and_reopen() {
+    let mut s = margin_scenario();
+    let id = first_turn(&mut s);
+    let before = s.state.clone();
+    for paid in [false, true] {
+        s.state = before.clone();
+        let mut read = reading(CLOSE, 45);
+        if paid {
+            read["paidUsage"] = json!({"possible":null,"inUse":true,"resetsAt":null});
+        } else {
+            read["usageAllowed"] = json!(false);
+        }
+        let t = s.finish(&id, CLOSE, closing(read.clone()));
+        assert_eq!(end_record(&t, &id)["data"]["limits"], read);
+        assert_eq!(private_margins(&s)["crossing"]["invocation"], id);
+        s.state = serde_json::from_value(serde_json::to_value(&s.state).unwrap()).unwrap();
+        let held = s.guard_call(CLOSE, "call-b.turn.v1");
+        assert!(held.external_intents.is_empty());
+        assert_eq!(
+            held.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+            "IMP-013"
+        );
+    }
+}
+
+fn warning_read(time: &str) -> Value {
+    let mut reply = margin_result(reading(time, 85), json!([]));
+    let mut r = single_use_report();
+    r["observedAt"] = json!(time);
+    r["source"]["client"] = reply["_meta"][LIMIT_KEY]["client"].clone();
+    r["lever"]["pointer"] = json!("/guard/windows/default/warnAt");
+    reply["structuredContent"]["guard"] = r;
+    reply
+}
+
+fn assert_fresh_ask_after_unspent_warning(time: &str) {
+    let mut s = margin_scenario();
+    let (a, k, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+    s.guard_input(START, json!({"kind":"cancel","invocation":a}));
+    // LGN-010 counts the minute from observation, even when the report arrives later.
+    let done = s.finish(&k, "2026-11-21T13:01:01Z", warning_read(START));
+    assert!(done.external_intents.is_empty());
+    assert_eq!(
+        s.login_status("2026-11-21T13:01:59.999Z")["state"],
+        "current"
+    );
+    let t = s.guard_call(time, "call-b.turn.v1");
+    assert!(
+        t.reply["hook"].is_string(),
+        "expected a fresh ask at {time}, got {:?}, asks={}",
+        t.reply["structuredContent"]["diagnostics"][0]["message"]["text"],
+        t.state.guard_asks.len()
+    );
+    assert_ne!(t.reply["hook"], k);
+    assert_eq!(dispatched_ids(&t), vec![t.reply["hook"].clone()]);
+    assert_eq!(s.login_status(time)["state"], "ended");
+}
+
+#[test]
+fn verify_warning_expires_unspent_at_60s() {
+    assert_fresh_ask_after_unspent_warning("2026-11-21T13:02:00Z");
+}
+
+#[test]
+fn verify_warning_expires_unspent_just_past_60s() {
+    assert_fresh_ask_after_unspent_warning("2026-11-21T13:02:00.001Z");
+}
+
+#[test]
+fn verify_warning_expires_unspent_at_61s() {
+    assert_fresh_ask_after_unspent_warning("2026-11-21T13:02:01Z");
+}
+
+#[test]
+fn verify_paid_report_without_member() {
+    let mut s = margin_scenario();
+    let first = first_turn(&mut s);
+    s.finish(&first, CLOSE, closing(reading(CLOSE, 12)));
+    let (a, k, _) = margin_ask(&mut s, CLOSE, "call-a.turn.v1");
+    let mut reply = margin_result(
+        reading(CLOSE, 15),
+        json!([{"hold":false,"discardLast":false}]),
+    );
+    reply["_meta"].as_object_mut().unwrap().remove(LIMIT_KEY);
+    let report = &mut reply["structuredContent"]["guard"];
+    report["paidUsage"]["inUse"] = json!(true);
+    report["allow"] = json!(false);
+    report["reason"] = json!("paid-in-use");
+    report["lever"] = json!({"pointer":"/guard/paidUsage","value":"refuse"});
+    report["lifts"] = json!("newer-report");
+    report["validForSeconds"] = json!(60);
+    let t = s.finish(&k, CLOSE, reply);
+    assert_eq!(
+        end_record(&t, &k)["data"]["guard"]["paidUsage"]["inUse"],
+        true
+    );
+    assert_eq!(
+        hold_reply(&t, &a)["structuredContent"]["diagnostics"][0]["ruleId"],
+        "IMP-013"
+    );
+    s.state = serde_json::from_value(serde_json::to_value(&s.state).unwrap()).unwrap();
+    let later = "2026-11-21T13:02:12Z";
+    let t = s.guard_call(later, "call-b.turn.v1");
+    if let Some(hook) = t.reply["hook"].as_str() {
+        s.discover_ask(hook, later);
+        let t = s.finish(
+            hook,
+            later,
+            margin_result(
+                reading(later, 20),
+                json!([{"hold":false,"discardLast":false}]),
+            ),
+        );
+        assert!(
+            t.external_intents.is_empty(),
+            "started after paid guard report: {:?}, crossing={}",
+            dispatched_ids(&t),
+            private_margins(&s)["crossing"]
+        );
+    }
+    assert_eq!(private_margins(&s)["crossing"]["reason"], "paid-in-use");
+}
+
+#[test]
+fn verify_first_failed_ask_with_paid_limits() {
+    let mut s = margin_scenario();
+    let (caller, k, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+    let mut read = reading(START, 29);
+    read["paidUsage"] = json!({"possible":null,"inUse":true,"resetsAt":null});
+    let mut reply = closing(read);
+    reply["isError"] = json!(true);
+    let t = s.finish(&k, START, reply);
+    assert_eq!(
+        end_record(&t, &k)["data"]["limits"]["paidUsage"]["inUse"],
+        true
+    );
+    assert!(t.external_intents.is_empty());
+    let d = &hold_reply(&t, &caller)["structuredContent"]["diagnostics"][0];
+    assert_eq!(d["ruleId"], "IMP-013");
+    assert!(
+        d["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("example/all/300m")
+    );
+    let later = "2026-11-21T13:02:01Z";
+    let t = s.guard_call(later, "call-b.turn.v1");
+    if let Some(hook) = t.reply["hook"].as_str() {
+        s.discover_ask(hook, later);
+        let t = s.finish(hook, later, margin_result(reading(later, 20), json!([])));
+        assert!(
+            t.external_intents.is_empty(),
+            "started after kept paid observation: {:?}, crossing={}",
+            dispatched_ids(&t),
+            private_margins(&s)["crossing"]
+        );
+    }
+}
+
+#[test]
+fn verify_out_of_order_guard_after_newer_close() {
+    let mut s = margin_scenario();
+    let (a, k, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+    let mut opening = margin_result(reading(START, 10), json!([]));
+    opening["structuredContent"]["guard"]["validForSeconds"] = json!(60);
+    assert_eq!(
+        dispatched_ids(&s.finish(&k, START, opening)),
+        vec![json!(a)]
+    );
+    let b = s.dispatch(START, "call-b.turn.v1", json!({}));
+    s.finish(&b, CLOSE, json!({"isError":false,"content":[]}));
+    let at = "2026-11-21T13:02:00Z";
+    let (c, ask, rows) = margin_ask(&mut s, at, "call-b.turn.v1");
+    assert_eq!(rows, json!([]));
+    let after = "2026-11-21T13:02:01Z";
+    let closed = s.finish(&a, after, closing(reading(after, 96)));
+    assert_eq!(
+        end_record(&closed, &a)["data"]["limits"]["windows"][0]["usedPercent"],
+        96
+    );
+    let before = s.state.clone();
+    // The precision of a client's sample clock can hide the interleaving.
+    // Even a tie must respect the ask's original sequence.
+    for sample in [at, after] {
+        s.state = before.clone();
+        let t = s.finish(
+            &ask,
+            "2026-11-21T13:02:02Z",
+            margin_result(reading(sample, 25), json!([])),
+        );
+        assert!(
+            !dispatched_ids(&t).contains(&json!(c)),
+            "25% guard read at {sample} dispatched after newer 96% close at +61"
+        );
+        assert_eq!(
+            private_margins(&s)["latest"]["example/all/300m"]["invocation"],
+            a
+        );
+        let d = &hold_reply(&t, &c)["structuredContent"]["diagnostics"][0];
+        assert_eq!(d["ruleId"], "IMP-013");
+        assert!(
+            d["message"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("example/all/300m")
+        );
+    }
+}
+
+#[test]
+fn verify_fractional_close_precedes_dispatch() {
+    let mut s = margin_scenario();
+    let (a, k, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+    let t = s.finish(
+        &k,
+        "2026-11-21T13:01:00.800Z",
+        margin_result(reading(START, 10), json!([])),
+    );
+    assert_eq!(dispatched_ids(&t), vec![json!(a)]);
+    s.finish(&a, CLOSE, closing(reading("2026-11-21T13:01:00.200Z", 11)));
+    let m = private_margins(&s);
+    assert_eq!(
+        m["gaps"], 1,
+        "counted pre-dispatch sample {:?}",
+        m["rows"][0]["window"]["pairs"]
+    );
+}
+
+#[test]
+fn verify_threshold_crossing_names_window() {
+    let mut s = margin_scenario();
+    let first = first_turn(&mut s);
+    s.finish(&first, CLOSE, closing(reading(CLOSE, 12)));
+    let (a, k, _) = margin_ask(&mut s, CLOSE, "call-a.turn.v1");
+    let mut reply = margin_result(
+        reading(CLOSE, 100),
+        json!([{"hold":false,"discardLast":false}]),
+    );
+    let read = &mut reply["_meta"][LIMIT_KEY];
+    read["usageAllowed"] = json!(false);
+    read["windows"][0]["state"] = json!("reached");
+    let report = &mut reply["structuredContent"]["guard"];
+    report["allow"] = json!(false);
+    report["reason"] = json!("included-spent");
+    report["lever"] = json!({"pointer":"/guard/paidUsage","value":"refuse"});
+    report["lifts"] = json!("at-time");
+    report["window"] =
+        json!({"id":"example/all/300m","usedPercent":100,"resetsAt":"2026-11-21T14:00:00Z"});
+    let t = s.finish(&k, CLOSE, reply);
+    assert!(t.external_intents.is_empty());
+    let d = &hold_reply(&t, &a)["structuredContent"]["diagnostics"][0];
+    assert_eq!(d["ruleId"], "IMP-013");
+    assert!(
+        d["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("example/all/300m"),
+        "lost deciding window: {}",
+        d["message"]["text"]
+    );
+}
+
+#[test]
+fn verify_known_unsent_preserves_warning() {
+    let mut s = margin_scenario();
+    let (a, k, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+    let send = s.finish(&k, START, warning_read(START));
+    assert_eq!(dispatched_ids(&send), vec![json!(a)]);
+    let t=s.guard_input(CLOSE,json!({"kind":"complete","invocation":a,"attempt":1,"completion":{"kind":"lease-expired","sent":false}}));
+    assert!(t.external_intents.is_empty());
+    assert!(
+        t.records
+            .iter()
+            .any(|r| r["type"] == "request-ended" && r["data"]["dispatched"] == false)
+    );
+    assert_ne!(
+        s.login_status(CLOSE)["ended"],
+        "single-use",
+        "lease refused before send but marked as spent, gaps={}",
+        private_margins(&s)["gaps"]
+    );
+    let m = private_margins(&s);
+    assert_eq!(m["gaps"], 0);
+    assert_eq!(m["used"], false);
+}
+
+#[test]
+fn verify_record_fault_preserves_warning() {
+    let mut s = margin_scenario();
+    let (a, k, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+    let input = Input::Complete {
+        evidence: s.evidence(START),
+        invocation: k.clone(),
+        attempt: 1,
+        completion: requests::Completion::Result {
+            result: warning_read(START),
+        },
+    };
+    let trial = step(&s.state, input.clone(), &s.c).unwrap();
+    assert_eq!(dispatched_ids(&trial), vec![json!(a)]);
+    let fault = RecordFault::from_trial(input, &trial, true)
+        .unwrap()
+        .step(trial.state, &s.c)
+        .unwrap();
+    assert!(fault.external_intents.is_empty());
+    assert_eq!(
+        hold_reply(&fault, &a)["structuredContent"]["diagnostics"][0]["ruleId"],
+        "REC-007"
+    );
+    s.state = fault.state;
+    assert_ne!(
+        s.login_status(CLOSE)["ended"],
+        "single-use",
+        "read-back failure suppressed send, but marked as spent, gaps={}",
+        private_margins(&s)["gaps"]
+    );
+    let m = private_margins(&s);
+    assert_eq!(m["gaps"], 0);
+    assert_eq!(m["used"], false);
+}
+
+#[test]
+fn verify_undispatched_guard_ends_waiter() {
+    let mut s = margin_scenario();
+    let before = s.state.clone();
+    for cause in [
+        json!({"kind":"lease-expired","sent":false}),
+        json!({"kind":"epoch-refused"}),
+        json!({"kind":"not-sent"}),
+    ] {
+        s.state = before.clone();
+        let (a, k, _) = margin_ask(&mut s, START, "call-a.turn.v1");
+        let (b, other) = waiting(&s.guard_call(START, "call-b.turn.v1"));
+        assert_eq!(other, k);
+        let t = s.guard_input(
+            CLOSE,
+            json!({"kind":"complete","invocation":k,"attempt":1,"completion":cause}),
+        );
+        assert!(t.external_intents.is_empty());
+        assert!(
+            t.request_replies.iter().any(|r| r.invocation == a),
+            "guard refused before send, waiters not released, asks={}, pending={}, replies={:?}",
+            t.state.guard_asks.len(),
+            t.state
+                .invocations
+                .iter()
+                .any(|v| v["id"] == a && v["guard_wait"] == k),
+            t.request_replies
+                .iter()
+                .map(|r| &r.invocation)
+                .collect::<Vec<_>>()
+        );
+        assert!(s.state.guard_asks.is_empty());
+        for id in [a, b] {
+            let d = &hold_reply(&t, &id)["structuredContent"]["diagnostics"][0];
+            assert_eq!(d["ruleId"], "LGN-006");
+            assert_eq!(d["properties"]["guard"]["noReport"], "not-dispatched");
+        }
+        assert_eq!(
+            s.login_status(CLOSE)["noReport"]["until"],
+            "2026-11-21T13:02:10Z"
+        );
+        let still = s.guard_call("2026-11-21T13:02:09Z", "call-a.turn.v1");
+        assert!(still.external_intents.is_empty());
+        let retry = s.guard_call("2026-11-21T13:02:10Z", "call-a.turn.v1");
+        assert!(retry.reply["hook"].is_string());
+    }
+}
+
+#[test]
+fn verify_successful_tightening_reaches_next_read() {
+    let mut p = control_project();
+    let new_levers = json!({"billing":"included","paidUsage":"refuse","whenUnknown":"hold",
+         "staleAfterMinutes":1,"windows":{"default":{"warnAt":65,"refuseAt":70}}});
+    let mut old_levers = new_levers.clone();
+    old_levers["windows"]["default"] = json!({"warnAt":80,"refuseAt":90});
+    document_mut(&mut p, "login-holder")["spec"]["config"]["guard"] = old_levers;
+    let mut s = GuardScenario::new(p);
+    s.call(START, "access.open.v1", json!({"conduit":"tune-login"}));
+    let revision = subject(&s.state, "Resource", "login")["revision"].clone();
+    let control = s.dispatch(
+        START,
+        "tune-login.set-guard.v1",
+        json!({"revision":revision,"levers":new_levers}),
+    );
+    let t = s.finish(&control, START, result("succeeded", json!({})));
+    assert_eq!(
+        t.reply["_meta"]["io.github.shrav-k.conduit/outcome"],
+        "succeeded"
+    );
+    let (_, k) = waiting(&s.guard_call(CLOSE, "call-a.turn.v1"));
+    let t = s.discover_ask(&k, CLOSE);
+    let levers = &t.external_intents[0]["call"]["params"]["arguments"]["levers"];
+    assert_eq!(
+        levers["windows"]["default"]["refuseAt"], 70,
+        "accepted 70% but asked with old refusal threshold"
+    );
+}
+
+#[test]
+fn guard_new_epoch_denial_keeps_the_first_crossing_and_requires_another_reset() {
+    let mut s = margin_scenario();
+    let turn = first_turn(&mut s);
+    let mut denied = reading(CLOSE, 100);
+    denied["usageAllowed"] = json!(false);
+    s.finish(&turn, CLOSE, closing(denied.clone()));
+    let reset = "2026-11-21T14:00:00Z";
+    let next = "2026-11-21T19:00:00Z";
+    let login = subject(&s.state, "Resource", "login")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let before = s.state.clone();
+    for later_denial in [false, true] {
+        s.state = before.clone();
+        let mut positive = reading(reset, 1);
+        positive["windows"][0]["resetsAt"] = json!(next);
+        if later_denial {
+            let mut second = positive.clone();
+            second["usageAllowed"] = json!(false);
+            crate::guard::observe(
+                &mut s.state.guard_reports,
+                &login,
+                "new-denial",
+                &second,
+                true,
+                reset,
+            );
+            let crossing = &private_margins(&s)["crossing"];
+            assert_eq!(crossing["invocation"], turn);
+            assert_eq!(crossing["windows"][0]["resetsAt"], next);
+            assert!(
+                s.guard_call(reset, "call-b.turn.v1")
+                    .external_intents
+                    .is_empty()
+            );
+        } else {
+            let (id, ask, _) = margin_ask(&mut s, reset, "call-b.turn.v1");
+            let t = s.finish(&ask, reset, margin_result(positive, json!([])));
+            assert_eq!(dispatched_ids(&t), vec![json!(id)]);
+            assert!(private_margins(&s)["crossing"].is_null());
+            crate::guard::observe(
+                &mut s.state.guard_reports,
+                &login,
+                "delayed",
+                &denied,
+                true,
+                reset,
+            );
+            let m = private_margins(&s);
+            assert!(m["crossing"].is_null());
+            assert_eq!(m["latest"]["example/all/300m"]["invocation"], ask);
+        }
+    }
+}
+
+#[test]
+fn guard_crossing_during_worker_discovery_prevents_dispatch() {
+    let mut s = measured(discovered_guarded());
+    let first = first_turn(&mut s);
+    s.discover_ask(&first, START);
+    let second = s.guard_call(START, "call-b.turn.v1");
+    let id = second.reply["invocation"].as_str().unwrap();
+    assert_eq!(
+        second.external_intents[0]["call"]["method"],
+        "server/discover"
+    );
+    let mut read = reading(CLOSE, 100);
+    read["usageAllowed"] = json!(false);
+    s.finish(&first, CLOSE, closing(read));
+    let answer = s.discover_ask(id, CLOSE);
+    assert!(answer.external_intents.is_empty());
+    let d = &answer.reply["structuredContent"]["diagnostics"][0];
+    assert_eq!(d["ruleId"], "IMP-013");
+    assert!(
+        d["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("example/all/300m")
+    );
+}
+
+#[test]
+fn guard_proved_unsent_reuse_does_not_spoil_the_remaining_pair() {
+    let mut s = margin_scenario();
+    let first = first_turn(&mut s);
+    let other = s.dispatch(START, "call-b.turn.v1", json!({}));
+    assert_eq!(private_margins(&s)["gaps"], 2);
+    let unsent = s.guard_input(
+        START,
+        json!({"kind":"complete","invocation":other,"attempt":1,"completion":{"kind":"not-sent"}}),
+    );
+    assert!(unsent.external_intents.is_empty());
+    let m = private_margins(&s);
+    assert_eq!(m["gaps"], 1);
+    assert_eq!(m["uses"], 1);
+    assert_eq!(m["used"], true);
+    s.finish(&first, CLOSE, closing(reading(CLOSE, 13)));
+    let m = private_margins(&s);
+    assert_eq!(m["gaps"], 0);
+    assert_eq!(m["rows"][0]["window"]["pairs"], json!([[10, 13]]));
+}
+
+#[test]
+fn guard_epoch_requires_a_current_window_after_the_reset() {
+    let mut s = margin_scenario();
+    let turn = first_turn(&mut s);
+    let mut denied = reading(CLOSE, 100);
+    denied["usageAllowed"] = json!(false);
+    s.finish(&turn, CLOSE, closing(denied));
+    let login = subject(&s.state, "Resource", "login")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut early = reading(CLOSE, 1);
+    early["windows"][0]["resetsAt"] = json!("2026-11-21T19:00:00Z");
+    crate::guard::observe(
+        &mut s.state.guard_reports,
+        &login,
+        "early",
+        &early,
+        true,
+        CLOSE,
+    );
+    assert_eq!(
+        private_margins(&s)["latest"]["example/all/300m"]["invocation"],
+        turn
+    );
+    let reset = "2026-11-21T14:00:00Z";
+    let (id, ask, _) = margin_ask(&mut s, reset, "call-b.turn.v1");
+    let t = s.finish(&ask, reset, margin_result(reading(reset, 1), json!([])));
+    assert!(t.external_intents.is_empty());
+    assert_eq!(private_margins(&s)["crossing"]["invocation"], turn);
+    assert_eq!(
+        hold_reply(&t, &id)["structuredContent"]["diagnostics"][0]["ruleId"],
+        "IMP-013"
+    );
+}
+
+#[test]
+fn guard_recovery_refreshes_only_the_measured_permission() {
+    for measured in [false, true] {
+        let mut s = if measured {
+            margin_scenario()
+        } else {
+            GuardScenario::new(guarded())
+        };
+        let (call, ask) = waiting(&s.guard_call(START, "call-a.turn.v1"));
+        s.discover_ask(&ask, START);
+        let response = if measured {
+            warning_read(START)
+        } else {
+            result("succeeded", json!({"guard":single_use_report()}))
+        };
+        s.finish(&ask, START, response);
+        assert_eq!(s.login_status(START)["ended"], "single-use");
+        s.guard_input(
+            CLOSE,
+            json!({"kind":"complete","invocation":call,"attempt":1,
+            "completion":{"kind":"lease-expired","sent":false}}),
+        );
+        assert_eq!(s.login_status(CLOSE)["state"], "current");
+        crate::guard::invalidate_permissions(&mut s.state, CLOSE, &s.c);
+        let next = s.guard_call(CLOSE, "call-b.turn.v1");
+        assert_eq!(next.reply["hook"].is_string(), measured);
+        if !measured {
+            assert_eq!(
+                dispatched_ids(&next),
+                vec![next.reply["invocation"].clone()]
+            );
+            assert_eq!(s.login_status(CLOSE)["ended"], "single-use");
+        }
+    }
+}
+
+// IMP-013 and D-06 (item 747): an unknown-epoch crossing holds until a known
+// reset is observed. A start asks, and the hook's input names no unknown
+// epoch. The fresh reading's reset then holds without an ask, naming the
+// window, until it passes. Only a read after that reset lifts.
+#[test]
+fn guard_unknown_epoch_crossing_holds_until_a_known_reset_passes() {
+    let mut s = margin_scenario();
+    let id = first_turn(&mut s);
+    let mut read = reading(CLOSE, 30);
+    read["usageAllowed"] = json!(false);
+    read["windows"][0]["resetsAt"] = Value::Null;
+    s.finish(&id, CLOSE, closing(read));
+    assert!(private_margins(&s)["crossing"]["windows"][0]["resetsAt"].is_null());
+    let (time, epoch) = ("2026-11-21T14:00:05Z", "2026-11-21T15:00:00Z");
+    let (_, ask) = waiting(&s.guard_call(time, "call-a.turn.v1"));
+    let asked = s.discover_ask(&ask, time);
+    let arguments = &asked.external_intents[0]["call"]["params"]["arguments"];
+    assert!(arguments.get("crossing").is_none(), "{arguments}");
+    let mut r = reading(time, 10);
+    r["windows"][0]["resetsAt"] = json!(epoch);
+    let sent = s.finish(&ask, time, margin_result(r, json!([])));
+    assert!(dispatched_ids(&sent).is_empty());
+    let barrier = &private_margins(&s)["crossing"]["windows"][0];
+    assert_eq!(barrier["resetsAt"], epoch, "{barrier}");
+    assert_eq!(barrier["knownAt"], time, "{barrier}");
+    let held = s.guard_call("2026-11-21T14:59:59Z", "call-a.turn.v1");
+    assert!(held.external_intents.is_empty() && !held.reply["hook"].is_string());
+    let diagnostic = &held.reply["structuredContent"]["diagnostics"][0];
+    assert_eq!(diagnostic["ruleId"], "IMP-013");
+    assert!(
+        diagnostic["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("for window example/all/300m"),
+        "{diagnostic}"
+    );
+    let time = "2026-11-21T15:00:05Z";
+    let (turn, ask) = waiting(&s.guard_call(time, "call-a.turn.v1"));
+    let asked = s.discover_ask(&ask, time);
+    let arguments = &asked.external_intents[0]["call"]["params"]["arguments"];
+    assert_eq!(
+        arguments["crossing"],
+        json!({"windows":[{"id":"example/all/300m","resetsAt":epoch}]})
+    );
+    let mut r = reading(time, 10);
+    r["windows"][0]["resetsAt"] = json!("2026-11-21T20:00:00Z");
+    let sent = s.finish(&ask, time, margin_result(r, json!([])));
+    assert_eq!(dispatched_ids(&sent), vec![json!(turn)]);
+    assert!(private_margins(&s)["crossing"].is_null());
+}
+
+// A turn's reading on a measured login is evidence even before the login's
+// ledger exists, as after an upgrade: its crossing is recorded and holds.
+#[test]
+fn guard_close_before_any_ledger_records_its_crossing() {
+    let mut s = margin_scenario();
+    let id = first_turn(&mut s);
+    let login = subject(&s.state, "Resource", "login")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    s.state.guard_reports.remove(&login);
+    let mut read = reading(CLOSE, 30);
+    read["paidUsage"] = json!({"possible":null,"inUse":true,"resetsAt":null});
+    s.finish(&id, CLOSE, closing(read));
+    let kept = serde_json::to_value(&s.state.guard_reports).unwrap();
+    assert_eq!(
+        kept[&login]["margins"]["crossing"]["reason"], "paid-in-use",
+        "{kept}"
+    );
+    let held = s.guard_call("2026-11-21T13:01:20Z", "call-a.turn.v1");
+    assert!(held.external_intents.is_empty());
+    assert_eq!(
+        held.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "IMP-013"
+    );
 }

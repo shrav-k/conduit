@@ -246,19 +246,12 @@ fn stop_turns_away_new_requests_unavailable_first() {
 
 #[test]
 fn stop_takes_the_work_in_progress_and_its_repeats() {
-    let mut project = crate::login_resource_tests::project(
-        include_str!(
-            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/conduit.json"
-        ),
-        include_str!(
-            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/documents.json"
-        ),
-    );
+    let mut project = crate::guard_tests::guarded();
     // The fixture's Agent has no outward Conduit. Give a the existing status operation on b.
     let api = project.manifest.as_ref().unwrap()["apiVersion"].clone();
     project.documents.push(json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"agent-read"},"from":"turns","consumer":{"kind":"Agent","name":"a"},"target":{"kind":"Agent","name":"b"}}));
     let case = include_str!("../tests/fixtures/cases/conventions/requests/limits-latest/case.yaml");
-    let (state, c, _) = crate::login_resource_tests::run_case(case, project, 10);
+    let (state, c, _) = crate::login_resource_tests::included_case(case, project, 10);
     let root = subject(&state, "Interface", "root")["id"].clone();
     let a = subject(&state, "Agent", "a")["id"].clone();
     let b = subject(&state, "Agent", "b")["id"].clone();

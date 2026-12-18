@@ -1,0 +1,5 @@
+- Changed: the Codex guard requires direct confirmation of included usage and room for the role in each window. It checks a closing reading and leaves unreported paid signals unknown (owner, 2026-12-16).
+- Changed: the guard holds on a conflicting scope, names the known window and preserves direct denials when window readings fail (D-43).
+- Changed: the adapter shares the included-usage decision with the controller and names only live windows (D-43).
+- Changed: the shared decision never clears a crossing whose reset is unknown. The hook still receives known epochs only (D-43).
+- Fixed: scripted guard checks distinguish a late reading from a missed deadline and verify that both hold the start (D-43).

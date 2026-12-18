@@ -58,6 +58,7 @@ pub mod schemas;
 mod secrets;
 mod sign_in;
 mod usage;
+pub mod work;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1156,20 +1157,14 @@ fn step_body(
             scope,
             documents,
         } => {
-            let mut diagnostics = vec![];
-            for document in documents {
-                diagnostics.extend(environment.check_document(
-                    &scope,
-                    &document,
-                    &context.core_package,
-                )?);
-            }
+            let diagnostics =
+                environment.check_documents(&scope, &documents, &context.core_package)?;
             transition.reply =
                 json!({"accepted": diagnostics.is_empty(), "diagnostics": diagnostics});
             transition.decisions.push(decision(
                 "check-authored-schemas",
                 &[
-                    "IFC-033", "SCH-009", "SCH-019", "SCH-016", "SCH-015", "SUB-005",
+                    "IFC-033", "SCH-009", "SCH-019", "SCH-016", "SCH-015", "SUB-005", "SUB-011",
                 ],
                 &[],
                 json!({"scope":scope}),

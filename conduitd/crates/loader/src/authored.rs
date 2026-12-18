@@ -5,12 +5,13 @@
 //! document that holds it rejected, as SCH-002 rejects a keyword outside the profile; the
 //! coordinator settled that on finding 1-03 of the first build's log of increment 1. The loader
 //! rejects the document when it is read. The rule is applied only to a document that the
-//! schemas accept, so that the places below hold what they should.
+//! schemas accept, so that the places below hold what they should. A pattern whose
+//! linear-time program would pass DL10's pattern limit rejects its document under SUB-011.
 
 use crate::diagnostic::Diagnostic;
-use crate::formats::ecma_regex;
+use crate::formats::{PatternFault, ecma_regex};
 use crate::read::Document;
-use crate::rules::{SCH_016, SUB_005};
+use crate::rules::{SCH_016, SUB_005, SUB_011};
 use crate::schemas::{LIST_OF_SCHEMAS, MAP_OF_SCHEMAS, ONE_SCHEMA};
 use crate::value::{Node, Value};
 
@@ -91,18 +92,26 @@ pub(crate) fn check_schemas(document: &Document) -> Vec<Diagnostic> {
                     }
                 }
                 for (pointer, pattern, held) in patterns {
-                    if let Err(why) = ecma_regex(&pattern) {
-                        faults.push(
-                            Diagnostic::new(
-                                SCH_016,
-                                format!("`{pattern}` is not an interoperable pattern of SCH-016 in Unicode mode: {why}"),
-                            )
+                    let fault = match ecma_regex(&pattern) {
+                        Ok(_) => continue,
+                        Err(PatternFault::Syntax(why)) => Diagnostic::new(
+                            SCH_016,
+                            format!(
+                                "`{pattern}` is not an interoperable pattern of SCH-016 in Unicode mode: {why}"
+                            ),
+                        ),
+                        // The pattern's text is left out: the pointer finds it, and it may be long.
+                        Err(fault @ PatternFault::TooLarge) => {
+                            Diagnostic::new(SUB_011, fault.to_string())
+                        }
+                    };
+                    faults.push(
+                        fault
                             .in_file(document.file.clone())
                             .in_document(document.index)
                             .at_pointer(pointer)
                             .at(held.position),
-                        );
-                    }
+                    );
                 }
             });
         }

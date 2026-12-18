@@ -289,3 +289,146 @@ fn resource_example_fails_only_on_depends_on() {
     assert!(errors.to_string().contains("depends_on"), "{errors}");
     submit(&[(file, &text.replace("depends_on: [cache]", ""))]).unwrap();
 }
+
+// The profile syntax is ECMA-262 with u. Check the linear matcher against
+// that grammar, especially the class operators of Rust's regex syntax.
+#[test]
+fn interoperable_patterns_keep_unicode_and_class_membership() {
+    fn compare(p: &str, texts: &[&str]) {
+        let expected = regress::Regex::with_flags(p, "u").unwrap();
+        let actual = conduit_loader::formats::ecma_regex(p).unwrap();
+        for text in texts {
+            assert_eq!(
+                actual.is_match(text),
+                expected.find(text).is_some(),
+                "{p:?} on {text:?}"
+            );
+        }
+    }
+    let atoms = [
+        "a",
+        "b",
+        "0",
+        "😀",
+        "é",
+        r"\.",
+        r"\[",
+        r"\\",
+        "[[]",
+        "[]",
+        "[^]",
+        "[^[]",
+        "[&&]",
+        "[a&&b]",
+        "[||]",
+        "[~~]",
+        "[--a]",
+        "[-a-z]",
+        "[a-b-c]",
+        "[a-z-]",
+        r"[\-a]",
+        r"[\[\]]",
+        "[^^]",
+        "[🌀-😃]",
+        "[^\n]",
+        "(x|y)",
+        "()",
+        "[[:abc:]",
+        "[0-9]",
+        "[a-zA-Z]",
+        "[a-z0-9._-]",
+    ];
+    let samples = [
+        "", "a", "x", "aa", "b", "[", "]", "-", "&", "|", "~", "^", ":", "\n", "a\n", "é", "😀",
+        "🌀", "😃", "😄",
+    ];
+    for atom in atoms {
+        compare(atom, &samples);
+    }
+    let mut seed = 0x14_2020_0016_u64;
+    let mut pick = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed as usize % n
+    };
+    let alphabet = "0abcxyé&😀[-]~\n^|.\\".chars().collect::<Vec<_>>();
+    for _ in 0..20_000 {
+        let mut p = String::from(if pick(2) == 0 { "^" } else { "" });
+        for _ in 0..=pick(4) {
+            p.push_str(atoms[pick(atoms.len())]);
+            p.push_str(["", "?", "+", "{1,3}", "{0,2}?", "*", "{002}", "{01,}"][pick(8)]);
+            // An alternative may be empty, before or after a bar.
+            p.push_str(["", "", "", "|", "||"][pick(5)]);
+        }
+        if pick(2) == 0 {
+            p.push('$');
+        }
+        let text: String = (0..pick(65))
+            .map(|_| alphabet[pick(alphabet.len())])
+            .collect();
+        compare(&p, &[&text, samples[pick(samples.len())]]);
+    }
+}
+
+/// Run on a thread with the stack the controller has: 2 MiB. A build without optimization
+/// uses several times the stack per level, so there the shapes are checked for their result
+/// on a larger one, and the 2 MiB bound is the release build's.
+fn on_controller_stack(check: impl FnOnce() + Send + 'static) {
+    let stack = if cfg!(debug_assertions) { 64 } else { 2 } << 20;
+    std::thread::Builder::new()
+        .stack_size(stack)
+        .spawn(check)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn many_alternatives_are_checked_without_exhausting_the_stack() {
+    // `regress` held 30,000 alternatives as nested pairs and overflowed a 2 MiB stack,
+    // aborting the process, before it could answer.
+    on_controller_stack(|| {
+        let word = |mut i: usize| {
+            let mut w = String::from("x");
+            while i > 0 {
+                w.push(char::from(b'a' + (i % 26) as u8));
+                i /= 26;
+            }
+            w
+        };
+        let pattern = format!(
+            "^({})$",
+            (0..50_000).map(word).collect::<Vec<_>>().join("|")
+        );
+        let regex = conduit_loader::formats::ecma_regex(&pattern).unwrap();
+        assert!(regex.is_match(&word(49_999)) && !regex.is_match("y"));
+    });
+}
+
+#[test]
+fn the_deepest_groups_ecma_262_accepts_compile_on_the_controller_stack() {
+    use conduit_loader::formats::{PatternFault, ecma_regex};
+    // Each level holds a group, an alternation, a sequence and a repetition: the most that
+    // `regex` counts and recurses through for one level that `regress` counts.
+    let shape = |levels: usize| {
+        let mut p = String::from("[a-z]");
+        for _ in 0..levels {
+            p = format!("(a|b{p}*c|d)");
+        }
+        p
+    };
+    on_controller_stack(move || {
+        let deepest = (1..1_000)
+            .take_while(|n| regress::Regex::with_flags(&shape(*n), "u").is_ok())
+            .last()
+            .unwrap();
+        assert!(deepest >= 250, "{deepest}");
+        let regex = ecma_regex(&shape(deepest)).unwrap();
+        assert!(regex.is_match("a") && !regex.is_match("x"));
+        let Err(PatternFault::Syntax(why)) = ecma_regex(&shape(deepest + 1)) else {
+            panic!("one level deeper is accepted");
+        };
+        assert!(why.contains("too deeply nested"), "{why}");
+    });
+}

@@ -1,0 +1,16 @@
+- Fixed: Admission follows long schema reference chains without consuming the call stack or the value nesting limit (D-05).
+- Fixed: Validation shares work across repeated alternatives and checks patterns against the object keys each schema governs (D-05).
+- Changed: Admission reports the first conflicting default paths and summarizes longer reports (D-06).
+- Fixed: Patterns are matched without backtracking, in time linear in the text, and a pattern with many alternatives no longer exhausts the stack at admission (D-05).
+- Added: A pattern whose matching program passes DL10's pattern limit rejects its document under SUB-011, and its package at installation under PKG-023 (D-06).
+- Changed: The validator is jsonschema 0.66.1, and the controller keeps the previous pin's diagnostics and their order byte for byte (D-05, D-06).
+- Fixed: A failure under shared, recursive or nested alternatives is decided without collecting the failures of the branches the check discards (D-05).
+- Fixed: A first failure under a shared `allOf` is found without collecting a copy of it for each path, so its work no longer doubles with each level (D-05).
+- Fixed: A direct partial check of a schema whose references cycle at one value location is Unknown and hands nothing to the validator (D-06).
+- Fixed: Registration resolves schema references once and selects the branches for bare names from already checked child values (D-05).
+- Changed: Following a chain of references no longer spends the value nesting allowance (D-06).
+- Added: A portable case for the pattern limit at loading and installation (D-06).
+- Fixed: A first failure moved at every level of a value is settled by checks compiled once, so its work grows linearly with the value's depth (D-05).
+- Fixed: A check never exhausts the validator's stack: a chain of references that hold nothing else is followed to its end once, and a check past DL10's schema nesting limit is refused under SUB-011 before the validator descends, at registration and at installation under PKG-023 (D-05, D-06).
+- Fixed: Registration and installation locate a default that exceeds DL10's schema nesting limit and report SUB-011 before compiling its check (D-06).
+- Fixed: Local aliases share the analysis of their target's defaulted properties while keeping each use site's diagnostic path (D-05).

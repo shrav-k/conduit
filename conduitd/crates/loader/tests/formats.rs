@@ -344,3 +344,59 @@ fn a_document_whose_schema_holds_such_a_pattern_is_rejected() {
         .expect_err("rejected");
     assert_eq!(faults.rules(), vec![rules::SCH_016], "{faults}");
 }
+
+/// DL10's pattern limit: a pattern whose linear-time program would be larger than 10 MiB
+/// rejects its document under SUB-011, naming the limit, its value and a repair. A pattern is
+/// never matched by backtracking instead (owner, 2026-12-16).
+#[test]
+fn a_pattern_over_the_program_limit_rejects_its_document() {
+    use conduit_loader::formats::{PATTERN_PROGRAM_LIMIT, PatternFault, ecma_regex};
+    assert_eq!(PATTERN_PROGRAM_LIMIT, 10_485_760);
+    let contract = |pattern: &str, key: &str| {
+        format!(
+            "apiVersion: {api}\nkind: Schema\nmetadata:\n  name: label.v1\nspec:\n  type: object\n  properties:\n    tag: {{type: string, pattern: '{pattern}'}}\n  patternProperties:\n    '{key}': {{type: string}}\n",
+            api = api()
+        )
+    };
+    let over = ["^(a{1000}){1000}$", "((a{100}){100}){100}", "a{1000000}"];
+    for pattern in over {
+        assert_eq!(
+            ecma_regex(pattern).unwrap_err(),
+            PatternFault::TooLarge,
+            "{pattern}"
+        );
+        let faults = submit(&[("label.yaml", &contract(pattern, "^x-"))]).expect_err(pattern);
+        assert_eq!(faults.rules(), vec![rules::SUB_011], "{faults}");
+        let fault = &faults.0[0];
+        assert_eq!(
+            fault.pointer.as_deref(),
+            Some("/spec/properties/tag/pattern")
+        );
+        for words in ["10485760 bytes", "DL10", "repetition counts"] {
+            assert!(fault.message.contains(words), "{fault}");
+        }
+        let faults = submit(&[("label.yaml", &contract("^a", pattern))]).expect_err(pattern);
+        assert_eq!(faults.rules(), vec![rules::SUB_011], "{faults}");
+        assert_eq!(
+            faults.0[0].pointer.as_deref(),
+            Some(format!("/spec/patternProperties/{pattern}").as_str())
+        );
+        let fault = compile(&json!({"pattern": pattern})).expect_err(pattern);
+        assert_eq!(fault.rule, rules::SUB_011, "{fault}");
+    }
+    // Syntax is decided first: a pattern that is not ECMA-262 is SCH-016 whatever its size.
+    let faults = submit(&[("label.yaml", &contract("(a{1000}){1000", "^x-"))]).expect_err("syntax");
+    assert_eq!(faults.rules(), vec![rules::SCH_016], "{faults}");
+    // Large patterns within the limit are accepted and matched.
+    for (pattern, inside, outside) in [
+        ("^[a-z]{0,1000}$", "a".repeat(1000), "a".repeat(1001)),
+        ("^a{100000}$", "a".repeat(100_000), "a".repeat(99_999)),
+    ] {
+        submit(&[("label.yaml", &contract(pattern, pattern))])
+            .unwrap_or_else(|faults| panic!("{pattern}: {faults}"));
+        assert!(
+            matches(pattern, &inside) && !matches(pattern, &outside),
+            "{pattern}"
+        );
+    }
+}

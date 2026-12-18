@@ -1,0 +1,161 @@
+first	F1 minimum and required	/count	/properties/count/minimum	-1 is less than the minimum of 0; failing schema keyword /properties/count/minimum	$
+partial	F1 minimum and required	/v/count	/properties/v/properties/count/minimum	schema keyword /properties/v/properties/count/minimum fails at /v/count. Change the known part of this input to satisfy the schema	$
+all	F1 minimum and required	/count	/properties/count/minimum	-1 is less than the minimum of 0	$
+all	F1 minimum and required		/required	"name" is a required property	$
+first	F2 minimum, extra and required	/count	/properties/count/minimum	-1 is less than the minimum of 0; failing schema keyword /properties/count/minimum	$
+partial	F2 minimum, extra and required	/v/count	/properties/v/properties/count/minimum	schema keyword /properties/v/properties/count/minimum fails at /v/count. Change the known part of this input to satisfy the schema	$
+all	F2 minimum, extra and required	/count	/properties/count/minimum	-1 is less than the minimum of 0	$
+all	F2 minimum, extra and required		/additionalProperties	Additional properties are not allowed ('another', 'extra' were unexpected)	$
+all	F2 minimum, extra and required		/required	"name" is a required property	$
+first	F3 required through a reference	/count	/$defs/row/properties/count/minimum	-1 is less than the minimum of 0; failing schema keyword /$defs/row/properties/count/minimum	$
+partial	F3 required through a reference	/v/count	/properties/v/$defs/row/properties/count/minimum	schema keyword /properties/v/$defs/row/properties/count/minimum fails at /v/count. Change the known part of this input to satisfy the schema	$
+all	F3 required through a reference	/count	/$defs/row/properties/count/minimum	-1 is less than the minimum of 0	$
+all	F3 required through a reference		/$defs/row/required	"name" is a required property	$
+first	F4 extras and required		/additionalProperties	Additional properties are not allowed ('another', 'extra' were unexpected); failing schema keyword /additionalProperties	$
+partial	F4 extras and required	/v	/properties/v/additionalProperties	schema keyword /properties/v/additionalProperties fails at /v. Change the known part of this input to satisfy the schema	$
+all	F4 extras and required		/additionalProperties	Additional properties are not allowed ('another', 'extra' were unexpected)	$
+all	F4 extras and required		/required	"name" is a required property	$
+first	F5 two types		/type	1 is not of types "null", "string"; failing schema keyword /type	$
+partial	F5 two types	/v	/properties/v/type	schema keyword /properties/v/type fails at /v. Change the known part of this input to satisfy the schema	$
+all	F5 two types		/type	1 is not of types "null", "string"	$
+first	F6 oneOf two valid		/oneOf	1 is valid under more than one of the schemas listed in the 'oneOf' keyword; failing schema keyword /oneOf	$
+partial	F6 oneOf two valid	/v	/properties/v/oneOf	schema keyword /properties/v/oneOf fails at /v. Change the known part of this input to satisfy the schema	$
+all	F6 oneOf two valid		/oneOf	1 is valid under more than one of the schemas listed in the 'oneOf' keyword	$
+first	F7 oneOf none valid		/oneOf	1 is not valid under any of the schemas listed in the 'oneOf' keyword; failing schema keyword /oneOf	$
+partial	F7 oneOf none valid	/v	/properties/v/oneOf	schema keyword /properties/v/oneOf fails at /v. Change the known part of this input to satisfy the schema	$
+all	F7 oneOf none valid		/oneOf	1 is not valid under any of the schemas listed in the 'oneOf' keyword	$
+first	F8 anyOf none valid		/anyOf	1 is not valid under any of the schemas listed in the 'anyOf' keyword; failing schema keyword /anyOf	$
+partial	F8 anyOf none valid	/v	/properties/v/anyOf	schema keyword /properties/v/anyOf fails at /v. Change the known part of this input to satisfy the schema	$
+all	F8 anyOf none valid		/anyOf	1 is not valid under any of the schemas listed in the 'anyOf' keyword	$
+first	F9 minContains		/minContains	None of [1,"a"] are valid under the given schema; failing schema keyword /minContains	$
+partial	F9 minContains	/v	/properties/v/minContains	schema keyword /properties/v/minContains fails at /v. Change the known part of this input to satisfy the schema	$
+all	F9 minContains		/minContains	None of [1,"a"] are valid under the given schema	$
+first	F9b maxContains		/maxContains	None of [1,2] are valid under the given schema; failing schema keyword /maxContains	$
+partial	F9b maxContains	/v	/properties/v/maxContains	schema keyword /properties/v/maxContains fails at /v. Change the known part of this input to satisfy the schema	$
+all	F9b maxContains		/maxContains	None of [1,2] are valid under the given schema	$
+first	F10 propertyNames pattern		/propertyNames/pattern	"b" does not match the pattern '^a'; failing schema keyword /propertyNames/pattern	$
+partial	F10 propertyNames pattern	/v	/properties/v/propertyNames/pattern	schema keyword /properties/v/propertyNames/pattern fails at /v. Change the known part of this input to satisfy the schema	$
+all	F10 propertyNames pattern		/propertyNames/pattern	"b" does not match the pattern '^a'	$
+all	F10 propertyNames pattern		/propertyNames/pattern	"c" does not match the pattern '^a'	$
+first	F10b propertyNames false		/propertyNames	False schema does not allow {"b":1}; failing schema keyword /propertyNames	$
+partial	F10b propertyNames false	/v	/properties/v/propertyNames	schema keyword /properties/v/propertyNames fails at /v. Change the known part of this input to satisfy the schema	$
+all	F10b propertyNames false		/propertyNames	False schema does not allow {"b":1}	$
+first	F10c propertyNames maxLength		/propertyNames/maxLength	"bb" is longer than 1 character; failing schema keyword /propertyNames/maxLength	$
+partial	F10c propertyNames maxLength	/v	/properties/v/propertyNames/maxLength	schema keyword /properties/v/propertyNames/maxLength fails at /v. Change the known part of this input to satisfy the schema	$
+all	F10c propertyNames maxLength		/propertyNames/maxLength	"bb" is longer than 1 character	$
+first	F11 bare additionalProperties false		/additionalProperties	False schema does not allow 1; failing schema keyword /additionalProperties	$
+partial	F11 bare additionalProperties false	/v	/properties/v/additionalProperties	schema keyword /properties/v/additionalProperties fails at /v. Change the known part of this input to satisfy the schema	$
+all	F11 bare additionalProperties false		/additionalProperties	False schema does not allow 1	$
+first	F12 empty enum		/enum	1 is not one of ; failing schema keyword /enum	$
+partial	F12 empty enum	/v	/properties/v/enum	schema keyword /properties/v/enum fails at /v. Change the known part of this input to satisfy the schema	$
+all	F12 empty enum		/enum	1 is not one of 	$
+first	F13 not		/not	{"type":"integer"} is not allowed for 1; failing schema keyword /not	$
+partial	F13 not	/v	/properties/v/not	schema keyword /properties/v/not fails at /v. Change the known part of this input to satisfy the schema	$
+all	F13 not		/not	{"type":"integer"} is not allowed for 1	$
+first	F13b not through a reference		/not	{"$ref":"urn:conduit:root#/$defs/i"} is not allowed for 1; failing schema keyword /not	$
+partial	F13b not through a reference	/v	/properties/v/not	schema keyword /properties/v/not fails at /v. Change the known part of this input to satisfy the schema	$
+all	F13b not through a reference		/not	{"$ref":"#/$defs/i"} is not allowed for 1	$
+first	F14 const		/const	"a" was expected; failing schema keyword /const	$
+partial	F14 const	/v	/properties/v/const	schema keyword /properties/v/const fails at /v. Change the known part of this input to satisfy the schema	$
+all	F14 const		/const	"a" was expected	$
+first	F15 date-time		/format	"yesterday" is not a "date-time"; failing schema keyword /format	$
+partial	F15 date-time	/v	/properties/v/format	schema keyword /properties/v/format fails at /v. Change the known part of this input to satisfy the schema	$
+all	F15 date-time		/format	"yesterday" is not a "date-time"	$
+first	F15b uuid		/format	"x" is not a "uuid"; failing schema keyword /format	$
+partial	F15b uuid	/v	/properties/v/format	schema keyword /properties/v/format fails at /v. Change the known part of this input to satisfy the schema	$
+all	F15b uuid		/format	"x" is not a "uuid"	$
+first	F15c duration		/format	"1 day" is not a "duration"; failing schema keyword /format	$
+partial	F15c duration	/v	/properties/v/format	schema keyword /properties/v/format fails at /v. Change the known part of this input to satisfy the schema	$
+all	F15c duration		/format	"1 day" is not a "duration"	$
+first	F16 pattern		/pattern	"b" does not match the pattern '^a+$'; failing schema keyword /pattern	$
+partial	F16 pattern	/v	/properties/v/pattern	schema keyword /properties/v/pattern fails at /v. Change the known part of this input to satisfy the schema	$
+all	F16 pattern		/pattern	"b" does not match the pattern '^a+$'	$
+first	F17 uniqueItems		/uniqueItems	[1,1.0] has non-unique elements; failing schema keyword /uniqueItems	$
+partial	F17 uniqueItems	/v	/properties/v/uniqueItems	schema keyword /properties/v/uniqueItems fails at /v. Change the known part of this input to satisfy the schema	$
+all	F17 uniqueItems		/uniqueItems	[1,1.0] has non-unique elements	$
+first	F18 dependentRequired		/dependentRequired	"b" is a required property; failing schema keyword /dependentRequired	$
+partial	F18 dependentRequired	/v	/properties/v/dependentRequired	schema keyword /properties/v/dependentRequired fails at /v. Change the known part of this input to satisfy the schema	$
+all	F18 dependentRequired		/dependentRequired	"b" is a required property	$
+first	F19 required beside allOf properties		/required	"m" is a required property; failing schema keyword /required	$
+partial	F19 required beside allOf properties	/v	/properties/v/required	schema keyword /properties/v/required fails at /v. Change the known part of this input to satisfy the schema	$
+all	F19 required beside allOf properties		/required	"m" is a required property	$
+all	F19 required beside allOf properties	/n	/allOf/0/properties/n/type	"x" is not of type "integer"	$
+first	F19b required in allOf beside properties	/n	/properties/n/type	"x" is not of type "integer"; failing schema keyword /properties/n/type	$
+partial	F19b required in allOf beside properties	/v/n	/properties/v/properties/n/type	schema keyword /properties/v/properties/n/type fails at /v/n. Change the known part of this input to satisfy the schema	$
+all	F19b required in allOf beside properties	/n	/properties/n/type	"x" is not of type "integer"	$
+all	F19b required in allOf beside properties		/allOf/0/required	"m" is a required property	$
+first	F20 if then		/then/minimum	1 is less than the minimum of 5; failing schema keyword /then/minimum	$
+partial	F20 if then	/v	/properties/v/then/minimum	schema keyword /properties/v/then/minimum fails at /v. Change the known part of this input to satisfy the schema	$
+all	F20 if then		/then/minimum	1 is less than the minimum of 5	$
+first	F20b if else		/else/type	true is not of type "string"; failing schema keyword /else/type	$
+partial	F20b if else	/v	/properties/v/else/type	schema keyword /properties/v/else/type fails at /v. Change the known part of this input to satisfy the schema	$
+all	F20b if else		/else/type	true is not of type "string"	$
+first	F21 reference to an alternative	/label	/anyOf/0/properties/label/pattern	"b" does not match the pattern '^a'; failing schema keyword /anyOf/0/properties/label/pattern	$
+partial	F21 reference to an alternative	/v/label	/properties/v/anyOf/0/properties/label/pattern	schema keyword /properties/v/anyOf/0/properties/label/pattern fails at /v/label. Change the known part of this input to satisfy the schema	$
+all	F21 reference to an alternative	/label	/anyOf/0/properties/label/pattern	"b" does not match the pattern '^a'	$
+first	F22 patternProperties	/ab	/x-conduit-patterns/^a/type	"x" is not of type "integer"; failing schema keyword /x-conduit-patterns/^a/type	$
+partial	F22 patternProperties	/v/ab	/properties/v/x-conduit-patterns/^a/type	schema keyword /properties/v/x-conduit-patterns/^a/type fails at /v/ab. Change the known part of this input to satisfy the schema	$
+all	F22 patternProperties	/ab	/x-conduit-patterns/^a/type	"x" is not of type "integer"	$
+first	F22b patternProperties escaped	/a~1~0	/x-conduit-patterns/^a~1~0/type	false is not of type "integer"; failing schema keyword /x-conduit-patterns/^a~1~0/type	$
+partial	F22b patternProperties escaped	/v/a~1~0	/properties/v/x-conduit-patterns/^a~1~0/type	schema keyword /properties/v/x-conduit-patterns/^a~1~0/type fails at /v/a~1~0. Change the known part of this input to satisfy the schema	$
+all	F22b patternProperties escaped	/a~1~0	/x-conduit-patterns/^a~1~0/type	false is not of type "integer"	$
+first	F23 items false	/1	/items	False schema does not allow 2; failing schema keyword /items	$
+partial	F23 items false	/v/1	/properties/v/items	schema keyword /properties/v/items fails at /v/1. Change the known part of this input to satisfy the schema	$
+all	F23 items false	/1	/items	False schema does not allow 2	$
+first	F23b items	/1	/items/type	"a" is not of type "integer"; failing schema keyword /items/type	$
+partial	F23b items	/v/1	/properties/v/items/type	schema keyword /properties/v/items/type fails at /v/1. Change the known part of this input to satisfy the schema	$
+all	F23b items	/1	/items/type	"a" is not of type "integer"	$
+first	F24 nested two faults		/required	"b" is a required property; failing schema keyword /required	$
+partial	F24 nested two faults	/v	/properties/v/required	schema keyword /properties/v/required fails at /v. Change the known part of this input to satisfy the schema	$
+all	F24 nested two faults		/required	"b" is a required property	$
+all	F24 nested two faults	/a/count	/properties/a/properties/count/minimum	-1 is less than the minimum of 0	$
+all	F24 nested two faults	/a	/properties/a/required	"name" is a required property	$
+first	F25 minLength		/minLength	"ab" is shorter than 3 characters; failing schema keyword /minLength	$
+partial	F25 minLength	/v	/properties/v/minLength	schema keyword /properties/v/minLength fails at /v. Change the known part of this input to satisfy the schema	$
+all	F25 minLength		/minLength	"ab" is shorter than 3 characters	$
+first	F26 multipleOf		/multipleOf	0.3 is not a multiple of 0.5; failing schema keyword /multipleOf	$
+partial	F26 multipleOf	/v	/properties/v/multipleOf	schema keyword /properties/v/multipleOf fails at /v. Change the known part of this input to satisfy the schema	$
+all	F26 multipleOf		/multipleOf	0.3 is not a multiple of 0.5	$
+first	F27 maxProperties		/maxProperties	{"a":1,"b":2} has more than 1 property; failing schema keyword /maxProperties	$
+partial	F27 maxProperties	/v	/properties/v/maxProperties	schema keyword /properties/v/maxProperties fails at /v. Change the known part of this input to satisfy the schema	$
+all	F27 maxProperties		/maxProperties	{"a":1,"b":2} has more than 1 property	$
+first	F28 dependentSchemas		/dependentSchemas/a/required	"b" is a required property; failing schema keyword /dependentSchemas/a/required	$
+partial	F28 dependentSchemas	/v	/properties/v/dependentSchemas/a/required	schema keyword /properties/v/dependentSchemas/a/required fails at /v. Change the known part of this input to satisfy the schema	$
+all	F28 dependentSchemas		/dependentSchemas/a/required	"b" is a required property	$
+first	F29 contains none		/contains	None of [1] are valid under the given schema; failing schema keyword /contains	$
+partial	F29 contains none	/v	/properties/v/contains	schema keyword /properties/v/contains fails at /v. Change the known part of this input to satisfy the schema	$
+all	F29 contains none		/contains	None of [1] are valid under the given schema	$
+first	F30 exclusiveMaximum		/exclusiveMaximum	1 is greater than or equal to the maximum of 1; failing schema keyword /exclusiveMaximum	$
+partial	F30 exclusiveMaximum	/v	/properties/v/exclusiveMaximum	schema keyword /properties/v/exclusiveMaximum fails at /v. Change the known part of this input to satisfy the schema	$
+all	F30 exclusiveMaximum		/exclusiveMaximum	1 is greater than or equal to the maximum of 1	$
+first	F31 false schema			False schema does not allow 1; failing schema keyword 	$
+partial	F31 false schema	/v	/properties/v	schema keyword /properties/v fails at /v. Change the known part of this input to satisfy the schema	$
+all	F31 false schema			False schema does not allow 1	$
+first	F32 type integer		/type	1.5 is not of type "integer"; failing schema keyword /type	$
+partial	F32 type integer	/v	/properties/v/type	schema keyword /properties/v/type fails at /v. Change the known part of this input to satisfy the schema	$
+all	F32 type integer		/type	1.5 is not of type "integer"	$
+first	F33 anyOf shared		/anyOf	1 is not valid under any of the schemas listed in the 'anyOf' keyword; failing schema keyword /anyOf	$
+partial	F33 anyOf shared	/v	/properties/v/anyOf	schema keyword /properties/v/anyOf fails at /v. Change the known part of this input to satisfy the schema	$
+all	F33 anyOf shared		/anyOf	1 is not valid under any of the schemas listed in the 'anyOf' keyword	$
+first	F34 oneOf objects		/oneOf	{"a":1} is not valid under any of the schemas listed in the 'oneOf' keyword; failing schema keyword /oneOf	$
+partial	F34 oneOf objects	/v	/properties/v/oneOf	schema keyword /properties/v/oneOf fails at /v. Change the known part of this input to satisfy the schema	$
+all	F34 oneOf objects		/oneOf	{"a":1} is not valid under any of the schemas listed in the 'oneOf' keyword	$
+first	F35 additionalProperties schema	/b	/additionalProperties/type	2 is not of type "string"; failing schema keyword /additionalProperties/type	$
+partial	F35 additionalProperties schema	/v/b	/properties/v/additionalProperties/type	schema keyword /properties/v/additionalProperties/type fails at /v/b. Change the known part of this input to satisfy the schema	$
+all	F35 additionalProperties schema	/b	/additionalProperties/type	2 is not of type "string"	$
+first	F36 maxItems		/maxItems	[1,2] has more than 1 item; failing schema keyword /maxItems	$
+partial	F36 maxItems	/v	/properties/v/maxItems	schema keyword /properties/v/maxItems fails at /v. Change the known part of this input to satisfy the schema	$
+all	F36 maxItems		/maxItems	[1,2] has more than 1 item	$
+first	F37 nested minLength	/k/v	/properties/k/properties/v/minLength	"abc" is shorter than 4 characters; failing schema keyword /properties/k/properties/v/minLength	$
+partial	F37 nested minLength	/v/k/v	/properties/v/properties/k/properties/v/minLength	schema keyword /properties/v/properties/k/properties/v/minLength fails at /v/k/v. Change the known part of this input to satisfy the schema	$
+all	F37 nested minLength	/k/v	/properties/k/properties/v/minLength	"abc" is shorter than 4 characters	$
+first	F38 enum		/enum	"c" is not one of "a" or "b"; failing schema keyword /enum	$
+partial	F38 enum	/v	/properties/v/enum	schema keyword /properties/v/enum fails at /v. Change the known part of this input to satisfy the schema	$
+all	F38 enum		/enum	"c" is not one of "a" or "b"	$
+first	F39 not allOf		/not	{"allOf":[{"type":"integer"},{"minimum":0}]} is not allowed for 1; failing schema keyword /not	$
+partial	F39 not allOf	/v	/properties/v/not	schema keyword /properties/v/not fails at /v. Change the known part of this input to satisfy the schema	$
+all	F39 not allOf		/not	{"allOf":[{"type":"integer"},{"minimum":0}]} is not allowed for 1	$
+first	F40 ref sibling		/type	1.5 is not of type "integer"; failing schema keyword /type	$
+partial	F40 ref sibling	/v	/properties/v/type	schema keyword /properties/v/type fails at /v. Change the known part of this input to satisfy the schema	$
+all	F40 ref sibling		/type	1.5 is not of type "integer"	$
+all	F40 ref sibling		/$defs/p/minimum	1.5 is less than the minimum of 5	$

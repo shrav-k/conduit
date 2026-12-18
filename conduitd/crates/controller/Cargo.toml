@@ -13,7 +13,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 conduit-loader = { path = "../loader" }
-jsonschema = { version = "=0.61.0", default-features = false }
+jsonschema = { version = "=0.66.1", default-features = false }
 semver = "1"
 sha2 = "0.10"
 serde_json_canonicalizer = "=0.3.2"
@@ -29,7 +29,9 @@ url = "2"
 rmcp = { version = "=3.9.0", default-features = false }
 
 [features]
-test-hooks = []
+# Test seams, and the counts of `work` (with the loader's), for tests that bound work by
+# counting it.
+test-hooks = ["conduit-loader/test-hooks"]
 
 [package.metadata.conduit]
 # Paths from the repository root, outside this crate, that its build or tests read. The merge

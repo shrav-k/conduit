@@ -12,9 +12,11 @@ conduit-controller = { path = "../controller" }
 conduit-loader = { path = "../loader" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-jsonschema = { version = "=0.61.0", default-features = false }
+jsonschema = { version = "=0.66.1", default-features = false }
 
 [dev-dependencies]
+# The work counts that the schema bounds are tested by (`conduit_controller::work`).
+conduit-controller = { path = "../controller", features = ["test-hooks"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 tar = { version = "0.4", default-features = false }
 

@@ -85,13 +85,34 @@
     whether or not its operation declares outputs, after which a repeat reports conflict under
     OPS-034, unless OPS-024 dispatches it; and behavior when storage is exhausted, beyond what
     REC-007 fixes for a request whose record cannot be kept.
-    The first controller sets no budget on time or work for schemas. Checking a concrete
-    value against an acyclic schema within the profile can take exponential time when
-    many branches of a combinator refer to the same subschemas. The work for
-    `patternProperties` can grow with the number of positions where it occurs times the
-    number of distinct property names in the value. At admission, checking defaults
-    (SCH-009) can take time roughly cubic in the length of an acyclic reference chain.
-    The bounded schema validation order covers all three costs.
+    The first controller limits value nesting and default expansion to 128 levels.
+    Following a schema reference does not consume a level. A chain of references that hold
+    nothing else is followed to its end once, and no limit applies to its length. Checking
+    one value enters at most 2,048 schema positions one inside another: each subschema
+    applied, each reference followed, and each member, item or property name descended into
+    counts one. The controller measures this depth before compiling the check. If a value
+    or default could pass the limit, the controller rejects the submission under SUB-011
+    at that value or default. Installation reports invalid under PKG-023 with that
+    diagnostic. It matches `pattern` and
+    `patternProperties` without backtracking, in time that grows with the length of the
+    text times the size of the pattern's compiled matching program, and limits that program
+    to 10 MiB (10,485,760 bytes): a pattern over the limit rejects its document under
+    SUB-011, and its package at installation under PKG-023. Admission rejects a reference
+    cycle at the same value location under SUB-005. For SCH-009, the controller reports up
+    to 64 conflicting paths per document, including the total when the report is cut
+    short. It checks shared subschemas at each applicable value location, decides the
+    alternatives of a combinator for their truth without collecting the failures of those
+    it discards, and matches `patternProperties` against the property names at the objects
+    that reach that position. It finds a check's first failure without collecting its
+    copies along each path through shared subschemas. Each check resolves references and
+    compiles each schema position at most once, including the work to order failures of
+    closed objects and to expand references in a configuration. A check can still require
+    work proportional to the number of branches times the number of values they govern.
+    A check that reports every failure holds a copy of a failure for each path through shared
+    subschemas, so its work can double with each level of a shared `allOf`. Compilation
+    follows only references that can apply to the values being checked. SCH-009's work
+    grows with the distinct sets of use sites that reach each position. There is no
+    elapsed-time limit on validation.
 - id: DL12
   subject: Protocol revisions, `content`, `Origin` and the schemas of tools
   document: >-

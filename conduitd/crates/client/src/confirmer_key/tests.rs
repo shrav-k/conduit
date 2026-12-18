@@ -1,5 +1,6 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+use console::{ConsoleChallenge, ConsoleDisplay, ConsoleKind, ConsoleTransaction};
 use custody::Directory;
 use p256::ecdsa::{
     Signature, SigningKey,
@@ -283,10 +284,19 @@ fn signer_file_refusals_identify_the_opened_installation() {
     assert_file_refusal(refusal(), &signer, "Symlink");
     fs::remove_file(&signer).unwrap();
     fs::write(&signer, b"synthetic fixture").unwrap();
+    // A sandbox can silently clear setuid and setgid on chmod. Exercise each
+    // bit independently and use the sticky bit for the filesystem round trip.
+    for mode in [0o4700, 0o2700, 0o1700] {
+        assert_file_refusal(
+            custody::check_signer_mode(&signer, mode).unwrap_err(),
+            &signer,
+            "special bits",
+        );
+    }
     for (mode, reason) in [
         (0o600, "execute"),
         (0o720, "group or world writes"),
-        (0o4700, "special bits"),
+        (0o1700, "special bits"),
     ] {
         fs::set_permissions(&signer, fs::Permissions::from_mode(mode)).unwrap();
         assert_file_refusal(refusal(), &signer, reason);
@@ -655,10 +665,336 @@ fn invalid_input_never_prompts() {
     fake.clock.set(1_893_456_060_000);
     check(&p, &raw);
     assert_eq!(fake.calls.get(), 1);
-    assert!(matches!(
-        s.console(ConsoleTransaction::Founding),
-        Err(Error::Console)
+}
+
+const CONSOLE_CASES: [(ConsoleKind, &str); 3] = [
+    (
+        ConsoleKind::Founding,
+        include_str!("../../../../vectors/client/console-founding.json"),
+    ),
+    (
+        ConsoleKind::Recovery,
+        include_str!("../../../../vectors/client/console-recovery.json"),
+    ),
+    (
+        ConsoleKind::RecoveryAdmission,
+        include_str!("../../../../vectors/client/console-recovery-admission.json"),
+    ),
+];
+
+#[test]
+fn signer_message_requires_a_known_purpose_and_object() {
+    for (purpose, payload) in [("request-v1", json!({})), ("console-v1", json!([]))] {
+        assert_eq!(
+            Message::new(purpose, payload, 0).err(),
+            Some(Error::Challenge)
+        );
+    }
+}
+
+#[test]
+fn console_refuses_invalid_terms_even_when_the_digest_matches() {
+    use ConsoleKind::*;
+    let rows: Value =
+        serde_json::from_str(include_str!("../../../../vectors/client/console.json")).unwrap();
+    for ((kind, signed), row) in CONSOLE_CASES.into_iter().zip(rows.as_array().unwrap()) {
+        let tmp = scratch();
+        let mut s = client(&tmp);
+        s.identity.controller = "installation-console".into();
+        s.identity.interface = "id-5".into();
+        let payload = payload(signed);
+        let c = ConsoleChallenge {
+            transaction: kind,
+            transaction_id: payload["transactionId"].as_str().unwrap(),
+            epoch: 1,
+            key_id: payload["keyId"].as_str().unwrap(),
+            nonce: payload["nonce"].as_str().unwrap(),
+            expires: payload["expires"].as_str().unwrap(),
+        };
+        let key = s.create(c.transaction_id, &|| true).unwrap();
+        let mut terms = row["terms"].clone();
+        if kind != RecoveryAdmission {
+            terms["enrollment"]["publicKey"] = json!(key.public_key());
+        }
+        // Change one guard's input at a time. Rebuild the wire message even
+        // for invalid terms, so byte inequality cannot mask a missing guard.
+        let review = |challenge: ConsoleChallenge<'_>, terms: &Value, accept: bool| {
+            let mut wire = payload.clone();
+            wire["epoch"] = json!(challenge.epoch);
+            wire["keyId"] = json!(challenge.key_id);
+            wire["publicKey"] = json!(key.public_key());
+            wire["termsHash"] = json!(challenge::hash(&challenge::canonical(terms).unwrap()));
+            s.console(ConsoleTransaction {
+                challenge,
+                terms,
+                signing_bytes: &challenge::canonical(&("console-v1", wire)).unwrap(),
+                show: &mut |_| {
+                    assert!(accept, "unexpected display for {}", row["name"]);
+                    true
+                },
+                current: &|| true,
+            })
+        };
+        review(c, &terms, true).unwrap();
+        // RFC 8785 would round this integer, so the shown terms would differ.
+        let mut lossy = terms.clone();
+        lossy["lossy"] = json!(9_007_199_254_740_993_u64);
+        assert_eq!(review(c, &lossy, false).err(), Some(Error::Console));
+        let refuse = |path: &str, value: Value| {
+            let mut changed = terms.clone();
+            *changed.pointer_mut(path).unwrap() = value;
+            assert_eq!(
+                review(c, &changed, false).err(),
+                Some(Error::Console),
+                "{path}"
+            );
+        };
+        if kind != RecoveryAdmission {
+            for path in [
+                "/enrollment/interface",
+                "/enrollment/keyId",
+                "/enrollment/publicKey",
+                "/enrollment/class",
+                "/enrollment/kind",
+            ] {
+                refuse(path, json!("other"));
+            }
+            refuse("/generation", json!(""));
+        }
+        if kind != Founding {
+            refuse("/transactionId", json!("other"));
+        }
+        if kind != Recovery {
+            refuse("/admission/interface", json!("other"));
+            refuse("/admission/clientId", json!(""));
+            refuse("/admission/deviceKind", json!("other"));
+            refuse("/admission/publicKey", json!("invalid"));
+            let mut shared = terms.clone();
+            shared["admission"]["publicKey"] = json!(key.public_key());
+            let error = review(c, &shared, false).err().unwrap();
+            let detail = error.to_string();
+            assert!(detail.contains("IFC-062"), "{detail}");
+            assert!(detail.contains("client request key") && detail.contains("confirmer key"));
+            assert!(!detail.contains(key.public_key()));
+            assert_eq!(error, Error::SharedRequestKey);
+        }
+        match kind {
+            Founding => {
+                refuse("/objects", Value::Null);
+                refuse("/grants", Value::Null);
+            }
+            Recovery => {
+                refuse("/freezeClients/0", json!(9_007_199_254_740_993_u64));
+                refuse("/freezeClients", Value::Null);
+                refuse("/revokeKeys", Value::Null);
+                refuse("/reason", json!("other"));
+                refuse("/invalidateApprovals", json!(false));
+                let mut mixed = terms.clone();
+                mixed["admission"] = rows[2]["terms"]["admission"].clone();
+                assert_eq!(review(c, &mixed, false).err(), Some(Error::Console));
+            }
+            RecoveryAdmission => {
+                let mut mixed = terms.clone();
+                mixed["enrollment"] = rows[1]["terms"]["enrollment"].clone();
+                assert_eq!(review(c, &mixed, false).err(), Some(Error::Console));
+                assert_eq!(
+                    review(ConsoleChallenge { key_id: "", ..c }, &terms, false).err(),
+                    Some(Error::Console)
+                );
+            }
+        }
+        for epoch in [0, 9_007_199_254_740_992] {
+            assert_eq!(
+                review(ConsoleChallenge { epoch, ..c }, &terms, false).err(),
+                Some(Error::Console)
+            );
+        }
+        assert_eq!(s.fake.as_ref().unwrap().calls.get(), 2);
+    }
+}
+
+#[test]
+fn console_binds_the_provisional_key_and_review_before_signing() {
+    let tmp = scratch();
+    let mut s = client(&tmp);
+    s.identity.controller = "installation-console".into();
+    s.identity.interface = "id-5".into();
+    let c = ConsoleChallenge {
+        transaction: ConsoleKind::Recovery,
+        transaction_id: "transaction-recovery",
+        epoch: 1,
+        key_id: "key-recovery",
+        nonce: "1ano80jCnHATePetrLpYj4zUV7ExeZ1cra19Mjfu_Zk",
+        expires: "2030-01-01T00:01:00Z",
+    };
+    let key = s.create(c.transaction_id, &|| true).unwrap();
+    let fake = s.fake.as_ref().unwrap();
+    let mut rows: Value =
+        serde_json::from_str(include_str!("../../../../vectors/client/console.json")).unwrap();
+    let mut terms = rows[1]["terms"].take();
+    terms["enrollment"]["publicKey"] = json!(key.public_key());
+    let mut wire: Value = serde_json::from_str(include_str!(
+        "../../../../vectors/client/console-recovery.json"
+    ))
+    .unwrap();
+    wire[1]["publicKey"] = json!(key.public_key());
+    wire[1]["termsHash"] = json!(challenge::hash(&challenge::canonical(&terms).unwrap()));
+    let raw = challenge::canonical(&wire).unwrap();
+    let invalid = |challenge, terms: &Value, signing_bytes: &[u8]| {
+        s.console(ConsoleTransaction {
+            challenge,
+            terms,
+            signing_bytes,
+            show: &mut |_| panic!("unexpected console display"),
+            current: &|| true,
+        })
+        .err()
+        .unwrap()
+    };
+    for field in wire[1].as_object().unwrap().keys() {
+        let mut changed = wire.clone();
+        changed[1][field] = json!("other");
+        assert_eq!(
+            invalid(c, &terms, &challenge::canonical(&changed).unwrap()),
+            Error::Console
+        );
+    }
+    for purpose in ["enroll-v1", "request-v1", "act-v1", "answer-v1"] {
+        let changed = challenge::canonical(&(purpose, &wire[1])).unwrap();
+        assert_eq!(invalid(c, &terms, &changed), Error::Console);
+    }
+    // Deliberately keep the old digest for this valid change of terms.
+    let mut changed = terms.clone();
+    changed["freezeClients"] = json!([]);
+    assert_eq!(invalid(c, &changed, &raw), Error::Console);
+    assert_eq!(
+        invalid(
+            ConsoleChallenge {
+                transaction_id: "",
+                ..c
+            },
+            &terms,
+            &raw
+        ),
+        Error::Console
+    );
+    assert_eq!(
+        invalid(
+            ConsoleChallenge {
+                transaction_id: "unrelated",
+                ..c
+            },
+            &terms,
+            &raw
+        ),
+        Error::Missing
+    );
+    let review = |show: &mut dyn FnMut(ConsoleDisplay<'_>) -> bool, current: &dyn Fn() -> bool| {
+        s.console(ConsoleTransaction {
+            challenge: c,
+            terms: &terms,
+            signing_bytes: &raw,
+            show,
+            current,
+        })
+    };
+    assert_eq!(
+        review(&mut |_| false, &|| true).err(),
+        Some(Error::Cancelled)
+    );
+    let live = Cell::new(true);
+    assert_eq!(
+        review(
+            &mut |_| {
+                live.set(false);
+                true
+            },
+            &|| live.get()
+        )
+        .err(),
+        Some(Error::Changed)
+    );
+    assert_eq!(fake.calls.get(), 1);
+    // Seven status checks: before the store, after the message, after the
+    // display, at the exchange's start, before sending, after the reply and
+    // before release. Failing any one stops the review with no proof.
+    for (fail, displayed, sent) in [
+        (1, false, 0),
+        (2, false, 0),
+        (3, true, 0),
+        (4, true, 0),
+        (5, true, 1),
+        (6, true, 1),
+        (7, true, 1),
+        (8, true, 1),
+    ] {
+        let (checks, shown, calls) = (Cell::new(0), Cell::new(false), fake.calls.get());
+        let result = review(
+            &mut |_| {
+                shown.set(true);
+                true
+            },
+            &|| {
+                checks.set(checks.get() + 1);
+                checks.get() != fail
+            },
+        );
+        assert_eq!(result.is_ok(), fail == 8, "check {fail}");
+        if fail < 8 {
+            assert_eq!(result.err(), Some(Error::Changed), "check {fail}");
+        }
+        assert_eq!(checks.get(), fail.min(7), "check {fail}");
+        assert_eq!((shown.get(), fake.calls.get() - calls), (displayed, sent));
+    }
+    let proof = review(&mut |_| true, &|| true).unwrap();
+    assert_eq!(proof.canonical, raw);
+    assert!(s.pending(c.transaction_id).unwrap() == key);
+    for (fault, error) in [
+        ("foreign", Error::Reply),
+        ("changed", Error::Reply),
+        ("cancelled", Error::Cancelled),
+        ("expiry", Error::Expired),
+    ] {
+        fake.fault.set(fault);
+        assert_eq!(review(&mut |_| true, &|| true).err(), Some(error));
+    }
+    assert_eq!(invalid(c, &terms, &raw), Error::Expired);
+    fake.clock.set(1_893_456_000_000);
+    let calls = fake.calls.get();
+    let candidate = s.root.join(format!(
+        "candidate-{}",
+        challenge::hash(c.transaction_id.as_bytes())
     ));
+    assert_eq!(
+        review(
+            &mut |_| {
+                fs::rename(&candidate, s.root.join("withdrawn")).unwrap();
+                true
+            },
+            &|| true
+        )
+        .err(),
+        Some(Error::Uncertain)
+    );
+    assert_eq!(fake.calls.get(), calls);
+
+    fs::rename(s.root.join("withdrawn"), &candidate).unwrap();
+    fake.fault.set("");
+    // The fake increments calls before its before_send check. Withdraw on
+    // the next status check, after the successful synthetic reply.
+    let during_exchange = Cell::new(false);
+    let current = || {
+        if fake.calls.get() > calls && during_exchange.replace(true) && candidate.exists() {
+            fs::rename(&candidate, s.root.join("withdrawn")).unwrap();
+        }
+        true
+    };
+    assert_eq!(
+        review(&mut |_| true, &current).err(),
+        Some(Error::Uncertain)
+    );
+    assert_eq!(fake.calls.get(), calls + 1);
+    assert!(!candidate.exists());
 }
 
 #[test]

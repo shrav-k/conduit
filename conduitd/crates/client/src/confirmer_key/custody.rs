@@ -196,7 +196,18 @@ fn checked_file(file: File, path: &Path, private: bool) -> Result<File> {
         return Ok(file);
     } else if owner != 0 && owner != user {
         format!("Owner UID {owner} is untrusted. Restore the signer owned by root or UID {user}.")
-    } else if mode & 0o7000 != 0 {
+    } else {
+        check_signer_mode(path, mode)?;
+        if m.len() <= 16 * 1024 * 1024 {
+            return Ok(file);
+        }
+        "Signer exceeds 16 MiB. Restore the pinned executable.".into()
+    };
+    Err(unsafe_file(path, reason))
+}
+
+pub(super) fn check_signer_mode(path: &Path, mode: u32) -> Result<()> {
+    let reason = if mode & 0o7000 != 0 {
         format!("Signer mode {mode:04o} has special bits set. Remove those bits.")
     } else if mode & 0o022 != 0 {
         format!(
@@ -206,10 +217,8 @@ fn checked_file(file: File, path: &Path, private: bool) -> Result<File> {
         format!(
             "Signer mode {mode:04o} lacks owner execute permission. Restore the pinned executable."
         )
-    } else if m.len() > 16 * 1024 * 1024 {
-        "Signer exceeds 16 MiB. Restore the pinned executable.".into()
     } else {
-        return Ok(file);
+        return Ok(());
     };
     Err(unsafe_file(path, reason))
 }

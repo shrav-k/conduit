@@ -1,0 +1,3 @@
+- Added: The Mac confirmer client pins signer-mac 0.2.0 and checks the pending key, displayed terms and exact console signature for founding, recovery and separate recovery admission (IFC-069, CNF-002, CNF-008).
+- Added: Console review stops before display when the admitted client's request key equals the confirmer key, and names the rule (IFC-062, D-06).
+- Changed: The confirmer client encodes only enroll-v1, answer-v1 and console-v1 messages with an object payload, in place of a prefix and suffix check on the bytes (IFC-069).

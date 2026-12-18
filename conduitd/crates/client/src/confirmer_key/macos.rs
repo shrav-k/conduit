@@ -14,11 +14,11 @@ use std::{
     ptr, thread,
 };
 
-// Reviewed signer-mac 0.1.0 darwin/arm64. The archive is checked at acceptance.
-pub const ARCHIVE: &str = "47cb9defa91c6dc30ca21aa9ca9bcc6e689203443d2eeb1cc49c0875a1188ad1";
+// Reviewed signer-mac 0.2.0 darwin/arm64. The archive is checked at acceptance.
+pub const ARCHIVE: &str = "dcc0088666a1189a47379c6e59db688df6884d3f0801572c5e252d8f75cf02ce";
 pub(super) const EXECUTABLE: &str =
-    "1e1bc00b07c194c57f8a194f4a2e7bffd4bd0f5347f73b0ae37942c5c6fdd534";
-pub(super) const CDHASH: &str = "dc062a4ca98365b70ae3f425af83a9817a30983d";
+    "79a568c58692d1f2cd33fee913b3358d9723106226ecf4d655c3a5e86dc315eb";
+pub(super) const CDHASH: &str = "c7465a8d8c34084c0c2ef9b11fd2a85eafa99021";
 
 pub(super) struct Image<'a> {
     pub sha: &'a str,

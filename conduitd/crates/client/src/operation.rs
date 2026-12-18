@@ -1274,6 +1274,25 @@ mod tests {
         let mut result = json!({"outcome":"succeeded"});
         if CONTRACTS.operations[call.operation()].has_output {
             assert_ne!(output, json!({}), "{export}");
+            let schema = CONTRACTS
+                .library
+                .contract(&format!("output.{export}"))
+                .unwrap();
+            let required = schema["required"].as_array().unwrap();
+            assert!(!required.is_empty(), "{export} needs a missing-member case");
+            for member in required {
+                let member = member.as_str().unwrap();
+                let mut missing = output.clone();
+                assert!(missing.as_object_mut().unwrap().remove(member).is_some());
+                assert!(!accepts(&missing), "{export} missing {member}");
+                assert!(
+                    !retained(
+                        call.operation(),
+                        json!({"outcome":"succeeded","outputs":missing})
+                    ),
+                    "{export} missing {member} on lookup"
+                );
+            }
             result["outputs"] = output.clone();
         }
         assert!(retained(call.operation(), result), "{export} lookup");
@@ -1669,6 +1688,7 @@ mod tests {
         // The controller alone can read this output. Never expose it through a descriptor.
         let private = json!({"value":"fixture"});
         assert!(schema("output.get-secret.v1").is_valid(&private));
+        assert!(!schema("output.get-secret.v1").is_valid(&json!({})));
         assert!(Descriptor::core("get-secret.v1").is_err());
         assert!(!retained(
             &core("get-secret.v1"),

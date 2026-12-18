@@ -1,8 +1,8 @@
 # Conduit Mac signer
 
-`example.org/conduit/signer-mac` 0.1.0 supplies a local Swift executable for Apple silicon
+`example.org/conduit/signer-mac` 0.2.0 supplies a local Swift executable for Apple silicon
 on macOS 26 or later. It creates a Secure Enclave P-256 confirmer key and signs a possession
-proof or answer after fresh local authentication. It exports one Schema,
+proof, answer or console transaction after fresh local authentication. It exports one Schema,
 `example.org/conduit/signer-mac#confirmer-signer.v1`. It has no listener, controller
 implementation or access to the controller.
 
@@ -28,11 +28,19 @@ Rust independently chooses a random 32-digit lowercase hex `slot` for each new c
 | `sign` | `slot`, expected `publicKey`, `message` | `signature`, DER ECDSA P-256 with SHA-256 |
 
 The decoded message is 1 to 32,768 bytes of UTF-8. Rust supplies the full RFC 8785
-purpose and payload pair. Swift checks for exactly `["enroll-v1",{` or `["answer-v1",{`
-at the start and `}]` at the end before opening storage. This check selects a fixed local
-reason and excludes other purposes. It cannot establish the payload's meaning or origin.
+purpose and payload pair. Before opening storage, Swift parses the whole message as a
+compact JSON array of exactly a literal `"enroll-v1"`, `"answer-v1"` or `"console-v1"`
+and one object. The purpose selects a fixed local reason. The parse rejects whitespace
+between tokens, bytes after the closing bracket, a duplicate name in any object and
+lone surrogates, so a bracket inside a string cannot end a message early (IFC-069).
+This check cannot establish the payload's meaning or origin.
 CryptoKit signs the unchanged bytes once, including a signed decision to deny.
 The client must verify the strict DER signature over its original bytes and expected key.
+
+For `console-v1` Rust shows the complete resolved terms at the controller console and
+binds their hash to the compared root key and transaction. Founding and recovery each
+require a signature. Admitting a compared client during recovery requires a separate
+signature from the same provisional key (CNF-002, CNF-008).
 
 A framed refusal adds only `error`. A complete reply exits zero. Invalid framing, an
 unsupported purpose or transport failure exits nonzero without a usable reply. Require

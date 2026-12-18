@@ -16,7 +16,7 @@ pub(super) fn id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 512 && !s.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
-fn expiry(nonce: &str, expires: &str) -> Result<i64> {
+pub(super) fn expiry(nonce: &str, expires: &str) -> Result<i64> {
     if !id(nonce) || nonce.len() < 16 || expires.len() > 40 {
         return Err(Error::Challenge);
     }
@@ -105,12 +105,15 @@ impl Drop for Message {
     }
 }
 impl Message {
-    fn new(tag: &str, payload: Value, expires: i64) -> Result<Self> {
+    pub(super) fn new(tag: &str, payload: Value, expires: i64) -> Result<Self> {
         let mut msg = Self {
             bytes: Vec::with_capacity(32768),
             expires,
             payload,
         };
+        if !matches!(tag, "enroll-v1" | "answer-v1" | "console-v1") || !msg.payload.is_object() {
+            return Err(Error::Challenge);
+        }
         serde_json_canonicalizer::to_writer(&(tag, &msg.payload), &mut msg.bytes)
             .map_err(|_| Error::Challenge)?;
         if msg.bytes.len() > 32768 {
@@ -148,7 +151,7 @@ impl Message {
 
 // Input is a typed value from the strict client decoder. Reject integers that
 // would change on the RFC 8785 binary64 conversion. Reject unverified floats.
-fn lossless(value: &Value, depth: u8) -> bool {
+pub(super) fn lossless(value: &Value, depth: u8) -> bool {
     if depth > 64 {
         return false;
     }

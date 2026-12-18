@@ -1600,7 +1600,7 @@ fn evaluate_path(
         context,
     )?;
     let validator = schemas::standalone_validator(&publication["tool"]["inputSchema"], &args)?;
-    if !validator.is_valid(&args) {
+    if !validator.is_valid(&args)? {
         // SCT-001 and SUB-005 distinguish a sectioned document on the framed-only wire.
         if registration {
             let items: BTreeSet<_> = sectioned_wire_items(&request.arguments).collect();
@@ -1608,7 +1608,7 @@ fn evaluate_path(
                 let mut verdict = Verdict::reason("invalid", "SUB-005");
                 verdict.rules.push("SCT-001");
                 // OPS-033 still governs failures outside the rejected sectioned items.
-                for error in validator.iter_errors(&args) {
+                for error in validator.iter_errors(&args)? {
                     let pointer = error.instance_path().as_str();
                     let sectioned = pointer
                         .strip_prefix("/documents/")

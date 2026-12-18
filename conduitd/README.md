@@ -1008,14 +1008,15 @@ Supplied exact package/project scopes keep each manifest's release pins and each
 contract's local root. Authored validation uses separate in-memory resources; publication
 copies each reached contract once into the tool root and rewrites its references, preserving
 siblings, local definitions and recursion. Both paths reuse the loader's validator, formats
-and ECMA pattern matcher. `patternProperties` is specialized to the finite set of object keys,
+and ECMA pattern matcher. Each `patternProperties` position sees the keys of the objects
+that reach it,
 with original schema positions retained for references and `additionalProperties` handled by
 the validator. The published schema itself contains the original patterns.
 
-The core exposes `evaluate-schema`, `check-authored` and `tool-definition` inputs. The first
+The controller exposes `evaluate-schema`, `check-authored` and `tool-definition` inputs. The first
 fills supplied values (with an operation-input mode and an output mode that fills nothing).
 The second is the semantic admission check for schemas after strict loading, shared by
-archive admission and registration; it checks default validity and reserved root copy keys.
+archive admission and registration. It checks default validity and reserved root copy keys.
 The third reads the operation and schemas held by an explicitly supplied target and open
 Conduit. It handles control narrowing and omission, handles, descriptions and hints. These
 vectors start with established snapshots and claim no package installation, registration or
@@ -1148,32 +1149,132 @@ checks the syntax. The values are built from the raw text of each, so that two m
 key are found, which `serde_json` would otherwise keep one of silently, and so that a number is
 read from the digits that write it.
 
-**The validator: [jsonschema](https://crates.io/crates/jsonschema) 0.61.0**, without its default
+**The validator: [jsonschema](https://crates.io/crates/jsonschema) 0.66.1**, without its default
 features, so it fetches nothing. It asserts formats when asked, and checks `date-time` and
 `date` by RFC 3339 and `uri` and `uri-reference` by RFC 3986. Three things it does otherwise
 than the profile asks, the loader gives it. Its `uuid` is replaced by a check written from the
 grammar of RFC 9562 that SCH-004 cites, and its `duration`, which takes the letters as capitals
 only, by one written from the grammar of RFC 3339, appendix A, whose letters match either case,
-as ABNF has it (finding 1-13). Its `pattern`, which translates a pattern into the syntax of
-another matcher as far as it can, is replaced by [regress](https://crates.io/crates/regress), a
-matcher of ECMA-262's regular expressions, in Unicode mode. `regress` follows the current
-edition of ECMA-262. The loader tokenizes every pattern against the interoperable tokens of
-JSON Schema 2020-12, core, section 6.4, plus escaped pattern punctuation, before compiling it.
-The old patterns and their rewrites are compared with `regress`'s PikeVM backend in
-`tests/pattern_rewrites.rs`, avoiding costly backtracking in the historical patterns. The crate cannot be given another matcher for `patternProperties`; no
-schema of the specification uses it, and the core matches it itself when it validates the
-schemas that authors write, from increment 2, as the
-[log of increment 1](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/README.md#settlements-register) records.
+as ABNF has it (finding 1-13). For `pattern` and `patternProperties`, the loader checks
+the interoperable tokens of JSON Schema 2020-12, core, section 6.4, plus escaped pattern
+punctuation. It checks ECMA-262 syntax with [regress](https://crates.io/crates/regress)
+in Unicode mode, on the pattern with its alternation bars left out: `regress` holds a run of
+alternatives as nested pairs, and a pattern of some 30,000 alternatives exhausted a 2 MiB
+stack. The tokens leave out backreferences and lookaround, so every accepted pattern is a
+regular expression; the loader translates it for [regex](https://crates.io/crates/regex),
+which matches without backtracking, and nothing falls back to a backtracking matcher. The
+tests compare both readings on every pattern in `spec/`, `conformance/` and `packages/`, on
+generated expressions and on Unicode strings.
 
-**Schema limits (DL10).** Admission refuses reference cycles that check the same value
-again (SUB-005). Recursion into child values is allowed. The first controller limits nesting
-and default expansion (SUB-011) but sets no budget on time or work for schemas. Checking
-a concrete value can take exponential time even for an acyclic schema within the profile
-when many alternatives refer to the same failing subschemas. The controller matches each
-`patternProperties` position against the distinct property names in the value, so the work
-can grow with the product of those counts. At admission, checking defaults (SCH-009) can
-take time roughly cubic in the length of an acyclic reference chain. The bounded schema
-validation order will address all three costs before V-29.
+The controller's diagnostics are those of the previous pin, 0.61.0, byte for byte. Since then
+the crate reports a lone `required` before the other failures of its object, and words a
+bare `additionalProperties: false`, an empty `enum`, `minContains` and `maxContains`
+otherwise. The controller restores each of these, and shows a negated schema as it was
+written, without the conditions it wraps around alternatives (`schema_diagnostics.rs`).
+`schema_parity_tests.rs` pins the previous pin's first failure, first failure beside a
+pending input, and every error in order, for one fixture of each keyword.
+
+**Schema limits (DL10).** The loader and controller reject references that cycle at the
+same value location (SUB-005). Recursion into child values is allowed. A direct check of a
+schema with such a cycle, which admission would have refused, is Unknown beside a pending
+input and refused otherwise; nothing in it reaches the validator. The controller walks
+reference chains iteratively, with no limit on their length, and counts only value nesting
+and default expansion against the 128-level limit (SUB-011).
+
+The validator checks a value by recursion, a call or more for each schema position it
+enters inside another, on the 2 MiB stack of the thread that runs the step. Before it
+compiles a prepared schema, the controller points each reference past every schema on its
+chain that holds nothing but a reference, so a chain of any length costs one position;
+keyword locations and messages are unchanged, and a reference inside a `not` keeps its
+text, which the validator prints. A walk on the heap measures the longest path through
+the graph, once per pair of schema position and value location. If a path would pass
+2,048 positions, the walk stops before the provider compiles the check. Registration
+reports SUB-011 for the value or default. Installation reports invalid under PKG-023
+with that diagnostic. Measured alone on a 2 MiB thread in a release build, the validator
+overflowed between 4,004 and 6,004 such positions for the costliest shape, closed objects
+nested through a property, and at 12,004 or more for every other shape measured; the tests
+check 2,048 and refuse 2,049. Chains of references that hold nothing else stay unlimited
+(10,000 links are checked); a chain whose links each hold more than a reference counts each
+link. The controller's own walks over a schema recurse only along
+its nesting as a document, which the loader and the request parser limit to 128 levels.
+
+Admission prepares one offline registry for all the defaults of a submission, and a check
+prepares only the contracts its schema reaches. The SCH-009 check follows references and
+`allOf` even without a supplied value. It stores the places its use sites share once, so a
+schema node is analyzed once per set of places, and retains distinct property paths. A
+document with more than 64 conflicting paths reports the first 64 and the total.
+Pure local aliases share the target's place, including its child index. Each use still
+has its own path for reporting conflicts.
+
+Only the compile module can construct a `Compiled` check. It resolves the references in
+the held schema before visiting the value. For expansion, the provider compiles each
+node's local assertions once. The controller combines their verdicts in the order the
+depth walk finishes each node and value location, children first. The walk that expands
+a bare name reads those verdicts and resolved targets. It never checks a subtree again.
+An Agent template's configuration goes through the same depth check even when it has
+no bare names. The full Type verdict is due when the object is made.
+
+A pattern's matching program is limited to 10 MiB (10,485,760 bytes), the `regex` crate's
+default size limit (owner, 2026-12-16). Nested counted repetition multiplies the program:
+`^(a{1000}){1000}$` passes the limit and rejects its document under SUB-011, and its package
+at installation, which reports invalid under PKG-023. Matching takes time proportional to the
+text's length times the program's size. A program near the limit takes milliseconds to build
+and tens of MiB to hold, and the limit applies to each pattern, not to their sum in a
+document.
+
+A validation decision uses a fixed value and its held releases. A repaired value or a
+different set of pending inputs gets a fresh decision. The validator checks branch truth
+before the controller asks for a diagnostic. Conditional schemas around alternatives let
+the validator discard their internal failures, so a failure under shared, recursive or
+nested alternatives costs the provider's work for their truth, not one error tree per
+discarded branch. The validator's list of errors repeats a failure under a shared `allOf`
+once for each path to it, so a caller that asks for every failure can double its work with
+each level; only a Type's guard-pair check asks that of an authored schema. For a first
+failure, the controller takes the validator's first error. Where the previous pin ordered
+that object's failures differently, it checks again only that object's own properties, one
+level of the value at a time. The same provider build includes the entry checks and the
+checks that order the errors of reachable closed objects. A private property selects
+which check to run. The controller removes that property from reported locations.
+
+The tests count work instead of timing it, so a loaded machine cannot fail them. They count
+the steps of the controller's and the loader's schema walks, the environments prepared, the
+validators compiled and the schema positions those can reach, the errors received from the
+validator, the patterns compiled, and the pattern matches and the text they read. For each
+shape at two or more sizes, every count grows at most in proportion to the size, and
+preparations do not grow. Copies of a value are not counted, so one test counts the
+allocations of the transition instead: a first error moved at every level copies the value
+once, not once per level. The shapes are 32 levels of shared `anyOf`, 40 of `oneOf` and 80
+of a shared `allOf` that ends in a closed object, ten kinds of shared level over five such
+bottoms, an expression union with a wrong leaf 64 operators deep, a ladder of two recursive
+definitions 40 levels deep, values 80 levels deep that move their first error at every
+level, and reference chains of up to 10,000 links. They run on a 2 MiB thread through
+registration and installation, with and without a pending input, and most also through the
+direct check, EvaluateSchema or admission. The previous controller took seconds to minutes,
+or gigabytes, on these. Patterns that a backtracking matcher could not finish, such as
+`^(a+)+$` on 64 letters and a `!`, finish here; the matcher's linear time is the `regex`
+crate's guarantee. On the same 2 MiB thread, values 100 levels deep with 100 links between
+levels, which aborted the controller before, are checked, and 1,000 levels are checked
+directly and refused for their nesting at registration. Registration compiles a pattern that
+100 alternatives of a login place reach once, and the end of a chain of 200 links that a
+decided branch reaches once. A registration test varies the number of assertions and
+the number of array items that share them. Another nests alternatives that name a
+Pool at each of 20, 40 and 80 levels, with and without 20 unused properties per level.
+A direct check counts work at 10, 100 and 1,000 levels for both a recursive schema and
+a different schema at each level.
+
+What remains is not refused. Work includes the branches at each reached location, the
+names matched there and the diagnostics a caller requests, so many branches over many
+values cost their product. The compiler cuts references at absent properties and other
+unreached positions before handing the schema to the provider. This keeps a long chain
+under an absent member out of both the entry and the checks that order its failures.
+The counts cover the controller's walks, the positions the
+validator compiles and the errors it returns, not the validator's own steps: its work
+inside a check is held by these tests only through what they count and by their finishing
+within the gate's time limit, so a slower release of the validator would show there only as
+time. SCH-009's work grows with the distinct sets of places that
+reach each position, which a chain that adds a new defaulted property at every link makes
+quadratic in its length. There is no time budget for validation. A bridge result can be
+larger than the request that led to it.
 
 ## Snapshot catalogs and project contexts (I2-03, first part)
 

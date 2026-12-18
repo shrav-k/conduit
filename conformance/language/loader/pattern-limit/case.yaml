@@ -1,0 +1,76 @@
+{
+  "id": "loader-pattern-program-limit",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "PKG-023",
+    "SUB-011"
+  ],
+  "title": "DL10: a pattern whose linear-time program passes 10 MiB is refused, at loading and at installation",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "within.yaml": "within.yaml",
+    "over.yaml": "over.yaml",
+    "install": "install.json",
+    "archive": "../../../fixtures/install-archives/pattern-limit.tar.gz"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "within.yaml"
+        ]
+      },
+      "expect": {
+        "accepted": true,
+        "diagnostics": [],
+        "document_count": 1
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "over.yaml"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-011"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "install-archive",
+        "file": "install"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "SUB-011"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "SUB-011",
+          "PKG-023"
+        ],
+        "stateUnchanged": true
+      }
+    }
+  ]
+}

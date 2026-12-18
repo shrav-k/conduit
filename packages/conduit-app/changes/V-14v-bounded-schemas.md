@@ -1,0 +1,1 @@
+- Changed: The app and its decoder tests build on jsonschema 0.66.1, the version of the loader and client crates they share (D-05).

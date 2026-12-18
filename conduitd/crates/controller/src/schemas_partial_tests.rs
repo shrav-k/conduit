@@ -417,3 +417,421 @@ fn partial_optional_members_in_nested_objects_and_equality() {
         assert_eq!(decide(json!({"uniqueItems":true}), &pair, hole), Unknown);
     }
 }
+
+#[test]
+fn partial_cycle_does_not_delegate_an_untouched_sibling() {
+    let env = Environment {
+        scopes: BTreeMap::new(),
+    };
+    let holes = Holes(BTreeMap::from([(
+        "/x".into(),
+        Hole {
+            input: "late".into(),
+            presence: Presence::Always,
+            domain: Domain::Any,
+        },
+    )]));
+    let a = json!({"$ref":"#/$defs/a"});
+    let b = json!({"$ref":"#/$defs/b"});
+    let schema = json!({"$defs":{
+        "a":{"anyOf":vec![&b;64],"oneOf":[a,b],"not":b,"if":a,"then":b,"else":a,
+             "properties":{"x":a},"additionalProperties":b,"allOf":[b,a]},
+        "b":{"allOf":vec![&a;64],"anyOf":[b,a],"properties":{"x":b},
+             "dependentSchemas":{"x":a},"patternProperties":{"^x":a}}},
+        "$ref":"#/$defs/a"});
+    let value = json!({"x":null,"y":{"x":null}});
+    assert_eq!(
+        env.decision("core", &schema, "", &value, CORE, &holes)
+            .unwrap(),
+        partial::Decision::Unknown
+    );
+    assert!(
+        env.decided_failure("core", &schema, "", &value, CORE, &holes)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        env.valid("core", &schema, &value, CORE)
+            .unwrap_err()
+            .contains("SUB-005")
+    );
+    let legal = json!({"properties":{"y":{"properties":{"x":false}}}});
+    assert_eq!(
+        env.decided_failure("core", &legal, "", &value, CORE, &holes)
+            .unwrap()
+            .unwrap()
+            .instance_pointer,
+        "/y/x"
+    );
+}
+
+/// `mutual-wide`: two definitions that apply each other at one instance location through
+/// every combinator, `width` times over.
+fn mutual_wide(width: usize) -> Value {
+    let a = json!({"$ref":"#/$defs/a"});
+    let b = json!({"$ref":"#/$defs/b"});
+    json!({"$defs":{
+        "a":{"anyOf":vec![&b;width],"oneOf":[a,b],"not":b,"if":a,"then":b,"else":a,
+             "properties":{"x":a},"additionalProperties":b,"allOf":[b,a]},
+        "b":{"allOf":vec![&a;width],"anyOf":[b,a],"properties":{"x":b},
+             "dependentSchemas":{"x":a},"patternProperties":{"^x":a}}},
+        "$ref":"#/$defs/a"})
+}
+
+/// The direct partial path, which admission does not guard: a same-location cycle has no
+/// defined verdict, so the check is Unknown and nothing is prepared or handed to the
+/// validator, at every width, with or without an untouched sibling, with a pending or an
+/// optional input, and beside an unrelated default. Main decided the hole-only value at
+/// width 2, and gave the untouched sibling `y` to the validator: 1.8 s at width 8 and more
+/// than 60 s at 64. The same check on a legal child recursion still decides its failure.
+#[test]
+fn mutual_wide_cycles_are_unknown_on_the_direct_partial_path() {
+    let env = Environment {
+        scopes: BTreeMap::new(),
+    };
+    let hole = |presence| {
+        Holes(BTreeMap::from([(
+            "/x".into(),
+            Hole {
+                input: "late".into(),
+                presence,
+                domain: Domain::Any,
+            },
+        )]))
+    };
+    for width in [2, 4, 8, 16, 32, 64] {
+        let mut defaulted = mutual_wide(width);
+        defaulted["properties"] = json!({"z":{"default":1}});
+        for schema in [mutual_wide(width), defaulted] {
+            for value in [json!({"x":null}), json!({"x":null,"y":{"x":null}})] {
+                for (presence, named) in [(Presence::Always, "always"), (Presence::Maybe, "maybe")]
+                {
+                    let holes = hole(presence);
+                    let what = format!("width {width}, {value}, {named}");
+                    let (prepared, decision) = count_preparations(|| {
+                        env.decision("core", &schema, "", &value, CORE, &holes)
+                            .unwrap()
+                    });
+                    assert_eq!(decision, partial::Decision::Unknown, "{what}");
+                    assert_eq!(prepared, 0, "{what}: nothing is handed to the validator");
+                    let (prepared, failure) = count_preparations(|| {
+                        env.decided_failure("core", &schema, "", &value, CORE, &holes)
+                            .unwrap()
+                    });
+                    assert!(failure.is_none(), "{what}");
+                    assert_eq!(prepared, 0, "{what}");
+                }
+                // Without a hole the direct path refuses the cycle, naming its rule.
+                for error in [
+                    env.decided_failure("core", &schema, "", &value, CORE, &Holes::default())
+                        .err(),
+                    env.valid("core", &schema, &value, CORE).err(),
+                ] {
+                    assert!(
+                        error.is_some_and(|e| e.contains("SUB-005")),
+                        "width {width}, {value}"
+                    );
+                }
+            }
+        }
+    }
+    // A child recursion is legal: the untouched sibling's failure is decided.
+    let legal = json!({"type":"object","properties":{"x":{"$ref":"#"},
+        "y":{"properties":{"x":{"type":"string"}}}}});
+    for presence in [Presence::Always, Presence::Maybe] {
+        let failure = env
+            .decided_failure(
+                "core",
+                &legal,
+                "",
+                &json!({"x":null,"y":{"x":null}}),
+                CORE,
+                &hole(presence),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(failure.instance_pointer, "/y/x");
+        assert_eq!(failure.keyword, "/properties/y/properties/x/type");
+    }
+}
+
+#[test]
+fn shared_alternatives_keep_the_first_error_and_ignore_discarded_branches() {
+    let env = Environment {
+        scopes: BTreeMap::new(),
+    };
+    let holes = Holes(BTreeMap::from([(
+        "/x".into(),
+        Hole {
+            input: "late".into(),
+            presence: Presence::Always,
+            domain: Domain::Any,
+        },
+    )]));
+    let value = json!({"x":null,"y":1});
+    for (key, bottom) in [
+        ("anyOf", json!(false)),
+        ("anyOf", json!({"type":"string"})),
+        ("oneOf", json!(false)),
+        ("allOf", json!(false)),
+    ] {
+        let mut s = json!({"properties":{"y":{"$ref":"#/$defs/d32"}},"$defs":{"d0":bottom}});
+        for i in 1..=32 {
+            let branch = json!({"$ref":format!("#/$defs/d{}",i-1)});
+            s["$defs"][format!("d{i}")] = json!({(key):[branch,branch]});
+        }
+        let expected = if key == "allOf" {
+            "/$defs/d0".into()
+        } else {
+            format!("/$defs/d32/{key}")
+        };
+        for pending in [&Holes::default(), &holes] {
+            let f = env
+                .decided_failure("core", &s, "", &value, CORE, pending)
+                .unwrap()
+                .unwrap();
+            assert_eq!(f.instance_pointer, "/y");
+            assert_eq!(f.keyword, expected);
+        }
+        s["$defs"]["d0"] = json!(true);
+        assert_eq!(env.valid("core", &s, &value, CORE).unwrap(), key != "oneOf");
+    }
+}
+
+#[test]
+fn provider_errors_keep_the_authored_order_and_local_targets() {
+    let env = Environment {
+        scopes: BTreeMap::new(),
+    };
+    let row = json!({"properties":{"name":{"type":"string"},"count":{"minimum":0}},
+                   "additionalProperties":false,"required":["name"]});
+    let schema = json!({"$defs":{"row":row},"$ref":"#/$defs/row"});
+    let value = json!({"count":-1,"extra":false,"another":true});
+    let prepared = env.adapted("core", &schema, &value, CORE).unwrap();
+    let validator = prepared.validator(&schema, "").unwrap();
+    let errors = validator
+        .iter_errors(&value)
+        .unwrap()
+        .map(|e| {
+            (
+                e.instance_path().to_string(),
+                e.schema_path().to_string(),
+                e.to_string(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        errors,
+        [
+            (
+                "/count".into(),
+                "/$defs/row/properties/count/minimum".into(),
+                "-1 is less than the minimum of 0".into()
+            ),
+            (
+                "".into(),
+                "/$defs/row/additionalProperties".into(),
+                "Additional properties are not allowed ('another', 'extra' were unexpected)".into()
+            ),
+            (
+                "".into(),
+                "/$defs/row/required".into(),
+                "\"name\" is a required property".into()
+            ),
+        ]
+    );
+    let grouped = env
+        .failure_at("core", &schema, "", &json!({"name":"ok","x":1,"y":2}), CORE)
+        .unwrap()
+        .unwrap();
+    assert!(grouped.to_string().contains("'x', 'y' were unexpected"));
+    let bare = env
+        .failure_at(
+            "core",
+            &json!({"additionalProperties":false}),
+            "",
+            &json!({"a":1,"b":2}),
+            CORE,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        bare.to_string(),
+        "False schema does not allow 1; failing schema keyword /additionalProperties"
+    );
+    let schema = json!({"properties":{"label":{"$ref":"#/anyOf/0/properties/label"}},
+        "anyOf":[{"properties":{"label":{"pattern":"^a"}}},true]});
+    let f = env
+        .failure_at("core", &schema, "", &json!({"label":"b"}), CORE)
+        .unwrap()
+        .unwrap();
+    assert_eq!(f.keyword, "/anyOf/0/properties/label/pattern");
+    let row = json!({"patternProperties":{"^a/~":{"type":"integer"}}});
+    let schema = json!({"$defs":{"row":row}});
+    let f = env
+        .decided_failure(
+            "core",
+            &schema,
+            "/$defs/row",
+            &json!({"a/~":false,"x":null}),
+            CORE,
+            &Holes(BTreeMap::from([(
+                "/x".into(),
+                Hole {
+                    input: "x".into(),
+                    presence: Presence::Maybe,
+                    domain: Domain::Any,
+                },
+            )])),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(f.instance_pointer, "/a~1~0");
+}
+
+#[test]
+fn default_validation_shares_one_registry_across_inputs() {
+    let env = Environment {
+        scopes: BTreeMap::from([(
+            "core".into(),
+            Scope {
+                address: CORE.into(),
+                version: None,
+                manifest: BTreeMap::new(),
+                exports: None,
+                contracts: BTreeMap::from([(
+                    "qualified-reference.v1".into(),
+                    json!({"kind":"Schema","spec":false}),
+                )]),
+            },
+        )]),
+    };
+    let mut document = json!({"kind":"Conduit","spec":{"inputs":{}}});
+    for (name, ty) in [("left", "integer"), ("right", "boolean")] {
+        let mut schema = json!({"properties":{},"$defs":{"value":{"type":ty}}});
+        for i in 0..500 {
+            schema["properties"][format!("k{i:03}")] = json!({"$ref":"#/$defs/value","default":if name=="left" {json!(i)} else {json!(true)}});
+        }
+        schema["properties"]["k499"]["default"] = json!("invalid");
+        document["spec"]["inputs"][name] = json!({"schema":schema});
+    }
+    let (diagnostics, work) =
+        crate::work::counted(|| env.check_document("core", &document, CORE).unwrap());
+    assert_eq!(work.preparations, 1);
+    assert_eq!(diagnostics.len(), 2);
+    for (i, name) in ["left", "right"].into_iter().enumerate() {
+        assert_eq!(diagnostics[i]["ruleId"], "SCH-019");
+        assert_eq!(
+            diagnostics[i]["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+            format!("/spec/inputs/{name}/schema/properties/k499/default")
+        );
+    }
+}
+
+#[test]
+fn fill_reuses_only_unchanged_subtrees() {
+    let env = Environment {
+        scopes: BTreeMap::new(),
+    };
+    let mut value = json!({});
+    let mut schema =
+        json!({"$defs":{"n0":{"properties":{"v":{"default":3}}}},"$ref":"#/$defs/n32"});
+    for i in 1..=32 {
+        let child = json!({"$ref":format!("#/$defs/n{}",i-1)});
+        schema["$defs"][format!("n{i}")] =
+            json!({"properties":{"a":child},"patternProperties":{"^a$":child}});
+        value = json!({"a":value});
+    }
+    let result = env.fill("core", &schema, &value, false, CORE).unwrap();
+    assert_eq!(
+        result.pointer(&format!("{}/v", "/a".repeat(32))).unwrap(),
+        3
+    );
+    let s = json!({"$defs":{"shared":{"properties":{"x":{"properties":{"v":{"default":1}}}}}},
+        "properties":{"a":{"$ref":"#/$defs/shared"}},
+        "patternProperties":{"^a":{"properties":{"x":{"default":{}}}},"a$":{"$ref":"#/$defs/shared"}}});
+    assert_eq!(
+        env.fill("core", &s, &json!({"a":{}}), false, CORE).unwrap(),
+        json!({"a":{"x":{"v":1}}})
+    );
+}
+
+/// A literal beside a pending input is decided by the same linear matcher, as a `pattern` and
+/// as a `patternProperties` name. The crate reads no clock: the conformance crate times these
+/// shapes through registration and installation, with and without a pending input.
+#[test]
+fn a_decided_pattern_failure_beside_a_pending_input() {
+    let env = Environment {
+        scopes: BTreeMap::new(),
+    };
+    let holes = Holes(BTreeMap::from([(
+        "/late".into(),
+        Hole {
+            input: "late".into(),
+            presence: Presence::Always,
+            domain: Domain::Any,
+        },
+    )]));
+    let nested = format!("{}!", "a".repeat(28));
+    for (schema, value, failure) in [
+        (
+            json!({"properties":{"x":{"pattern":"^(a+)+$"}}}),
+            json!({"x": nested, "late": null}),
+            Some("/x"),
+        ),
+        (
+            json!({"properties":{"x":{"pattern":"a*a*b"}}}),
+            json!({"x": "a".repeat(100_000), "late": null}),
+            Some("/x"),
+        ),
+        (
+            json!({"patternProperties":{"^(a+)+$":false}}),
+            json!({(nested.clone()): 1, "late": null}),
+            None,
+        ),
+    ] {
+        let found = env
+            .decided_failure("core", &schema, "", &value, CORE, &holes)
+            .unwrap();
+        assert_eq!(
+            found.map(|f| f.instance_pointer),
+            failure.map(str::to_owned),
+            "{schema}"
+        );
+    }
+}
+
+#[test]
+fn recursive_defaults_stop_at_the_authored_site() {
+    let env = Environment {
+        scopes: BTreeMap::from([(
+            "core".into(),
+            Scope {
+                address: CORE.into(),
+                version: None,
+                manifest: BTreeMap::new(),
+                exports: None,
+                contracts: BTreeMap::from([(
+                    "qualified-reference.v1".into(),
+                    json!({"kind":"Schema","spec":false}),
+                )]),
+            },
+        )]),
+    };
+    let document = json!({"kind":"Conduit","spec":{"inputs":{"ops":{
+        "schema":{"type":"object","properties":{"c":{"$ref":"#","default":{}}}},
+        "default":{}
+    }}}});
+    let diagnostics = env.check_document("core", &document, CORE).unwrap();
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+    for (d, site) in diagnostics
+        .iter()
+        .zip(["/schema/properties/c/default", "/default"])
+    {
+        assert_eq!(d["ruleId"], "SUB-011", "{d}");
+        assert_eq!(
+            d["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+            format!("/spec/inputs/ops{site}")
+        );
+    }
+}

@@ -31,6 +31,7 @@ mod schemas;
 pub mod secret;
 mod sectioned;
 mod value;
+pub mod work;
 mod yaml;
 
 pub use diagnostic::{Diagnostic, Diagnostics, Position, SchemaLocation, diagnostic_result};

@@ -25,6 +25,7 @@
   "not-gzip.tar.gz": "sha256:eaee70076c94bdfb212353efa3365f8938392195d3abdfc76f97238e72fe42b5",
   "not-tar.tar.gz": "sha256:a67311b9882f70bb55dc0324d6d6417d9671ce134abeb49fea653b46ef5127f4",
   "object.tar.gz": "sha256:d3303543630a88a1abb3981da32f63af72cbdfa5b7773960620736b17d91239f",
+  "pattern-limit.tar.gz": "sha256:b5128d3369c83bac8a437fd6647332af1fa91b0be557ad33414a0d4beb8027ad",
   "platforms-absent.tar.gz": "sha256:25a0e7506fe1a2b3548921c989d1c4c2d1ab855d9291b6bd365dd5afc6ce9333",
   "platforms-complete.tar.gz": "sha256:66d2254bd6a6fda9881c15cb3f713d11b53ba939ddd20151251b599c4be9b1ef",
   "platforms-consumer-complete.tar.gz": "sha256:2d5a5386cc8bdb830acc72a6d8adff89e693d9e38d9893c1bcd4cd4d73d50735",

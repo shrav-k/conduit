@@ -520,8 +520,14 @@ fn main() {
     }
     let object =
         format!("{api}\nkind: Pool\nmetadata:\n  name: unwanted\nfrom: unused\n").into_bytes();
+    // A pattern whose linear-time program passes DL10's limit (SUB-011).
+    let repeated = format!(
+        "{api}\nkind: Schema\nmetadata:\n  name: repeated.v1\nspec:\n  type: string\n  pattern: '^(a{{1000}}){{1000}}$'\n"
+    )
+    .into_bytes();
     for (name, path, data, kind, target) in [
         ("object", "object.yaml", object, b'0', ""),
+        ("pattern-limit", "repeated.yaml", repeated, b'0', ""),
         (
             "dot-entry",
             "._contracts.yaml",

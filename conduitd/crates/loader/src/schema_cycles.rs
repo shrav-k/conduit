@@ -36,6 +36,7 @@ pub fn schema_cycle<'a>(
     let mut sites = vec![(String::new(), root)];
     let mut finished = BTreeSet::new();
     while let Some((path, node)) = sites.pop() {
+        crate::work::step();
         if !node.is_object() {
             continue;
         }
@@ -68,6 +69,7 @@ pub fn schema_cycle<'a>(
         let mut active = BTreeSet::new();
         let mut stack = vec![(scope, root, node, false)];
         while let Some((scope, resource, schema, leaving)) = stack.pop() {
+            crate::work::step();
             let id = std::ptr::from_ref(schema);
             if leaving {
                 active.remove(&id);

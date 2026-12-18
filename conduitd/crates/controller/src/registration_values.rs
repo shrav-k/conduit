@@ -268,21 +268,14 @@ pub(super) enum ValueTrace<'a> {
 }
 
 impl<'a> ValueTrace<'a> {
-    pub(super) fn child(&self, key: impl serde_json::value::Index + ToString) -> Self {
+    pub(super) fn at(&self, path: &str) -> Self {
         match self {
             Self::Untracked => Self::Untracked,
-            Self::Installation(origins, at) => Self::Installation(
-                origins,
-                format!("{at}/{}", crate::schemas::token(&key.to_string())),
-            ),
-            Self::Template(holes, at) => Self::Template(
-                holes,
-                format!("{at}/{}", crate::schemas::token(&key.to_string())),
-            ),
-            Self::Request(source) => Self::Request(source.and_then(|v| v.get(key))),
+            Self::Installation(origins, at) => Self::Installation(origins, format!("{at}{path}")),
+            Self::Template(holes, at) => Self::Template(holes, format!("{at}{path}")),
+            Self::Request(source) => Self::Request(source.and_then(|v| v.pointer(path))),
         }
     }
-
     pub(super) fn skip_branch(&self) -> bool {
         match self {
             Self::Installation(origins, at) => {
@@ -767,6 +760,9 @@ impl Builder<'_> {
                 .environment
                 .failure_at(&held.scope, schema, "", &value, core)
                 .map_err(|error| {
+                    if error.starts_with("SUB-011") {
+                        return check_fault("TPL-105", error);
+                    }
                     redacted(
                         "TPL-105",
                         "the input schema could not be checked",
@@ -787,7 +783,7 @@ impl Builder<'_> {
                 .unwrap_or_else(|| fault("TPL-105", format!("input {name}: {failure}"))));
             }
             let value = if origins.is_empty() {
-                expand_bare(held, schema, schema, value, core, 0)?
+                expand_bare(held, schema, value, core)?
             } else {
                 value
             };

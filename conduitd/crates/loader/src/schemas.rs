@@ -22,7 +22,7 @@ use crate::diagnostic::{Diagnostic, Diagnostics, SchemaLocation};
 use crate::formats;
 use crate::project;
 use crate::read::{Document, read_file};
-use crate::rules::{NAM_027, SCH_001, SCH_015, SCH_016, SCT_002, SUB_005};
+use crate::rules::{NAM_027, SCH_001, SCH_015, SCH_016, SCT_002, SUB_005, SUB_011};
 use crate::value::Node;
 
 /// The names that `spec/names.yaml` defines and the loader uses. They are read from that file
@@ -147,7 +147,8 @@ impl Specification {
             }
         }
         let bundle = bundle(&contracts, &names.core_package)?;
-        let build = |name: &str| validator(&bundle, &contracts, name);
+        let patterns = formats::Patterns::default();
+        let build = |name: &str| validator(&bundle, &contracts, name, &patterns);
         Ok(Specification {
             envelope: build("envelope.v1")?,
             document: build("document.v1")?,
@@ -174,7 +175,13 @@ impl Specification {
     /// profile as document validation. Pure; used by the conformance runner for records.
     pub fn contract_validator(&self, name: &str) -> Result<Validator, Diagnostics> {
         let bundle = bundle(&self.contracts, &self.names.core_package)?;
-        validator(&bundle, &self.contracts, name).map_err(Into::into)
+        validator(
+            &bundle,
+            &self.contracts,
+            name,
+            &formats::Patterns::default(),
+        )
+        .map_err(Into::into)
     }
 
     /// The names of the Schema contracts, in order.
@@ -358,10 +365,15 @@ fn schema_diagnostic(document: &Document, failure: Failure, authored_member: boo
 /// Compile a schema with the validator's options (see [`formats::options`]). Used for the
 /// schemas of the specification, and by tests for schemas written for a case.
 pub fn compile(schema: &Json) -> Result<Validator, Diagnostic> {
-    formats::options().build(schema).map_err(|error| {
+    compile_with(schema, &formats::Patterns::default())
+}
+fn compile_with(schema: &Json, patterns: &formats::Patterns) -> Result<Validator, Diagnostic> {
+    patterns.options().offline().build(schema).map_err(|error| {
         let message = error.to_string();
         let rule = if message.contains(formats::NOT_ECMA) {
             SCH_016
+        } else if message.contains(formats::TOO_LARGE) {
+            SUB_011
         } else {
             SCH_001
         };
@@ -374,6 +386,7 @@ fn validator(
     bundle: &Json,
     contracts: &BTreeMap<String, Json>,
     name: &str,
+    patterns: &formats::Patterns,
 ) -> Result<Validator, Diagnostic> {
     if !contracts.contains_key(name) {
         return Err(Diagnostic::new(
@@ -388,7 +401,7 @@ fn validator(
             Json::String(format!("#/$defs/{}", token(name))),
         );
     }
-    compile(&schema).map_err(|mut d| {
+    compile_with(&schema, patterns).map_err(|mut d| {
         d.message = format!("{name}: {}", d.message).into_boxed_str();
         d
     })
@@ -539,6 +552,9 @@ struct Failure {
 
 /// The first failure, in the order of the places it is at, or none where the value is valid.
 fn first_failure(validator: &Validator, instance: &Json) -> Option<Failure> {
+    if validator.is_valid(instance) {
+        return None;
+    }
     let mut errors: Vec<_> = validator.iter_errors(instance).collect();
     errors.sort_by(|a, b| a.instance_path().as_str().cmp(b.instance_path().as_str()));
     let mut failure = errors.first().map(|error| explain(error))?;
@@ -550,8 +566,8 @@ fn locate_keywords(validator: &Validator, instance: &Json, failures: &mut [Failu
     if failures.is_empty() {
         return;
     }
-    // Custom keywords in jsonschema 0.61 lose the reference tracker in iter_errors.
-    // Its evaluation tree retains it: use that path for JSON Schema 2020-12's
+    // Custom keywords lost the reference tracker in iter_errors (jsonschema 0.61).
+    // The evaluation tree retains it: use that path for JSON Schema 2020-12's
     // keywordLocation, which must include every by-reference applicator.
     let evaluation = validator.evaluate(instance);
     let mut units = vec![evaluation.root()];

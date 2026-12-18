@@ -561,8 +561,8 @@ impl Catalog {
         let mut diagnostics = vec![];
         let mut decisions = vec![];
         let mut projects = BTreeMap::from([
-            ("core".to_owned(), self.builtin.clone()),
-            ("project".to_owned(), project.clone()),
+            ("core".to_owned(), &self.builtin),
+            ("project".to_owned(), project),
         ]);
         for (i, s) in self.snapshots.iter().enumerate() {
             let m = manifest(&s.project);
@@ -594,7 +594,7 @@ impl Catalog {
                     ));
                 }
             }
-            projects.insert(format!("snapshot-{i}"), s.project.clone());
+            projects.insert(format!("snapshot-{i}"), &s.project);
         }
         let m = manifest(project);
         let has_items = items(&m, "implementations").next().is_some();
@@ -807,11 +807,23 @@ impl Catalog {
             location_scope,
             &mut diagnostics,
         );
+        // The cycle pre-pass above covered this same set of documents.
+        let mut schemas = env
+            .admission(
+                projects
+                    .iter()
+                    .filter(|(scope, _)| scope.as_str() != "core")
+                    .flat_map(|(scope, p)| p.documents.iter().map(move |d| (scope.as_str(), d))),
+                core,
+                true,
+            )?
+            .into_iter();
         for (scope, p) in &projects {
             let scope_label = display_address(&env.scopes[scope].address);
             if scope == "core" {
                 continue;
             }
+            let mut grants = crate::registration::package_grants(&env, &indexes, scope, core);
             for d in &p.documents {
                 let before = diagnostics.len();
                 // FLEET-001: only the core package defines this family's template and Type.
@@ -937,14 +949,8 @@ impl Catalog {
                 if scope != "project"
                     && (d["kind"] == "Conduit" || d["spec"].get("conduits").is_some())
                     && d.get("from").is_none()
-                    && let Some((rule, text, pointer)) = crate::registration::package_grant_fault(
-                        &env,
-                        &indexes,
-                        scope,
-                        d["kind"].as_str().unwrap_or(""),
-                        &d["spec"],
-                        core,
-                    )
+                    && let Some((rule, text, pointer)) =
+                        grants(d["kind"].as_str().unwrap_or(""), &d["spec"])
                 {
                     let name = d["metadata"]["name"].as_str().unwrap_or("");
                     let mut diagnostic = diag(
@@ -957,7 +963,11 @@ impl Catalog {
                     object_location(&mut diagnostic, name, &pointer);
                     diagnostics.push(diagnostic);
                 }
-                diagnostics.extend(env.check_after_cycles(scope, d, core)?);
+                diagnostics.extend(
+                    schemas
+                        .next()
+                        .expect("one schema check per non-core document"),
+                );
                 if scope == location_scope {
                     document_locations(&mut diagnostics[before..], d, "");
                 }
@@ -1257,7 +1267,7 @@ type InstalledPrograms = BTreeMap<(String, String), ProgramFiles>;
 fn check_type_machines(
     env: &Environment,
     indexes: &BTreeMap<String, BTreeMap<String, Value>>,
-    projects: &BTreeMap<String, Project>,
+    projects: &BTreeMap<String, &Project>,
     installed_programs: &InstalledPrograms,
     core: &str,
     diagnostics: &mut Vec<Value>,
@@ -1799,8 +1809,8 @@ pub fn selections_document(
     if d["kind"] != "Schema" {
         selections_spec(&d["spec"], out);
     }
-    for (_, mut root) in crate::schemas::roots(d) {
-        crate::schemas::walk(&mut root, "", &mut |map, _| {
+    for (_, root) in crate::schemas::roots(d) {
+        crate::schemas::inspect(root, "", &mut |map, _| {
             if let Some(r) = map.get("$ref").and_then(Value::as_str)
                 && r != "#"
                 && !r.starts_with("#/")
@@ -1835,7 +1845,7 @@ pub fn provider_operation(name: &str) -> bool {
 fn check_items(
     env: &Environment,
     indexes: &BTreeMap<String, BTreeMap<String, Value>>,
-    projects: &BTreeMap<String, Project>,
+    projects: &BTreeMap<String, &Project>,
     core: &str,
     location_scope: &str,
     diagnostics: &mut Vec<Value>,
@@ -2583,6 +2593,20 @@ fn binding_parts_at(
     mode: BindingMode,
     path: &str,
 ) -> std::result::Result<Binding, String> {
+    let patterns = conduit_loader::formats::Patterns::default();
+    binding_parts_in(env, parts, tokens, core, mode, path, &patterns)
+}
+
+/// `binding_parts_at`, compiling each pattern of the walk once.
+fn binding_parts_in(
+    env: &Environment,
+    parts: Vec<BindingPart>,
+    tokens: &[String],
+    core: &str,
+    mode: BindingMode,
+    path: &str,
+    patterns: &conduit_loader::formats::Patterns,
+) -> std::result::Result<Binding, String> {
     if mode == BindingMode::Login && tokens.is_empty() && path.is_empty() {
         return Err("the login place must name a required member of configuration".into());
     }
@@ -2641,10 +2665,10 @@ fn binding_parts_at(
                     ));
                 }
                 for (pattern, sub) in items(&p.schema, "patternProperties") {
-                    if conduit_loader::formats::ecma_regex(pattern)
+                    if patterns
+                        .get(pattern)
                         .map_err(|_| unreadable)?
-                        .find(head)
-                        .is_some()
+                        .is_match(head)
                     {
                         applicable.push((
                             sub.clone(),
@@ -2685,7 +2709,7 @@ fn binding_parts_at(
                     )
                 });
             }
-            let member = binding_parts_at(env, subs, tail, core, mode, &member)?;
+            let member = binding_parts_in(env, subs, tail, core, mode, &member, patterns)?;
             place.nullable |= member.nullable;
             place.secret |= member.secret;
         } else {
@@ -2707,13 +2731,14 @@ fn binding_parts_at(
                     ("paidUsage", &["allow", "refuse", "refuse-if-possible"][..]),
                     ("whenUnknown", &["hold", "one-trial", "allow"][..]),
                 ] {
-                    binding_parts_at(
+                    binding_parts_in(
                         env,
                         parts.clone(),
                         &[name.into()],
                         core,
                         BindingMode::Lever(words),
                         path,
+                        patterns,
                     )?;
                 }
                 continue;

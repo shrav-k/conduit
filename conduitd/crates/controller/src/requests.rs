@@ -279,204 +279,65 @@ struct RecordInputs<'a> {
     referenced: Vec<Value>,
 }
 impl RecordInputs<'_> {
-    #[allow(clippy::too_many_arguments)]
     fn redact(
         &mut self,
         scope: &str,
         root: &Value,
-        schema_at: &str,
-        value: &Value,
-        at: &str,
+        original: &Value,
         result: &mut Value,
-        depth: usize,
     ) -> Result<()> {
-        if depth > 128 {
-            return Err("record schema nesting exceeds 128".into());
-        }
-        let schema = root.pointer(schema_at).ok_or("missing record schema")?;
-        if let Some(r) = schema["$ref"].as_str() {
-            let core_reference = r.strip_prefix(&format!("{}#", self.c.core_package));
-            if let Some(reference_kind) = core_reference.filter(|n| n.ends_with("reference.v1")) {
-                let kind = match reference_kind {
-                    "agent-reference.v1" => Some("Agent"),
-                    "interface-reference.v1" => Some("Interface"),
-                    "resource-reference.v1" | "secret-reference.v1" => Some("Resource"),
-                    "pool-reference.v1" => Some("Pool"),
-                    "fleet-reference.v1" => Some("Fleet"),
-                    "machine-reference.v1" => Some("Machine"),
-                    "conduit-reference.v1" => Some("Conduit"),
-                    _ => None,
-                };
-                let reference = match (kind, value.as_str()) {
-                    (Some(kind), Some(name)) => json!({"kind":kind,"name":name}),
-                    _ => value.clone(),
-                };
-                if let Some(object) = access::object(self.state, &reference)
-                    && !self.referenced.contains(&object["id"])
-                {
-                    self.referenced.push(object["id"].clone());
-                }
+        let references = self.env.references(
+            scope,
+            root,
+            original,
+            &self.c.core_package,
+            schemas::Purpose::Record,
+            |_| false,
+        )?;
+        for entry in references {
+            let reference_kind = entry.name;
+            let value = entry.value;
+            let at = entry.at.as_str();
+            let kind = match reference_kind {
+                "agent-reference.v1" => Some("Agent"),
+                "interface-reference.v1" => Some("Interface"),
+                "resource-reference.v1" | "secret-reference.v1" => Some("Resource"),
+                "pool-reference.v1" => Some("Pool"),
+                "fleet-reference.v1" => Some("Fleet"),
+                "machine-reference.v1" => Some("Machine"),
+                "conduit-reference.v1" => Some("Conduit"),
+                _ => None,
+            };
+            let reference = match (kind, value.as_str()) {
+                (Some(kind), Some(name)) => json!({"kind":kind,"name":name}),
+                _ => value.clone(),
+            };
+            if let Some(object) = access::object(self.state, &reference)
+                && !self.referenced.contains(&object["id"])
+            {
+                self.referenced.push(object["id"].clone());
             }
 
-            if r == self.c.qualified("secret-reference.v1") {
+            if reference_kind == "secret-reference.v1" {
+                let Some(current) = result.pointer_mut(at) else {
+                    continue;
+                };
                 // Only a resolved Resource reference may reach a record (SEC-004).
                 if value["kind"] == "Resource"
                     && value["id"].is_string()
                     && value.as_object().is_some_and(|m| m.len() == 2)
                     && access::object(self.state, value).is_some_and(|o| o["kind"] == "Resource")
                 {
-                    *result = json!({"kind":"Resource","id":value["id"]});
+                    *current = json!({"kind":"Resource","id":value["id"]});
                 } else {
-                    *result = Value::Null;
+                    *current = Value::Null;
                     self.excluded.push(json!({"path":at,"ruleId":"SEC-004","message":"Secret reference did not resolve; its value was omitted."}));
-                }
-                return Ok(());
-            }
-            if r == "#" || r.starts_with("#/") {
-                // Keep the referenced branch at a schema position so conditional
-                // validation resolves both its local and contract references.
-                let pointer = schemas::unfragment(&r[1..])?;
-                self.redact(scope, root, &pointer, value, at, result, depth + 1)?;
-            } else {
-                let (scope, sub) =
-                    self.env
-                        .schema_reference(scope, root, r, &self.c.core_package)?;
-                self.redact(&scope, &sub, "", value, at, result, depth + 1)?;
-            }
-        }
-        for key in ["allOf", "anyOf", "oneOf"] {
-            for (i, _) in schema[key].as_array().into_iter().flatten().enumerate() {
-                let branch = format!("{schema_at}/{key}/{i}");
-                if key == "allOf"
-                    || self
-                        .env
-                        .valid_at(scope, root, &branch, value, &self.c.core_package)?
-                {
-                    self.redact(scope, root, &branch, value, at, result, depth + 1)?;
-                }
-            }
-        }
-        if schema.get("if").is_some() {
-            let branch = if self.env.valid_at(
-                scope,
-                root,
-                &format!("{schema_at}/if"),
-                value,
-                &self.c.core_package,
-            )? {
-                "then"
-            } else {
-                "else"
-            };
-            if schema.get(branch).is_some() {
-                self.redact(
-                    scope,
-                    root,
-                    &format!("{schema_at}/{branch}"),
-                    value,
-                    at,
-                    result,
-                    depth + 1,
-                )?;
-            }
-        }
-        if let (Some(original), Some(map)) = (value.as_object(), result.as_object_mut()) {
-            for (key, v) in original {
-                let token = key.replace('~', "~0").replace('/', "~1");
-                let path = format!("{at}/{token}");
-                let mut applicable = vec![];
-                if schema["properties"].get(key).is_some() {
-                    applicable.push(format!("{schema_at}/properties/{token}"));
-                }
-                for pattern in schema["patternProperties"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|m| m.keys())
-                {
-                    if conduit_loader::formats::ecma_regex(pattern)?
-                        .find(key)
-                        .is_some()
+                    // Preserve array indices. A rejected map member is left out.
+                    if let Some((parent, key)) = at.rsplit_once('/')
+                        && let Some(map) = result.pointer_mut(parent).and_then(Value::as_object_mut)
                     {
-                        applicable.push(format!(
-                            "{schema_at}/patternProperties/{}",
-                            pattern.replace('~', "~0").replace('/', "~1")
-                        ));
+                        map.remove(&key.replace("~1", "/").replace("~0", "~"));
                     }
-                }
-                if applicable.is_empty() && schema.get("additionalProperties").is_some() {
-                    applicable.push(format!("{schema_at}/additionalProperties"));
-                }
-                if let Some(current) = map.get_mut(key) {
-                    let exclusions = self.excluded.len();
-                    for sub in applicable {
-                        self.redact(scope, root, &sub, v, &path, current, depth + 1)?;
-                    }
-                    if self.excluded[exclusions..]
-                        .iter()
-                        .any(|e| e["path"] == path)
-                    {
-                        map.remove(key);
-                    }
-                }
-            }
-            for key in schema["dependentSchemas"]
-                .as_object()
-                .into_iter()
-                .flat_map(|m| m.keys())
-            {
-                if original.contains_key(key) {
-                    self.redact(
-                        scope,
-                        root,
-                        &format!(
-                            "{schema_at}/dependentSchemas/{}",
-                            key.replace('~', "~0").replace('/', "~1")
-                        ),
-                        value,
-                        at,
-                        result,
-                        depth + 1,
-                    )?;
-                }
-            }
-        }
-        if let (Some(original), Some(array)) = (value.as_array(), result.as_array_mut()) {
-            for (i, (v, current)) in original.iter().zip(array).enumerate() {
-                let prefix_len = schema["prefixItems"].as_array().map_or(0, Vec::len);
-                let sub = if i < prefix_len {
-                    Some(format!("{schema_at}/prefixItems/{i}"))
-                } else {
-                    schema.get("items").map(|_| format!("{schema_at}/items"))
-                };
-                if let Some(sub) = sub {
-                    self.redact(
-                        scope,
-                        root,
-                        &sub,
-                        v,
-                        &format!("{at}/{i}"),
-                        current,
-                        depth + 1,
-                    )?;
-                }
-                if schema.get("contains").is_some()
-                    && self.env.valid_at(
-                        scope,
-                        root,
-                        &format!("{schema_at}/contains"),
-                        v,
-                        &self.c.core_package,
-                    )?
-                {
-                    self.redact(
-                        scope,
-                        root,
-                        &format!("{schema_at}/contains"),
-                        v,
-                        &format!("{at}/{i}"),
-                        current,
-                        depth + 1,
-                    )?;
                 }
             }
         }
@@ -725,7 +586,7 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
                     referenced: vec![],
                 };
                 let original = value.clone();
-                redactor.redact(&scope, schema, "", &original, "", &mut value, 0)?;
+                redactor.redact(&scope, schema, &original, &mut value)?;
                 if !redactor.excluded.is_empty() {
                     data[format!("{setting}Excluded")] = json!(redactor.excluded);
                 }
@@ -752,7 +613,7 @@ fn referenced_objects(
         referenced: vec![],
     };
     if let Some(schema) = contract["spec"].get("inputSchema") {
-        walk.redact(&scope, schema, "", arguments, "", &mut arguments.clone(), 0)?;
+        walk.redact(&scope, schema, arguments, &mut arguments.clone())?;
     }
     Ok(walk.referenced)
 }

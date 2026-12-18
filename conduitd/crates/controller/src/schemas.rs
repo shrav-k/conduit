@@ -2,6 +2,16 @@
 //! All package snapshots are supplied values. No I/O or ambient resolver is used.
 use crate::{Context, Decision, Result, decision};
 use conduit_loader::formats;
+#[path = "schema_validation.rs"]
+mod compile;
+#[path = "schema_defaults.rs"]
+mod defaults;
+#[path = "schema_diagnostics.rs"]
+mod diagnostics;
+#[path = "schema_references.rs"]
+mod references;
+use compile::{Adapted, Compiled};
+pub(crate) use references::Purpose;
 #[path = "schemas_partial.rs"]
 mod partial;
 pub(crate) use partial::{Domain, Hole, Holes, Presence};
@@ -52,6 +62,7 @@ where
     let Some(map) = schema.as_object_mut() else {
         return Ok(());
     };
+    crate::work::step();
     visit(map, at)?;
     for key in [
         "properties",
@@ -84,6 +95,52 @@ where
         if let Some(children) = map.get_mut(key).and_then(Value::as_array_mut) {
             for (i, sub) in children.iter_mut().enumerate() {
                 walk(sub, &format!("{at}/{key}/{i}"), visit)?;
+            }
+        }
+    }
+    Ok(())
+}
+/// Visit schema positions only, never annotation or object data.
+pub(crate) fn inspect<'a, F>(schema: &'a Value, at: &str, visit: &mut F) -> Result<()>
+where
+    F: FnMut(&'a Value, &str) -> Result<()> + ?Sized,
+{
+    let Some(map) = schema.as_object() else {
+        return Ok(());
+    };
+    crate::work::step();
+    visit(schema, at)?;
+    for key in [
+        "properties",
+        "$defs",
+        "patternProperties",
+        "dependentSchemas",
+        "x-conduit-patterns",
+    ] {
+        if let Some(children) = map.get(key).and_then(Value::as_object) {
+            for (name, sub) in children {
+                inspect(sub, &format!("{at}/{key}/{}", token(name)), visit)?;
+            }
+        }
+    }
+    for key in [
+        "additionalProperties",
+        "items",
+        "contains",
+        "propertyNames",
+        "not",
+        "if",
+        "then",
+        "else",
+    ] {
+        if let Some(sub) = map.get(key) {
+            inspect(sub, &format!("{at}/{key}"), visit)?;
+        }
+    }
+    for key in ["allOf", "anyOf", "oneOf", "prefixItems"] {
+        if let Some(children) = map.get(key).and_then(Value::as_array) {
+            for (i, sub) in children.iter().enumerate() {
+                inspect(sub, &format!("{at}/{key}/{i}"), visit)?;
             }
         }
     }
@@ -176,62 +233,6 @@ impl Environment {
             .ok_or("missing scope")?;
         Ok(format!("urn:conduit:s{index}:{}", c.1))
     }
-    fn contextual_root(
-        &self,
-        scope: &str,
-        schema: &Value,
-        root_uri: &str,
-        core: &str,
-    ) -> Result<Value> {
-        let mut schema = schema.clone();
-        walk(&mut schema, "", &mut |map, _| {
-            if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-                let rewritten = if reference == "#" || reference.starts_with("#/") {
-                    format!("{root_uri}{reference}")
-                } else {
-                    self.uri(&self.resolve(scope, reference, core)?)?
-                };
-                map.insert("$ref".into(), json!(rewritten));
-            }
-            Ok(())
-        })?;
-        Ok(schema)
-    }
-    /// Original resource boundaries stay intact. Contract references select supplied exact
-    /// releases; local pointers remain relative to their own resource, independent of publication.
-    fn adapted(&self, scope: &str, root: &Value, value: &Value, core: &str) -> Result<Adapted> {
-        let mut resources = BTreeMap::new();
-        let mut entries = BTreeMap::new();
-        let mut add = |scope: &str, original: &Value, uri: String| -> Result<()> {
-            let contextual = self.contextual_root(scope, original, &uri, core)?;
-            let (schema, redirects) = specialize(&contextual, value, &uri)?;
-            entries.insert(
-                std::ptr::from_ref(original),
-                EntryPoint {
-                    uri: uri.clone(),
-                    redirects,
-                },
-            );
-            resources.insert(uri, schema);
-            Ok(())
-        };
-        for (scope, s) in &self.scopes {
-            for (name, doc) in &s.contracts {
-                if doc["kind"] == "Schema" {
-                    let c = Contract(scope.clone(), name.clone());
-                    add(scope, &doc["spec"], self.uri(&c)?)?;
-                }
-            }
-        }
-        add(scope, root, "urn:conduit:root".into())?;
-        // Index every supplied resource once per decision.
-        let registry = jsonschema::Registry::new()
-            .extend(resources)
-            .map_err(|e| e.to_string())?
-            .prepare()
-            .map_err(|e| e.to_string())?;
-        Ok(Adapted { registry, entries })
-    }
     pub fn publish_schema(&self, scope: &str, schema: &Value, core: &str) -> Result<Value> {
         let mut root = schema.clone();
         // Booleans cannot hold $defs. The wrapper preserves their meaning.
@@ -250,6 +251,7 @@ impl Environment {
     ) -> Result<Value> {
         let mut copies = BTreeMap::new();
         while let Some(c) = todo.pop_first() {
+            crate::work::step();
             let key = self.key(&c)?;
             if copies.contains_key(&key) {
                 continue;
@@ -307,154 +309,14 @@ impl Environment {
     }
 }
 
-// Every entry refers to one original root in this decision. Keep its own
-// redirects when a partial check crosses a held Schema contract.
-struct EntryPoint {
-    uri: String,
-    redirects: BTreeMap<String, String>,
-}
-
-struct Adapted {
-    registry: jsonschema::Registry<'static>,
-    entries: BTreeMap<*const Value, EntryPoint>,
-}
-
-impl Adapted {
-    fn validator(&self, root: &Value, pointer: &str) -> Result<jsonschema::Validator> {
-        let resource = self
-            .entries
-            .get(&std::ptr::from_ref(root))
-            .ok_or("missing schema resource")?;
-        let pointer = redirected(pointer.to_owned(), &resource.redirects);
-        let entry = json!({"$ref":format!("{}#{}", resource.uri, fragment(&pointer))});
-        formats::options()
-            .with_registry(&self.registry)
-            .offline()
-            .build(&entry)
-            .map_err(|e| e.to_string())
-    }
-}
-
-/// patternProperties uses the loader's ECMA matcher. For a finite object, replace each
-/// pattern by its exact set of matching names. Keep original schema positions in an extension
-/// and redirect pointers, so recursive references and additionalProperties retain their meaning.
-fn specialize(
-    schema: &Value,
-    value: &Value,
-    base: &str,
-) -> Result<(Value, BTreeMap<String, String>)> {
-    fn keys(v: &Value, out: &mut BTreeSet<String>) {
-        match v {
-            Value::Object(m) => {
-                for (k, v) in m {
-                    out.insert(k.clone());
-                    keys(v, out)
-                }
-            }
-            Value::Array(a) => {
-                for v in a {
-                    keys(v, out)
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut names = BTreeSet::new();
-    keys(value, &mut names);
-    let mut root = schema.clone();
-    let mut redirects = BTreeMap::new();
-    walk(&mut root, "", &mut |map, at| {
-        if let Some(pattern) = map.get("pattern").and_then(Value::as_str) {
-            formats::ecma_regex(pattern).map_err(|e| format!("SCH-016: {e}"))?;
-        }
-        if let Some(patterns) = map.remove("patternProperties") {
-            let patterns = patterns
-                .as_object()
-                .ok_or("patternProperties is not a map")?;
-            redirects.insert(
-                format!("{at}/patternProperties"),
-                format!("{at}/x-conduit-patterns"),
-            );
-            for (pattern, _) in patterns {
-                let re = formats::ecma_regex(pattern).map_err(|e| format!("SCH-016: {e}"))?;
-                for name in names.iter().filter(|name| re.find(name).is_some()) {
-                    let properties = map
-                        .entry("properties")
-                        .or_insert(json!({}))
-                        .as_object_mut()
-                        .ok_or("invalid properties")?;
-                    // Keep declared property schemas at their original addresses. Pattern
-                    // assertions apply to the containing map, not to references to a property.
-                    properties.entry(name.clone()).or_insert(json!(true));
-                    let reference = format!(
-                        "{base}#{}",
-                        fragment(&format!("{at}/x-conduit-patterns/{}", token(pattern)))
-                    );
-                    map.entry("allOf")
-                        .or_insert(json!([]))
-                        .as_array_mut()
-                        .ok_or("invalid allOf")?
-                        .push(json!({"properties":{name:{"$ref":reference}}}));
-                }
-            }
-            map.insert("x-conduit-patterns".into(), Value::Object(patterns.clone()));
-        }
-        Ok(())
-    })?;
-    walk(&mut root, "", &mut |map, _| {
-        if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-            let local = reference.strip_prefix(&format!("{base}#"));
-            if let Some(local) = local {
-                let pointer = redirected(unfragment(local)?, &redirects);
-                map.insert(
-                    "$ref".into(),
-                    json!(format!("{base}#{}", fragment(&pointer))),
-                );
-            }
-        }
-        Ok(())
-    })?;
-    Ok((root, redirects))
-}
-
-fn redirected(mut pointer: String, redirects: &BTreeMap<String, String>) -> String {
-    // Deepest first: a pattern schema may itself hold patternProperties.
-    for (from, to) in redirects.iter().rev() {
-        if pointer == *from || pointer.starts_with(&format!("{from}/")) {
-            pointer = format!("{to}{}", &pointer[from.len()..]);
-        }
-    }
-    pointer
-}
-
 /// Standalone validation has no package resolver. First check every schema-position $ref
 /// is a local fragment and resolves in the supplied definition, then compile with the loader.
 pub fn standalone_valid(schema: &Value, value: &Value) -> Result<bool> {
-    Ok(standalone_validator(schema, value)?.is_valid(value))
+    standalone_validator(schema, value)?.is_valid(value)
 }
 
-pub(crate) fn standalone_validator(schema: &Value, value: &Value) -> Result<jsonschema::Validator> {
-    let mut checked = schema.clone();
-    walk(&mut checked, "", &mut |map, _| {
-        if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-            let pointer = reference
-                .strip_prefix('#')
-                .ok_or("IFC-033: nonlocal published reference")?;
-            let pointer = unfragment(pointer)?;
-            if schema.pointer(&pointer).is_none() {
-                return Err(format!("IFC-033: dangling {reference}"));
-            }
-        }
-        Ok(())
-    })?;
-    if let Some(site) = conduit_loader::schema_cycle("", schema, |_, _| None) {
-        return Err(format!(
-            "SUB-005 at {site}: {}",
-            conduit_loader::CYCLE_REPAIR
-        ));
-    }
-    let (schema, _) = specialize(schema, value, "")?;
-    conduit_loader::compile(&schema).map_err(|e| e.to_string())
+pub(crate) fn standalone_validator(schema: &Value, value: &Value) -> Result<Compiled> {
+    compile::standalone(schema, value)
 }
 
 pub(crate) struct SchemaFailure {
@@ -488,7 +350,7 @@ impl Environment {
         let published = self.publish_schema(scope, schema, core)?;
         let validator = standalone_validator(&published, value)?;
         let Some(failure) = validator
-            .iter_errors(value)
+            .iter_errors(value)?
             .min_by(|a, b| a.instance_path().as_str().cmp(b.instance_path().as_str()))
         else {
             return Ok(None);
@@ -513,7 +375,7 @@ impl Environment {
             fixed.push_str(token);
             node = child;
         }
-        Ok(Some((fixed, failure.evaluation_path().as_str().into())))
+        Ok(Some((fixed, failure.evaluation_path().into())))
     }
 
     pub(crate) fn failure_at(
@@ -524,14 +386,37 @@ impl Environment {
         value: &Value,
         core: &str,
     ) -> Result<Option<SchemaFailure>> {
-        let validator = self
-            .adapted(scope, root, value, core)?
-            .validator(root, pointer)?;
-        let failure = validator.iter_errors(value).next();
+        if let Some(site) = self.schema_cycle(scope, root, core) {
+            return Err(format!(
+                "SUB-005 at {site}: {}",
+                conduit_loader::CYCLE_REPAIR
+            ));
+        }
+        let prepared = self.prepare(scope, root, core, &[(pointer, value)])?;
+        self.prepared_failure(
+            &prepared.validator(root, pointer)?,
+            scope,
+            root,
+            pointer,
+            value,
+            core,
+        )
+    }
+
+    fn prepared_failure(
+        &self,
+        validator: &Compiled,
+        scope: &str,
+        root: &Value,
+        pointer: &str,
+        value: &Value,
+        core: &str,
+    ) -> Result<Option<SchemaFailure>> {
+        let failure = validator.first(value)?;
         Ok(failure.map(|error| {
-            let at = error.instance_path().as_str();
+            let at = error.instance_pointer();
             let (instance_pointer, withhold) =
-                self.protect_failure(scope, root, pointer, value, core, at);
+                self.protect_failure(scope, root, pointer, value, core, &at);
             let message = if withhold {
                 conduit_loader::secret::WITHHELD_VALUE.into()
             } else {
@@ -583,9 +468,15 @@ impl Environment {
         value: &Value,
         core: &str,
     ) -> Result<bool> {
-        Ok(self
-            .failure_at(scope, root, pointer, value, core)?
-            .is_none())
+        if let Some(site) = self.schema_cycle(scope, root, core) {
+            return Err(format!(
+                "SUB-005 at {site}: {}",
+                conduit_loader::CYCLE_REPAIR
+            ));
+        }
+        self.prepare(scope, root, core, &[(pointer, value)])?
+            .validator(root, pointer)?
+            .is_valid(value)
     }
     pub fn check_profile(&self, scope: &str, schema: &Value, core: &str) -> Result<()> {
         let contract = self.resolve(scope, &format!("{core}#schema.v1"), core)?;
@@ -606,195 +497,6 @@ impl Environment {
     }
     pub fn valid(&self, scope: &str, schema: &Value, value: &Value, core: &str) -> Result<bool> {
         self.valid_at(scope, schema, "", value, core)
-    }
-    fn parts(
-        &self,
-        mut todo: Vec<(String, Value, Value)>,
-        core: &str,
-        all_of: bool,
-    ) -> Result<Vec<(String, Value, Value)>> {
-        let mut out = vec![];
-        let mut seen = BTreeSet::new();
-        while let Some((scope, root, schema)) = todo.pop() {
-            let identity =
-                serde_json::to_string(&(&scope, &root, &schema)).map_err(|e| e.to_string())?;
-            if !seen.insert(identity) {
-                continue;
-            }
-            if let Some(reference) = schema["$ref"].as_str() {
-                if reference == "#" || reference.starts_with("#/") {
-                    let sub = root
-                        .pointer(&unfragment(&reference[1..])?)
-                        .ok_or("SCH-015: dangling pointer")?
-                        .clone();
-                    todo.push((scope.clone(), root.clone(), sub));
-                } else {
-                    let c = self.resolve(&scope, reference, core)?;
-                    let sub = self.schema(&c)?.clone();
-                    todo.push((c.0, sub.clone(), sub));
-                }
-            }
-            if all_of && let Some(branches) = schema["allOf"].as_array() {
-                for sub in branches.iter().rev() {
-                    todo.push((scope.clone(), root.clone(), sub.clone()));
-                }
-            }
-            out.push((scope, root, schema));
-        }
-        Ok(out)
-    }
-    fn default_conflicts(
-        &self,
-        parts: Vec<(String, Value, Value)>,
-        at: &str,
-        core: &str,
-        seen: &mut BTreeSet<String>,
-        out: &mut Vec<Value>,
-    ) -> Result<()> {
-        let parts = self.parts(parts, core, true)?;
-        // Revisiting the same schemas at a deeper object position adds no new conflict.
-        let identity = serde_json::to_string(&parts).map_err(|e| e.to_string())?;
-        if !seen.insert(identity) {
-            return Ok(());
-        }
-        let mut defaults = vec![];
-        for (_, _, part) in &parts {
-            if let Some(default) = part.get("default")
-                && !defaults.iter().any(|previous| {
-                    conduit_loader::compile(&json!({"const":previous}))
-                        .is_ok_and(|v| v.is_valid(default))
-                })
-            {
-                defaults.push(default.clone());
-            }
-        }
-        if defaults.len() > 1 {
-            let mut values = defaults
-                .iter()
-                .map(|value| {
-                    let mut display = value.clone();
-                    for (scope, root, schema) in &parts {
-                        self.withhold_values(scope, root, schema, &mut display, core);
-                    }
-                    display.to_string()
-                })
-                .collect::<Vec<_>>();
-            values.sort();
-            let values = values.join(" and ");
-            out.push(diagnostic(
-                "SCH-009",
-                at,
-                &format!("conflicting unconditional defaults at {at}: {values}"),
-            ));
-        }
-        let mut children: BTreeMap<String, Vec<(String, Value, Value)>> = BTreeMap::new();
-        for (scope, root, part) in parts {
-            for keyword in ["properties", "patternProperties"] {
-                if let Some(members) = part[keyword].as_object() {
-                    for (name, sub) in members {
-                        children
-                            .entry(format!("/{keyword}/{}", token(name)))
-                            .or_default()
-                            .push((scope.clone(), root.clone(), sub.clone()));
-                    }
-                }
-            }
-            for keyword in ["items", "additionalProperties"] {
-                if let Some(sub) = part.get(keyword) {
-                    children.entry(format!("/{keyword}")).or_default().push((
-                        scope.clone(),
-                        root.clone(),
-                        sub.clone(),
-                    ));
-                }
-            }
-            if let Some(prefix) = part["prefixItems"].as_array() {
-                for (index, sub) in prefix.iter().enumerate() {
-                    children
-                        .entry(format!("/prefixItems/{index}"))
-                        .or_default()
-                        .push((scope.clone(), root.clone(), sub.clone()));
-                }
-            }
-        }
-        for (path, parts) in children {
-            self.default_conflicts(parts, &format!("{at}{path}"), core, &mut seen.clone(), out)?;
-        }
-        Ok(())
-    }
-    fn filled(
-        &self,
-        scope: &str,
-        root: &Value,
-        schema: &Value,
-        value: &Value,
-        core: &str,
-        depth: usize,
-    ) -> Result<Value> {
-        if depth > conduit_loader::MAX_DEPTH {
-            return Err("SUB-011: default expansion exceeds DL10 nesting limit".into());
-        }
-        let parts = self.parts(
-            vec![(scope.to_owned(), root.clone(), schema.clone())],
-            core,
-            false,
-        )?;
-        let mut value = value.clone();
-        for (scope, root, part) in parts {
-            if let Some(object) = value.as_object_mut() {
-                let properties = part.get("properties").and_then(Value::as_object);
-                if let Some(properties) = properties {
-                    for (name, sub) in properties {
-                        if !object.contains_key(name)
-                            && let Some(default) = sub.get("default")
-                        {
-                            object.insert(name.clone(), default.clone());
-                        }
-                    }
-                }
-                let patterns = part
-                    .get("patternProperties")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
-                    .map(|(pattern, sub)| {
-                        Ok((
-                            formats::ecma_regex(pattern).map_err(|e| format!("SCH-016: {e}"))?,
-                            sub,
-                        ))
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                for (name, held) in object.iter_mut() {
-                    let property = properties.and_then(|p| p.get(name));
-                    let mut applicable: Vec<&Value> = property.into_iter().collect();
-                    applicable.extend(
-                        patterns
-                            .iter()
-                            .filter(|(re, _)| re.find(name).is_some())
-                            .map(|(_, sub)| *sub),
-                    );
-                    if applicable.is_empty()
-                        && let Some(sub) = part.get("additionalProperties")
-                    {
-                        applicable.push(sub);
-                    }
-                    for sub in applicable {
-                        *held = self.filled(&scope, &root, sub, held, core, depth + 1)?;
-                    }
-                }
-            } else if let Some(items) = value.as_array_mut() {
-                let prefix = part.get("prefixItems").and_then(Value::as_array);
-                for (index, item) in items.iter_mut().enumerate() {
-                    let sub = prefix
-                        .and_then(|a| a.get(index))
-                        .or_else(|| part.get("items"));
-                    if let Some(sub) = sub {
-                        *item = self.filled(&scope, &root, sub, item, core, depth + 1)?;
-                    }
-                }
-            }
-        }
-        Ok(value)
     }
     pub fn fill(
         &self,
@@ -852,20 +554,20 @@ impl Environment {
 }
 
 /// Schema roots held by actual authored documents; paths also locate admission diagnostics.
-pub(crate) fn roots(document: &Value) -> Vec<(String, Value)> {
+pub(crate) fn roots(document: &Value) -> Vec<(String, &Value)> {
     let mut roots = vec![];
     let kind = document["kind"].as_str().unwrap_or("");
     match kind {
-        "Schema" => roots.push(("/spec".into(), document["spec"].clone())),
+        "Schema" => roots.push(("/spec".into(), &document["spec"])),
         "Type" => {
             if let Some(s) = document["spec"].get("schema") {
-                roots.push(("/spec/schema".into(), s.clone()))
+                roots.push(("/spec/schema".into(), s))
             }
         }
         "Operation" => {
             for key in ["inputSchema", "outputSchema"] {
                 if let Some(s) = document["spec"].get(key) {
-                    roots.push((format!("/spec/{key}"), s.clone()));
+                    roots.push((format!("/spec/{key}"), s));
                 }
             }
         }
@@ -879,7 +581,7 @@ pub(crate) fn roots(document: &Value) -> Vec<(String, Value)> {
             for (name, input) in inputs {
                 roots.push((
                     format!("/spec/inputs/{}/schema", token(name)),
-                    input["schema"].clone(),
+                    &input["schema"],
                 ));
             }
         }
@@ -893,7 +595,7 @@ pub(crate) fn roots(document: &Value) -> Vec<(String, Value)> {
                                 token(name),
                                 token(input)
                             ),
-                            v["schema"].clone(),
+                            &v["schema"],
                         ));
                     }
                 }
@@ -949,7 +651,9 @@ impl Environment {
         )];
         let mut seen = BTreeSet::new();
         let mut protected = BTreeSet::new();
+        let compiled = formats::Patterns::default();
         'next: while let Some((position, value, at)) = pending.pop() {
+            crate::work::step();
             if protected.contains(&at)
                 || !seen.insert((
                     position.scope,
@@ -1027,7 +731,7 @@ impl Environment {
                     .into_iter()
                     .flatten()
                 {
-                    let Ok(pattern) = formats::ecma_regex(pattern) else {
+                    let Ok(pattern) = compiled.get(pattern) else {
                         protected.insert(at);
                         continue 'next;
                     };
@@ -1041,7 +745,7 @@ impl Environment {
                         pending.push((position.at(sub), child, child_at.clone()));
                     }
                     for (pattern, sub) in &patterns {
-                        if pattern.find(name).is_some() {
+                        if pattern.is_match(name) {
                             matched = true;
                             pending.push((position.at(sub), child, child_at.clone()));
                         }
@@ -1086,7 +790,11 @@ impl Environment {
     }
 
     pub(crate) fn withhold_defaults(&self, scope: &str, document: &mut Value, core: &str) {
-        for (at, mut schema) in roots(document) {
+        let copies: Vec<_> = roots(document)
+            .into_iter()
+            .map(|(at, s)| (at, s.clone()))
+            .collect();
+        for (at, mut schema) in copies {
             if let Some(input) = at.strip_suffix("/schema")
                 && let Some(value) = document.pointer_mut(&format!("{input}/default"))
             {
@@ -1116,43 +824,41 @@ impl Environment {
         reference: &str,
         core: &str,
     ) -> Option<SchemaPosition<'a>> {
-        if reference == "#" || reference.starts_with("#/") {
-            let pointer = unfragment(&reference[1..]).ok()?;
-            return Some(position.at(position.root.pointer(&pointer)?));
-        }
-        let contract = self.resolve(position.scope, reference, core).ok()?;
-        let scope = self.scopes.get_key_value(&contract.0)?.0;
-        let schema = self.schema(&contract).ok()?;
-        Some(SchemaPosition {
-            scope,
-            root: schema,
-            schema,
-        })
+        self.target(position, reference, core).ok()
     }
 
-    fn null_branch<'a>(&'a self, mut position: SchemaPosition<'a>, core: &str) -> bool {
-        let mut seen = SecretPositions::new();
-        while seen.insert((position.scope, position.root, position.schema, true)) {
-            let Some(fields) = position
-                .schema
-                .as_object()
-                .filter(|fields| fields.len() == 1)
-            else {
-                break;
+    fn null_branch<'a>(
+        &'a self,
+        mut pos: SchemaPosition<'a>,
+        core: &str,
+        known: &mut BTreeMap<*const Value, bool>,
+    ) -> bool {
+        let mut path = BTreeSet::new();
+        let null = loop {
+            let id = std::ptr::from_ref(pos.schema);
+            if let Some(null) = known.get(&id) {
+                break *null;
+            }
+            if !path.insert(id) {
+                break false;
+            }
+            let Some(fields) = pos.schema.as_object().filter(|m| m.len() == 1) else {
+                break false;
             };
             if fields.get("type").is_some_and(|ty| ty == "null") {
-                return true;
+                break true;
             }
             let Some(target) = fields
                 .get("$ref")
                 .and_then(Value::as_str)
-                .and_then(|reference| self.referenced_position(position, reference, core))
+                .and_then(|r| self.referenced_position(pos, r, core))
             else {
-                break;
+                break false;
             };
-            position = target;
-        }
-        false
+            pos = target;
+        };
+        known.extend(path.into_iter().map(|id| (id, null)));
+        null
     }
 
     fn invalid_secret_position<'a>(
@@ -1163,69 +869,92 @@ impl Environment {
         core: &str,
         seen: &mut SecretPositions<'a>,
     ) -> Option<String> {
-        if !seen.insert((position.scope, position.root, position.schema, permitted)) {
-            return None;
-        }
-        let fields = position.schema.as_object()?;
-        if let Some(reference) = fields.get("$ref").and_then(Value::as_str) {
-            let site = format!("{path}/$ref");
-            if self.references_secret(position.scope, reference, core) {
-                if !permitted {
-                    return Some(site);
-                }
-            } else if let Some(target) = self.referenced_position(position, reference, core)
-                && self
-                    .invalid_secret_position(target, &site, permitted, core, seen)
-                    .is_some()
-            {
-                return Some(site);
+        // A fault reached through a reference is reported at the first use site.
+        // Keep that pointer fixed across aliases, including across held scopes.
+        let mut pending = vec![(position, path.to_owned(), permitted, false)];
+        let mut nulls = BTreeMap::new();
+        while let Some((pos, path, permitted, indirect)) = pending.pop() {
+            crate::work::step();
+            if !seen.insert((pos.scope, pos.root, pos.schema, permitted)) {
+                continue;
             }
-        }
-        let mut check = |sub, site: &str, allowed| {
-            self.invalid_secret_position(position.at(sub), site, allowed, core, seen)
-        };
-        for (key, children) in fields {
-            let at = format!("{path}/{}", token(key));
-            let invalid = match key.as_str() {
-                "$defs" | "properties" | "patternProperties" | "dependentSchemas" => {
-                    let allowed = key == "$defs" || (key == "properties" && permitted);
-                    children
-                        .as_object()
-                        .into_iter()
-                        .flatten()
-                        .find_map(|(name, child)| {
-                            check(child, &format!("{at}/{}", token(name)), allowed)
-                        })
-                }
-                "anyOf" | "oneOf" | "allOf" | "prefixItems" => children
-                    .as_array()
-                    .into_iter()
-                    .flat_map(|choices| {
-                        choices
-                            .iter()
-                            .enumerate()
-                            .map(move |(i, child)| (choices, i, child))
-                    })
-                    .find_map(|(choices, i, child)| {
-                        let allowed = permitted
-                            && matches!(key.as_str(), "anyOf" | "oneOf")
-                            && choices.iter().enumerate().all(|(j, sibling)| {
-                                j == i || self.null_branch(position.at(sibling), core)
-                            });
-                        check(child, &format!("{at}/{i}"), allowed)
-                    }),
-                "items" => check(children, &at, permitted),
-                "additionalProperties"
-                | "contains"
-                | "propertyNames"
-                | "not"
-                | "if"
-                | "then"
-                | "else" => check(children, &at, false),
-                _ => None,
+            let Some(fields) = pos.schema.as_object() else {
+                continue;
             };
-            if invalid.is_some() {
-                return invalid;
+            let site = |suffix: &str| {
+                if indirect {
+                    path.clone()
+                } else {
+                    format!("{path}/{suffix}")
+                }
+            };
+            // Reverse push order preserves the first fault in authored map order,
+            // with the reference evaluated before its siblings.
+            for (key, children) in fields.iter().rev() {
+                match key.as_str() {
+                    "$defs" | "properties" | "patternProperties" | "dependentSchemas" => {
+                        let allowed = key == "$defs" || (key == "properties" && permitted);
+                        for (name, child) in children.as_object().into_iter().flatten().rev() {
+                            pending.push((
+                                pos.at(child),
+                                site(&format!("{key}/{}", token(name))),
+                                allowed,
+                                indirect,
+                            ));
+                        }
+                    }
+                    "anyOf" | "oneOf" | "allOf" | "prefixItems" => {
+                        let Some(choices) = children.as_array() else {
+                            continue;
+                        };
+                        let nullable = permitted && matches!(key.as_str(), "anyOf" | "oneOf");
+                        let non_null = if nullable {
+                            choices
+                                .iter()
+                                .filter(|s| !self.null_branch(pos.at(s), core, &mut nulls))
+                                .take(2)
+                                .count()
+                        } else {
+                            2
+                        };
+                        for (i, child) in choices.iter().enumerate().rev() {
+                            let allowed = non_null == 0
+                                || (non_null == 1
+                                    && !self.null_branch(pos.at(child), core, &mut nulls));
+                            pending.push((
+                                pos.at(child),
+                                site(&format!("{key}/{i}")),
+                                allowed,
+                                indirect,
+                            ));
+                        }
+                    }
+                    "items"
+                    | "additionalProperties"
+                    | "contains"
+                    | "propertyNames"
+                    | "not"
+                    | "if"
+                    | "then"
+                    | "else" => {
+                        pending.push((
+                            pos.at(children),
+                            site(key),
+                            key == "items" && permitted,
+                            indirect,
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(reference) = fields.get("$ref").and_then(Value::as_str) {
+                if self.references_secret(pos.scope, reference, core) {
+                    if !permitted {
+                        return Some(site("$ref"));
+                    }
+                } else if let Some(target) = self.referenced_position(pos, reference, core) {
+                    pending.push((target, site("$ref"), permitted, true));
+                }
             }
         }
         None
@@ -1241,7 +970,7 @@ impl Environment {
 
     pub(crate) fn cycle_fault(&self, scope: &str, document: &Value, core: &str) -> Option<Value> {
         roots(document).into_iter().find_map(|(at, root)| {
-            let site = self.schema_cycle(scope, &root, core)?;
+            let site = self.schema_cycle(scope, root, core)?;
             Some(diagnostic(
                 "SUB-005",
                 &format!("{at}{site}"),
@@ -1250,179 +979,254 @@ impl Environment {
         })
     }
 
-    /// Admission checks after the strict document loader, shared by installation/submission.
+    /// Admission checks after the strict document loader.
     pub fn check_document(&self, scope: &str, document: &Value, core: &str) -> Result<Vec<Value>> {
-        if let Some(fault) = self.cycle_fault(scope, document, core) {
-            return Ok(vec![fault]);
-        }
-        self.check_after_cycles(scope, document, core)
+        self.check_documents(scope, std::slice::from_ref(document), core)
     }
-
-    pub(crate) fn check_after_cycles(
+    pub(crate) fn check_documents(
         &self,
         scope: &str,
-        document: &Value,
+        documents: &[Value],
         core: &str,
     ) -> Result<Vec<Value>> {
-        let mut diagnostics = vec![];
-        // The grammar comes from the specification, supplied as its Schema contract.
-        let qualified = self.resolve(scope, &format!("{core}#qualified-reference.v1"), core)?;
-        let qualified_schema = self.schema(&qualified)?;
-        for (at, mut root) in roots(document) {
-            if let Some(defs) = root["$defs"].as_object() {
-                for key in defs.keys() {
-                    // Copy keys may carry an @version; remove it before checking the qualified form.
-                    let (address, name) = key.split_once('#').unwrap_or(("", ""));
-                    let (address, version) = address
-                        .split_once('@')
-                        .map_or((address, None), |(a, v)| (a, Some(v)));
-                    let version_ok = if let Some(version) = version {
-                        let c = self.resolve(scope, &format!("{core}#version.v1"), core)?;
-                        self.valid(&c.0, self.schema(&c)?, &json!(version), core)?
-                    } else {
-                        true
-                    };
-                    if version_ok
-                        && !name.is_empty()
-                        && self.valid(
-                            &qualified.0,
-                            qualified_schema,
-                            &json!(format!("{address}#{name}")),
-                            core,
-                        )?
-                    {
-                        diagnostics.push(diagnostic(
-                            "IFC-033",
-                            &format!("{at}/$defs/{}", token(key)),
-                            &format!("reserved contract-copy key `{key}` in root $defs"),
-                        ));
-                    }
+        Ok(self
+            .admission(documents.iter().map(|d| (scope, d)), core, false)?
+            .into_iter()
+            .flatten()
+            .collect())
+    }
+
+    /// Keep each default's slot among the faults for its own document. One
+    /// registry serves every input, control and held scope in the submission.
+    pub(crate) fn admission<'a>(
+        &self,
+        documents: impl IntoIterator<Item = (&'a str, &'a Value)>,
+        core: &str,
+        cycles_checked: bool,
+    ) -> Result<Vec<Vec<Value>>> {
+        let patterns = formats::Patterns::default();
+        let mut defaults = Vec::new();
+        let mut checks = Vec::new();
+        let mut grammars = BTreeMap::new();
+        let mut accepts = |contract: &Contract, text: &str| -> Result<bool> {
+            let schema = self.schema(contract)?;
+            let validator = match grammars.entry(contract.clone()) {
+                std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::btree_map::Entry::Vacant(e) => {
+                    let prepared = self.adapted(&contract.0, schema, &Value::Null, core)?;
+                    e.insert(prepared.validator(schema, "")?)
                 }
+            };
+            validator.is_valid(&json!(text))
+        };
+        for (scope, document) in documents {
+            if !cycles_checked && let Some(fault) = self.cycle_fault(scope, document, core) {
+                checks.push(vec![fault]);
+                continue;
             }
-            let original = root.clone();
-            let before = diagnostics.len();
-            walk(&mut root, "", &mut |map, pointer| {
-                if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-                    let failure = if reference == "#" || reference.starts_with("#/") {
-                        if original.pointer(&unfragment(&reference[1..])?).is_none() {
-                            Some(format!("unresolved local schema pointer {reference}"))
+            let mut diagnostics = vec![];
+            let qualified = self.resolve(scope, &format!("{core}#qualified-reference.v1"), core)?;
+            self.schema(&qualified)?;
+            let mut conflicts = defaults::Report::default();
+            for (at, root) in roots(document) {
+                if let Some(defs) = root["$defs"].as_object() {
+                    for key in defs.keys() {
+                        // Copy keys may carry an @version; remove it before checking the qualified form.
+                        let (address, name) = key.split_once('#').unwrap_or(("", ""));
+                        let (address, version) = address
+                            .split_once('@')
+                            .map_or((address, None), |(a, v)| (a, Some(v)));
+                        let version_ok = if let Some(version) = version {
+                            let c = self.resolve(scope, &format!("{core}#version.v1"), core)?;
+                            accepts(&c, version)?
                         } else {
-                            None
-                        }
-                    } else {
-                        self.resolve(scope, reference, core)
-                            .and_then(|c| self.schema(&c).map(|_| ()))
-                            .err()
-                    };
-                    if let Some(why) = failure {
-                        diagnostics.push(diagnostic(
-                            "SCH-015",
-                            &format!("{at}{pointer}/$ref"),
-                            &why,
-                        ));
-                    }
-                }
-                Ok(())
-            })?;
-            if diagnostics.len() != before {
-                continue;
-            }
-            // SEC-001 applies at the use site even when an alias or local pointer
-            // hides the reference. Definitions themselves do not apply a schema.
-            if let Some(site) = self.invalid_secret_position(
-                SchemaPosition {
-                    scope,
-                    root: &original,
-                    schema: &original,
-                },
-                &at,
-                true,
-                core,
-                &mut SecretPositions::new(),
-            ) {
-                diagnostics.push(diagnostic(
-                    "SEC-001",
-                    &site,
-                    &format!("secret-reference.v1 at {site} must govern the place directly, as items, or with only null alternatives"),
-                ));
-                continue;
-            }
-            let mut conflicts = vec![];
-            walk(&mut root, "", &mut |map, pointer| {
-                self.default_conflicts(
-                    vec![(
-                        scope.to_owned(),
-                        original.clone(),
-                        Value::Object(map.clone()),
-                    )],
-                    &format!("{at}{pointer}"),
-                    core,
-                    &mut BTreeSet::new(),
-                    &mut conflicts,
-                )?;
-                Ok(())
-            })?;
-            for conflict in conflicts {
-                if !diagnostics.contains(&conflict) {
-                    diagnostics.push(conflict);
-                }
-            }
-            walk(&mut root, "", &mut |map, pointer| {
-                if let Some(default) = map.get("default") {
-                    let filled = self.filled(
-                        scope,
-                        &original,
-                        &Value::Object(map.clone()),
-                        default,
-                        core,
-                        0,
-                    )?;
-                    if let Some(why) = self.failure_at(scope, &original, pointer, &filled, core)? {
-                        diagnostics.push(diagnostic(
-                            "SCH-019",
-                            &format!("{at}{pointer}/default"),
-                            &format!("default does not satisfy its schema: {why}"),
-                        ));
-                    }
-                }
-                if let Some(pattern) = map.get("pattern").and_then(Value::as_str)
-                    && let Err(why) = formats::ecma_regex(pattern)
-                {
-                    diagnostics.push(diagnostic(
-                        "SCH-016",
-                        &format!("{at}{pointer}/pattern"),
-                        &format!("{pattern}: {why}"),
-                    ));
-                }
-                if let Some(patterns) = map.get("patternProperties").and_then(Value::as_object) {
-                    for pattern in patterns.keys() {
-                        if let Err(why) = formats::ecma_regex(pattern) {
+                            true
+                        };
+                        if version_ok
+                            && !name.is_empty()
+                            && accepts(&qualified, &format!("{address}#{name}"))?
+                        {
                             diagnostics.push(diagnostic(
-                                "SCH-016",
-                                &format!("{at}{pointer}/patternProperties/{}", token(pattern)),
-                                &format!("{pattern}: {why}"),
+                                "IFC-033",
+                                &format!("{at}/$defs/{}", token(key)),
+                                &format!("reserved contract-copy key `{key}` in root $defs"),
                             ));
                         }
                     }
                 }
-                Ok(())
-            })?;
-            // Template/Requirement input defaults live beside their schema.
-            if let Some(input) =
-                document.pointer(at.strip_suffix("/schema").unwrap_or("/nonexistent"))
-                && let Some(default) = input.get("default")
-            {
-                let filled = self.fill(scope, &original, default, false, core)?;
-                if let Some(why) = self.failure_at(scope, &original, "", &filled, core)? {
+                let mut named = false;
+                let mut positions = vec![];
+                let before = diagnostics.len();
+                inspect(root, "", &mut |schema, pointer| {
+                    if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
+                        let failure = if reference == "#" || reference.starts_with("#/") {
+                            if root.pointer(&unfragment(&reference[1..])?).is_none() {
+                                Some(format!("unresolved local schema pointer {reference}"))
+                            } else {
+                                None
+                            }
+                        } else {
+                            named = true;
+                            self.resolve(scope, reference, core)
+                                .and_then(|c| self.schema(&c).map(|_| ()))
+                                .err()
+                        };
+                        if let Some(why) = failure {
+                            diagnostics.push(diagnostic(
+                                "SCH-015",
+                                &format!("{at}{pointer}/$ref"),
+                                &why,
+                            ));
+                        }
+                    }
+                    positions.push((schema, pointer.to_owned()));
+                    Ok(())
+                })?;
+                if diagnostics.len() != before {
+                    continue;
+                }
+                let pos = SchemaPosition {
+                    scope,
+                    root,
+                    schema: root,
+                };
+                // Local references alone cannot introduce a secret or a default.
+                if named
+                    && let Some(site) = self.invalid_secret_position(
+                        pos,
+                        &at,
+                        true,
+                        core,
+                        &mut SecretPositions::new(),
+                    )
+                {
                     diagnostics.push(diagnostic(
-                        "SCH-019",
-                        &format!("{}/default", at.trim_end_matches("/schema")),
-                        &format!("input default does not satisfy its schema: {why}"),
+                    "SEC-001",
+                    &site,
+                    &format!("secret-reference.v1 at {site} must govern the place directly, as items, or with only null alternatives"),
+                ));
+                    continue;
+                }
+                if named || positions.iter().any(|(s, _)| s.get("default").is_some()) {
+                    let mut graph = defaults::Conflicts::default();
+                    for (schema, pointer) in &positions {
+                        graph.start(pos.at(schema), format!("{at}{pointer}"));
+                    }
+                    graph.report(self, core, &mut conflicts, &mut diagnostics)?;
+                }
+                for (schema, pointer) in positions {
+                    if let Some(default) = schema.get("default") {
+                        let filled = match self.filled(scope, root, schema, default, core, 0) {
+                            Ok(value) => value,
+                            Err(why) if why.starts_with("SUB-011") => {
+                                diagnostics.push(diagnostic(
+                                    "SUB-011",
+                                    &format!("{at}{pointer}/default"),
+                                    &why,
+                                ));
+                                continue;
+                            }
+                            Err(why) => return Err(why),
+                        };
+                        defaults.push((
+                            checks.len(),
+                            scope,
+                            diagnostics.len(),
+                            format!("{at}{pointer}"),
+                            "default",
+                            root,
+                            pointer.clone(),
+                            filled,
+                        ));
+                        diagnostics.push(Value::Null);
+                    }
+                    // SCH-016 for syntax, SUB-011 for DL10's pattern limit. The text of a
+                    // pattern over the limit is left out: the location finds it.
+                    let fault = |site: String, pattern: &str, why: formats::PatternFault| {
+                        let text = match &why {
+                            formats::PatternFault::Syntax(_) => format!("{pattern}: {why}"),
+                            formats::PatternFault::TooLarge => why.to_string(),
+                        };
+                        diagnostic(why.rule(), &site, &text)
+                    };
+                    if let Some(pattern) = schema.get("pattern").and_then(Value::as_str)
+                        && let Err(why) = patterns.get(pattern)
+                    {
+                        diagnostics.push(fault(format!("{at}{pointer}/pattern"), pattern, why));
+                    }
+                    for pattern in schema["patternProperties"]
+                        .as_object()
+                        .into_iter()
+                        .flat_map(|m| m.keys())
+                    {
+                        if let Err(why) = patterns.get(pattern) {
+                            diagnostics.push(fault(
+                                format!("{at}{pointer}/patternProperties/{}", token(pattern)),
+                                pattern,
+                                why,
+                            ));
+                        }
+                    }
+                }
+                // Template/Requirement input defaults live beside their schema.
+                if let Some(place) = at.strip_suffix("/schema")
+                    && let Some(default) = document.pointer(place).and_then(|i| i.get("default"))
+                {
+                    let filled = match self.fill(scope, root, default, false, core) {
+                        Ok(value) => value,
+                        Err(why) if why.starts_with("SUB-011") => {
+                            diagnostics.push(diagnostic(
+                                "SUB-011",
+                                &format!("{place}/default"),
+                                &why,
+                            ));
+                            continue;
+                        }
+                        Err(why) => return Err(why),
+                    };
+                    defaults.push((
+                        checks.len(),
+                        scope,
+                        diagnostics.len(),
+                        place.to_owned(),
+                        "input default",
+                        root,
+                        String::new(),
+                        filled,
                     ));
+                    diagnostics.push(Value::Null);
                 }
             }
+            conflicts.finish(&mut diagnostics);
+            checks.push(diagnostics);
         }
-        Ok(diagnostics)
+        if !defaults.is_empty() {
+            let entries = defaults
+                .iter()
+                .map(|(_, scope, _, _, _, root, p, v)| (*scope, *root, p.as_str(), v))
+                .collect::<Vec<_>>();
+            let validators = self.compile_defaults(core, &entries, patterns)?;
+            for ((doc, scope, i, site, what, root, pointer, filled), validator) in
+                defaults.into_iter().zip(validators)
+            {
+                let at = format!("{site}/default");
+                checks[doc][i] =
+                    match self.prepared_failure(&validator, scope, root, &pointer, &filled, core) {
+                        Ok(None) => continue,
+                        Ok(Some(why)) => diagnostic(
+                            "SCH-019",
+                            &at,
+                            &format!("{what} does not satisfy its schema: {why}"),
+                        ),
+                        Err(why) if why.starts_with("SUB-011") => diagnostic("SUB-011", &at, &why),
+                        Err(why) => return Err(why),
+                    };
+            }
+            for diagnostics in &mut checks {
+                diagnostics.retain(|d| !d.is_null());
+            }
+        }
+        Ok(checks)
     }
 }
 
@@ -1861,3 +1665,14 @@ mod tests {
 #[cfg(test)]
 #[path = "schemas_partial_tests.rs"]
 pub(crate) mod partial_tests;
+
+#[cfg(test)]
+#[path = "schema_parity_tests.rs"]
+mod parity_tests;
+
+/// The schema environments `f` prepares on this thread, with its result.
+#[cfg(test)]
+pub(crate) fn count_preparations<T>(f: impl FnOnce() -> T) -> (usize, T) {
+    let (result, work) = crate::work::counted(f);
+    (work.preparations as usize, result)
+}

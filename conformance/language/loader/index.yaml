@@ -79,6 +79,14 @@
       ]
     },
     {
+      "id": "loader-pattern-program-limit",
+      "case": "language/loader/pattern-limit/case.yaml",
+      "promises": [
+        "PKG-023",
+        "SUB-011"
+      ]
+    },
+    {
       "id": "loader-pattern-tokens",
       "case": "language/loader/pattern-tokens/case.yaml",
       "promises": [

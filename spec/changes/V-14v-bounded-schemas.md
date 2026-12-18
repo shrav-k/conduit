@@ -1,0 +1,6 @@
+- Changed: DL10 describes how schema checks count nesting and report conflicting default paths (D-05, D-06).
+- Changed: DL10 states the first controller's limit on a pattern's compiled matching program and how matching time grows (D-06).
+- Changed: DL10 states the remaining work of a check: branches times the values they govern, reference chains and SCH-009's use sites (D-06).
+- Changed: DL10 states that a check finds its first failure without collecting a copy of it for each path through shared subschemas (D-06).
+- Changed: DL10 states the first controller's limit on the schema positions one check enters one inside another, refused under SUB-011 before the validator descends, and that a chain of references that hold nothing else counts once (D-06).
+- Changed: DL10 states that a check's first failure compiles no schema position again for each level of the value, and that a check reporting every failure can double its work with each level of a shared `allOf` (D-06).

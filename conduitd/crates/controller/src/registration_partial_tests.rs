@@ -134,14 +134,7 @@ fn partial_optional_child_can_supply_a_nested_requirement_key() {
     };
     let check = |project: &Project| {
         let (env, indexes) = Catalog::diagnostic_context(c.builtin.as_ref().unwrap(), &[], project);
-        package_grant_fault(
-            &env,
-            &indexes,
-            "project",
-            "Interface",
-            &project.documents[1]["spec"],
-            &c.core_package,
-        )
+        package_grants(&env,&indexes,"project",&c.core_package)("Interface",&project.documents[1]["spec"])
     };
     assert_eq!(check(&project), None);
     // An extra literal key makes equality impossible for every completion.
@@ -1123,4 +1116,66 @@ fn partial_made_controls() {
         }
     }
     assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[test]
+fn flat_aliases_resolve_bare_names_and_trace_requests_without_a_hop_limit() {
+    let c=context();
+    let core=&c.core_package;
+    let held=Held {environment:c.core_environment.clone(),indexes:BTreeMap::new(),contexts:Value::Null,scope:"core".into(),object_inputs:BTreeMap::new()};
+    let mut schema=json!({"$defs":{"n0":{"$ref":c.qualified("machine-reference.v1")}}});
+    let supplied=json!({"kind":"Machine","id":"example"});
+    for i in 1..=10_000 {
+        schema["$defs"][format!("n{i}")]=json!({"$ref":format!("#/$defs/n{}",i-1)});
+        if !matches!(i,130|10_000) {continue;}
+        schema["$ref"]=json!(format!("#/$defs/n{i}"));
+        assert_eq!(expand_bare(&held,&schema,json!("worker"),core).unwrap(),json!({"kind":"Machine","name":"worker"}));
+        assert!(request_has_id(&held.environment,"core",&schema,&supplied,&supplied,core).unwrap());
+        assert!(!request_has_id(&held.environment,"core",&schema,&json!({}),&supplied,core).unwrap());
+    }
+    schema["$defs"]["n0"]=json!({"$ref":c.qualified("secret-reference.v1")});
+    assert_eq!(expand_bare(&held,&schema,json!("worker"),core).unwrap(),json!("worker"));
+}
+
+/// One preparation for a submission's defaults and one per checked value, never one per
+/// default, per alternative or per held contract (DL10). A registration prepares as often with
+/// 1,000 defaults as with 10, and as often under 100 levels of 65 alternatives as under 10.
+/// Main prepared the whole environment once for each default and once for each alternative a
+/// literal reached.
+#[test]
+fn registration_prepares_once_per_checked_value() {
+    let c = context();
+    let state = start(&c);
+    let op = c.qualified("inspect.v1");
+    let prepared = |schema: Value, ops: Value| {
+        let mut docs = observer(&c, false);
+        docs[0]["spec"]["inputs"]["ops"]["schema"] = schema;
+        docs[1]["spec"]["conduits"]["read"]["arguments"] = json!({ "ops": ops });
+        crate::schemas::count_preparations(|| submit(&c, &state, docs))
+    };
+    let mut counts = vec![];
+    for (defaults, levels) in [(10, 10), (1_000, 100)] {
+        let mut schema = json!({"type":"object","properties":{}});
+        for i in 0..defaults {
+            schema["properties"][format!("p{i:04}")] = json!({"type":"string","default":"v"});
+        }
+        // Admission checks every default; the filled value is then checked once. Its
+        // names are not operations (TPL-123), which ends the registration there.
+        let (filled, t) = prepared(schema, json!({}));
+        assert_eq!(t.reply["diagnostics"][0]["ruleId"], "TPL-123", "{}", t.reply);
+        // The alternatives lead to a reference, so registration's walk decides them.
+        let mut schema = json!({"$defs":{"a0":{"type":"object",
+                "properties":{"peer":{"$ref":c.qualified("pool-reference.v1")}}}},
+            "properties":{(&op):{"$ref":format!("#/$defs/a{levels}")}}});
+        for i in 1..=levels {
+            let mut alternatives = vec![json!({"type":"null"}); 64];
+            alternatives.push(json!({"$ref":format!("#/$defs/a{}", i - 1)}));
+            schema["$defs"][format!("a{i}")] = json!({ "anyOf": alternatives });
+        }
+        // The value is checked once, and expanded once with every alternative decided.
+        let (expanded, t) = prepared(schema, json!({(&op): {}}));
+        assert_eq!(t.reply["accepted"], true, "{}", t.reply);
+        counts.push((filled, expanded));
+    }
+    assert_eq!(counts, [(2, 2), (2, 2)]);
 }

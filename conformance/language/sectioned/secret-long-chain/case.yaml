@@ -259,8 +259,8 @@
               }
             },
             {
-              "ruleId": "SUB-011",
-              "level": "error"
+              "ruleId": "OBJ-008",
+              "level": "note"
             }
           ]
         }

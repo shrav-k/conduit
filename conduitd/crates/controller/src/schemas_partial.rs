@@ -167,13 +167,18 @@ impl Environment {
         core: &str,
         holes: &Holes,
     ) -> Result<Decision> {
+        // Direct callers can bypass document checks. No sibling verdict is
+        // defined for a same-location cycle, including one hidden by a hole.
+        if self.schema_cycle(scope, root, core).is_some() {
+            return Ok(Unknown);
+        }
         let pos = SchemaPosition {
             scope,
             root,
             schema: root.pointer(pointer).ok_or("SCH-015: absent schema")?,
         };
         let view = holes.schema_value(value);
-        Check::new(self, core, holes, pos, &view).at(pos, pointer, &view, "", 0)
+        Check::new(self, core, holes, pos, &view, pointer).at(pos, pointer, &view, "", 0)
     }
 }
 
@@ -187,8 +192,10 @@ struct Check<'a> {
     holes: &'a Holes,
     origin: SchemaPosition<'a>,
     value: &'a Value,
+    pointer: &'a str,
+    patterns: formats::Patterns,
     adapted: Option<Adapted>,
-    validators: BTreeMap<*const Value, jsonschema::Validator>,
+    validators: BTreeMap<*const Value, Compiled>,
     active: BTreeSet<Visit>,
     finished: BTreeMap<Visit, Decision>,
     #[cfg(test)]
@@ -258,6 +265,7 @@ impl<'a> Check<'a> {
         holes: &'a Holes,
         origin: SchemaPosition<'a>,
         value: &'a Value,
+        pointer: &'a str,
     ) -> Self {
         Self {
             env,
@@ -265,6 +273,8 @@ impl<'a> Check<'a> {
             holes,
             origin,
             value,
+            pointer,
+            patterns: formats::Patterns::default(),
             adapted: None,
             validators: BTreeMap::new(),
             active: BTreeSet::new(),
@@ -277,11 +287,7 @@ impl<'a> Check<'a> {
     // Specialize once with the keys of the whole instance. Every concrete
     // sibling has a subset of those keys. The same schema also checks all
     // additional properties or all property names without recompiling.
-    fn validator(
-        &mut self,
-        pos: SchemaPosition<'_>,
-        pointer: &str,
-    ) -> Result<&jsonschema::Validator> {
+    fn validator(&mut self, pos: SchemaPosition<'_>, pointer: &str) -> Result<&Compiled> {
         use std::collections::btree_map::Entry;
         Ok(
             match self.validators.entry(std::ptr::from_ref(pos.schema)) {
@@ -289,11 +295,11 @@ impl<'a> Check<'a> {
                 Entry::Vacant(entry) => {
                     let resources = match &self.adapted {
                         Some(resources) => resources,
-                        None => self.adapted.insert(self.env.adapted(
+                        None => self.adapted.insert(self.env.prepare_partial(
                             self.origin.scope,
                             self.origin.root,
-                            self.value,
                             self.core,
+                            &[(self.pointer, self.value)],
                         )?),
                     };
                     entry.insert(resources.validator(pos.root, pointer)?)
@@ -310,6 +316,7 @@ impl<'a> Check<'a> {
         at: &str,
         depth: usize,
     ) -> Result<Decision> {
+        crate::work::step();
         #[cfg(test)]
         {
             self.remaining = self
@@ -346,7 +353,7 @@ impl<'a> Check<'a> {
         if !self.holes.touches(at) {
             let (env, core) = (self.env, self.core);
             let validator = self.validator(pos, pointer)?;
-            let Some(error) = validator.iter_errors(value).next() else {
+            let Some(error) = validator.first(value)? else {
                 return Ok(Pass);
             };
             let (location, _) = env.protect_failure(
@@ -355,7 +362,7 @@ impl<'a> Check<'a> {
                 pointer,
                 value,
                 core,
-                error.instance_path().as_str(),
+                &error.instance_pointer(),
             );
             return Ok(Fail(
                 format!("{at}{location}"),
@@ -407,7 +414,7 @@ impl<'a> Check<'a> {
                         match self.at(pos.at(b), &format!("{path}/{i}"), value, at, depth + 1)? {
                             Pass => {
                                 pass += 1;
-                                if k == "anyOf" {
+                                if k == "anyOf" || k == "oneOf" && pass == 2 {
                                     break;
                                 }
                             }
@@ -540,7 +547,9 @@ impl<'a> Check<'a> {
             .map(|(k, v)| {
                 Ok((
                     token(k),
-                    formats::ecma_regex(k).map_err(|e| format!("SCH-016: {e}"))?,
+                    self.patterns
+                        .get(k)
+                        .map_err(|e| format!("{}: {e}", e.rule()))?,
                     v,
                 ))
             })
@@ -552,7 +561,7 @@ impl<'a> Check<'a> {
             if let Some(names) = s.get("propertyNames")
                 && !self
                     .validator(pos.at(names), &format!("{p}/propertyNames"))?
-                    .is_valid(&json!(key))
+                    .is_valid(&json!(key))?
             {
                 r = fail("propertyNames");
             }
@@ -575,7 +584,7 @@ impl<'a> Check<'a> {
                 r = r.and(check(sub, &format!("properties/{k}"))?);
             }
             for (pattern, re, sub) in &patterns {
-                if re.find(key).is_some() {
+                if re.is_match(key) {
                     matched = true;
                     r = r.and(check(sub, &format!("patternProperties/{pattern}"))?);
                 }
@@ -682,7 +691,7 @@ pub(super) fn bounded_decision(
         schema: root,
     };
     let value = json!({"x":null});
-    let mut check = Check::new(env, crate::grants::CORE, holes, pos, &value);
+    let mut check = Check::new(env, crate::grants::CORE, holes, pos, &value, "");
     check.remaining = budget;
     check.at(pos, "", &value, "", 0).unwrap()
 }
@@ -748,7 +757,7 @@ fn partial_siblings_share_resources_and_keep_their_own_keys() {
         root,
         schema: root,
     };
-    let mut decision = Check::new(&env, CORE, &holes, pos, &value);
+    let mut decision = Check::new(&env, CORE, &holes, pos, &value, "");
     decision.at(pos, "", &value, "", 0).unwrap();
     // The same concrete first failure wins on an untouched sibling even
     // when a required property is also missing.

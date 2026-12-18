@@ -14,7 +14,7 @@ desktop = ["dep:tauri", "dep:tauri-build"]
 conduit-client = { path = "../../conduitd/crates/client" }
 conduit-loader = { path = "../../conduitd/crates/loader" }
 getrandom = "0.3"
-jsonschema = { version = "=0.61.0", default-features = false }
+jsonschema = { version = "=0.66.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

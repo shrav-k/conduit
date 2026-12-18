@@ -1,0 +1,1 @@
+- Fixed: The client now builds console review and its tests only for the Apple silicon macOS signer, clearing the Linux Clippy failure (IFC-069).

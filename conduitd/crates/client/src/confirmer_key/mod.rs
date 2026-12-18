@@ -1,11 +1,9 @@
 //! Mac confirmer key client. Only the controller may decide authority.
 //! The caller is the trusted client adapter, never an Agent or page.
 mod challenge;
-// Only the trusted console adapter, not yet built, will call this outside tests.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "awaiting the trusted console adapter")
-)]
+// Only signer tests call Client::console until the trusted console adapter is built.
+#[cfg(test)]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod console;
 mod custody;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]

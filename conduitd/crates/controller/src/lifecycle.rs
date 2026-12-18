@@ -543,7 +543,10 @@ fn request_for(
         let request = access::AccessRequest {
             identity: access::Identity::Object {
                 id: parent["sender"].as_str().unwrap().into(),
-                client: None,
+                // ACC-033 and IFC-022 apply to every part. Carry the admission
+                // through setup and let access recheck it on the current state.
+                client: serde_json::from_value(parent["client"].clone())
+                    .map_err(|_| "invalid setup client")?,
             },
             tool: format!("{}.{local}", p["local_name"].as_str().unwrap()),
             arguments: arguments.clone(),

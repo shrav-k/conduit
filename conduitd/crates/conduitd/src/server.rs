@@ -38,10 +38,9 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 pub const REVISIONS: [&str; 3] = ["2025-06-18", "2025-11-25", "2026-07-28"];
-// The list names the core package's operations that the shell passes to the core.
-// None is a temporary stub since order 048a-5b; an operation not yet built would
-// answer unavailable and name the order that builds it (OPS-005).
-pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 21] = [
+// Executable controller operations. The inventory test in tests.rs checks
+// this list and the unfinished list below against the manifest (MAN-012).
+pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 30] = [
     "store-size.v1",
     "install.v1",
     "retire-with-resources.v1",
@@ -58,6 +57,15 @@ pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 21] = [
     "purge.v1",
     "admit-client.v1",
     "remove-client.v1",
+    "freeze-client.v1",
+    "unfreeze-client.v1",
+    "freeze-interface.v1",
+    "list-clients.v1",
+    "enroll-confirmer.v1",
+    "list-confirmers.v1",
+    "revoke-confirmer.v1",
+    "renew-codes.v1",
+    "invite-client.v1",
     "reconcile.v1",
     "list.v1",
     "lift.v1",
@@ -67,7 +75,12 @@ pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 21] = [
 // An order that builds one of these moves it to EXECUTABLE_CONTROLLER_OPERATIONS.
 // A test in tests.rs checks both lists against the core package (MAN-012).
 #[cfg(test)]
-pub(crate) const UNFINISHED_CONTROLLER_OPERATIONS: [(&str, &str); 3] = [
+pub(crate) const UNFINISHED_CONTROLLER_OPERATIONS: [(&str, &str); 8] = [
+    ("change-steward.v1", "V-18i"),
+    ("transfer-root.v1", "V-18i"),
+    ("resume-approval.v1", "V-18i"),
+    ("admit-machine.v1", "V-13d"),
+    ("refuse-machine.v1", "V-13d"),
     ("declare-lost.v1", "none yet: ROADMAP.md S3, AUDIT.md A35"),
     ("request-access.v1", "DEC-064"),
     ("withdraw-access-request.v1", "DEC-064"),
@@ -78,6 +91,15 @@ fn object(identity: &Authenticated) -> Value {
         value["client"] = json!(client);
     }
     value
+}
+pub(crate) fn tool_input(
+    identity: Value,
+    tool: &str,
+    arguments: Value,
+    serving: Value,
+    key: Value,
+) -> Value {
+    json!({"kind":"invoke","request":{"identity":identity,"tool":tool,"arguments":arguments,"serving":serving},"key":key})
 }
 fn relay_owner(identity: &Authenticated) -> String {
     // IFC-049 binds state to the Interface and client ID, or no client. A JSON
@@ -249,6 +271,17 @@ impl Executor for ServingExecutor {
     fn machine_dispatch(&self) -> Option<crate::runner::MachineDispatch<'_>> {
         self.inner.machine_dispatch()
     }
+    fn private_holders(&self, resource: &str) -> Vec<String> {
+        self.inner.private_holders(resource)
+    }
+
+    fn private_dispatch(
+        &self,
+        intent: crate::runner::PrivateCall<'_>,
+    ) -> crate::runner::PrivateAnswer {
+        self.inner.private_dispatch(intent)
+    }
+
     fn dispatch(&self, v: &Value) -> Result<Execution> {
         self.inner.dispatch(v)
     }
@@ -671,7 +704,13 @@ impl ServerHandler for Handler {
         let input = match retry {
             Ok(Some(input)) => input,
             Ok(None) => {
-                let mut input = json!({"kind":"invoke","request":{"identity":object(&identity),"tool":request.name,"arguments":request.arguments.unwrap_or_default(),"serving":serving},"key":key});
+                let mut input = tool_input(
+                    object(&identity),
+                    request.name.as_ref(),
+                    json!(request.arguments.unwrap_or_default()),
+                    serving,
+                    key,
+                );
                 input["request"]
                     .as_object_mut()
                     .unwrap()
@@ -1163,7 +1202,7 @@ fn session_manager(config: &crate::Config) -> LocalSessionManager {
 }
 
 /// Each listener owns its Handler, session map and session manager.
-fn listener_router(
+pub(crate) fn listener_router(
     shell: Arc<Shell>,
     executor: Arc<ServingExecutor>,
     shutdown: CancellationToken,
@@ -1202,10 +1241,14 @@ fn listener_router(
         .route_service("/mcp", service)
         // IFC-042: authentication also wraps fallback paths on both listeners.
         .layer(middleware::from_fn_with_state(handler, authenticate));
-    if https {
+    if https
+        || !shell
+            .state()
+            .is_ok_and(|s| matches!(s.trust, conduit_controller::authority::Trust::Empty))
+    {
         router
     } else {
-        // Order 219 serves root's snapshot on the original listener.
+        // Legacy, unfounded library stores only. The daemon refuses these.
         router.route("/records", any(records).with_state(shell))
     }
 }
@@ -1375,6 +1418,9 @@ pub async fn serve_with_ready(
     if port == 0 {
         return Err("controller needs a fixed nonzero port".into());
     }
+    // A connecting Instance may observe the TCP port as soon as it binds.
+    // Prepare the private listener first and drop it on any later bind error.
+    let clients = crate::client_api::service::bind(&shell)?;
     let first_address = std::net::SocketAddr::new(ip, port);
     let listener = TcpListener::bind(first_address)
         .await
@@ -1451,7 +1497,23 @@ pub async fn serve_with_ready(
         ended.cancel();
         result
     };
-    let (first, second, stopped) = tokio::join!(
+    let client_service = async {
+        if let Some(socket) = clients {
+            let result = crate::client_api::service::serve(
+                socket,
+                shell.clone(),
+                executor.clone(),
+                ended.clone(),
+            )
+            .await;
+            if result.is_err() {
+                shutdown.cancel()
+            }
+            return result;
+        }
+        Ok::<(), String>(())
+    };
+    let (first, second, local, stopped) = tokio::join!(
         run(listener, false),
         async {
             if let Some(listener) = second {
@@ -1460,9 +1522,11 @@ pub async fn serve_with_ready(
                 Ok(())
             }
         },
+        client_service,
         stopping
     );
     stopped?;
+    local?;
     first?;
     second?;
     tokio::task::spawn_blocking(move || shell.submit(json!({"kind":"recover"}), executor.as_ref()))
@@ -1509,6 +1573,10 @@ pub(crate) fn root_client_token(directory: &Path) -> Result<String> {
 
 /// Store owner helper for an export through the serving shell.
 pub async fn records_client(directory: &Path) -> Result<Value> {
+    #[cfg(feature = "store-checks")]
+    if crate::client_api::fixture::enabled(directory) {
+        return crate::client_api::fixture::export(directory).await;
+    }
     let config = crate::Config::for_store(directory)?;
     let endpoint = url::Url::parse(&config.controller_url)
         .and_then(|url| url.join("/records"))
@@ -1612,6 +1680,11 @@ async fn client_inner(
     };
     let quiet = verified_url.is_some();
     let asked = caller.unwrap_or("root");
+    #[cfg(feature = "store-checks")]
+    if matches!(asked, "root" | "Interface/root") && crate::client_api::fixture::enabled(directory)
+    {
+        return crate::client_api::fixture::send(directory, tool, arguments).await;
+    }
     let token = client_token(directory, asked)?;
     let display_error = |error: String| {
         if quiet && !token.is_empty() {

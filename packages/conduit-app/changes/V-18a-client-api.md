@@ -1,0 +1,1 @@
+- Changed: The reader checks the published client listing route, removal authority and CLI command table against the client API (D-46, D-74).

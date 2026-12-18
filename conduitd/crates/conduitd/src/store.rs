@@ -225,6 +225,9 @@ fn decode(directory: &Path, committed: Option<Committed>) -> Result<(Stored, BTr
             }
         }
     }
+    if header.get("trust").is_none() {
+        return Err("ACC-037: missing authority document. Restore a consistent store.".into());
+    }
     let mut stored = Stored {
         format: marker.format,
         epoch: marker.epoch,
@@ -232,6 +235,7 @@ fn decode(directory: &Path, committed: Option<Committed>) -> Result<(Stored, BTr
         output_times: committed.output_times,
     };
     check_epoch(&stored.state, marker.epoch)?;
+    crate::client_api::validate(&stored.state)?;
     conduit_controller::grants::validate_store(&stored.state)?;
     let mut kept = BTreeSet::new();
     for index in external {
@@ -772,6 +776,12 @@ pub(crate) struct Memory {
     pub output_times: BTreeMap<String, String>,
 }
 pub(crate) struct Store {
+    pub(crate) open_micros: u64,
+    pub(crate) confirmations: crate::client_api::Pending,
+    pub(crate) handoffs: crate::client_api::Handoffs,
+    pub(crate) pages: crate::client_api::Pages,
+    pub(crate) turns: crate::client_api::Turns,
+    pub(crate) publications: tokio::sync::watch::Sender<()>,
     pub directory: PathBuf,
     pub(crate) cleanup: Arc<CleanupDirectory>,
     // DL2: accessed only under Shell's writer mutex while this Store holds its writer lock.
@@ -902,6 +912,7 @@ impl Store {
     }
 
     pub fn open(directory: &Path, backend: Backend, marker: Marker) -> Result<Self> {
+        let opening = std::time::Instant::now();
         // DL2: parse once at open, before keys/recovery, and hand that state to readers.
         let directory = std::path::absolute(directory).map_err(|e| e.to_string())?;
         backend::preflight(&directory, backend, &marker).map_err(|error| {
@@ -934,6 +945,12 @@ impl Store {
         cleanup.file.sync_all().map_err(|e| e.to_string())?;
         let backend = backend::open(&directory, backend, marker)?;
         let store = Self {
+            open_micros: crate::micros(opening.elapsed()),
+            confirmations: Default::default(),
+            handoffs: Default::default(),
+            pages: Default::default(),
+            turns: Default::default(),
+            publications: tokio::sync::watch::channel(()).0,
             directory,
             cleanup,
             _lease: lease,
@@ -1067,6 +1084,7 @@ impl Store {
     pub fn remember(&self, memory: Memory) {
         // DL2: only open/reload or a fully durable commit may install a snapshot.
         *self.cached.borrow_mut() = Some(memory);
+        self.publications.send_replace(());
     }
     /// The shared encode: the State document, without the members of packages kept by digest.
     pub(crate) fn encode(&self, state: &State) -> Result<Vec<u8>> {
@@ -1335,7 +1353,7 @@ mod backend_tests {
             json!({"format":"conduit-store-file/2","epoch":1}),
             json!({"format":"conduit-store-file/3","epoch":1}),
             json!({"format":"conduit-store-file/4","epoch":1}),
-            json!({"format":"conduit-store-file/5","epoch":2}),
+            json!({"format":"conduit-store-file/6","epoch":2}),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1348,7 +1366,7 @@ mod backend_tests {
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
-            assert!(error.contains("found") && error.contains("conduit-store-file/5"));
+            assert!(error.contains("found") && error.contains("conduit-store-file/6"));
             assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
             assert!(error.contains("conduitd controller init"));
             assert_eq!(
@@ -1379,8 +1397,8 @@ mod backend_tests {
     fn a_damaged_current_store_is_not_reported_as_foreign() {
         for bytes in [
             b"invalid JSON".to_vec(),
-            br#"{"format":"conduit-store-file/5","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
-            br#"{"format":"conduit-store-file/5","epoch":1,"output_times":{}}"#.to_vec(),
+            br#"{"format":"conduit-store-file/6","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/6","epoch":1,"output_times":{}}"#.to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1488,7 +1506,7 @@ mod backend_tests {
         let disk: Value =
             serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
                 .unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/5");
+        assert_eq!(disk["format"], "conduit-store-file/6");
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);

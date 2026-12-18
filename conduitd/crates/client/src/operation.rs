@@ -1540,6 +1540,11 @@ mod tests {
                 json!({"enrollment":"join","machine":"worker"}),
                 json!({"node":{"kind":"Machine","name":"worker","id":"machine"}}),
             ),
+            (
+                "invite-client",
+                json!({"interface":"viewer","lifetimeSeconds":300}),
+                json!({"invitationId":"invite","interfaceId":"actor","expires":time}),
+            ),
             ("refuse-machine", json!({"enrollment":"join"}), empty),
         ];
         for (name, args, result) in fixtures {
@@ -1651,11 +1656,6 @@ mod tests {
                 json!({}),
             ),
             ("remove-machine.v1", json!({"id":"worker"}), json!({})),
-            (
-                "invite-client.v1",
-                json!({"interface":"viewer","lifetimeSeconds":300}),
-                json!({"invitationId":"invite","interfaceId":"actor","expires":time}),
-            ),
         ];
         let mut covered = CONTRACTS.controller.clone();
         for (export, args, result) in fixtures {

@@ -23,7 +23,17 @@
     {
       "id": "IFC-078",
       "kind": "unbuilt",
-      "reason": "Check Agent subscription acceptance, missed hints and older-session polling against the same authorized cursor read. Add `history.v1` to the core operations with inputs `fleet`, `after` or `older`, `filter`, `limit` and `wait` and outputs `events`, `through`, `older` and `more`. Do not mark it `startsModelWork`."
+      "reason": "Check Agent subscription acceptance, missed hints and older-session polling against the same authorized cursor read. Add `history.v1` to the core operations with inputs `fleet`, `after` or `older`, `filter`, `limit` and `wait` and outputs `events`, `through`, `older` and `more`. Do not mark it `startsModelWork`. Lookup currently recognizes only the qualified Agent history export. Declare journal-bearing results on installed contracts and require current Fleet visibility before releasing any such content or outputs, including through another export."
+    },
+    {
+      "id": "REC-001",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: defaults-ids-last, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-purge, records-purge-succeeded, requests-stop-takes-no-new-request, s1-whole, secret-reads-pool-run, secret-reads-two-conduits. Exercise authenticated export and every trust transition, including refusal, without copying exported content or proof into records. Check separate task clients, export and evidence refusals. V-18f verifies feed audit without recursive pushes. V-39 checks IFC-036 version negotiation and senderless protocol rejection without a reason or record, versus an established sender receiving invalid and a readable request under IFC-032."
+    },
+    {
+      "id": "REC-007",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed. Force recording failure before protected delivery and after dispatch. Verify precedence and late records. V-18f rechecks feed reads. At recovery distinguish proved non-dispatch (unavailable) from uncertain dispatch (unknown). Fail end recording after a validated no-effect reason and after an effect. Keep the reason alone in the first case and unknown in the second."
     },
     {
       "id": "REC-009",

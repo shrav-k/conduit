@@ -6,9 +6,19 @@
       "reason": "The operation checks pass. Compare the unchanged operation list before and after a Pool lapse acknowledgment."
     },
     {
+      "id": "IFC-016",
+      "kind": "unbuilt",
+      "reason": "Drive real sign-in through task input, vary origin and path and distinguish an ordinary elicitation. Reject stale answers after takeover without replacing callback state. Check decline and cancellation."
+    },
+    {
       "id": "IFC-049",
       "kind": "ahead-of-build",
       "reason": "Its cases were retired by V-03a: requests-sign-in-device-code, requests-sign-in-hook-part, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-url-match, requests-sign-in-url-relayed. Add a case for URL elicitation declared or missing on an Interface request and the pending action. The URL cases exercise callback metadata only. Replace the legacy Agent subject with a login Resource and prove selection, URL checks, valid code display, handoff and timeout. Recheck enrollment IDs with Network. Ignore even a valid device code in terminal metadata. Contrast keyed intermediate, malformed and plain carriers. Check HTTP state even over implementation tasks and identical enrollment IDs on accept, decline, cancel, timeout and retained repeat. Pair a carried page and redirect with task support present and absent. Missing hook state must fail before relay without a second start. From HTTP negotiate tasks/get and tasks/update for a device-only hook with task support. For typed-code reject overlapping URL declarations under LGN-001. Check page, S256, state, typedCode support, a keyed hook and its original requestState even with task support. Check the new input revision after consent, no device evidence and no signInReturn. For an otherwise authorized typed-code request, test missing URL support (invalid, HTTP 400 before dispatch) separately from URL support without typedCode (failed under LGN-004 before prompting). Repeat the latter at handoff."
+    },
+    {
+      "id": "IFC-073",
+      "kind": "unbuilt",
+      "reason": "Drive real sign-in through task input, vary origin and path and distinguish an ordinary elicitation. Reject stale answers after takeover without replacing callback state. Check decline and cancellation."
     },
     {
       "id": "LGN-003",
@@ -31,6 +41,16 @@
       "reason": "Check device and typed-code sign-in into the login's own volume on isolated and remote Machines. Reject missing or ineligible methods and verify the model account before use. V-17d proves the CLI and app relay on the same action to one waiting CLI. Allow only the Mac client through the local controller to mac-docker. Check LGN-016 before confirmation and IFC-073 errors, including on takeover. Network proves other pairs separately. On the controller's native Machine keep all declared methods eligible for selection. Before Network expect LGN-016 refusal before any part for an explicit typed-code choice and for an omitted name with typed-code as the sole method."
     },
     {
+      "id": "PND-009",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, setup-action-answers, setup-retirement-notice. Recheck authority and retained subjects. Let an authorized non-root Interface dismiss a failed setup involving a secret with no dispatch, retry, secret access or disclosure. V-17d compares Pool inspection with sign-in rights after the coordinated lapse changes. V-18p rejects bare creation answers. V-31b checks starter refusal and a Fleet prompt reply. V-37a checks grant end and outputs against denial and unrelated answers. Reject a different later authorized answer with conflict too. Check guessed ID refusal, wrong operation and kind restrictions. V-17d checks that Pool acknowledgment over HTTP records the actual action and grant without signing or dispatching sign-in. Restrict an Agent-free tool question to root through management. V-18a checks answer.v1 against the authorized route in the private detail. V-31b extends its schema with optional object content only for accepted forms. Check the stored schema, decline, cancel and URL exclusions. V-30f checks ordered project replies through answer.v1, one proof and no outputs or partial answers. V-13d rejects generic admission answers as invalid for authorized root, naming both signed operations, and refuses other readers first."
+    },
+    {
+      "id": "PND-012",
+      "kind": "unbuilt",
+      "reason": "Drive the device-code producer through replacement, expiry and voiding. Check the original reader on each past-code read. Refuse mixed selectors and withhold both evidence and unsafe repair details from other readers."
+    },
+    {
       "id": "PND-013",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken. Check fresh handoff state, exact callback retry and single delivery. Reject stale state and keep submitted, declined and malformed returns and typed input out of every output and record. With and without implementation task support test carried page and redirect from the first call through handoff, correction, second return and timeout. Reject client state in place of hook state. Check loopback only when certainly off the login Machine. Otherwise request paste."
@@ -39,6 +59,11 @@
       "id": "PND-014",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken. Check fresh handoff state, exact callback retry and single delivery. Reject stale state and keep submitted, declined and malformed returns and typed input out of every output and record. Race two entries and test no wait, expiry, handoff, loss and restart under IFC-073. Check 0, 1, 512 and 513 bytes, spaces, controls and non-ASCII. Verify one delivery at most and no echo, Agent access, evidence, logs, store entry or retained input on any path."
+    },
+    {
+      "id": "PND-017",
+      "kind": "unbuilt",
+      "reason": "Drive the device-code producer through replacement, expiry and voiding. Check the original reader on each past-code read. Refuse mixed selectors and withhold both evidence and unsafe repair details from other readers."
     }
   ]
 }

@@ -108,6 +108,35 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
         "No Conduit whose consumer is an Agent may be opened listing a login's guard control; an Interface's client tunes the levers.",
     ),
     (
+        "CLT-004",
+        "This client is frozen. Keep its key and seek a signed thaw (IFC-062).",
+    ),
+    (
+        "CLT-009",
+        "Use an Interface authorized to manage this subject.",
+    ),
+    (
+        "CLT-010",
+        "Obtain a fresh invitation for this purpose and verify the exact subject.",
+    ),
+    (
+        "PND-017",
+        "This client cannot read the requested evidence. No repair is safe to disclose.",
+    ),
+    (
+        "REC-008",
+        "Only an active root client may request a full export. Request a scoped export, or use an active root client.",
+    ),
+    ("SEC-026", "Use the private secret write route as root."),
+    (
+        "CNF-001",
+        "Obtain a current signature for these terms from the required Interface.",
+    ),
+    (
+        "CNF-006",
+        "This admission is paused pending root's review. Only root can resume it with resume-approval.v1.",
+    ),
+    (
         "IFC-021",
         "A Resource makes requests only for an invocation it serves.",
     ),

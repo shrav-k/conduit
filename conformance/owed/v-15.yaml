@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "CNF-010",
+      "kind": "unbuilt",
+      "reason": "Test hardware-only record purge, secret replacement and declared deletion versus empty removal. V-16t checks hardware-only Resource purge bound to one ID and revision. Recheck the operation set after V-15. V-18a must verify that both forms of purge.v1 carry the destructive mark and require hardware confirmation, and that retirement, reconciliation and unregistration carry no erasure mark. Retire an idle Agent unsigned. Verify that deleting only its temporary home, even on a volume, has no destructive declaration and needs no hardware-held key. Contrast ending running work and destructive erasure of Resource data. V-16a and V-18i check that confirmed retirement, including a Pool cascade, and signed reconciliation preserve Resource homes without a destructive mark or deferred deletion. Verify unregistration refuses even if signed while data remains. Contrast setup, open, empty removal and temporary Agent cleanup. With no root key change, expect destroysData true and requiredKeyClass hardware for a direct marked package operation with no parts and for a marked nested operation in an unmarked parent. For an unmarked operation with only destructiveHint expect false and any."
+    },
+    {
       "id": "IMP-008",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Then V-30f compares an unmarked serving chain with a fresh declared Hook invocation and an attempted worker bypass."

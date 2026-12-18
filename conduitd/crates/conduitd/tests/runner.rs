@@ -75,7 +75,10 @@ fn register(shell: &Shell, parent: &Path, real: bool, mode: &str) {
     register_with_history(shell, parent, real, mode, false);
 }
 fn register_with_history(shell: &Shell, parent: &Path, real: bool, mode: &str, root_history: bool) {
-    shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
+    let signed = shell.state().unwrap().trust.active().is_ok();
+    if !signed {
+        shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
+    }
     let repo = repository();
     let spec = conduit_loader::Specification::read(&repo.join("spec")).unwrap();
     let mut project =
@@ -147,6 +150,10 @@ fn register_with_history(shell: &Shell, parent: &Path, real: bool, mode: &str, r
     common::install(shell, &repo, snapshots, &mut project);
     let reply = shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":project,"request":{"sender":root,"caller":root,"conduit":route["id"],"target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}), &MissingExecutor).unwrap();
     assert_eq!(reply["accepted"], true, "{reply}");
+    if signed {
+        assert!(root_history);
+        return;
+    }
     let reply = invoke(
         shell,
         &MissingExecutor,
@@ -825,10 +832,39 @@ fn shutdown_submits_nothing_for_a_group_not_seen_absent() {
 
 #[test]
 fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
-    let parent = tempfile::tempdir().unwrap();
-    let shell = open(parent.path(), Config::default());
-    register(&shell, parent.path(), false, "no-initialize");
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
+    let store = parent.path().join("store");
+    let config = Config::default();
+    let init = conduitd_support::command(&store, "init", &[])
+        .output()
+        .unwrap();
+    assert!(
+        init.status.success(),
+        "{}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+    let shell = Shell::open_with_role(
+        &store,
+        boundary::context(&repository()).unwrap(),
+        config,
+        Some(&parent.path().join("config")),
+    )
+    .unwrap();
+    register_with_history(&shell, parent.path(), false, "normal", true);
     drop(shell);
+    let prepared = conduitd_support::command(&store, "prepare", &[])
+        .output()
+        .unwrap();
+    assert!(
+        prepared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prepared.stderr)
+    );
+    for name in ["shared", "history"] {
+        let dir = parent.path().join(name);
+        fs::remove_file(dir.join("pid")).unwrap();
+        fs::write(dir.join("mode"), "no-initialize").unwrap();
+    }
     struct Server(std::process::Child);
     impl Drop for Server {
         fn drop(&mut self) {
@@ -895,7 +931,13 @@ fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
             assert!(!parent.path().join(name).join("pid").exists());
         }
     }
-    let shell = open(parent.path(), Config::default());
+    let shell = Shell::open_with_role(
+        &store,
+        boundary::context(&repository()).unwrap(),
+        Config::default(),
+        Some(&parent.path().join("config")),
+    )
+    .unwrap();
     assert!(
         shell
             .state()
@@ -1891,7 +1933,11 @@ impl Drop for StopTestChild {
     }
 }
 fn stop_test_command(parent: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+    let mut command = Command::new(if parent.join("store/fixture.json").exists() {
+        env!("CARGO_BIN_EXE_fixture-installation")
+    } else {
+        env!("CARGO_BIN_EXE_conduit")
+    });
     command
         .env("CONDUIT_CONFIG_DIR", parent.join("config"))
         .stdin(Stdio::null());
@@ -1917,7 +1963,7 @@ fn stop_test_output(command: &mut Command, parent: &Path) -> (std::process::Exit
     )
 }
 fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let config = Config {
         controller_url: format!(
@@ -1927,9 +1973,40 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
         ..Config::default()
     };
     drop(listener);
-    let shell = open(parent.path(), config);
+    let store = parent.path().join("store");
+    let init = conduitd_support::command(&store, "init", &["--url", &config.controller_url])
+        .output()
+        .unwrap();
+    assert!(
+        init.status.success(),
+        "{}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+    let shell = Shell::open_with_role(
+        &store,
+        boundary::context(&repository()).unwrap(),
+        config,
+        Some(&parent.path().join("config")),
+    )
+    .unwrap();
     register_with_history(&shell, parent.path(), false, mode, true);
     drop(shell);
+    let prepared = conduitd_support::command(&store, "prepare", &[])
+        .output()
+        .unwrap();
+    assert!(
+        prepared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prepared.stderr)
+    );
+    for reply in String::from_utf8(prepared.stdout).unwrap().lines() {
+        let reply: Value = serde_json::from_str(reply).unwrap();
+        assert_eq!(
+            reply["_meta"]["io.github.shrav-k.conduit/outcome"], "succeeded",
+            "{reply}"
+        );
+    }
+
     let ready_path = parent.path().join("ready.jsonl");
     let stop_log = parent.path().join("stop.log");
     let mut serve = StopTestChild(
@@ -2012,7 +2089,9 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
             "succeeded"
         } else {
             "unknown"
-        }
+        },
+        "terminal response for {mode}, rule {}",
+        reply["structuredContent"]["diagnostics"][0]["ruleId"]
     );
     if mode == "release" {
         assert!(status.success());
@@ -2059,10 +2138,13 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
             "test run group survived shutdown"
         );
     }
-    let shell = open(
-        parent.path(),
-        Config::for_store(&parent.path().join("store")).unwrap(),
-    );
+    let shell = Shell::open_with_role(
+        &store,
+        boundary::context(&repository()).unwrap(),
+        Config::for_store(&store).unwrap(),
+        Some(&parent.path().join("config")),
+    )
+    .unwrap();
     let state = shell.state().unwrap();
     let records: Vec<_> = state
         .records
@@ -2076,14 +2158,25 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
     let invocation = &reply["_meta"]["io.github.shrav-k.conduit/invocation"];
     assert!(state.invocations.iter().any(|v| v["id"] == *invocation
         && v["state"] == reply["_meta"]["io.github.shrav-k.conduit/outcome"]));
-    let inspect = invoke(
-        &shell,
-        &MissingExecutor,
-        "root",
-        "management.inspect.v1",
-        json!({"object":{"kind":"Pool","name":"core"}}),
+    drop(shell);
+    let output = conduitd_support::command(&store, "inspect", &[])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(outcome(&shell, &inspect), "succeeded");
+    let inspect = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|v| v["object"]["kind"] == "Pool" && v["object"]["name"] == "core")
+        .unwrap();
+    assert_eq!(
+        inspect["result"]["_meta"]["io.github.shrav-k.conduit/outcome"],
+        "succeeded"
+    );
     let inspect = inspect.to_string();
     for record in records {
         assert!(inspect.contains(record["id"].as_str().unwrap()));

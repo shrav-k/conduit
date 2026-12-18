@@ -418,6 +418,17 @@ impl Authority {
         if id.to_string() != object_id || !exists(state, object_id) {
             return None;
         }
+        // IFC-061. A console-founded installation has no loopback client
+        // audience, even when a restored document contains legacy admissions.
+        if !matches!(state.trust, conduit_controller::authority::Trust::Empty)
+            && (claims.get("client_id").is_some()
+                || state
+                    .objects
+                    .iter()
+                    .any(|o| o["id"] == object_id && o["kind"] == "Interface"))
+        {
+            return None;
+        }
         let client = if let Some(client) = claims.get("client_id") {
             if !address.starts_with("http://") {
                 return None;

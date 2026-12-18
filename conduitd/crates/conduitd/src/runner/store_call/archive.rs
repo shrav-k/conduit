@@ -7,6 +7,10 @@ pub(super) fn archive(repo: &Path, dir: &Path, name: &str) -> (String, String) {
     use conduit_controller::packages::bytes_digest;
     let package = repo.join("packages/secrets-file");
     let (program, manifest, contracts) = if name == "secrets-file" {
+        // A parallel build can unlink Cargo's executable alias after the
+        // build exits. Serialize just the build and copy across test processes.
+        let build = fs::File::open(package.join("Cargo.toml")).unwrap();
+        build.lock().unwrap();
         let output = Command::new("cargo")
             .current_dir(&package)
             .args([

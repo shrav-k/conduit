@@ -14,9 +14,11 @@
 pub mod access;
 pub mod archives;
 mod assignment;
+pub mod authority;
 mod cascade;
 mod client_ids;
 mod clients;
+pub mod confirmation;
 pub mod grants;
 mod guard;
 mod guard_ask;
@@ -107,6 +109,8 @@ pub struct Context {
 pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopState>,
+    #[serde(default)]
+    pub trust: authority::Trust,
     pub started: bool,
     #[serde(deserialize_with = "machines::read_objects")]
     pub objects: Vec<Value>,
@@ -205,6 +209,7 @@ impl State {
         // Keep this exhaustive so a new State field cannot silently be lost on disk.
         let State {
             stop,
+            trust,
             started,
             objects,
             records,
@@ -228,6 +233,7 @@ impl State {
         struct StateRef<'a, P> {
             #[serde(skip_serializing_if = "Option::is_none")]
             stop: &'a Option<StopState>,
+            trust: &'a authority::Trust,
             started: bool,
             objects: &'a [Value],
             records: &'a [Value],
@@ -263,6 +269,7 @@ impl State {
         }
         StateRef {
             stop,
+            trust,
             started: *started,
             objects,
             records,
@@ -572,7 +579,8 @@ pub struct Transition {
 }
 
 impl Transition {
-    fn empty(state: State) -> Self {
+    /// Start a local state change with no external work or pending replies.
+    pub fn empty(state: State) -> Self {
         Self {
             state,
             decisions: vec![],
@@ -627,8 +635,31 @@ impl Allocation<'_> {
         event: &str,
         data: Value,
     ) -> Result<Value> {
+        let mut data = data;
+        if matches!(
+            event,
+            "invocation-dispatched"
+                | "object-change"
+                | "invocation-ended"
+                | "request-ended"
+                | "access-decision"
+        ) && data["identityStatus"] != "not-established"
+            && let Some(id) = data["invocation"].as_str()
+            && let Some(v) = state.invocations.iter().rev().find(|v| v["id"] == id)
+        {
+            crate::confirmation::attach_record(&mut data, v);
+        }
+        self.record_from(state, &context.record_source, event, data)
+    }
+    fn record_from(
+        &mut self,
+        state: &mut State,
+        source: &str,
+        event: &str,
+        data: Value,
+    ) -> Result<Value> {
         let mut record = json!({"specversion":"1.0", "epoch":state.epoch()?, "id": self.next(state)?,
-            "source":context.record_source, "type": event, "time":self.evidence.time, "data":data});
+            "source":source, "type": event, "time":self.evidence.time, "data":data});
         if let Some(subject) = record["data"].as_object_mut().unwrap().remove("subject") {
             record["subject"] = subject;
         }
@@ -704,7 +735,18 @@ pub fn step(state: &State, input: Input, context: &Context) -> Result<Transition
 }
 
 /// DL2/DL6: consume the caller's State; an error consumes it as well.
-pub fn step_owned(mut state: State, input: Input, context: &Context) -> Result<Transition> {
+pub fn step_owned(state: State, input: Input, context: &Context) -> Result<Transition> {
+    step_reviewed(state, input, context, None)
+}
+
+/// Same transition for both transports. Only the daemon holding the writer
+/// can supply a verifier. It is never part of serialized request inputs.
+pub fn step_reviewed(
+    mut state: State,
+    input: Input,
+    context: &Context,
+    review: Option<confirmation::Review<'_>>,
+) -> Result<Transition> {
     let request = reply_context(&input);
     // Internal transitions also observe controller time, even without a client reply.
     let observed = match &input {
@@ -717,7 +759,7 @@ pub fn step_owned(mut state: State, input: Input, context: &Context) -> Result<T
         assignment::observe(&mut state, time);
     }
     let completion = completion_caller(&state, &input);
-    let mut transition = step_body(state, input, context)?;
+    let mut transition = step_body(state, input, context, review)?;
     // MCH-036: stamp all six Executor instructions before the Shell commits.
     // A waiting provider call already has its original epoch.
     if !transition.external_intents.is_empty() {
@@ -866,7 +908,12 @@ fn mark_unanswered(
     Ok(())
 }
 
-fn step_body(state: State, input: Input, context: &Context) -> Result<Transition> {
+fn step_body(
+    state: State,
+    input: Input,
+    context: &Context,
+    review: Option<confirmation::Review<'_>>,
+) -> Result<Transition> {
     let stop_evidence = state.stop.and_then(|_| stop::evidence(&input).cloned());
     // DL2: vectors and the shell execute this same transition body.
     let mut transition = Transition::empty(state);
@@ -881,7 +928,7 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
             key,
             archive,
         } => {
-            if archive.is_some() {
+            if archive.is_some() || review.is_some() {
                 requests::invoke_archive(
                     &mut transition,
                     &evidence,
@@ -889,6 +936,7 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                     key,
                     archive,
                     context,
+                    review,
                 )?;
             } else {
                 requests::invoke(&mut transition, &evidence, &request, key, context)?;

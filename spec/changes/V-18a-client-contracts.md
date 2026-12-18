@@ -1,0 +1,2 @@
+- Changed: Admission requires the device kind, public key and compared join. Removal requires the admitted client ID. Inspection returns client status, and the management grants list the client, confirmer and Machine operations (CLT-001, CLT-003, IFC-064).
+- Changed: Installation accepts only declared fields and returns diagnostics and the marked destructive operations (CTR-002, IFC-064).

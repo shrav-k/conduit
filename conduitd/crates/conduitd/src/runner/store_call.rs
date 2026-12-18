@@ -362,51 +362,79 @@ impl Inner {
     }
 }
 
-// This capability is move-only. The private client boundary will own proof,
-// confirmation, consumption and durable recording. No production constructor
-// or public tool exists until that boundary is joined.
-#[allow(dead_code)]
-mod private {
+// One committed private invocation owns one pipe and one reply.
+pub(super) mod private {
     use super::*;
 
-    pub(super) enum Action {
+    pub(crate) enum Action {
         Read,
         Replace(Zeroizing<String>),
     }
-    pub(super) struct Committed {
-        pub installation: Weak<Shell>,
-        pub epoch: u64,
-        pub requester: Uuid,
-        pub exchange: Uuid,
-        pub root: Value,
-        pub invocation: Uuid,
-        pub resource: Value,
-        pub action: Action,
+    type Check<'a> = dyn Fn(&conduit_controller::State, &conduit_controller::Context) -> bool + 'a;
+    pub struct Committed<'a> {
+        pub(crate) installation: Weak<Shell>,
+        pub(crate) epoch: u64,
+        pub(crate) requester: Uuid,
+        pub(crate) exchange: Uuid,
+        pub(crate) root: Value,
+        pub(crate) invocation: Uuid,
+        pub(crate) resource: Value,
+        pub(crate) action: Action,
+        pub(crate) authorized: Box<Check<'a>>,
     }
-    pub(super) enum Answer {
+    pub enum Answer {
         Read(Zeroizing<String>),
         Replaced,
         Failed,
         ExtensionRejected { extension_revision: &'static str },
         ClientCredential,
         Unavailable,
+        Stale,
+        Stopped,
         Unknown,
     }
 
-    impl Committed {
-        fn current(&self, shell: &Arc<Shell>) -> Option<Arc<conduit_controller::State>> {
+    impl Committed<'_> {
+        pub(crate) fn intent(&mut self, ctx: &conduit_controller::Context) -> crate::Result<Wiped> {
+            let tool = match self.action {
+                Action::Read => "get-secret.v1",
+                Action::Replace(_) => "set-secret.v1",
+            };
+            let op = format!("{}#{tool}", ctx.core_package);
+            let item = &self.resource["resolved_implementations"][&op];
+            let v = json!({"id":self.invocation.to_string(),"target":self.resource["id"],"operation":op,
+                "caller":self.root,"revision":self.resource["revision"],"attempt":1,
+                "private_exchange":true,"state":"in-progress","implementation":item,
+                "plain":item["item"]["plain"] == true,"config":self.resource["config"],
+                "arguments":{},"filters":[]});
+            let mut intent = Wiped::new(conduit_controller::requests::private_intent(&v, ctx)?);
+            if let Action::Replace(value) = &mut self.action {
+                intent["call"]["params"]["arguments"]["value"] =
+                    Value::String(std::mem::take(&mut **value));
+            }
+            Ok(intent)
+        }
+
+        fn current(
+            &self,
+            shell: &Arc<Shell>,
+        ) -> std::result::Result<Arc<conduit_controller::State>, Answer> {
+            let state = shell.state().map_err(|_| Answer::Unavailable)?;
+            if state.stop.is_some() {
+                return Err(Answer::Stopped);
+            }
             if !Weak::ptr_eq(&self.installation, &Arc::downgrade(shell))
-                || shell.epoch().ok()? != self.epoch
+                || shell.epoch().map_err(|_| Answer::Unavailable)? != self.epoch
                 || self.requester.is_nil()
                 || self.exchange.is_nil()
                 || self.invocation.is_nil()
                 || self.resource["state"] != "ready"
                 || self.resource.get("runtime").is_some()
             {
-                return None;
+                return Err(Answer::Stale);
             }
-            let state = shell.state().ok()?;
-            if !state.objects.contains(&self.resource)
+            if !(self.authorized)(&state, &shell.context)
+                || !state.objects.contains(&self.resource)
                 || !state.objects.iter().any(|o| {
                     o["id"] == self.root
                         && o["kind"] == "Interface"
@@ -414,10 +442,38 @@ mod private {
                         && o.get("spec").is_none()
                 })
             {
-                return None;
+                return Err(Answer::Stale);
             }
-            Some(state)
+            Ok(state)
         }
+    }
+
+    // IFC-009, IFC-010. A plain tool has no keyed outcome. In particular,
+    // a reported write error can arrive after replacement.
+    pub(crate) fn plain_answer(answer: Value, write: bool) -> Answer {
+        let mut answer = Wiped::new(answer);
+        let result = &mut answer["result"];
+        if !valid_result(result) {
+            return Answer::Unknown;
+        }
+        if result["isError"] == true {
+            return if write {
+                Answer::Unknown
+            } else {
+                Answer::Failed
+            };
+        }
+        let output = &mut result["structuredContent"];
+        if write && output.as_object().is_some_and(|m| m.is_empty()) {
+            return Answer::Replaced;
+        }
+        if !write
+            && output.as_object().is_some_and(|m| m.len() == 1)
+            && let Value::String(value) = output["value"].take()
+        {
+            return Answer::Read(Zeroizing::new(value));
+        }
+        Answer::Unknown
     }
 
     pub(super) fn interpret(answer: Value, write: bool) -> Answer {
@@ -461,12 +517,22 @@ mod private {
         }
     }
 
-    impl Runner {
-        pub(super) async fn consume(&self, mut decision: Committed) -> Answer {
-            let Some(shell) = self.inner.shell.upgrade() else {
-                return Answer::Unavailable;
+    impl Inner {
+        pub(in crate::runner) async fn consume(&self, mut decision: Committed<'_>) -> Answer {
+            let Some(shell) = self.shell.upgrade() else {
+                return Answer::Stopped;
             };
-            let Some(generation) = self.inner.check(false) else {
+            if self.stopping.load(Ordering::SeqCst) {
+                return Answer::Stopped;
+            }
+            let state = match decision.current(&shell) {
+                Ok(state) => state,
+                Err(cause) => return cause,
+            };
+            let live = self.check(false);
+            #[cfg(test)]
+            let live = live.filter(|_| !shell.trip("private-generation"));
+            let Some(generation) = live else {
                 return Answer::Unavailable;
             };
             let write = matches!(decision.action, Action::Replace(_));
@@ -479,18 +545,24 @@ mod private {
             let resource = &decision.resource;
             let item = &resource["resolved_implementations"][&op];
             let ext = json!({"extensions":{EXT:{"revision":"v0"}}});
+            let plain = item["item"]["plain"] == true;
             let ready = async {
-                let state = decision.current(&shell)?;
-                if item["item"]["plain"] == true {
-                    return None;
-                }
-                let mut pipe = self.inner.open_store(
+                #[cfg(test)]
+                shell.checkpoint("private-open").ok()?;
+                let mut pipe = self.open_store(
                     &state,
                     &resource["id"],
                     item,
                     &decision.invocation.to_string(),
                 )?;
+                #[cfg(test)]
+                shell.checkpoint("private-initialize").ok()?;
                 pipe.initialize().await?;
+                if plain {
+                    return Some(pipe);
+                }
+                #[cfg(test)]
+                shell.checkpoint("private-discover").ok()?;
                 pipe.discover(json!({"method":"server/discover","params":{"_meta":{
                     "io.modelcontextprotocol/protocolVersion":VERSION,
                     "io.modelcontextprotocol/clientCapabilities":ext
@@ -502,24 +574,25 @@ mod private {
             else {
                 return Answer::Unavailable;
             };
-            if decision.current(&shell).is_none() || self.inner.check(false) != Some(generation) {
+            if let Err(cause) = decision.current(&shell) {
+                return cause;
+            }
+            if self.stopping.load(Ordering::SeqCst) {
+                return Answer::Stopped;
+            }
+            let live = self.check(false);
+            #[cfg(test)]
+            let live = live.filter(|_| !shell.trip("private-generation-changed"));
+            if live != Some(generation) {
                 return Answer::Unavailable;
             }
-            let mut call = Wiped::new(
-                json!({"method":"tools/call","params":{"name":tool,"arguments":{},"_meta":{
-                    "io.modelcontextprotocol/clientCapabilities":ext,
-                    "io.github.shrav-k.conduit/object":resource["id"],
-                    "io.github.shrav-k.conduit/revision":resource["revision"],
-                    "io.github.shrav-k.conduit/config":resource["config"],
-                    "io.github.shrav-k.conduit/invocation":decision.invocation.to_string(),
-                    "io.github.shrav-k.conduit/caller":decision.root,
-                    "io.github.shrav-k.conduit/operation":op,
-                    "io.github.shrav-k.conduit/filters":[]
-                }}}),
-            );
-            if let Action::Replace(value) = &mut decision.action {
-                call["params"]["arguments"]["value"] = Value::String(std::mem::take(&mut **value));
-            }
+            let intent = decision.intent(&shell.context);
+            #[cfg(test)]
+            let intent = shell.checkpoint("private-intent").and(intent);
+            let Ok(mut intent) = intent else {
+                return Answer::Unavailable;
+            };
+            let call = Wiped::new(intent["call"].take());
             // A fresh pipe has exactly one attempt. Nothing following this send retries it.
             let Ok(Some(answer)) =
                 tokio::time::timeout(shell.config.call_timeout, pipe.call(call, !write)).await
@@ -527,13 +600,25 @@ mod private {
                 return Answer::Unknown;
             };
             // Interpreted first, so a value read for a stale generation is cleared.
-            let answer = interpret(answer, write);
-            if self.inner.check(false) != Some(generation) {
+            let answer = if plain {
+                plain_answer(answer, write)
+            } else {
+                interpret(answer, write)
+            };
+            if self.check(false) != Some(generation) {
                 return Answer::Unknown;
             }
-            match answer {
-                Answer::Read(s) if shell.authority.is_client_token(&s) => Answer::ClientCredential,
-                answer => answer,
+            answer.screen(&shell)
+        }
+    }
+
+    impl Answer {
+        pub(crate) fn screen(self, shell: &Shell) -> Self {
+            let Self::Read(s) = self else { return self };
+            match shell.state() {
+                Err(_) => Self::Unknown,
+                Ok(state) if shell.client_credential(&state, &s) => Self::ClientCredential,
+                Ok(_) => Self::Read(s),
             }
         }
     }
@@ -722,6 +807,42 @@ mod tests {
     }
 
     #[test]
+    fn replacement_needs_complete_consistent_store_evidence() {
+        let settle = |mut result: Value, plain| {
+            result["content"] = json!([]);
+            if plain {
+                result["structuredContent"] = json!({});
+                private::plain_answer(json!({"kind":"result", "result":result}), true)
+            } else {
+                interpret(json!({"kind":"result", "result":result}), true)
+            }
+        };
+        const OUT: &str = "io.github.shrav-k.conduit/outcome";
+        assert!(matches!(settle(json!({}), false), Answer::Unknown));
+        assert!(matches!(
+            settle(json!({"isError":true}), true),
+            Answer::Unknown
+        ));
+        assert!(matches!(
+            settle(json!({"resultType":"input_required"}), true),
+            Answer::Unknown
+        ));
+        assert!(matches!(
+            settle(json!({"_meta":{OUT:"succeeded"},"isError":true}), false),
+            Answer::Unknown
+        ));
+        assert!(matches!(
+            settle(json!({"_meta":{OUT:"failed"},"isError":true}), false),
+            Answer::Failed
+        ));
+        assert!(matches!(
+            settle(json!({"_meta":{OUT:"succeeded"}}), false),
+            Answer::Replaced
+        ));
+        assert!(matches!(settle(json!({}), true), Answer::Replaced));
+    }
+
+    #[test]
     fn committed_private_calls_bind_the_held_program_and_pinned_directory() {
         use crate::{MissingExecutor, boundary};
         use sha2::{Digest, Sha256};
@@ -732,6 +853,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let store = base.join("store");
+        let cleanup = crate::runner::tests::WritablePrograms(store.clone());
         let dir = base.join("store-secrets");
         crate::daemon::secrets(&dir, true).unwrap();
         let shell = Arc::new(
@@ -808,8 +930,9 @@ mod tests {
             invocation: Uuid::new_v4(),
             resource: resource.clone(),
             action,
+            authorized: Box::new(|_, _| true),
         };
-        let call = |d| runner._runtime.block_on(runner.consume(d));
+        let call = |d| runner._runtime.block_on(runner.inner.consume(d));
         let before = shell.state().unwrap();
         for field in [
             "machine",
@@ -821,7 +944,46 @@ mod tests {
         ] {
             let mut stale = decision(Action::Replace(Zeroizing::new("wrong".into())));
             stale.resource[field] = Value::Null;
-            assert!(matches!(call(stale), Answer::Unavailable));
+            assert!(matches!(call(stale), Answer::Stale));
+            assert!(!pinned.join("fixed").exists());
+        }
+        // Revoke authorization between opening the pipe and sending the write.
+        let mut revoked = decision(Action::Replace(Zeroizing::new("wrong".into())));
+        let checked = std::cell::Cell::new(false);
+        revoked.authorized = Box::new(move |_, _| !checked.replace(true));
+        assert!(matches!(call(revoked), Answer::Stale));
+        assert!(!pinned.join("fixed").exists());
+        for site in [
+            "private-generation",
+            "private-open",
+            "private-initialize",
+            "private-discover",
+            "private-generation-changed",
+            "private-intent",
+        ] {
+            *shell.dispatch_fault.lock().unwrap() = Some(site);
+            let write = decision(Action::Replace(Zeroizing::new("wrong".into())));
+            assert!(matches!(call(write), Answer::Unavailable), "{site}");
+            assert!(shell.dispatch_fault.lock().unwrap().is_none(), "{site}");
+            assert!(!pinned.join("fixed").exists(), "{site}");
+        }
+        // Stop on either side of discovery. The second check must run
+        // even when the client and its prior approval are still current.
+        for early in [true, false] {
+            runner.inner.stopping.store(early, Ordering::SeqCst);
+            let mut write = decision(Action::Replace(Zeroizing::new("wrong".into())));
+            let checked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let observed = checked.clone();
+            let inner = runner.inner.clone();
+            write.authorized = Box::new(move |_, _| {
+                if observed.fetch_add(1, Ordering::SeqCst) == 1 {
+                    inner.stopping.store(true, Ordering::SeqCst);
+                }
+                true
+            });
+            assert!(matches!(call(write), Answer::Stopped));
+            runner.inner.stopping.store(false, Ordering::SeqCst);
+            assert_eq!(checked.load(Ordering::SeqCst), if early { 0 } else { 2 });
             assert!(!pinned.join("fixed").exists());
         }
         let mut markers = vec![];
@@ -865,5 +1027,9 @@ mod tests {
         }
         assert_eq!(before.records, shell.state().unwrap().records);
         runner.shutdown();
+        drop(runner);
+        drop(shell);
+        drop(cleanup);
+        temp.close().unwrap();
     }
 }

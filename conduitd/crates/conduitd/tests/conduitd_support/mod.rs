@@ -57,7 +57,11 @@ pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
         assert!(extra.len().is_multiple_of(2));
         let file = parent.join(format!("conduitd-{}.yaml", uuid::Uuid::new_v4()));
         fs::write(&file, serde_json::to_vec(&config).unwrap()).unwrap();
-        command = Command::new(env!("CARGO_BIN_EXE_conduitd"));
+        command = Command::new(if verb == "init" {
+            env!("CARGO_BIN_EXE_fixture-installation")
+        } else {
+            env!("CARGO_BIN_EXE_conduitd")
+        });
         if verb == "init" {
             command.args(["controller", "init"]);
         } else {
@@ -65,7 +69,7 @@ pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
         }
         command.arg("--config").arg(file);
     } else {
-        command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        command = Command::new(env!("CARGO_BIN_EXE_fixture-installation"));
         command.arg(verb).arg("--store").arg(store).args(extra);
     }
     command
@@ -84,4 +88,24 @@ pub fn first_reply(stdout: &[u8]) -> Value {
     assert_eq!(rows.len(), 2, "init must print two JSON lines");
     assert!(rows[1]["initialized"]["identity"].is_string());
     rows[0].clone()
+}
+
+#[allow(dead_code)]
+pub fn ready(store: &Path, url: &str) -> Value {
+    let ids: Value =
+        serde_json::from_slice(&fs::read(store.join("fixture.json")).unwrap()).unwrap();
+    assert_eq!(
+        conduitd::Config::for_store(store).unwrap().controller_url,
+        url
+    );
+    json!({"ready":{"socket":store.canonicalize().unwrap().join("client.sock"),"controller":ids["controller"]}})
+}
+
+/// For tests that are themselves the admitted executable.
+#[allow(dead_code)]
+pub fn initialize_here(store: &Path, url: &str) {
+    let command = command(store, "init", &["--url", url]);
+    let file = Path::new(command.get_args().last().unwrap());
+    conduitd::install_crypto_provider();
+    conduitd::client_api::fixture::initialize(file).unwrap();
 }

@@ -109,7 +109,11 @@ fn scan(dir: &Path, markers: &[&str]) {
         } else if ty.is_file() {
             no_marker(&fs::read(entry.path()).unwrap(), markers);
         } else {
-            panic!("unexpected store entry type");
+            use std::os::unix::fs::FileTypeExt;
+            assert!(
+                ty.is_socket() && entry.file_name() == "client.sock",
+                "unexpected store entry type"
+            );
         }
     }
 }
@@ -162,6 +166,12 @@ impl Executor for CountingExecutor {
         self.inner.builtin_runner(intent, identity)
     }
 
+    fn private_dispatch(
+        &self,
+        intent: conduitd::runner::PrivateCall<'_>,
+    ) -> conduitd::runner::PrivateAnswer {
+        self.inner.private_dispatch(intent)
+    }
     fn dispatch(&self, intent: &Value) -> conduitd::Result<Execution> {
         self.inner.dispatch(intent)
     }
@@ -182,7 +192,7 @@ impl Executor for CountingExecutor {
 impl Controller {
     fn new(store: &Path, repository: &Path, port: u16) -> Self {
         let shell = Arc::new(
-            Shell::open(
+            Shell::open_with_role(
                 store,
                 boundary::context(repository).unwrap(),
                 Config {
@@ -190,6 +200,7 @@ impl Controller {
                     stop_grace: Duration::from_millis(100),
                     ..Config::default()
                 },
+                Some(&store.parent().unwrap().join("config")),
             )
             .unwrap(),
         );
@@ -210,9 +221,11 @@ impl Controller {
 
     fn serve(&mut self, port: u16) {
         let root = locate(&self.shell, "Interface", "root");
-        self.shell
-            .issue_client_token(root["id"].as_str().unwrap())
-            .unwrap();
+        assert!(
+            self.shell
+                .issue_client_token(root["id"].as_str().unwrap())
+                .is_err()
+        );
         let shell = self.shell.clone();
         let executor = Arc::new(ServingExecutor::new(self.executor.clone()));
         let completion: Arc<dyn Executor> = executor.clone();
@@ -433,7 +446,7 @@ fn lease_refusal_settles_restart_and_waiting_read() {
 fn restart_with_lease(renew: bool) {
     let repository = repository();
     let (archive, package_digest) = pack(&repository);
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = parent.path().join("store");
     let port = test_endpoint(&store, &[]);
     let marker_file = parent.path().join("store-secrets/marker");
@@ -513,11 +526,31 @@ fn restart_with_lease(renew: bool) {
     let mut controller = Controller::new(&store, &repository, port);
     if !renew {
         assert!(!controller.runner.test_renewal(300, 300, false));
-        let next=controller.shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root["id"]},"tool":"demo.set-up.v1","arguments":{"object":{"kind":"Resource","name":consumer["name"]}}}}),controller.executor.as_ref()).unwrap();
+        controller.serve(port);
+        let reply = setup(
+            &store,
+            &markers,
+            "Resource",
+            consumer["name"].as_str().unwrap(),
+            false,
+        );
         assert_eq!(controller.run_intents(&provider["id"]), 0);
-        let reply = next.try_reply().unwrap().unwrap();
+        // The task failure envelope omits private part diagnostics. Check
+        // the original invocation's own terminal cause as well.
+        let state = controller.shell.state().unwrap();
+        let ended = state
+            .invocations
+            .iter()
+            .find(|v| v["id"] == reply["_meta"][format!("{META}invocation")])
+            .unwrap();
+        // A completed part already had an effect. OPS-022 requires
+        // uncertainty for the setup, even though the restart was refused.
+        assert_eq!(ended["state"], "unknown");
+        assert_eq!(ended["cause"][0]["ruleId"], "OPS-022");
+        let cause = ended["cause"].to_string();
         assert!(
-            reply.to_string().contains("ACC-001") && reply.to_string().contains("lease expired")
+            cause.contains("ACC-001") && cause.contains("lease expired"),
+            "lease refusal must settle the setup"
         );
         assert!(
             !controller
@@ -640,6 +673,7 @@ fn restart_with_lease(renew: bool) {
 #[test]
 #[ignore = "stdio fixture that loses its transport while serving a secret read"]
 fn provider_closes_transport_on_read() {
+    let mut discovered = false;
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
         let capabilities = json!({"tools":{}, "extensions":{
@@ -649,11 +683,42 @@ fn provider_closes_transport_on_read() {
             Some("initialize") => json!({"protocolVersion":request["params"]["protocolVersion"],
                 "serverInfo":{"name":"exiting-secret-provider","version":"1"},"capabilities":capabilities}),
             Some("server/discover") => {
+                discovered = true;
                 json!({"resultType":"complete","supportedVersions":["2026-07-28"],
                 "capabilities":capabilities,"ttlMs":0,"cacheScope":"private"})
             }
             Some("tools/call") => {
                 assert_eq!(request["params"]["name"], "get-secret.v1");
+                // Direct, signed client reads carry no consumer Conduit.
+                // Deliver two independent replies, then a partial result,
+                // then lose the transport. The ordinary setup read still
+                // loses its very first completion.
+                if request["params"]["_meta"]
+                    .get(format!("{META}conduit"))
+                    .is_none()
+                {
+                    assert!(discovered, "missing discovery on the private pipe");
+                    // Fresh store processes share just the test's call count.
+                    let count = Path::new(
+                        request["params"]["_meta"][format!("{META}config")]["counter"]
+                            .as_str()
+                            .unwrap(),
+                    );
+                    let private_calls =
+                        fs::read_to_string(count).unwrap().parse::<usize>().unwrap() + 1;
+                    fs::write(count, private_calls.to_string()).unwrap();
+                    if private_calls <= 3 {
+                        let result = json!({"resultType":if private_calls==3{"partial"}else{"complete"},
+                            "_meta":{format!("{META}outcome"):"succeeded"},
+                            "structuredContent":{"value":format!("synthetic-delivery-{private_calls}")},"content":[]});
+                        println!(
+                            "{}",
+                            json!({"jsonrpc":"2.0","id":request["id"],"result":result})
+                        );
+                        std::io::stdout().flush().unwrap();
+                        continue;
+                    }
+                }
                 // Close transport before exiting so the runner's cleanup can win
                 // the race with the guard's exit observation.
                 unsafe { libc::close(libc::STDOUT_FILENO) };
@@ -674,7 +739,7 @@ fn provider_closes_transport_on_read() {
 #[test]
 fn a_provider_that_ends_during_a_read_is_not_relaunched_after_shutdown() {
     let repository = repository();
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = parent.path().join("store");
     let port = test_endpoint(&store, &[]);
     let mut controller = Controller::new(&store, &repository, port);
@@ -723,39 +788,36 @@ fn no_agent_or_resource_run_is_given_a_client_token() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let repository = repository();
     let (archive, package_digest) = pack(&repository);
-    for (kind, newline) in [
-        ("Agent", false),
-        ("Agent", true),
-        ("Resource", false),
-        ("Resource", true),
+    for (kind, newline, format) in [
+        ("Agent", false, 0),
+        ("Agent", true, 0),
+        ("Agent", false, 1),
+        ("Agent", true, 1),
+        ("Resource", false, 0),
+        ("Resource", true, 0),
+        ("Resource", false, 1),
+        ("Resource", true, 1),
     ] {
-        let parent = tempfile::tempdir().unwrap();
+        let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let store = parent.path().join("store");
         let port = test_endpoint(&store, &[]);
         let mut controller = Controller::new(&store, &repository, port);
         let shell = controller.shell.clone();
-        let root = locate(&shell, "Interface", "root");
-        let invoke = |tool: &str, arguments: Value| {
-            shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root["id"]},"tool":tool,"arguments":arguments}}), &MissingExecutor).unwrap()
-        };
-        let admitted = invoke(
-            "management.admit-client.v1",
-            json!({"interface":"root","name":"app"}),
-        );
-        assert_eq!(admitted["isError"], false);
-        let token_file = store.join(admitted["structuredContent"]["file"].as_str().unwrap());
-        let token = fs::read_to_string(&token_file).unwrap();
-        let mut synthetic = fs::OpenOptions::new()
+        let values = conduitd::client_api::fixture::blocked_markers(&shell).unwrap();
+        let token = &values[format];
+        let markers = [token.as_str(), token.rsplit('.').next().unwrap()];
+        let marker_file = parent.path().join("store-secrets/synthetic");
+        let mut sample = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(parent.path().join("store-secrets/synthetic"))
+            .open(&marker_file)
             .unwrap();
-        synthetic.write_all(token.as_bytes()).unwrap();
+        sample.write_all(token.as_bytes()).unwrap();
         if newline {
-            synthetic.write_all(b"\n").unwrap();
+            sample.write_all(b"\n").unwrap();
         }
-        drop(synthetic);
+        drop(sample);
         boundary::install_package(&shell, &repository, &archive).unwrap();
         let mut project = project(&repository);
         let manifest = project.manifest.as_mut().unwrap();
@@ -799,7 +861,18 @@ fn no_agent_or_resource_run_is_given_a_client_token() {
             json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"client-test-fleet"},"from":format!("{core}#fleet")}),
         ];
         docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer-t","machine":"local","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
-        let registered = invoke("management.register.v1", json!({"documents":docs}));
+        controller.serve(port);
+        let registration = cli(
+            &store,
+            &markers,
+            &[
+                "call",
+                "management.register.v1",
+                &json!({"documents":docs}).to_string(),
+            ],
+            kind != "Agent",
+        );
+        let registered: Value = serde_json::from_slice(&registration.stdout).unwrap();
         if kind == "Agent" {
             // SEC-009 rejects the Agent before a read or run can occur. The
             // dispatched-read test exercises CLT-002 at completion as well.
@@ -820,70 +893,118 @@ fn no_agent_or_resource_run_is_given_a_client_token() {
             );
             assert!(!state.records.iter().any(is_read_ending));
             assert!(controller.executor.runs.lock().unwrap().is_empty());
-            let markers = [&*token, token.split('.').nth(2).unwrap()];
             no_marker(&serde_json::to_vec(&registered).unwrap(), &markers);
             no_marker(&serde_json::to_vec(&state.records).unwrap(), &markers);
             continue;
         }
         assert_eq!(registered["isError"], false, "consumer registration");
-        controller.serve(port);
-        let setup = shell
-            .submit(
-                json!({"kind":"invoke","request":{
-                    "identity":{"kind":"object","id":root["id"]},"tool":"demo.set-up.v1",
-                    "arguments":{"object":{"kind":"Resource","name":provider["name"]}}
-                }}),
-                controller.executor.as_ref(),
-            )
-            .unwrap();
-        assert_eq!(setup["isError"], false, "file provider setup");
-        // This request really presents the admitted file's token over loopback HTTP.
-        let reply = runtime.block_on(async {
-        let client = reqwest::Client::new();
-        let response = client.post(&shell.config.controller_url).bearer_auth(&token)
-            .header("accept", "application/json, text/event-stream")
-            .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"secret-client-test","version":"1"}}}))
-            .send().await.unwrap();
-        assert_eq!(response.status(), 200);
-        let session = response.headers()["mcp-session-id"]
-            .to_str()
-            .unwrap()
-            .to_owned();
-        no_marker(
-            &response.bytes().await.unwrap(),
-            &[&token, token.split('.').nth(2).unwrap()],
+        setup(
+            &store,
+            &markers,
+            "Resource",
+            provider["name"].as_str().unwrap(),
+            true,
         );
-        let response = client
-            .post(&shell.config.controller_url)
-            .bearer_auth(&token)
-            .header("accept", "application/json, text/event-stream")
-            .header("mcp-session-id", &session)
-            .header("mcp-protocol-version", "2025-06-18")
-            .json(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(response.status(), 202);
-        let response = client.post(&shell.config.controller_url).bearer_auth(&token).header("accept","application/json, text/event-stream").header("mcp-protocol-version","2025-06-18").header("mcp-session-id", &session).json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"demo.set-up.v1","arguments":{"object":{"kind":kind,"name":"client-test-consumer"}}}})).send().await.unwrap();
-        assert_eq!(response.status(), 200);
-        response.bytes().await.unwrap()
+        // A credential-shaped value cannot bootstrap an Interface on the
+        // Instance listener, including in the retired bearer format.
+        runtime.block_on(async {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            for request in [
+                json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"secret-client-test","version":"1"}}}),
+                json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+                json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"demo.set-up.v1","arguments":{"object":{"kind":kind,"name":"client-test-consumer"}}}})
+            ] {
+                let response = client.post(&shell.config.controller_url).bearer_auth(token)
+                    .header("accept", "application/json, text/event-stream").json(&request)
+                    .send().await.unwrap();
+                assert_eq!(response.status(), 401);
+                no_marker(&response.bytes().await.unwrap(), &markers);
+            }
         });
-        no_marker(&reply, &[&token, token.split('.').nth(2).unwrap()]);
         let consumer = locate(&shell, kind, "client-test-consumer");
-        let end = ended_read(&shell, "outcome", "failed");
-        assert_eq!(end["data"]["ruleId"], "CLT-002");
+        assert_eq!(controller.run_intents(&consumer["id"]), 0);
+        let since = shell.state().unwrap().records.len();
+        let refused = setup(&store, &markers, kind, "client-test-consumer", false);
+        let read = one_read_for_setup(&shell, since, &refused);
+        assert_eq!(read["data"]["outcome"], "failed");
+        assert_eq!(read["data"]["ruleId"], "CLT-002");
         assert_eq!(controller.run_intents(&consumer["id"]), 0);
         assert!(!parent.path().join("digest").exists());
-        let bytes = serde_json::to_vec(&shell.state().unwrap().records).unwrap();
-        let count = [&token, token.split('.').nth(2).unwrap()]
-            .iter()
-            .filter(|part| {
-                bytes
-                    .windows(part.len())
-                    .any(|window| window == part.as_bytes())
-            })
-            .count();
-        assert_eq!(count, 0);
+        no_marker(
+            &serde_json::to_vec(&shell.state().unwrap().records).unwrap(),
+            &markers,
+        );
         drop(controller);
+        scan(&store, &markers);
     }
+}
+
+#[test]
+fn private_store_delivery_uses_the_runner_and_forgets_partial_and_lost_replies() {
+    let repository = repository();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
+    let store = parent.path().join("store");
+    let markers = [
+        "synthetic-delivery-1",
+        "synthetic-delivery-2",
+        "synthetic-delivery-3",
+        "synthetic-delivery-4",
+    ];
+    let port = test_endpoint(&store, &markers);
+    let mut controller = Controller::new(&store, &repository, port);
+    let mut project = project(&repository);
+    project.manifest.as_mut().unwrap()["implementations"]["store-exec"]["command"] =
+        script_command("provider_closes_transport_on_read");
+    let counter = parent.path().join("calls");
+    fs::write(&counter, "0").unwrap();
+    for doc in &mut project.documents {
+        match doc["metadata"]["name"].as_str() {
+            Some("scripted-secret.v1") => {
+                doc["spec"]["schema"] = json!({"type":"object",
+                "properties":{"counter":{"type":"string"}},"required":["counter"],"additionalProperties":false})
+            }
+            Some("fixture-secret-t") => doc["spec"]["config"] = json!({"counter":counter}),
+            _ => {}
+        }
+    }
+    register(&controller.shell, project, &markers);
+    controller.serve(port);
+    setup(&store, &markers, "Resource", "fixture-secret", true);
+    for index in 0..markers.len() {
+        // The program admitted at init owns each connection, including
+        // fresh approvals and the attempts to retrieve the result again.
+        let step = format!("private-read-{}", index + 1);
+        let result = cli(&store, &markers, &[&step], true);
+        assert!(result.stdout.is_empty());
+        let state = controller.shell.state().unwrap();
+        let calls = state
+            .invocations
+            .iter()
+            .filter(|v| v["private_exchange"] == true)
+            .collect::<Vec<_>>();
+        assert_eq!(calls.len(), index + 1);
+        assert_eq!(
+            fs::read_to_string(&counter).unwrap(),
+            (index + 1).to_string()
+        );
+        assert_eq!(
+            calls[index]["state"],
+            if index < 2 { "succeeded" } else { "unknown" }
+        );
+        no_marker(serde_json::to_string(&*state).unwrap().as_bytes(), &markers);
+        no_marker(format!("{:?}", state.records).as_bytes(), &markers);
+    }
+    drop(controller);
+    scan(&store, &markers);
+    let reopened = Controller::new(&store, &repository, port);
+    let state = reopened.shell.state().unwrap();
+    no_marker(serde_json::to_string(&*state).unwrap().as_bytes(), &markers);
+    assert_eq!(
+        state
+            .invocations
+            .iter()
+            .filter(|v| v["private_exchange"] == true)
+            .count(),
+        4
+    );
 }

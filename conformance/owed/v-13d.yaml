@@ -1,6 +1,16 @@
 {
   "promises": [
     {
+      "id": "ACC-032",
+      "kind": "ahead-of-build",
+      "reason": "The placement case checks reserved grants. Replace the client removal reservation and test signed trust operations, including nested changes and the root stop after V-16a. For rekey-machine.v1 reject registration and open for a delegate, then reject a delegated request before confirmation."
+    },
+    {
+      "id": "FST-002",
+      "kind": "ahead-of-build",
+      "reason": "First start checks the founding objects and grants and root closing its Machine default. V-18a checks the signed set. V-13d checks guest admission and refusal in the founding management grant."
+    },
+    {
       "id": "MCH-016",
       "kind": "unbuilt",
       "reason": "V-13d owes the guest's admission evidence and its guarded read. Provider observations alone do not supply the admission evidence read."

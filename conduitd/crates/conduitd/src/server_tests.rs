@@ -1305,7 +1305,10 @@ fn scan_sign_in_store(authority: &Path, directory: &Path, markers: &[&str]) {
 async fn sign_in_retry_is_bound_to_the_authenticated_client() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/sign-in-hold");
-    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
+    // Exercise the two historical client principals on this MCP endpoint.
+    let mut shell = fixed_case_shell(temp.path(), &case, 11);
+    crate::client_tests::use_previous_catalog(&mut shell.context);
+    let shell = Arc::new(shell);
     let helper = sign_in_root_token(&shell, temp.path());
     let mut proofs = Vec::new();
     for name in ["app-a", "app-b"] {

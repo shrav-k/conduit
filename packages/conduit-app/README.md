@@ -52,7 +52,7 @@ The snapshot selects a route. The controller decides the request and each disclo
    up its kind, name, ID and revision, sets `expectedId` and checks the returned identity.
 3. Use `Inbox` for distinct eligible action IDs and `Detail` for fresh status by handle.
    Inspection-only delays never add to the inbox. `Clients` uses the typed root read.
-   The pinned management template still omits it, so the actual route is unavailable.
+   This read requires the management route to list `list-clients.v1`.
 4. A Records window accepts only `Records` and `Next`. Rust keeps the filtered export
    continuation. Completeness requires the controller's final mark and no gap on any page.
 5. Deliver `Report` directly in the callback to `Session::read`. The callback runs under
@@ -127,8 +127,8 @@ through capabilities to the Types that offer them. A slash separates possible
 targets. The applicable rule determines which grants a request needs, including
 combined grants under ACC-033. The table records `reservedToRoot` and
 `destroysData` from each Operation separately from the caller. For example,
-`remove-client.v1` still carries a temporary root marker, while IFC-064 row 2
-and CLT-009 also allow the affected Interface and its steward to request removal.
+`remove-client.v1` has no root reservation. IFC-064 row 2 and CLT-009 determine
+when root, the affected Interface or its steward can request removal.
 
 The verb index labels excluded exports **no CLI**. Only the controller can call
 the Machine's provider under IFC-055. No Conduit lists `start-instance.v1`,

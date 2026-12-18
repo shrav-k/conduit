@@ -39,7 +39,16 @@ fn id(shell: &Shell, name: &str) -> String {
         .into()
 }
 fn invoke(shell: &Shell, executor: &dyn conduitd::Executor, tool: &str, arguments: Value) -> Value {
-    let reply=shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":id(shell,"root")},"tool":tool,"arguments":arguments}}),executor).unwrap();
+    let reply = if shell.state().unwrap().trust.active().is_ok() {
+        if tool.ends_with(".set-up.v1") {
+            let who = conduitd::client_api::fixture::setup(shell, tool, &arguments).unwrap();
+            shell.submit(json!({"kind":"invoke","request":{"identity":who,"tool":tool,"arguments":arguments}}),executor).unwrap()
+        } else {
+            conduitd::client_api::fixture::local(shell, tool, arguments).unwrap()
+        }
+    } else {
+        shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":id(shell,"root")},"tool":tool,"arguments":arguments}}),executor).unwrap()
+    };
     assert_eq!(reply["isError"], false, "{reply}");
     reply
 }
@@ -133,7 +142,7 @@ fn agent_package_templates_resolve_through_the_controller() {
         ("agent-claude-code", "claude-code.v2"),
         ("agent-codex", "codex.v1"),
     ] {
-        let parent = tempfile::tempdir().unwrap();
+        let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let shell = Shell::open(
             &parent.path().join("store"),
             boundary::context(&root).unwrap(),
@@ -253,7 +262,7 @@ fn agent_package_templates_resolve_through_the_controller() {
 #[test]
 fn live_s1_scripted_agents_call_controller_with_distinct_run_identities() {
     // IFC-012/IFC-033: preserve every assertion through the shared setup.
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let (shell, store, _) = setup_s1(parent.path());
     run_agents(shell, &store);
 }
@@ -265,20 +274,22 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
+    let url = format!("http://127.0.0.1:{port}/mcp");
+    conduitd_support::initialize_here(&store, &url);
     let shell = Arc::new(
-        Shell::open(
+        Shell::open_with_role(
             &store,
             boundary::context(&root).unwrap(),
             Config {
-                controller_url: format!("http://127.0.0.1:{port}/mcp"),
+                controller_url: url,
                 initialize_timeout: wait_support::HANG,
                 call_timeout: wait_support::HANG,
                 ..Config::default()
             },
+            Some(&parent.join("config")),
         )
         .unwrap(),
     );
-    shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}),&MissingExecutor).unwrap();
     let agent = pack("agent");
     boundary::install_package(&shell, &root, &agent).unwrap();
     for name in ["agent-claude-code", "agent-codex"] {
@@ -305,7 +316,8 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         );
         assert_eq!(shell.state().unwrap(), before);
         // CLI installation of the unmodified package, without executing any client.
-        let catalog_store = parent.join(format!("catalog-{name}"));
+        // Both disposable stores must leave room for client.sock on macOS.
+        let catalog_store = parent.join(if codex { "cat-1" } else { "cat-2" });
         cli(&catalog_store, "init", &[]);
         let template = parent.join(format!("template-{name}"));
         fs::create_dir(&template).unwrap();
@@ -318,7 +330,7 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         let mut manifest = json!({"apiVersion":api,"packages":{format!("example.org/conduit/{name}"):{
             "version":version,"digest":format!("sha256:{}",package.rsplit_once('#').unwrap().1)
         }}});
-        let mut register = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        let mut register = Command::new(env!("CARGO_BIN_EXE_fixture-installation"));
         register.args(["register", "--store"]).arg(&catalog_store);
         if codex {
             register.arg("--package").arg(&agent);
@@ -493,12 +505,22 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
         Duration::from_millis(10),
         || std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(),
     );
-    shell.issue_client_token(&id(&shell, "root")).unwrap();
+    assert!(shell.issue_client_token(&id(&shell, "root")).is_err());
+    let request = |tool: &str, input: Value| {
+        runtime
+            .block_on(conduitd::client_api::fixture::call(
+                store,
+                Some(tool),
+                input,
+                None,
+            ))
+            .unwrap()
+    };
     for (name, turn, count) in [
         ("agent-a", "turn-a.turn.v1", 5),
         ("agent-b", "turn-b.turn.v1", 6),
     ] {
-        let reply = cli(store, "call", &[turn, r#"{"message":"CONTROLLER"}"#]);
+        let reply = request(turn, json!({"message":"CONTROLLER"}));
         assert_eq!(reply["isError"], false, "{reply}");
         assert_eq!(reply["structuredContent"]["text"], "controller reached");
         assert_eq!(
@@ -573,13 +595,9 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
     // Public retirement ends the actual scripted Agent wrapper, leaving the
     // other Agent, the login and the two filesystem runs available.
     let retired = id(&shell, "agent-a");
-    let reply = cli(
-        store,
-        "call",
-        &[
-            "s1.retire.v1",
-            r#"{"object":{"kind":"Agent","name":"agent-a"}}"#,
-        ],
+    let reply = request(
+        "s1.retire.v1",
+        json!({"object":{"kind":"Agent","name":"agent-a"}}),
     );
     assert_eq!(reply["isError"], false, "{reply}");
     assert_eq!(runner.running_count(), set_up_runs - 1);
@@ -611,7 +629,7 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
 #[test]
 #[ignore]
 fn commit_latency_on_s1() {
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let (shell, store, registration_time) = setup_s1(parent.path());
     let runner = Runner::for_test(&shell, env!("CARGO_BIN_EXE_conduit").into()).unwrap();
     let executor = Arc::new(ServingExecutor::new(runner.executor()));
@@ -763,7 +781,7 @@ fn cli_admits_alternate_and_linked_package_manifests() {
         ("conduit.yaml", Some(tar::EntryType::Link)),
         ("conduit.yaml", Some(tar::EntryType::Symlink)),
     ] {
-        let parent = tempfile::tempdir().unwrap();
+        let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let root = repo();
         let source =
             fs::read(root.join("conformance/fixtures/install-archives/hardlink.tar.gz")).unwrap();
@@ -836,8 +854,13 @@ fn cli_admits_alternate_and_linked_package_manifests() {
             &["--package", &argument, project.to_str().unwrap()],
         );
         assert_eq!(output["accepted"], true, "{filename} {link:?}: {output}");
-        let shell =
-            Shell::open(&store, boundary::context(&root).unwrap(), Config::default()).unwrap();
+        let shell = Shell::open_with_role(
+            &store,
+            boundary::context(&root).unwrap(),
+            Config::default(),
+            Some(&parent.path().join("config")),
+        )
+        .unwrap();
         assert_eq!(shell.state().unwrap().installed_packages.len(), 1);
     }
 }
@@ -846,7 +869,7 @@ fn cli_admits_alternate_and_linked_package_manifests() {
 fn codex_login_resource_registers_through_the_controller() {
     let repository = repo();
     let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let shell = Shell::open(
         &parent.path().join("store"),
         boundary::context(&repository).unwrap(),
@@ -950,7 +973,7 @@ fn codex_login_resource_registers_through_the_controller() {
 fn claude_account_home_registers_through_the_controller() {
     let repository = repo();
     let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let shell = Shell::open(
         &parent.path().join("store"),
         boundary::context(&repository).unwrap(),
@@ -1053,7 +1076,7 @@ fn claude_account_home_registers_through_the_controller() {
 fn codex_roles_register_through_the_controller() {
     let repository = repo();
     let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let shell = Shell::open(
         &parent.path().join("store"),
         boundary::context(&repository).unwrap(),
@@ -1164,7 +1187,7 @@ fn codex_roles_register_through_the_controller() {
 fn claude_code_v4_registers_through_the_controller() {
     let repository = repo();
     let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let shell = Shell::open(
         &parent.path().join("store"),
         boundary::context(&repository).unwrap(),
@@ -1274,7 +1297,7 @@ fn claude_code_v4_registers_through_the_controller() {
 fn claude_code_v5_registers_through_the_controller() {
     let repository = repo();
     let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let shell = Shell::open(
         &parent.path().join("store"),
         boundary::context(&repository).unwrap(),
@@ -1377,7 +1400,7 @@ fn claude_account_home_v2_registers_through_the_controller() {
     for scenario in ["valid", "pair", "agent"] {
         let repository = repo();
         let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
-        let parent = tempfile::tempdir().unwrap();
+        let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let shell = Shell::open(
             &parent.path().join("store"),
             boundary::context(&repository).unwrap(),

@@ -370,7 +370,7 @@ async fn github_through_the_controller() {
         .unwrap();
     let (file, file_digest) = archive(&repo, "secrets-file").await;
     let (github, github_digest) = archive(&repo, "github").await;
-    let home = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let root = home.path().canonicalize().unwrap();
     let marker = format!("synthetic-{}", Uuid::new_v4());
     let marker_file = secrets(&root).join("marker");
@@ -539,7 +539,7 @@ async fn pull_requests_through_roots_write_conduit() {
         .unwrap();
     let (file, file_digest) = archive(&repo, "secrets-file").await;
     let (github, github_digest) = archive(&repo, "github").await;
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let root = temp.path().canonicalize().unwrap();
     let markers = [
         format!("synthetic-{}", Uuid::new_v4()),

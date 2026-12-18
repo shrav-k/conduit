@@ -43,7 +43,7 @@ struct Lab {
 
 impl Lab {
     fn new() -> Self {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let project = temp.path().join("project");
         let config = temp.path().join("config");
         let store = temp.path().join("store");
@@ -87,14 +87,18 @@ impl Lab {
         });
         let ready = wait_support::receive("server ready line", wait_support::HANG, &received);
         assert_eq!(
-            serde_json::from_str::<Value>(&ready).unwrap()["ready"]["url"],
-            url
+            serde_json::from_str::<Value>(&ready).unwrap(),
+            conduitd_support::ready(&lab.store, &url)
         );
         lab
     }
 
     fn command(&self, verb: &str, explicit: bool) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        let mut command = Command::new(if verb == "init" {
+            env!("CARGO_BIN_EXE_conduit")
+        } else {
+            env!("CARGO_BIN_EXE_fixture-installation")
+        });
         command
             .arg(verb)
             .env("CONDUIT_CONFIG_DIR", &self.config)

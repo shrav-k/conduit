@@ -21,7 +21,7 @@ struct Lab {
 }
 impl Lab {
     fn new() -> Self {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let file = temp.path().join("conduitd.yaml");
         let store = temp.path().join("store");
         let secrets = temp.path().join("secrets");
@@ -72,7 +72,13 @@ impl Lab {
         lease
     }
     fn initialized(&self) -> Value {
-        let output = self.init();
+        let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+            .args(["controller", "init", "--config"])
+            .arg(&self.file)
+            .env("HOME", self.temp.path())
+            .env("CONDUIT_CONFIG_DIR", self.temp.path().join("client"))
+            .output()
+            .unwrap();
         assert!(
             output.status.success(),
             "{}",
@@ -131,6 +137,20 @@ fn refusal(output: &Output, words: &[&str]) {
 }
 
 #[test]
+fn console_provider_absence_leaves_no_unsigned_installation_or_bootstrap() {
+    let lab = Lab::new();
+    let before = snapshot(lab.temp.path());
+    let init = lab.init();
+    refusal(&init, &["CNF-002", "console-v1"]);
+    assert!(init.stdout.is_empty());
+    assert_eq!(snapshot(lab.temp.path()), before);
+    let recover = lab.command(&["confirmer", "recover"]).output().unwrap();
+    refusal(&recover, &["CNF-008", "No code was spent"]);
+    assert!(recover.stdout.is_empty());
+    assert_eq!(snapshot(lab.temp.path()), before);
+}
+
+#[test]
 fn repeated_slash_after_tilde_stays_inside_home_for_both_directories() {
     for key in ["storeDirectory", "secretsDirectory"] {
         for value in ["~//missing-directory", "~///missing-directory"] {
@@ -185,7 +205,7 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
         );
         let (format, epoch) = conduitd::store_checks::marker(&lab.store);
         let kind = conduitd::store_checks::kind().name();
-        let version = if kind == "file" { 5 } else { 1 };
+        let version = if kind == "file" { 6 } else { 1 };
         assert_eq!(format, format!("conduit-store-{kind}/{version}"));
         assert_eq!(epoch, 1);
         let disk = conduitd::store_checks::committed_document(&lab.store);
@@ -204,7 +224,7 @@ fn opening_alone_cannot_start_run_or_make_init_repeatable() {
     let lab = Lab::new();
     let check_local = |partial| {
         for args in [&["inspect"][..], &["value", "list"]] {
-            let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+            let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
                 .args(args)
                 .arg("--store")
                 .arg(&lab.store)
@@ -618,7 +638,7 @@ fn run_serves_with_its_identity_pinned() {
     assert_eq!(fs::read_to_string(file).unwrap(), "1");
     assert_eq!(
         serde_json::from_str::<Value>(&ready).unwrap(),
-        json!({"ready":{"store":lab.store.canonicalize().unwrap(),"url":url}})
+        json!({"ready":{"socket":lab.store.canonicalize().unwrap().join("client.sock"),"controller":domain}})
     );
     let refreshed = report();
     assert_eq!(lab.controller_machine(), machine);
@@ -633,7 +653,7 @@ fn run_serves_with_its_identity_pinned() {
         version["transition"],
         initial["observed"]["conduitdVersion"]["transition"]
     );
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
         .args(["tools", "--store"])
         .arg(&lab.store)
         .env("HOME", lab.temp.path())
@@ -664,12 +684,15 @@ fn the_default_file_is_the_macs_path() {
         .env("CONDUIT_CONFIG_DIR", lab.temp.path().join("client"))
         .output()
         .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(lab.store.join("controller-id").is_file());
+    refusal(&output, &["CNF-002", "console-v1"]);
+    assert!(!lab.store.exists());
+    fs::write(directory.join("conduitd.yaml"), b"role: invalid").unwrap();
+    let invalid = Command::new(env!("CARGO_BIN_EXE_conduitd"))
+        .args(["controller", "init"])
+        .env("HOME", lab.temp.path())
+        .output()
+        .unwrap();
+    refusal(&invalid, &["conduitd.yaml", "role"]);
 }
 
 const FILE_STORE: &str = conduitd::store_checks::FILE_STORE;
@@ -703,7 +726,7 @@ impl Lab {
         server
     }
     fn cli(&self, command: &str) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_conduit"))
+        Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
             .args([command, "--store"])
             .arg(&self.store)
             .env("HOME", self.temp.path())
@@ -807,7 +830,7 @@ fn two_stores_in_one_directory_are_refused() {
     refusal(&lab.command(&["run"]).output().unwrap(), &words);
     assert_eq!(snapshot(lab.temp.path()), before);
     // The conduit program reads no conduitd.yaml; its own open refuses the same.
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
         .args(["inspect", "--store"])
         .arg(&lab.store)
         .env("HOME", lab.temp.path())
@@ -867,12 +890,12 @@ fn default_image_wal(source: &Path) -> Vec<u8> {
     }
     let marker = vec![
         ("epoch".into(), "1".into()),
-        ("controllerDocumentVersion".into(), "5".into()),
+        ("controllerDocumentVersion".into(), "6".into()),
     ];
     conduit_store_sqlite::Store::open(source, marker)
         .unwrap()
         .commit(
-            br#"{"allocated_ids":[],"objects":[],"records":[],"started":false}"#,
+            br#"{"allocated_ids":[],"objects":[],"records":[],"started":false,"trust":"empty"}"#,
             &BTreeMap::new(),
         )
         .unwrap();
@@ -914,7 +937,7 @@ fn start_sqlite(shell: &conduitd::Shell) -> conduitd::Result<Value> {
 
 #[test]
 fn nonempty_journal_through_first_start() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let dir = temp.path();
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
     let journal = dir.join("state.db-journal");
@@ -931,9 +954,9 @@ fn nonempty_journal_through_first_start() {
 
 #[test]
 fn nonempty_wal_through_first_start() {
-    let source = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let frames = default_image_wal(source.path());
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let dir = temp.path();
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
     let wal = dir.join(format!("{SQLITE_STORE}-wal"));
@@ -985,7 +1008,7 @@ fn nonempty_wal_through_first_start() {
 
 #[test]
 fn linked_wal_through_first_start() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let dir = temp.path().join("store");
     let shell = open_sqlite_for_creation(&dir).unwrap();
     let target = temp.path().join("empty");
@@ -1006,7 +1029,7 @@ fn linked_wal_through_first_start() {
 
 #[test]
 fn empty_wal_through_first_start() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let dir = temp.path().join("store");
     let shell = open_sqlite_for_creation(&dir).unwrap();
     let wal = dir.join(format!("{SQLITE_STORE}-wal"));
@@ -1116,7 +1139,7 @@ fn damaged_sqlite_stores_are_refused_by_name() {
             // A store made through the crate, whose marker says epoch 2.
             let marker = vec![
                 ("epoch".to_owned(), "2".to_owned()),
-                ("controllerDocumentVersion".to_owned(), "5".to_owned()),
+                ("controllerDocumentVersion".to_owned(), "6".to_owned()),
             ];
             let mut store = conduit_store_sqlite::Store::open(&lab.store, marker).unwrap();
             store
@@ -1148,8 +1171,8 @@ fn old_file_marker_is_refused_even_with_a_writer() {
     lab.initialized();
     let path = lab.store.join(FILE_STORE);
     let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(wrapper["format"], "conduit-store-file/5");
-    for prior in 1..=4 {
+    assert_eq!(wrapper["format"], "conduit-store-file/6");
+    for prior in 1..=5 {
         wrapper["format"] = json!(format!("conduit-store-file/{prior}"));
         fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
         lab.assert_marker_refusal(
@@ -1157,7 +1180,7 @@ fn old_file_marker_is_refused_even_with_a_writer() {
             &[
                 path.to_str().unwrap(),
                 &format!(r#"found format: "conduit-store-file/{prior}""#),
-                "conduit-store-file/5",
+                "conduit-store-file/6",
                 "D-07",
                 "Nothing was opened or changed",
                 "conduitd controller init",
@@ -1180,7 +1203,7 @@ fn sqlite_requires_the_machine_document_version() {
         read.marker,
         [
             ("epoch".into(), "1".into()),
-            ("controllerDocumentVersion".into(), "5".into())
+            ("controllerDocumentVersion".into(), "6".into())
         ]
     );
     let output = lab.cli("records");
@@ -1195,7 +1218,7 @@ fn sqlite_requires_the_machine_document_version() {
     // The CLI also checks the marker when reading without the writer lease.
     let database = lab.store.join(SQLITE_STORE);
     fs::remove_file(&database).unwrap();
-    for prior in [None, Some("1"), Some("2"), Some("3"), Some("4")] {
+    for prior in [None, Some("1"), Some("2"), Some("3"), Some("4"), Some("5")] {
         if prior.is_some() {
             fs::remove_file(&database).unwrap();
         }
@@ -1216,7 +1239,7 @@ fn sqlite_requires_the_machine_document_version() {
         let words = [
             database.to_str().unwrap(),
             &found,
-            "controllerDocumentVersion: 5",
+            "controllerDocumentVersion: 6",
             "D-07",
             "state.db is unchanged",
             "conduitd controller init",
@@ -1233,7 +1256,7 @@ fn the_selector_picks_the_test_store() {
         ("sqlite", Some(SQLITE_STORE)),
         ("disk", None),
     ] {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let store = temp.path().join("store");
         let output = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "selector_child", "--nocapture"])
@@ -1464,7 +1487,7 @@ fn both_refuse(lab: &Lab, words: &[&str]) {
         fs::write(project.join(file), doc.to_string()).unwrap();
     }
     let config = lab.temp.path().join("client");
-    let mut register = Command::new(env!("CARGO_BIN_EXE_conduit"));
+    let mut register = Command::new(env!("CARGO_BIN_EXE_fixture-installation"));
     register
         .args(["register", "--store"])
         .arg(&lab.store)
@@ -1663,7 +1686,7 @@ fn previous_generation(sqlite: bool) {
                 .unwrap();
             words.extend([
                 "controllerDocumentVersion: 2",
-                "controllerDocumentVersion: 5",
+                "controllerDocumentVersion: 6",
             ]);
             path
         } else {
@@ -1674,7 +1697,7 @@ fn previous_generation(sqlite: bool) {
                     .to_string(),
             )
             .unwrap();
-            words.extend(["conduit-store-file/2", "conduit-store-file/5"]);
+            words.extend(["conduit-store-file/2", "conduit-store-file/6"]);
             path
         };
         lab.assert_marker_refusal(&path, &words);
@@ -1697,7 +1720,7 @@ fn store_grant_through_cli() {
     lab.listening();
     lab.initialized();
     let cli = |args: &[&str], success: bool| {
-        let out = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        let out = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
             .args(args)
             .arg("--store")
             .arg(&lab.store)

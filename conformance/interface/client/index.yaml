@@ -1,0 +1,39 @@
+{
+  "cases": [
+    {
+      "id": "client-closed-inputs",
+      "case": "interface/client/closed-inputs/case.yaml",
+      "promises": [
+        "CLT-001",
+        "CLT-003",
+        "OPS-033"
+      ],
+      "safety_rows": []
+    },
+    {
+      "id": "client-identity",
+      "case": "interface/client/identity/case.yaml",
+      "promises": [
+        "IFC-022",
+        "IFC-032"
+      ],
+      "safety_rows": []
+    },
+    {
+      "id": "client-installation",
+      "case": "interface/client/installation/case.yaml",
+      "promises": [
+        "OPS-033"
+      ],
+      "safety_rows": []
+    },
+    {
+      "id": "client-invitation",
+      "case": "interface/client/invitation/case.yaml",
+      "promises": [
+        "IFC-064"
+      ],
+      "safety_rows": []
+    }
+  ]
+}

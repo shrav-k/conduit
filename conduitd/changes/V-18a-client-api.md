@@ -1,0 +1,8 @@
+- Added: Active installations serve admitted clients over a private socket. Clients can review an act, follow a task from another admitted client of the same Interface and receive an invitation privately (IFC-061, IFC-072, CLT-013).
+- Security: Each request requires current admission and a fresh proof. A signed decision covers the resolved act and is spent at dispatch. Root helper tokens and direct caller selection cannot authorize client requests (IFC-062, CNF-013, CLT-002).
+- Changed: Initialization and recovery require a console signer. Client commands require an explicit client reference and stop before sending without client signing key custody (CNF-002, CNF-008, IFC-061).
+- Added: A root client can enroll its hardware confirmer in the same admission. Private value registration shows the exact setting for approval (CLT-013, CNF-014).
+- Fixed: Client actions, refusals and reads appear in ordered exports. Lookup rechecks current disclosure rights, and client lifecycle problems identify the deciding rule and recovery steps (REC-002, IFC-080, IFC-062).
+- Fixed: Signed acts keep the original requester, approving Interface, signing key and effect together in exported records, including after restart (REC-002, CNF-017).
+- Security: Private delivery rechecks approval on the selected store pipe. Machine providers and store reads reject admitted client credentials. Lookup withholds Agent history without current Fleet visibility (SEC-007, CLT-002, ACC-033).
+- Fixed: Client dispatch and cancellation settle assignment turns and single-use guard reports with the controller writer. Private delivery reports the deciding rule when the store never ran the operation (CON-041, LGN-010, CON-024, CNF-001, OPS-037, IFC-008).

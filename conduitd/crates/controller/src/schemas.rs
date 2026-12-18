@@ -1541,6 +1541,28 @@ pub(crate) fn publication_omission(
     if operation == context.qualified("get-secret.v1") {
         return Ok(Some(("SEC-007", "refused")));
     }
+    if operation.split_once('#').is_some_and(|(package, export)| {
+        package == context.core_package
+            && matches!(
+                export,
+                "freeze-client.v1"
+                    | "unfreeze-client.v1"
+                    | "freeze-interface.v1"
+                    | "list-clients.v1"
+                    | "change-steward.v1"
+                    | "enroll-confirmer.v1"
+                    | "list-confirmers.v1"
+                    | "revoke-confirmer.v1"
+                    | "renew-codes.v1"
+                    | "transfer-root.v1"
+                    | "resume-approval.v1"
+                    | "invite-client.v1"
+                    | "admit-machine.v1"
+                    | "refuse-machine.v1"
+            )
+    }) {
+        return Ok(Some(("IFC-064", "refused")));
+    }
     let (_, _, doc) = match self::operation(target, operation, &context.core_package) {
         Ok(c) => c,
         Err(e) if e.starts_with("SCH-015: unresolved") => return Ok(Some(("NAM-023", "refused"))),
@@ -1593,6 +1615,23 @@ pub fn publish(
     let target = view
         .find(|o| o["id"] == path["target"])?
         .ok_or("missing target")?;
+    // These two predate the client service in portable controller states.
+    // Active installations accept them exclusively on the admitted socket.
+    if view.admitted_clients
+        && (operation == context.qualified("admit-client.v1")
+            || operation == context.qualified("remove-client.v1"))
+    {
+        return Ok((
+            json!({"tool":null,"reason":"refused"}),
+            decision(
+                "omit-unavailable-tool",
+                &["IFC-012", "IFC-064"],
+                &[],
+                json!({"operation":operation}),
+                vec![],
+            ),
+        ));
+    }
     publish_normalized(path, target, operation, context)
 }
 
@@ -1606,6 +1645,7 @@ pub(crate) fn publish_normalized(
     if let Some((rule, reason)) = publication_omission(target, operation, context)? {
         let (action, rules): (&str, &[&str]) = match rule {
             "SEC-026" => ("omit-secret-tool", &["IFC-012", "SEC-026"]),
+            "IFC-064" => ("omit-unavailable-tool", &["IFC-012", "IFC-064"]),
             "SEC-007" => ("omit-secret-tool", &["IFC-012", "SEC-007"]),
             "NAM-023" => ("omit-missing-contract", &["IFC-033", "NAM-023"]),
             _ => ("omit-absent-control", &["IFC-012", "TPL-013"]),

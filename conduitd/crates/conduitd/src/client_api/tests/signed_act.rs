@@ -1,0 +1,944 @@
+use super::*;
+use conduit_controller::confirmation::{Effect, Requirement};
+
+pub(super) fn operation(name: &str, inputs: Value) -> Operation {
+    Operation {
+        operation: name.into(),
+        route: "management".into(),
+        inputs,
+    }
+}
+fn request<'a>(ctx: &'a Context, who: &'a Principal, op: &'a Operation) -> Confirmation<'a> {
+    Confirmation {
+        context: ctx,
+        who,
+        operation: op,
+        key: Some("once"),
+    }
+}
+pub(super) fn answer(issue: &Value, key: &str, label: &str, choice: &str) -> Value {
+    let mut fields = issue["challenge"].clone();
+    for k in ["prompt", "destroysData", "requiredKeyClass"] {
+        fields.as_object_mut().unwrap().remove(k);
+    }
+    fields["decision"] = json!(choice);
+    fields["client"] = fields["requester"].clone();
+    fields["keyId"] = json!(key);
+    signature(&mut fields, label, "answer-v1");
+    fields
+}
+pub(super) fn signature(fields: &mut Value, label: &str, purpose: &str) {
+    fields.as_object_mut().unwrap().remove("signature");
+    fields["signature"] = json!(sign(label, &canonical(&json!([purpose, fields])).unwrap()));
+}
+pub(super) fn proof(issue: &Value) -> Option<Proof<'_>> {
+    Some(Proof {
+        challenge: issue["challenge"]["challengeId"].as_str().unwrap(),
+        token: issue["requestToken"].as_str().unwrap(),
+    })
+}
+
+#[test]
+fn one_decision_one_effect_one_invocation_after_reply_loss() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        let other = admit(&mut w, &who, "other");
+        let sibling = authenticated(&mut w, "other").unwrap();
+        enroll(&mut w, &who, "software", false);
+        let op = operation(
+            "remove-client.v1",
+            json!({"interface":"root","name":"other","clientId":other}),
+        );
+        let req = || request(ctx, &who, &op);
+        let before = w.store.snapshot().unwrap();
+        assert!(
+            w.execute(req(), None, None, now())
+                .err()
+                .unwrap()
+                .starts_with("CNF-001")
+        );
+        assert_eq!(before, w.store.snapshot().unwrap());
+        let issue = w.ask(req(), now()).unwrap();
+        assert_eq!(issue["challenge"]["requiredKeyClass"], "any");
+        assert_eq!(issue["challenge"]["destroysData"], false);
+        assert!(w.ask(request(ctx, &sibling, &op), now()).is_err());
+        let key = key_id(&w, "software");
+        let good = answer(&issue, &key, "software", "approve");
+        for field in good.as_object().unwrap().keys() {
+            let mut changed = good.clone();
+            changed[field] = json!("substitution");
+            assert!(w.answer(ctx, &who, changed, now()).is_err(), "{field}");
+        }
+        for domain in ["act-v1", "request-v1", "console-v1", "enroll-v1"] {
+            let mut bad = good.clone();
+            signature(&mut bad, "software", domain);
+            assert!(w.answer(ctx, &who, bad, now()).is_err());
+        }
+        assert!(w.answer(ctx, &sibling, good.clone(), now()).is_err());
+        assert!(w.execute(req(), proof(&issue), None, now()).is_err());
+        let decisions = lab.race(|_, w| w.answer(ctx, &who, good.clone(), now()));
+        assert_eq!(decisions.iter().filter(|r| r.is_ok()).count(), 1);
+        let mut changed = op.clone();
+        changed.inputs["clientId"] = json!(who.client());
+        assert!(
+            lab.writer()
+                .execute(request(ctx, &who, &changed), proof(&issue), None, now())
+                .is_err()
+        );
+        assert!(
+            lab.writer()
+                .execute(request(ctx, &sibling, &op), proof(&issue), None, now())
+                .is_err()
+        );
+        let mut wrong = proof(&issue).unwrap();
+        wrong.token = "wrong";
+        assert!(
+            lab.writer()
+                .execute(req(), Some(wrong), None, now())
+                .is_err()
+        );
+        let executions = lab.race(|_, w| {
+            w.execute(req(), proof(&issue), Some("saved"), now())
+                .unwrap()
+        });
+        assert_eq!(executions[0].invocation, executions[1].invocation);
+        assert_eq!(executions[0].output["client"]["id"], other);
+        lab.reopen();
+        let prior = lab.writer().execute(req(), None, None, now()).unwrap();
+        assert_eq!(prior.invocation, executions[0].invocation);
+        assert!(
+            lab.writer()
+                .execute(request(ctx, &who, &changed), None, None, now())
+                .err()
+                .unwrap()
+                .starts_with("OPS-010")
+        );
+        let s = lab.state();
+        assert_eq!(s.invocations.len(), 1);
+        assert_eq!(s.invocations[0]["correlation"], "saved");
+        let a = s.trust.active().unwrap();
+        let id = proof(&issue).unwrap().challenge;
+        assert!(a.clients[&other].removed);
+        assert_eq!(a.approvals[id].revision, issue["challenge"]["actHash"]);
+        assert_eq!(a.approvals[id].signer, key);
+        assert_eq!(
+            a.notices
+                .iter()
+                .filter(|n| n["invocation"] == prior.invocation)
+                .count(),
+            1
+        );
+        lab.absent(
+            &[
+                &good["signature"],
+                &issue["challenge"]["nonce"],
+                &issue["requestToken"],
+                &issue["challenge"]["promptRef"],
+            ]
+            .map(|v| v.as_str().unwrap().to_owned()),
+        );
+    })
+}
+
+#[test]
+fn renewed_codes_are_private_across_both_commit_faults() {
+    for landed in [false, true] {
+        on_store(|lab, ctx| {
+            let mut w = lab.writer();
+            found(&mut w, ctx);
+            let who = authenticated(&mut w, "primary").unwrap();
+            let op = operation("renew-codes.v1", json!({}));
+            let req = || request(ctx, &who, &op);
+            let issue = w.ask(req(), now()).unwrap();
+            let a = answer(&issue, &key_id(&w, "first"), "first", "approve");
+            w.answer(ctx, &who, a, now()).unwrap();
+            w.store.fault.replace(Some(if landed {
+                WriteFault::DirectorySync
+            } else {
+                WriteFault::Write
+            }));
+            assert!(w.execute(req(), proof(&issue), None, now()).is_err());
+            lab.reopen();
+            assert_eq!(lab.state().invocations.len(), usize::from(landed));
+            let mut w = lab.writer();
+            let retry = w.execute(req(), proof(&issue), None, now());
+            if landed {
+                let result = retry.unwrap();
+                assert!(result.codes.is_none() && result.output.get("codes").is_none());
+                assert!(w.ask(req(), now()).is_err());
+            } else {
+                assert!(retry.is_err());
+                let fresh = w.ask(req(), now()).unwrap();
+                let a = answer(&fresh, &key_id(&w, "first"), "first", "approve");
+                w.answer(ctx, &who, a, now()).unwrap();
+                let result = w.execute(req(), proof(&fresh), None, now()).unwrap();
+                let codes = receive(&mut w, result.codes.unwrap());
+                assert!(w.execute(req(), None, None, now()).unwrap().codes.is_none());
+                lab.absent(&codes);
+            }
+            assert_eq!(lab.state().invocations.len(), 1);
+        })
+    }
+}
+
+#[test]
+fn decision_uses_installed_marks_and_checks_grant_ceiling() {
+    let mut ctx = console::tests::context();
+    let mut parent = Requirement::controller(&ctx, "renew-codes.v1").unwrap();
+    assert!(!parent.signed());
+    let remove = |resource_data, ends_work| Effect::Retirement {
+        resource_data,
+        ends_work,
+        has_clients: false,
+    };
+    assert!(!parent.with(remove(false, false)).unwrap().signed());
+    assert!(parent.with(remove(false, true)).unwrap().signed());
+    assert!(parent.with(remove(true, false)).unwrap().hardware());
+    assert!(parent.with(Effect::SecretReplacement).unwrap().hardware());
+    for (root, sensitive, expires, expected) in [
+        (false, false, Some(now()), Some(false)),
+        (false, true, Some(now()), Some(true)),
+        (false, false, Some(now() + Duration::nanoseconds(1)), None),
+        (false, false, None, None),
+        (true, false, None, Some(true)),
+        (true, false, Some(now() + Duration::days(1)), Some(false)),
+    ] {
+        assert_eq!(
+            parent
+                .with(Effect::Grant {
+                    root,
+                    sensitive,
+                    expires,
+                    ceiling: Some(now())
+                })
+                .ok()
+                .map(Requirement::signed),
+            expected
+        );
+    }
+    parent.include(Requirement::controller(&ctx, "purge.v1").unwrap());
+    assert!(parent.hardware() && parent.destroys_data());
+    ctx.core_environment
+        .scopes
+        .get_mut("core")
+        .unwrap()
+        .contracts
+        .get_mut("purge.v1")
+        .unwrap()["spec"]["destroysData"] = json!(false);
+    assert!(
+        !Requirement::controller(&ctx, "purge.v1")
+            .unwrap()
+            .hardware()
+    );
+}
+
+#[test]
+fn denial_expiry_and_unsigned_members_do_not_advance_an_act() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        let key = key_id(&w, "first");
+        let op = operation("renew-codes.v1", json!({}));
+        let req = || request(ctx, &who, &op);
+        let issue = w.ask(req(), now()).unwrap();
+        let denied = answer(&issue, &key, "first", "deny");
+        let initial = w.store.snapshot().unwrap();
+        let mut extra = denied.clone();
+        extra["pick"] = json!("123");
+        assert!(w.answer(ctx, &who, extra, now()).is_err());
+        for k in [
+            "challengeId",
+            "actHash",
+            "requester",
+            "expires",
+            "nonce",
+            "promptRef",
+            "client",
+            "keyId",
+        ] {
+            let mut changed = denied.clone();
+            changed[k] = json!("different");
+            signature(&mut changed, "first", "answer-v1");
+            assert!(w.answer(ctx, &who, changed, now()).is_err(), "{k}");
+        }
+        assert_eq!(w.store.snapshot().unwrap(), initial);
+        assert_eq!(
+            w.answer(ctx, &who, denied, now()).unwrap(),
+            json!({"acknowledged":true})
+        );
+        assert!(
+            w.answer(ctx, &who, answer(&issue, &key, "first", "approve"), now())
+                .is_err()
+        );
+        assert!(w.execute(req(), proof(&issue), None, now()).is_err());
+        let issue = w.ask(req(), now()).unwrap();
+        let end = now() + Duration::seconds(60);
+        assert!(
+            w.answer(ctx, &who, answer(&issue, &key, "first", "approve"), end)
+                .is_err()
+        );
+        let next = w.ask(req(), end).unwrap();
+        w.answer(ctx, &who, answer(&next, &key, "first", "approve"), end)
+            .unwrap();
+        assert!(
+            w.execute(req(), proof(&next), None, end + Duration::seconds(60))
+                .is_err()
+        );
+        assert!(lab.state().invocations.is_empty());
+    })
+}
+
+#[test]
+fn lost_authority_or_a_changed_revision_blocks_decision_and_spend() {
+    for at_spend in [false, true] {
+        on_store(|lab, ctx| {
+            let mut w = lab.writer();
+            found(&mut w, ctx);
+            let who = authenticated(&mut w, "primary").unwrap();
+            let op = operation("renew-codes.v1", json!({}));
+            let key = key_id(&w, "first");
+            let req = || request(ctx, &who, &op);
+            let issue = w.ask(req(), now()).unwrap();
+            let decision = answer(&issue, &key, "first", "approve");
+            if at_spend {
+                w.answer(ctx, &who, decision.clone(), now()).unwrap();
+            }
+            let original = w.store.snapshot().unwrap();
+            let original_plan = op.plan(&original, ctx, &who, now()).unwrap();
+            let target = original_plan.target["id"].as_str().unwrap();
+            for (id, k, v) in [
+                (MANAGEMENT, "revision", json!("later")),
+                (MANAGEMENT, "open", json!(false)),
+                (MANAGEMENT, "expires", json!(timestamp(now()))),
+                (MANAGEMENT, "filters", json!(["narrower"])),
+                (target, "revision", json!("new")),
+                (ROOT, "revision", json!("new")),
+            ] {
+                w.update(|s| {
+                    s.objects.iter_mut().find(|o| o["id"] == id).unwrap()[k] = v;
+                    Ok(())
+                })
+                .unwrap();
+                let changed = w.store.snapshot().unwrap();
+                if at_spend {
+                    assert!(
+                        w.execute(req(), proof(&issue), None, now()).is_err(),
+                        "{id} {k}"
+                    );
+                } else {
+                    assert!(
+                        w.answer(ctx, &who, decision.clone(), now()).is_err(),
+                        "{id} {k}"
+                    );
+                }
+                assert_eq!(changed, w.store.snapshot().unwrap());
+                w.update(|s| {
+                    s.objects = original.objects.clone();
+                    Ok(())
+                })
+                .unwrap();
+            }
+            let mut changed = ctx.clone();
+            changed
+                .core_environment
+                .scopes
+                .get_mut("core")
+                .unwrap()
+                .contracts
+                .get_mut("renew-codes.v1")
+                .unwrap()["spec"]["destroysData"] = json!(true);
+            if at_spend {
+                assert!(
+                    w.execute(request(&changed, &who, &op), proof(&issue), None, now())
+                        .is_err()
+                );
+            } else {
+                assert!(w.answer(&changed, &who, decision, now()).is_err());
+            }
+            assert_eq!(original, lab.state());
+        })
+    }
+}
+
+#[test]
+fn software_cannot_approve_either_hardware_case_and_revocation_voids_an_answer() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        enroll(&mut w, &who, "software", false);
+        let software = key_id(&w, "software");
+        let first = key_id(&w, "first");
+        let mut declared = ctx.clone();
+        declared
+            .core_environment
+            .scopes
+            .get_mut("core")
+            .unwrap()
+            .contracts
+            .get_mut("renew-codes.v1")
+            .unwrap()["spec"]["destroysData"] = json!(true);
+        let renew = operation("renew-codes.v1", json!({}));
+        let revoke = operation(
+            "revoke-confirmer.v1",
+            json!({"interface":"root","keyId":first,"reason":"loss"}),
+        );
+        for (context, op, destroys) in [(&declared, &renew, true), (ctx, &revoke, false)] {
+            let issue = w.ask(request(context, &who, op), now()).unwrap();
+            assert_eq!(issue["challenge"]["destroysData"], destroys);
+            assert_eq!(issue["challenge"]["requiredKeyClass"], "hardware");
+            let decision = answer(&issue, &software, "software", "approve");
+            assert!(w.answer(context, &who, decision, now()).is_err());
+            let denied = answer(&issue, &first, "first", "deny");
+            if destroys {
+                w.answer(context, &who, denied, now()).unwrap();
+            } else {
+                assert!(w.answer(context, &who, denied, now()).is_err());
+            }
+        }
+        let later = now() + Duration::seconds(61);
+        let issue = w.ask(request(ctx, &who, &renew), later).unwrap();
+        w.answer(
+            ctx,
+            &who,
+            answer(&issue, &software, "software", "approve"),
+            later,
+        )
+        .unwrap();
+        let revoke = operation(
+            "revoke-confirmer.v1",
+            json!({"interface":"root","keyId":software,"reason":"loss"}),
+        );
+        let revocation = || Confirmation {
+            key: None,
+            ..request(ctx, &who, &revoke)
+        };
+        let second = w.ask(revocation(), later).unwrap();
+        w.answer(
+            ctx,
+            &who,
+            answer(&second, &first, "first", "approve"),
+            later,
+        )
+        .unwrap();
+        w.execute(revocation(), proof(&second), None, later)
+            .unwrap();
+        assert!(
+            w.execute(request(ctx, &who, &renew), proof(&issue), None, later)
+                .is_err()
+        );
+        assert_eq!(lab.state().invocations.len(), 1);
+    })
+}
+#[test]
+fn malformed_frames_cannot_gain_an_actor_or_an_invocation() {
+    use axum::http::Request as Frame;
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let original = w.store.snapshot().unwrap();
+        let mut conn = Connection::admitted(PEER, &original).unwrap();
+        let request =
+            || Frame::post("/client/challenge").header("content-type", "application/json");
+        for (builder, body) in [
+            (request(), r#"{"inputs":{"a":1,"a":2}}"#),
+            (request(), r#"{"inputs":{"a":9007199254740993}}"#),
+            (request(), r#"[{}]"#),
+            (
+                request()
+                    .header("conduit-client", "ImEi")
+                    .header("Conduit-Client", "ImIi"),
+                "{}",
+            ),
+            (request().header("conduit-client", "ImEi,ImIi"), "{}"),
+            (request().header("conduit-client", "ImEiIA"), "{}"),
+            (request().header("conduit-caller", "ImEi"), "{}"),
+            (request().header("conduit-correlation", "ImEi"), "{}"),
+            (request().header("conduit-challenge-id", "ImEi"), "{}"),
+            (request().header("conduit-request-token", "ImEi"), "{}"),
+            (
+                Frame::post("/operations/renew-codes.v1").header("content-type", "text/plain"),
+                "{}",
+            ),
+            (Frame::post("/client/answer?proof=x"), "{}"),
+        ] {
+            let (parts, _) = builder.body(()).unwrap().into_parts();
+            let result = w
+                .http(ctx, &mut conn, &parts, body.as_bytes(), now())
+                .unwrap();
+            assert_eq!(result.status(), 400);
+            let h = result.headers();
+            assert_eq!(h["content-type"], "application/problem+json");
+            assert_eq!(h["conduit-reason"], "invalid");
+            assert!(
+                !h.contains_key("conduit-outcome")
+                    && !h.contains_key("conduit-invocation")
+                    && !h.contains_key("conduit-interface")
+            );
+        }
+        let mut only = Connection::first_contact(PEER, &original).unwrap();
+        let (parts, _) = request().body(()).unwrap().into_parts();
+        assert!(w.http(ctx, &mut only, &parts, b"", now()).is_err());
+        assert_eq!(original, lab.state());
+    })
+}
+
+#[tokio::test]
+async fn first_contact_http_spends_one_invitation_and_returns_only_a_pending_reference() {
+    use axum::http::Request as Frame;
+    let ctx = console::tests::context();
+    let mut lab = Lab::new(crate::store_checks::selected().0);
+    let mut w = lab.writer();
+    found(&mut w, &ctx);
+    let invite = w
+        .invite(
+            ROOT,
+            Purpose::EnrollClient,
+            now(),
+            now() + Duration::seconds(60),
+        )
+        .unwrap();
+    let (parts, _) = Frame::post("/client/join")
+        .header("content-type", "application/json")
+        .body(())
+        .unwrap()
+        .into_parts();
+    let device = Peer { program: [75; 20] };
+    let send = |w: &mut Writer<'_>, body: &Value| {
+        let mut conn = Connection::first_contact(device, &w.store.snapshot().unwrap()).unwrap();
+        w.http(&ctx, &mut conn, &parts, &canonical(body).unwrap(), now())
+            .unwrap()
+    };
+    let input =
+        json!({"invitation":invite,"kind":"device-p256","purpose":"enroll-client","subject":ROOT});
+    let res = send(&mut w, &input);
+    assert_eq!(res.status(), 200);
+    assert!(!res.headers().contains_key("conduit-interface"));
+    let challenge: Value = serde_json::from_slice(
+        &axum::body::to_bytes(res.into_body(), http::LIMIT)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(challenge["clientId"].is_string());
+    assert_eq!(send(&mut w, &input).status(), 403);
+    let proof = json!(possession(&challenge, "app", false));
+    let response = send(&mut w, &proof);
+    assert_eq!(response.status(), 200);
+    let accepted: Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), http::LIMIT)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(accepted.as_object().unwrap().len(), 1);
+    assert!(accepted["join"].is_string());
+    assert_eq!(send(&mut w, &proof).status(), 403);
+    assert!(Connection::admitted(device, &lab.state()).is_err());
+    assert_eq!(lab.state().trust.active().unwrap().clients.len(), 1);
+}
+
+#[test]
+fn every_resolved_member_contributes_to_the_signed_act() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        let op = operation("renew-codes.v1", json!({}));
+        let req = || request(ctx, &who, &op);
+        let issue = w.ask(req(), now()).unwrap();
+        let key = key_id(&w, "first");
+        let initial = w.store.snapshot().unwrap();
+        let plan = op.plan(&initial, ctx, &who, now()).unwrap();
+        let (_, act) = plan.resolve(&initial, Some("once"), now()).unwrap();
+        let hash = |terms: &Value| digest(canonical(&json!(["act-v1", terms])).unwrap());
+        assert_eq!(hash(&act), issue["challenge"]["actHash"]);
+        for member in [
+            "installation",
+            "caller",
+            "client",
+            "interface",
+            "operation",
+            "inputs",
+            "conduits",
+            "targets",
+            "constraints",
+            "effects",
+            "idempotencyKey",
+            "destroysData",
+            "requiredKeyClass",
+        ] {
+            assert!(act.get(member).is_some(), "{member}");
+            let mut altered = act.clone();
+            altered[member] = Value::Null;
+            let mut fields = answer(&issue, &key, "first", "approve");
+            fields["actHash"] = json!(hash(&altered));
+            signature(&mut fields, "first", "answer-v1");
+            assert!(w.answer(ctx, &who, fields, now()).is_err(), "{member}");
+        }
+        assert_eq!(initial, w.store.snapshot().unwrap());
+        let decision = answer(&issue, &key, "first", "approve");
+        w.answer(ctx, &who, decision, now()).unwrap();
+        let mut other_key = req();
+        other_key.key = Some("different");
+        assert!(w.execute(other_key, proof(&issue), None, now()).is_err());
+        let result = w.execute(req(), proof(&issue), None, now()).unwrap();
+        let memory = w.store.take().unwrap();
+        assert_eq!(memory.output_times[&result.invocation], timestamp(now()));
+        w.store.remember(memory);
+        w.update(|s| {
+            s.invocations[0].as_object_mut().unwrap().remove("retained");
+            Ok(())
+        })
+        .unwrap();
+        assert!(
+            w.execute(req(), None, None, now())
+                .err()
+                .unwrap()
+                .starts_with("OPS-034")
+        );
+        assert_eq!(lab.state().invocations.len(), 1);
+    })
+}
+
+#[test]
+fn installed_purge_checks_at_dispatch_and_spends_once() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        enroll(&mut w, &who, "software", false);
+        let op = operation("purge.v1", json!({"before":"2020-01-01T00:00:00Z"}));
+        let req = || request(ctx, &who, &op);
+        let missing = w.invoke(req(), None, None, now(), None).unwrap();
+        assert_eq!(
+            dispatch::meta(&missing, ctx, "reason"),
+            "refused",
+            "{missing}"
+        );
+        assert_eq!(
+            missing["structuredContent"]["diagnostics"][0]["ruleId"], "CNF-001",
+            "{missing}"
+        );
+        let issue = w.ask(req(), now()).unwrap();
+        assert_eq!(issue["challenge"]["requiredKeyClass"], "hardware");
+        let weak = answer(&issue, &key_id(&w, "software"), "software", "approve");
+        assert!(w.answer(ctx, &who, weak, now()).is_err());
+        let good = answer(&issue, &key_id(&w, "first"), "first", "approve");
+        w.answer(ctx, &who, good, now()).unwrap();
+        let changed = operation("purge.v1", json!({"before":"2021-01-01T00:00:00Z"}));
+        let denied = w
+            .invoke(
+                request(ctx, &who, &changed),
+                proof(&issue),
+                None,
+                now(),
+                None,
+            )
+            .unwrap();
+        assert_eq!(dispatch::meta(&denied, ctx, "reason"), "refused");
+        let before = lab.state();
+        let ok = lab
+            .writer()
+            .invoke(req(), proof(&issue), Some("original"), now(), None)
+            .unwrap();
+        assert_eq!(dispatch::meta(&ok, ctx, "outcome"), "succeeded", "{ok}");
+        lab.reopen();
+        let replay = lab
+            .writer()
+            .invoke(req(), None, Some("later"), now(), None)
+            .unwrap();
+        let state = lab.state();
+        let v = state.invocations.last().unwrap();
+        assert_eq!(v["approvalId"], issue["challenge"]["challengeId"]);
+        assert_eq!(v["correlation"], "original");
+        assert_eq!(dispatch::meta(&replay, ctx, "invocation"), &v["id"]);
+        assert_eq!(state.invocations.len(), before.invocations.len() + 1);
+        assert_eq!(
+            state.trust.active().unwrap().approvals.len(),
+            before.trust.active().unwrap().approvals.len() + 1
+        );
+    });
+}
+
+// Stand in for a slow implementation. Hold its single intent at the test
+// boundary while a different authenticated client follows the invocation.
+pub(super) fn start_task(w: &mut Writer<'_>, ctx: &Context, who: &Principal) -> Value {
+    w.update(|state|{
+        let op="example.org/jobs#start.v1";
+        let schema=json!({"scopes":{"jobs":{"address":"example.org/jobs","manifest":{},"contracts":{
+            "start.v1":{"kind":"Operation","metadata":{"name":"start.v1"},"spec":{"inputSchema":{"type":"object"},"deduplicates":true}},
+            "jobs.v1":{"kind":"Capability","spec":{"operations":[op]}},
+            "worker.v1":{"kind":"Type","spec":{"controls":[],"offers":["#jobs.v1"]}}
+        }}}});
+        state.objects.push(json!({"id":"worker","kind":"Resource","name":"worker","from":"example.org/jobs#worker",
+            "state":"ready","revision":1,"type":"example.org/jobs#worker.v1","config":{},
+            "schema_environment":schema,"contract_scope":"jobs",
+            "resolved_implementations":{(op):{"source":"project","item":{"command":["test"],"plain":true}}}}));
+        state.objects.push(json!({"kind":"Conduit","id":"work","name":"work","local_name":"jobs","protocol":"mcp",
+            "consumer":who.interface(),"target":"worker","open":true,"state":"ready","operations":[op]}));
+        Ok(())
+    }).unwrap();
+    let op = Operation {
+        route: "jobs".into(),
+        operation: "start.v1".into(),
+        inputs: json!({}),
+    };
+    let mut intents = vec![];
+    let r = w
+        .invoke(
+            request(ctx, who, &op),
+            None,
+            Some("lost"),
+            now(),
+            Some(&mut intents),
+        )
+        .unwrap();
+    assert_eq!(r["pending"], true, "{r}");
+    assert_eq!(intents.len(), 1);
+    assert_eq!(intents[0]["invocation"], r["invocation"]);
+    r["invocation"].clone()
+}
+
+#[test]
+fn sibling_rejoins_and_replaces_signed_cancellation_without_dispatching_again() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        admit(&mut w, &who, "other");
+        let other = authenticated(&mut w, "other").unwrap();
+        let id = start_task(&mut w, ctx, &who);
+        let get = json!({"taskId":id,"action":"get"});
+        let cancel = json!({"taskId":id,"action":"cancel"});
+        let op = task::cancellation(cancel.clone()).unwrap();
+        let approve = |w: &mut Writer<'_>, actor: &Principal| {
+            let challenge = w
+                .ask(
+                    Confirmation {
+                        context: ctx,
+                        who: actor,
+                        operation: &op,
+                        key: None,
+                    },
+                    now(),
+                )
+                .unwrap();
+            let a = answer(&challenge, &key_id(w, "first"), "first", "approve");
+            w.answer(ctx, actor, a, now()).unwrap();
+            challenge
+        };
+        let old = approve(&mut w, &who);
+        let prior = lab.state();
+        let mut w = lab.writer();
+        for body in [
+            json!({"correlation":"lost"}),
+            json!({"target":"worker","idempotencyKey":"once"}),
+        ] {
+            let v = task::lookup(&prior, ctx, &other, &body, now()).unwrap();
+            assert_eq!(v["taskId"], id);
+            assert_eq!(v["attempt"], 1);
+            assert!(v.get("result").is_none());
+        }
+        assert_eq!(
+            w.task(ctx, &other, get.clone(), None, now(), None)
+                .unwrap()
+                .body["state"],
+            "pending"
+        );
+        // A get has exactly one durable read record. Removing just that
+        // record and its ID must leave every prior state field intact.
+        let mut observed = (*lab.state()).clone();
+        let record = observed.records.pop().unwrap();
+        assert_eq!(record["type"], "task-continuation");
+        assert_eq!(record["data"]["action"], "get");
+        assert_eq!(record["data"]["client"]["id"], other.client());
+        assert!(
+            observed
+                .allocated_ids
+                .remove(record["id"].as_str().unwrap())
+        );
+        assert_eq!(*prior, observed);
+        let mut w = lab.writer();
+        let takeover = json!({"taskId":id,"action":"get","takeover":true});
+        w.task(ctx, &other, takeover, None, now(), None).unwrap();
+        let mut intents = vec![];
+        assert!(
+            w.task(
+                ctx,
+                &who,
+                cancel.clone(),
+                proof(&old),
+                now(),
+                Some(&mut intents)
+            )
+            .is_err()
+        );
+        assert!(intents.is_empty());
+        assert!(
+            !lab.state()
+                .trust
+                .active()
+                .unwrap()
+                .unfinished
+                .contains_key(old["challenge"]["challengeId"].as_str().unwrap())
+        );
+        assert!(
+            lab.writer()
+                .ask(
+                    Confirmation {
+                        context: ctx,
+                        who: &who,
+                        operation: &op,
+                        key: None
+                    },
+                    now()
+                )
+                .is_err()
+        );
+        let fresh = approve(&mut lab.writer(), &other);
+        let end = lab
+            .writer()
+            .task(
+                ctx,
+                &other,
+                cancel,
+                proof(&fresh),
+                now(),
+                Some(&mut intents),
+            )
+            .unwrap();
+        assert_eq!(intents.len(), 1);
+        assert_eq!(intents[0]["kind"], "cancel");
+        assert_eq!(end.body["result"]["outcome"], "unknown");
+        lab.reopen();
+        let state = lab.state();
+        assert_eq!(state.invocations.len(), 1);
+        let cancel = state
+            .records
+            .iter()
+            .find(|r| r["type"] == "task-continuation" && r["data"]["action"] == "cancel")
+            .unwrap();
+        assert_eq!(cancel["data"]["requester"], who.client());
+        assert_eq!(cancel["data"]["client"]["id"], other.client());
+        assert_eq!(state.invocations[0]["client_task"]["generation"], 1);
+        assert_eq!(state.invocations[0]["client_task"]["owner"], other.client());
+        assert_eq!(state.invocations[0]["client"]["id"], who.client());
+        assert_eq!(
+            lab.writer()
+                .task(ctx, &who, get, None, now(), None)
+                .unwrap()
+                .body,
+            end.body
+        );
+    });
+}
+
+#[test]
+fn lookup_hides_foreign_and_ambiguous_and_checks_original_grant() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        let id = start_task(&mut w, ctx, &who);
+        let saved = json!({"correlation":"lost"});
+        let mut s = (*lab.state()).clone();
+        let lookup = |s: &State, v: &Value| task::lookup(s, ctx, &who, v, now());
+        let hidden = lookup(&s, &json!({"correlation":"absent"})).unwrap_err();
+        assert!(hidden.starts_with("IFC-016"));
+        for v in [
+            json!({}),
+            json!({"target":"worker"}),
+            json!({"correlation":""}),
+            json!({"correlation":"lost","taskId":id}),
+        ] {
+            assert!(lookup(&s, &v).unwrap_err().starts_with("IFC-080"));
+        }
+        s.invocations[0]["sender"] = json!("other");
+        assert_eq!(lookup(&s, &saved).unwrap_err(), hidden);
+        s.invocations[0]["sender"] = json!(ROOT);
+        s.invocations.push(s.invocations[0].clone());
+        assert_eq!(lookup(&s, &saved).unwrap_err(), hidden);
+        s.invocations.pop();
+        let p = s.objects.iter_mut().find(|o| o["id"] == "work").unwrap();
+        let mut replacement = p.clone();
+        p["open"] = json!(false);
+        replacement["id"] = json!("different");
+        s.objects.push(replacement);
+        assert!(lookup(&s, &saved).unwrap_err().starts_with("ACC-001"));
+    })
+}
+
+#[test]
+fn opening_an_indefinite_grant_records_its_signer_and_both_endpoints() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        enroll(&mut w, &who, "software", false);
+        w.update(|s| {
+            let mut p = s
+                .objects
+                .iter()
+                .find(|o| o["id"] == MANAGEMENT)
+                .unwrap()
+                .clone();
+            p["id"] = json!("report");
+            p["name"] = json!("report");
+            p["local_name"] = json!("report");
+            p["operations"] = json!([format!("{}#list.v1", ctx.core_package)]);
+            p["open"] = json!(false);
+            p["state"] = json!("registered");
+            s.objects.push(p);
+            Ok(())
+        })
+        .unwrap();
+        let op = Operation {
+            route: "access".into(),
+            operation: "open.v1".into(),
+            inputs: json!({"conduit":"report"}),
+        };
+        let req = || request(ctx, &who, &op);
+        let refused = w.invoke(req(), None, None, now(), None).unwrap();
+        assert_eq!(
+            refused["structuredContent"]["diagnostics"][0]["ruleId"], "CNF-001",
+            "{refused}"
+        );
+        let issue = w.ask(req(), now()).unwrap();
+        let key = key_id(&w, "software");
+        w.answer(
+            ctx,
+            &who,
+            answer(&issue, &key, "software", "approve"),
+            now(),
+        )
+        .unwrap();
+        w.update(|s| {
+            s.objects.iter_mut().find(|o| o["id"] == ROOT).unwrap()["revision"] = json!("changed");
+            Ok(())
+        })
+        .unwrap();
+        let denied = w.invoke(req(), proof(&issue), None, now(), None).unwrap();
+        assert_eq!(dispatch::meta(&denied, ctx, "reason"), "refused");
+        let next = now() + Duration::seconds(60);
+        let issue = w.ask(req(), next).unwrap();
+        w.answer(ctx, &who, answer(&issue, &key, "software", "approve"), next)
+            .unwrap();
+        let ok = w.invoke(req(), proof(&issue), None, next, None).unwrap();
+        assert_eq!(dispatch::meta(&ok, ctx, "outcome"), "succeeded", "{ok}");
+        let state = lab.state();
+        let a = state.trust.active().unwrap();
+        let approval = &a.approvals[issue["challenge"]["challengeId"].as_str().unwrap()];
+        assert_eq!(approval.signer, key);
+        assert_eq!(approval.grants["report"], timestamp(next));
+        assert!(
+            state
+                .objects
+                .iter()
+                .any(|o| o["id"] == "report" && o["open"] == true)
+        );
+    })
+}

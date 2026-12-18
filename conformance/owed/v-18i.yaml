@@ -11,6 +11,16 @@
       "reason": "Test the dedicated Interface, sole client, extra-client conflict, attribution, freeze, no implicit grant, and rejection of a short or mismatched trust comparison. Carry independent trusted comparisons and decisions, no administrative forwarding and unpair under live grants to the peer runtime build when assigned. V-06p specifies pairing only."
     },
     {
+      "id": "CLT-009",
+      "kind": "unbuilt",
+      "reason": "Test the steward and unrelated Interface against the management grant. Race self-exit and key revocation with transfer and cross-Interface compromise. Require both grants for combined exit."
+    },
+    {
+      "id": "CNF-005",
+      "kind": "unbuilt",
+      "reason": "Test the steward and unrelated Interface against the management grant. Race self-exit and key revocation with transfer and cross-Interface compromise. Require both grants for combined exit."
+    },
+    {
       "id": "CNF-006",
       "kind": "unbuilt",
       "reason": "Compare rotation with compromise at and before the reported instant. Pause in-window approvals, including key enrollments and client admissions. Reject signing and client authentication under those approvals pending root review. Close only grants created under them in that window except founding grants. Check earlier grants and notices. Reject a steward's approval and changed terms. Only root may freshly approve identical paused terms. Prove closed grants stay closed and founding grants survive first-key compromise with review during recovery. List every enrollment, admission, steward change, transfer and code renewal signed by that key since suspectedSince for root or the affected Interface's steward. Compare earlier changes and another signer. Compare the authorized list-confirmers.v1 review after compromise with a routine revocation. Pause a client admission that opened no grant. With both grant lists empty, require approvalId and revision together in pausedApprovals. Reject a stale revision and use the returned pair unchanged in resume-approval.v1 with root's fresh signature on the same terms. Keep closed grants closed. Require the fresh approvalId linked to the paused one. Before Network require enforcementPending false on each closed grant. Disclose no Machine identities."

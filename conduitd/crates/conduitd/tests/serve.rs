@@ -61,7 +61,7 @@ fn start_server(store: &Path, port: u16) -> Server {
         });
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"ready":{"url":format!("http://127.0.0.1:{port}/mcp"),"store":store.canonicalize().unwrap()}})
+        conduitd_support::ready(store, &format!("http://127.0.0.1:{port}/mcp"))
     );
     server
 }
@@ -130,7 +130,8 @@ fn stop_server(server: &mut Server, store: &Path, groups: &[i32]) {
             .iter()
             .all(|i| i["state"] != "in-progress")
     );
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+        .env("CONDUIT_CONFIG_DIR", store.parent().unwrap().join("config"))
         .args(["inspect", "--store"])
         .arg(store)
         .output()
@@ -165,7 +166,7 @@ fn stop_server(server: &mut Server, store: &Path, groups: &[i32]) {
 
 #[test]
 fn submit_refuses_relative_values_before_sending_registration() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -217,7 +218,8 @@ fn submit_refuses_relative_values_before_sending_registration() {
             serde_json::to_vec(&doc).unwrap(),
         )
         .unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+            .env("CONDUIT_CONFIG_DIR", store.parent().unwrap().join("config"))
             .args(["submit", "--store"])
             .arg(&store)
             .arg(&project)
@@ -271,7 +273,7 @@ fn submit_refuses_relative_values_before_sending_registration() {
 
 #[test]
 fn author_commands_require_serve_and_make_recorded_requests() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -314,7 +316,7 @@ fn author_commands_require_serve_and_make_recorded_requests() {
         ("retire", vec!["Pool/new-pool"]),
         ("unregister", vec!["Pool/change-pool"]),
     ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
             .env("CONDUIT_CONFIG_DIR", temp.path().join("config"))
             .arg(verb)
             .arg("--store")
@@ -356,7 +358,8 @@ fn author_commands_require_serve_and_make_recorded_requests() {
         &[project.to_str().unwrap(), "Pool/change-pool"],
     );
     assert_ne!(replaced["structuredContent"]["revision"], prior);
-    let conflict = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let conflict = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+        .env("CONDUIT_CONFIG_DIR", store.parent().unwrap().join("config"))
         .args([
             "unregister",
             "--store",
@@ -406,7 +409,7 @@ fn records_store(store: &Path) -> (u16, String) {
 
 #[test]
 fn call_reads_arguments_from_a_file_or_stdin() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let (port, _) = records_store(&store);
     let mut server = start_server(&store, port);
@@ -432,7 +435,8 @@ fn call_reads_arguments_from_a_file_or_stdin() {
         root
     );
     let call_stdin = |input: &str| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+            .env("CONDUIT_CONFIG_DIR", store.parent().unwrap().join("config"))
             .args(["call", "--store"])
             .arg(&store)
             .args([tool, "--arguments-file", "-"])
@@ -570,7 +574,7 @@ fn serve_failed_setups(parent: &Path, store: &Path) -> Server {
 #[test]
 #[should_panic(expected = "server exited before printing its ready line")]
 fn failed_setups_fixture_forced_cause() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = other.local_addr().unwrap().port();
@@ -581,7 +585,7 @@ fn failed_setups_fixture_forced_cause() {
 
 #[test]
 fn pending_agent_lists_that_agents_actions_alone() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let mut server = serve_failed_setups(temp.path(), &store);
     let full = cli_output(&store, "pending", &[]);
@@ -650,7 +654,7 @@ fn pending_agent_lists_that_agents_actions_alone() {
 
 #[test]
 fn inspect_setup_prints_one_line_per_object() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let mut server = serve_failed_setups(temp.path(), &store);
     for (tool, kind, name) in [
@@ -752,7 +756,7 @@ fn inspect_setup_prints_one_line_per_object() {
 
 #[test]
 fn serve_prints_one_ready_line_once_it_answers() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let (port, address) = records_store(&store);
     let mut server = spawn_server(&store, Stdio::piped());
@@ -773,7 +777,7 @@ fn serve_prints_one_ready_line_once_it_answers() {
     assert!(line.ends_with('\n'));
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"ready":{"url":address,"store":store.canonicalize().unwrap()}})
+        conduitd_support::ready(&store, &address)
     );
     let tools = cli_output(&store, "tools", &[]);
     let stderr = String::from_utf8_lossy(&tools.stderr);
@@ -829,12 +833,14 @@ fn complete_records(store: &Path) -> Vec<u8> {
     output.stdout
 }
 
-// OPS-037 adds its two records; every pre-stop export byte and gap stays intact.
+// The export itself follows the cut. OPS-037 then adds both stop records.
 fn assert_stop_records_appended(before: &[u8], after: &[u8]) {
     assert!(after.starts_with(before), "pre-stop export changed");
     let appended = record_lines(&after[before.len()..]);
-    assert_eq!(appended.len(), 2);
-    for record in &appended {
+    assert_eq!(appended.len(), 3);
+    assert_eq!(appended[0]["type"], "export");
+    let appended = &appended[1..];
+    for record in appended {
         assert_eq!(record["type"], "controller-stop");
         assert!(record["data"].get("caller").is_none());
     }
@@ -847,7 +853,7 @@ fn assert_stop_records_appended(before: &[u8], after: &[u8]) {
 
 #[test]
 fn records_while_serving_match_records_after_stop() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let (port, _) = records_store(&store);
     let mut server = start_server(&store, port);
@@ -903,7 +909,7 @@ fn records_while_serving_match_records_after_stop() {
 
 #[test]
 fn records_while_serving_report_a_gap_as_after_stop() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let (port, _) = records_store(&store);
     let mut server = start_server(&store, port);
@@ -930,14 +936,15 @@ fn records_while_serving_report_a_gap_as_after_stop() {
 async fn records_route_answers_root_alone() {
     use reqwest::{Method, StatusCode};
 
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let (port, _) = records_store(&store);
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let shell = Shell::open(
+    let shell = Shell::open_with_role(
         &store,
         boundary::context(&repo).unwrap(),
         Config::for_store(&store).unwrap(),
+        Some(&temp.path().join("config")),
     )
     .unwrap();
     let snapshot = shell.state().unwrap();
@@ -951,13 +958,13 @@ async fn records_route_answers_root_alone() {
             .unwrap()
     };
     let pool = id("Pool", "core");
-    shell.issue_client_token(pool).unwrap();
+    assert!(shell.issue_client_token(id("Interface", "root")).is_err());
+    let pool_token = conduitd::client_api::fixture::instance(&shell, pool).unwrap();
+    assert!(!store.join("client-tokens").exists());
     drop(shell);
 
     let _server = start_server(&store, port);
-    let token = |subject| fs::read_to_string(store.join("client-tokens").join(subject)).unwrap();
-    let root_token = token(id("Interface", "root"));
-    let pool_token = token(pool);
+    let root_token = "retired-root-helper".to_owned();
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let url = format!("http://127.0.0.1:{port}/records");
     let record_count = || state(&store)["records"].as_array().unwrap().len();
@@ -968,12 +975,22 @@ async fn records_route_answers_root_alone() {
         .send()
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::OK, "GET /records with root");
-    let reply: Value = response.json().await.unwrap();
-    let records = record_lines(&complete_records(&store));
-    assert!(!records.is_empty());
-    assert!(reply == json!({"records":records,"gaps":[],"complete":true}));
-
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(record_count(), before);
+    let cut = state(&store)["records"].clone();
+    let reply = conduitd_support::command(&store, "records", &[])
+        .output()
+        .unwrap();
+    assert!(reply.status.success());
+    assert!(!reply.stdout.is_empty());
+    assert_eq!(json!(record_lines(&reply.stdout)), cut);
+    assert_eq!(record_count(), before + 1);
+    let next = state(&store)["records"].clone();
+    assert_eq!(next[before]["type"], "export");
+    assert_eq!(json!(record_lines(&complete_records(&store))), next);
+    let mut expected = before + 2;
+    assert_eq!(record_count(), expected);
+    assert_eq!(state(&store)["records"][before + 1]["type"], "export");
     for (method, token, origin, status) in [
         (Method::GET, None, None, StatusCode::UNAUTHORIZED),
         (
@@ -992,19 +1009,19 @@ async fn records_route_answers_root_alone() {
             Method::POST,
             Some(root_token.as_str()),
             None,
-            StatusCode::METHOD_NOT_ALLOWED,
+            StatusCode::UNAUTHORIZED,
         ),
         (
             Method::HEAD,
             Some(root_token.as_str()),
             None,
-            StatusCode::METHOD_NOT_ALLOWED,
+            StatusCode::UNAUTHORIZED,
         ),
         (
             Method::GET,
             Some(pool_token.as_str()),
             None,
-            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
         ),
     ] {
         let mut request = client.request(method.clone(), &url);
@@ -1017,13 +1034,23 @@ async fn records_route_answers_root_alone() {
         let response = request.send().await.unwrap();
         assert_eq!(response.status(), status, "{method} /records");
         assert!(!response.text().await.unwrap().contains("\"records\""));
+        // IFC-036 records a fallback 404 for the established Pool.
+        // No request may open the old records endpoint.
+        if status == StatusCode::NOT_FOUND {
+            expected += 2;
+            let rows = state(&store);
+            assert_eq!(rows["records"][expected - 2]["type"], "access-decision");
+            assert_eq!(rows["records"][expected - 2]["data"]["dispatched"], false);
+            assert_eq!(rows["records"][expected - 1]["type"], "request-ended");
+            assert_eq!(rows["records"][expected - 1]["data"]["ruleId"], "OPS-023");
+        }
+        assert_eq!(record_count(), expected, "{method} /records");
     }
-    assert_eq!(record_count(), before);
 }
 
 #[test]
 fn records_fallback_uses_serving_snapshot_when_disk_is_unreadable() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     // File only: give the CLI a damaged view of the active store.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1040,15 +1067,17 @@ fn records_fallback_uses_serving_snapshot_when_disk_is_unreadable() {
     let mut server = start_server(&store, port);
     let expected = complete_records(&store);
     assert!(!expected.is_empty());
+    let cut = state(&store)["records"].clone();
+    assert_eq!(cut.as_array().unwrap().last().unwrap()["type"], "export");
     // Share the live lease and endpoint. Only the client sees corrupt bytes, so the server
     // can still verify every commit against its real file, including the export itself.
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, symlink};
-    let client = temp.path().join("unreadable");
+    let client = temp.path().join("bad");
     fs::DirBuilder::new().mode(0o700).create(&client).unwrap();
-    for name in ["writer.lock", "controller-url.json", "root-client-id"] {
+    for name in ["writer.lock", "controller-url.json", "fixture.json"] {
         fs::hard_link(store.join(name), client.join(name)).unwrap();
     }
-    symlink(store.join("client-tokens"), client.join("client-tokens")).unwrap();
+    symlink(store.join("client.sock"), client.join("client.sock")).unwrap();
     fs::OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -1058,17 +1087,18 @@ fn records_fallback_uses_serving_snapshot_when_disk_is_unreadable() {
         .write_all(b"invalid JSON")
         .unwrap();
     assert!(
-        complete_records(&client) == expected,
+        json!(record_lines(&complete_records(&client))) == cut,
         "live export differs from the serving snapshot"
     );
-    // Simulate a serving build that has not published the root ID.
-    fs::remove_file(client.join("root-client-id")).unwrap();
+    // The private endpoint without the admitted fixture reference is insufficient.
+    fs::remove_file(client.join("fixture.json")).unwrap();
     let output = cli_output(&client, "records", &[]);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
-    assert_eq!(
-        String::from_utf8(output.stderr).unwrap(),
-        "conduit records: root client identity is unavailable. Restart conduitd run with this build.\n"
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("fixture reference is unavailable")
     );
     terminate_server(&mut server);
 }
@@ -1084,14 +1114,14 @@ fn records_fallback_names_address_when_root_token_is_unavailable() {
 }
 
 fn assert_records_names_unanswered_address(remove_token: bool) {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
     socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let address = format!("http://{}/mcp", socket.local_addr().unwrap());
     cli(&store, "init", &["--url", &address]);
     if remove_token {
-        fs::remove_dir_all(store.join("client-tokens")).unwrap();
+        fs::remove_file(store.join("fixture.json")).unwrap();
     }
     let lease = fs::OpenOptions::new()
         .read(true)
@@ -1104,7 +1134,8 @@ fn assert_records_names_unanswered_address(remove_token: bool) {
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     assert!(
-        stderr.contains(&address) && stderr.contains("conduitd run does not answer"),
+        stderr.contains(store.join("client.sock").to_str().unwrap())
+            && stderr.contains("conduitd run does not answer"),
         "{}",
         stderr.lines().next().unwrap_or("")
     );
@@ -1113,7 +1144,7 @@ fn assert_records_names_unanswered_address(remove_token: bool) {
 
 #[test]
 fn pending_and_answer_list_and_dismiss_a_failed_setup() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let run = |verb: &str, args: &[&str]| {
         conduitd_support::command(&store, verb, args)
@@ -1243,28 +1274,43 @@ fn pending_and_answer_list_and_dismiss_a_failed_setup() {
             "answer {answer:?}\n{stderr}\n{stdout}"
         );
         assert!(
-            result[0]["content"][0]["text"]
+            result[0]["structuredContent"]["diagnostics"][0]["message"]["text"]
                 .as_str()
                 .is_some_and(|text| text.contains("reports invalid under PND-009")),
             "answer {answer:?}\n{stderr}\n{stdout}"
         );
         let current = state(&store);
-        let sent: Vec<_> = current["records"]
+        // The fixture requests a preview before trying the operation.
+        // Both refusals are recorded. Only the second is a tool request.
+        let decisions: Vec<_> = current["records"]
             .as_array()
-            .unwrap_or_else(|| panic!("records are missing\n{stderr}\n{stdout}"))
+            .unwrap_or_else(|| panic!("records are missing\n{stderr}"))
             .iter()
             .skip(before)
             .filter(|record| {
                 record["type"] == "access-decision"
                     && record["data"]["tool"] != "management.list.v1"
             })
-            .map(|record| &record["data"]["tool"])
+            .map(|record| &record["data"])
             .collect();
-        assert_eq!(
-            sent,
-            [&json!("workspace.answer.v1")],
-            "answer {answer:?}\n{stderr}\n{stdout}"
-        );
+        assert_eq!(decisions.len(), 2, "answer {answer:?}\n{stderr}\n{stdout}");
+        assert_eq!(decisions[0]["exchange"], "challenge");
+        assert_eq!(decisions[0]["decision"], "deny");
+        assert_eq!(decisions[0]["dispatched"], false);
+        assert!(decisions[0].get("tool").is_none());
+        assert_eq!(decisions[1]["tool"], "workspace.answer.v1");
+        // The call has access. Preflight reports the invalid answer at
+        // request end, after the access check and before dispatch.
+        let records = &current["records"].as_array().unwrap()[before..];
+        assert!(records.iter().any(|r| {
+            r["type"] == "request-ended"
+                && r["data"]["reason"] == "invalid"
+                && r["data"]["ruleId"] == "PND-009"
+        }));
+        assert!(!records.iter().any(|r| {
+            r["type"] == "invocation-dispatched"
+                && r["data"]["operation"] == format!("{core}#answer.v1")
+        }));
     }
 
     let output = run("answer", &[id, "dismissed"]);

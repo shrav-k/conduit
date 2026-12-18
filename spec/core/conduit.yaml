@@ -220,8 +220,6 @@ exports:
 
 implementations:
   controller:
-    # Old build's temporary subset of IFC-064. V-18a replaces this list with its
-    # controller change. Keep existing entries. Append missing operations in IFC-064 row order.
     implements:
       - github.com/shrav-k/conduit/core#register.v1
       - github.com/shrav-k/conduit/core#replace.v1
@@ -247,3 +245,17 @@ implementations:
       - github.com/shrav-k/conduit/core#answer.v1
       - github.com/shrav-k/conduit/core#sign-in.v1
       - github.com/shrav-k/conduit/core#store-size.v1
+      - github.com/shrav-k/conduit/core#freeze-client.v1
+      - github.com/shrav-k/conduit/core#unfreeze-client.v1
+      - github.com/shrav-k/conduit/core#freeze-interface.v1
+      - github.com/shrav-k/conduit/core#list-clients.v1
+      - github.com/shrav-k/conduit/core#change-steward.v1
+      - github.com/shrav-k/conduit/core#enroll-confirmer.v1
+      - github.com/shrav-k/conduit/core#list-confirmers.v1
+      - github.com/shrav-k/conduit/core#revoke-confirmer.v1
+      - github.com/shrav-k/conduit/core#renew-codes.v1
+      - github.com/shrav-k/conduit/core#transfer-root.v1
+      - github.com/shrav-k/conduit/core#resume-approval.v1
+      - github.com/shrav-k/conduit/core#invite-client.v1
+      - github.com/shrav-k/conduit/core#admit-machine.v1
+      - github.com/shrav-k/conduit/core#refuse-machine.v1

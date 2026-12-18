@@ -4,6 +4,52 @@ use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
+// These regression tests cover storage, fault recovery and subscription
+// cleanup in stores created with the retired helper contract. Pin that
+// contract in the test's in-memory catalog only. The active installation
+// tests and the portable old-input refusals use the shipping catalog.
+pub(super) fn use_previous_catalog(context: &mut Context) {
+    let contracts = &mut context
+        .core_environment
+        .scopes
+        .get_mut("core")
+        .unwrap()
+        .contracts;
+    for doc in &mut context.builtin.as_mut().unwrap().documents {
+        if doc["kind"] != "Operation" {
+            continue;
+        }
+        let name = doc["metadata"]["name"].as_str().unwrap().to_owned();
+        let spec = &mut doc["spec"];
+        match name.as_str() {
+            "admit-client.v1" | "remove-client.v1" => {
+                spec["reservedToRoot"] = json!(true);
+                let input = &mut spec["inputSchema"];
+                input["properties"]
+                    .as_object_mut()
+                    .unwrap()
+                    .retain(|k, _| matches!(k.as_str(), "interface" | "name"));
+                input["required"] = json!(["interface", "name"]);
+                if name == "admit-client.v1" {
+                    spec["outputSchema"]["properties"]["file"] = json!({"type":"string"});
+                    spec["outputSchema"]["required"] = json!(["client", "file"]);
+                }
+            }
+            "inspect.v1" => {
+                let clients = spec
+                    .pointer_mut("/outputSchema/properties/status/properties/clients")
+                    .unwrap();
+                clients["items"] = json!({"type":"object","properties":{
+                    "id":{"$ref":format!("{}#id.v1",context.core_package)},
+                    "name":{"$ref":format!("{}#name.v1",context.core_package)}
+                },"required":["id","name"],"additionalProperties":false});
+            }
+            _ => continue,
+        }
+        contracts.insert(name, doc.clone());
+    }
+}
+
 fn established(path: &Path) -> Shell {
     fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -12,7 +58,9 @@ fn established(path: &Path) -> Shell {
         controller_url: format!("http://{}/mcp", listener.local_addr().unwrap()),
         ..Config::default()
     };
-    let shell = Shell::open(path, boundary::context(&repository).unwrap(), config).unwrap();
+    let mut context = boundary::context(&repository).unwrap();
+    use_previous_catalog(&mut context);
+    let shell = Shell::open(path, context, config).unwrap();
     shell.submit(json!({"kind":"first-start","machine":{"hostname":"client-tests.example","labels":{"kubernetes.io/hostname":"client-tests.example","kubernetes.io/os":"linux","kubernetes.io/arch":"amd64"},"state":"reachable"}}), &MissingExecutor).unwrap();
     shell
 }

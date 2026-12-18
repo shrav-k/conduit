@@ -1,0 +1,8 @@
+{
+  "cases": [
+    {
+      "id": "assignments-dispatch",
+      "reason": "Step 3 admits the dispatching client with only interface and name. V-18a's admit-client.v1 also requires deviceKind, publicKey and join (CLT-001, CLT-010), so the controller answers invalid under OPS-033, and the portable runner cannot produce a pending join or its possession proof. Meanwhile tests::assignment_tests and client_api::tests::socket::assignment check these promises in Rust. V-18a-r makes this case pass by founding the client in the portable runner with a synthetic device key and a signed join the controller verifies, then removes this entry."
+    }
+  ]
+}

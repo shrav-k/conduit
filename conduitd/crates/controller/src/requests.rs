@@ -77,6 +77,23 @@ pub fn decodes_as_tool_result(result: &mut Value) -> bool {
     typed
 }
 
+/// OPS-008. Every transport looks up the same invocation, including requests
+/// from another active client of the original Interface.
+pub fn invocation_index(
+    state: &State,
+    sender: &Value,
+    caller: &Value,
+    target: &Value,
+    key: &str,
+) -> Option<usize> {
+    state.invocations.iter().position(|i| {
+        i["key"] == key
+            && i["sender"] == *sender
+            && i["caller"] == *caller
+            && i["target"] == *target
+    })
+}
+
 fn mark(c: &Context, key: &str) -> String {
     format!("{}{key}", c.meta_prefix)
 }
@@ -1408,6 +1425,57 @@ pub(crate) fn advertised_extension(c: &Context) -> Completion {
     }
 }
 
+/// Private effects use the same record allocator and source ordering.
+pub fn private_event(
+    state: &mut State,
+    ctx: &Context,
+    evidence: &Evidence,
+    invocation: &Value,
+    event: &str,
+) -> Result<()> {
+    let mut a = Allocation {
+        evidence,
+        cursor: 0,
+    };
+    let mut data = json!({"invocation":invocation["id"],"operation":invocation["operation"],
+        "caller":invocation["caller"],"client":invocation["client"],"target":invocation["target"],
+        "attempt":invocation["attempt"]});
+    crate::confirmation::attach_record(&mut data, invocation);
+    if event == "invocation-dispatched" {
+        data["dispatched"] = json!(true);
+        a.record(state, ctx, "access-decision", data.clone())?;
+    }
+    if event == "invocation-ended" {
+        if let Some(rule) = invocation.get("ruleId") {
+            data["ruleId"] = rule.clone();
+        }
+        data["outcome"] = invocation["state"].clone();
+    }
+    a.record(state, ctx, event, data.clone())?;
+    if event == "invocation-ended" {
+        a.record(state, ctx, "request-ended", data)?;
+    }
+    Ok(())
+}
+
+/// The caller passes a committed private dispatch. Its arguments are
+/// intentionally empty on disk, including for replacement.
+pub fn private_intent(v: &Value, c: &Context) -> Result<Value> {
+    if v["private_exchange"] != true
+        || v["state"] != "in-progress"
+        || !["get-secret.v1", "set-secret.v1"]
+            .iter()
+            .any(|op| v["operation"] == c.qualified(op))
+    {
+        return Err("SEC-007: no authorized private dispatch".into());
+    }
+    let mut intent = dispatch_intent(v, false, c);
+    if let Some(meta) = intent["call"]["params"]["_meta"].as_object_mut() {
+        meta.remove(&mark(c, "conduit"));
+    }
+    Ok(intent)
+}
+
 pub(crate) fn dispatch_intent(v: &Value, url_elicitation: bool, c: &Context) -> Value {
     let implementation = &v["implementation"];
     let item = &implementation["item"];
@@ -1503,12 +1571,13 @@ pub(crate) fn invoke_archive(
     key: Option<String>,
     archive: Option<crate::archives::ArchiveInput>,
     c: &Context,
+    review: Option<crate::confirmation::Review<'_>>,
 ) -> Result<()> {
     let mut a = Allocation {
         evidence,
         cursor: 0,
     };
-    invoke_inner(t, &mut a, request, key, c, None, archive)
+    invoke_inner(t, &mut a, request, key, c, None, archive, review)
 }
 
 pub(crate) fn invoke_part(
@@ -1519,7 +1588,7 @@ pub(crate) fn invoke_part(
     c: &Context,
     parent: Option<&Value>,
 ) -> Result<()> {
-    invoke_inner(t, a, request, key, c, parent, None)
+    invoke_inner(t, a, request, key, c, parent, None, None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1670,6 +1739,7 @@ fn invoke_inner(
     c: &Context,
     parent: Option<&Value>,
     archive: Option<crate::archives::ArchiveInput>,
+    review: Option<crate::confirmation::Review<'_>>,
 ) -> Result<()> {
     if !request.readable && key.as_ref().is_some_and(String::is_empty) {
         return Err("empty idempotency key at boundary".into());
@@ -1701,6 +1771,15 @@ fn invoke_inner(
         true,
         key.as_deref(),
     )?;
+    if v.reason.is_none()
+        && matches!(t.state.trust, crate::authority::Trust::Active(_))
+        && let Some(path) = access::object_by_id(&t.state, &v.route["conduit"])
+        && !access::unexpired(path, &a.evidence.time)
+    {
+        v.reason = Some("refused");
+        v.rules = vec!["ACC-001"];
+        v.route = Value::Null;
+    }
     let mut route = v.route;
     let explanation = if v.reason == Some("refused") {
         crate::explain::access_route(&t.state, request, c)
@@ -1758,12 +1837,13 @@ fn invoke_inner(
     // ACC-037 forbids a repeat or grant lookup before access is established.
     let (existing, assignment) = if v.reason.is_none() {
         let existing = key.as_ref().and_then(|key| {
-            t.state.invocations.iter().position(|i| {
-                i["key"] == *key
-                    && i["sender"] == route["consumer"]
-                    && i["caller"] == route["caller"]
-                    && i["target"] == route["target"]
-            })
+            invocation_index(
+                &t.state,
+                &route["consumer"],
+                &route["caller"],
+                &route["target"],
+                key,
+            )
         });
         let path = access::object_by_id(&t.state, &route["conduit"]);
         let assignment = path
@@ -2016,8 +2096,9 @@ fn invoke_inner(
     // OPS-023: an unsupported answer is invalid even if the key conflicts.
     // Defer PND-003 conflict so a matching repeat can return its retained outcome.
     let answer = op == c.qualified("answer.v1");
+    let mut values = Vec::new();
     let answer_conflict = if answer {
-        match crate::records::preflight(&t.state, &route, c, a)? {
+        match crate::records::preflight(&t.state, &route, c, a, &mut values)? {
             Some(rejection) if rejection.reason == "invalid" => {
                 return reject_preflight(t, a, c, &route, rejection);
             }
@@ -2125,7 +2206,7 @@ fn invoke_inner(
         let rejection = if answer {
             answer_conflict
         } else {
-            crate::records::preflight(&t.state, &route, c, a)?
+            crate::records::preflight(&t.state, &route, c, a, &mut values)?
         };
         if let Some(rejection) = rejection {
             return reject_preflight(t, a, c, &route, rejection);
@@ -2213,6 +2294,150 @@ fn invoke_inner(
     {
         return reject(t, a, c, &route, reason, rule, None, None);
     }
+    // Validate installation evidence before asking for a signature. The
+    // trial is private until the same transition spends the approval.
+    let installation = if op == c.qualified("install.v1") {
+        let args = &route["arguments"];
+        let fetch = args["fetch"].as_str().and_then(|s| url::Url::parse(s).ok());
+        let installed = packages::catalog_entries(&t.state, t.state.preinstalled_snapshots.clone())
+            .iter()
+            .any(|p| {
+                p.address == args["address"]
+                    && packages::version_equal(&p.version, args["version"].as_str().unwrap_or(""))
+            });
+        if args.get("fetch").is_some()
+            && fetch
+                .as_ref()
+                .is_none_or(|u| !u.username().is_empty() || u.password().is_some())
+            || !installed
+                && fetch
+                    .as_ref()
+                    .is_none_or(|u| u.scheme() != "file" || u.to_file_path().is_err())
+        {
+            reject(t, a, c, &route, "invalid", "PKG-023", None, None)?;
+            return Ok(());
+        }
+        let input = archive.unwrap_or(crate::archives::ArchiveInput {
+            name: args["fetch"].as_str().unwrap_or("install.v1").into(),
+            address: args["address"].as_str().unwrap().into(),
+            version: args["version"].as_str().unwrap().into(),
+            digest: args["digest"].as_str().unwrap().into(),
+            directory: None,
+            completion: crate::archives::FetchCompletion::Unavailable,
+        });
+        if input.address != args["address"]
+            || input.version != args["version"]
+            || input.digest != args["digest"]
+        {
+            return Err("installation evidence does not match the request".into());
+        }
+        // DL6: borrow the installed archives during validation. The trial owns
+        // only a newly admitted package, so no existing file contents are copied.
+        let mut trial = Transition {
+            state: State {
+                objects: t.state.objects.clone(),
+                ..State::default()
+            },
+            decisions: t.decisions.clone(),
+            records: vec![],
+            external_intents: vec![],
+            reply: Value::Null,
+            request_replies: vec![],
+            input_required: vec![],
+            validated_reason: None,
+        };
+        let rejection = crate::archives::install(
+            &mut trial,
+            input,
+            crate::archives::InstallSource::Trial {
+                state: &t.state,
+                confirmed: args["confirmClientIds"]
+                    .as_array()
+                    .map_or(&[], Vec::as_slice),
+            },
+            c.builtin.clone().ok_or("missing built-in project")?,
+            c,
+        )?;
+        if let Some(rejection) = rejection {
+            t.decisions
+                .extend(trial.decisions.into_iter().skip(t.decisions.len()));
+            // These generic archive reasons must name the invoking tool. Specific
+            // archive and loader faults retain their original diagnostics.
+            let diagnostics =
+                if matches!(rejection.rule.as_str(), "PKG-024" | "PKG-025" | "PKG-029") {
+                    None
+                } else {
+                    Some(trial.reply["diagnostics"].clone())
+                };
+            reject_diagnostics(
+                t,
+                a,
+                c,
+                &route,
+                rejection.reason,
+                &rejection.rule,
+                None,
+                None,
+                diagnostics,
+            )?;
+            return Ok(());
+        }
+        Some(trial)
+    } else {
+        None
+    };
+    let destructive = if let Some(trial) = &installation {
+        let args = &route["arguments"];
+        let package = trial
+            .state
+            .installed_packages
+            .iter()
+            .chain(&t.state.installed_packages)
+            .map(|p| &p.package)
+            .chain(&t.state.preinstalled_snapshots)
+            .find(|p| {
+                p.address == args["address"]
+                    && p.digest == args["digest"]
+                    && packages::version_equal(
+                        &p.version,
+                        args["version"].as_str().unwrap_or_default(),
+                    )
+            })
+            .ok_or("CTR-002: installed package has no snapshot")?;
+        packages::destructive_operations(&package.project)
+    } else {
+        Vec::new()
+    };
+    // A retained completion consumes nothing. Every new dispatch, including
+    // an onward call or retry, uses the current installed contract here.
+    let signed = if matches!(t.state.trust, crate::authority::Trust::Active(_))
+        && (op == c.qualified("admit-client.v1") || op == c.qualified("remove-client.v1"))
+    {
+        return reject(t, a, c, &route, "refused", "CNF-001", None, None);
+    } else if let Some(mut plan) = crate::confirmation::resolve(
+        &t.state,
+        c,
+        &route,
+        &contract,
+        key.as_deref(),
+        review.as_ref().map(|r| r.homes),
+        &values,
+    )? {
+        if installation.is_some() {
+            plan.terms["constraints"]["destructiveOperations"] = json!(destructive);
+        }
+        let proof = match review {
+            Some(r) if parent.is_none() => (r.verify)(&t.state, &plan)?,
+            _ => None,
+        };
+        let Some(proof) = proof.filter(|p| crate::confirmation::eligible(&t.state, &plan, p))
+        else {
+            return reject(t, a, c, &route, "refused", "CNF-001", None, None);
+        };
+        Some((plan, proof))
+    } else {
+        None
+    };
     if hold_before_dispatch(t, a, c, &target, &contract, &mut route, &access_record_id)? {
         return Ok(());
     }
@@ -2321,101 +2546,17 @@ fn invoke_inner(
             return Ok(());
         }
     }
-    let installation = if op == c.qualified("install.v1") {
-        let args = &route["arguments"];
-        let fetch = args["fetch"].as_str().and_then(|s| url::Url::parse(s).ok());
-        let installed = packages::catalog_entries(&t.state, t.state.preinstalled_snapshots.clone())
-            .iter()
-            .any(|p| {
-                p.address == args["address"]
-                    && packages::version_equal(&p.version, args["version"].as_str().unwrap_or(""))
-            });
-        if args.get("fetch").is_some()
-            && fetch
-                .as_ref()
-                .is_none_or(|u| !u.username().is_empty() || u.password().is_some())
-            || !installed
-                && fetch
-                    .as_ref()
-                    .is_none_or(|u| u.scheme() != "file" || u.to_file_path().is_err())
-        {
-            reject(t, a, c, &route, "invalid", "PKG-023", None, None)?;
-            return Ok(());
-        }
-        let input = archive.unwrap_or(crate::archives::ArchiveInput {
-            name: args["fetch"].as_str().unwrap_or("install.v1").into(),
-            address: args["address"].as_str().unwrap().into(),
-            version: args["version"].as_str().unwrap().into(),
-            digest: args["digest"].as_str().unwrap().into(),
-            directory: None,
-            completion: crate::archives::FetchCompletion::Unavailable,
-        });
-        if input.address != args["address"]
-            || input.version != args["version"]
-            || input.digest != args["digest"]
-        {
-            return Err("installation evidence does not match the request".into());
-        }
-        // DL6: borrow the installed archives during validation. The trial owns
-        // only a newly admitted package, so no existing file contents are copied.
-        let mut trial = Transition {
-            state: State {
-                objects: t.state.objects.clone(),
-                ..State::default()
-            },
-            decisions: t.decisions.clone(),
-            records: vec![],
-            external_intents: vec![],
-            reply: Value::Null,
-            request_replies: vec![],
-            input_required: vec![],
-            validated_reason: None,
-        };
-        let rejection = crate::archives::install(
-            &mut trial,
-            input,
-            crate::archives::InstallSource::Trial {
-                state: &t.state,
-                confirmed: args["confirmClientIds"]
-                    .as_array()
-                    .map_or(&[], Vec::as_slice),
-            },
-            c.builtin.clone().ok_or("missing built-in project")?,
-            c,
-        )?;
-        if let Some(rejection) = rejection {
-            t.decisions
-                .extend(trial.decisions.into_iter().skip(t.decisions.len()));
-            // These generic archive reasons must name the invoking tool. Specific
-            // archive and loader faults retain their original diagnostics.
-            let diagnostics =
-                if matches!(rejection.rule.as_str(), "PKG-024" | "PKG-025" | "PKG-029") {
-                    None
-                } else {
-                    Some(trial.reply["diagnostics"].clone())
-                };
-            reject_diagnostics(
-                t,
-                a,
-                c,
-                &route,
-                rejection.reason,
-                &rejection.rule,
-                None,
-                None,
-                diagnostics,
-            )?;
-            return Ok(());
-        }
-        Some(trial)
-    } else {
-        None
-    };
     let id = match &previous {
         Some(p) => p["id"].clone(),
         None => json!(a.next(&mut t.state)?),
     };
-    let implementation = target["resolved_implementations"][op].clone();
+    // These controller operations are offered through the management
+    // capabilities even when the target Type has no implementation slot.
+    // ACC-033 has already checked the operation, caller and target.
+    let mut implementation = target["resolved_implementations"][op].clone();
+    if implementation.is_null() && (answer || op == c.qualified("sign-in.v1")) {
+        implementation = json!({"source":"controller"});
+    }
     if implementation.is_null() {
         return Err("missing selected implementation".into());
     }
@@ -2439,6 +2580,11 @@ fn invoke_inner(
     if let Some(revision) = assignment {
         invocation["assignmentRevision"] = revision;
         invocation["assignmentTool"] = json!(request.tool);
+    }
+    if let Some((plan, proof)) = signed {
+        let record = crate::confirmation::spend(&mut t.state, &plan, proof, &id, &a.evidence.time)?;
+        invocation["approvalId"] = record["approvalId"].clone();
+        invocation["approvalRecord"] = record;
     }
     if let Some(client) = route.get("client").filter(|client| !client.is_null()) {
         invocation["client"] = client.clone();
@@ -2689,22 +2835,9 @@ fn invoke_inner(
         t.state
             .installed_packages
             .extend(trial.state.installed_packages);
-        let args = &route["arguments"];
-        let package = t
-            .state
-            .installed_packages
-            .iter()
-            .map(|p| &p.package)
-            .chain(&t.state.preinstalled_snapshots)
-            .find(|p| {
-                p.address == args["address"]
-                    && packages::version_equal(&p.version, args["version"].as_str().unwrap_or(""))
-                    && p.digest == args["digest"]
-            })
-            .ok_or("Installed package missing at the requested version and digest (CTR-002)")?;
         let installed = json!({
             "diagnostics":trial.reply["diagnostics"],
-            "destructiveOperations": packages::destructive_operations(&package.project)
+            "destructiveOperations": destructive
         });
         t.decisions.extend(trial.decisions);
         if trial.reply["changed"] != false {
@@ -2965,6 +3098,9 @@ fn link_access(t: &mut Transition, id: &Value, attempt: Option<&Value>) {
         .find(|r| r["type"] == "access-decision")
     {
         r["data"]["invocation"] = id.clone();
+        if let Some(v) = t.state.invocations.iter().rev().find(|v| v["id"] == *id) {
+            crate::confirmation::attach_record(&mut r["data"], v);
+        }
         if let Some(attempt) = attempt {
             r["data"]["attempt"] = attempt.clone();
         }
@@ -4280,6 +4416,16 @@ pub(crate) fn recover(t: &mut Transition, evidence: &Evidence, c: &Context) -> R
     while next < t.state.invocations.len() {
         let i = next;
         next += 1;
+        if t.state.invocations[i]["private_exchange"] == true
+            && t.state.invocations[i]["state"] == "in-progress"
+        {
+            let v = &mut t.state.invocations[i];
+            v["state"] = json!("unknown");
+            let data = json!({"invocation":v["id"],"target":v["target"],"operation":v["operation"],"client":v["client"],"caller":v["caller"],"ruleId":"IMP-007","outcome":"unknown"});
+            t.records
+                .push(a.record(&mut t.state, c, "invocation-ended", data)?);
+            continue;
+        }
         if crate::secrets::recover(t, &mut a, c, i)? {
             continue;
         }

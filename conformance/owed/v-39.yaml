@@ -1,9 +1,109 @@
 {
   "promises": [
     {
+      "id": "ACC-001",
+      "kind": "ahead-of-build",
+      "reason": "The portable runner cannot supply a fresh root signature for each private read or challenge an ordinary caller for the same Resource. Port the Rust checks in private_delivery_is_single_use_and_never_reaches_retained_output. V-18w verifies bound route identity on repeat. V-30f checks the sole Hook grant and same-session answer read, including same-name replacement. V-18w refuses every worker start outside the designated dispatch Interface’s own assignment, even on a fresh call."
+    },
+    {
+      "id": "ACC-033",
+      "kind": "ahead-of-build",
+      "reason": "The portable runner cannot compare a signed management request to its MCP route, including the client and key grants at first start. Port the Rust checks in every_published_operation_reaches_the_common_decision_or_excludes_mcp. V-30f checks each Fleet listing independently, the entire role route including login Pool, Hook inspection, strike and original answer read. V-30f allows describe-fleet.v1 alone on the live Fleet and refuses a different Fleet. Check scalar IDs for kind, current membership, scope and authority again at commit. Compare missing and hidden subjects without disclosure."
+    },
+    {
+      "id": "CLT-002",
+      "kind": "no-input",
+      "reason": "The portable runner cannot present a client request credential as a Resource or Agent launch value and compare with an ordinary secret. Port the Rust checks in the launch and secret delivery tests."
+    },
+    {
+      "id": "CLT-004",
+      "kind": "no-input",
+      "reason": "The portable runner cannot freeze an admitted client during a live request and inspect its status and last use after thaw or removal. Port the Rust checks in freeze_thaw_name_reuse_and_combined_exit_check_live_authority."
+    },
+    {
+      "id": "CLT-005",
+      "kind": "no-input",
+      "reason": "The portable runner cannot freeze an admitted client during a live request and inspect its status and last use after thaw or removal. Port the Rust checks in freeze_thaw_name_reuse_and_combined_exit_check_live_authority."
+    },
+    {
+      "id": "CLT-010",
+      "kind": "no-input",
+      "reason": "The portable runner cannot present a private invitation, compare a pending join and substitute a possession proof or an issuance signature at admission. Port the Rust checks in one_private_read_then_compare_and_sign_a_separate_admission."
+    },
+    {
+      "id": "CLT-012",
+      "kind": "no-input",
+      "reason": "The portable runner cannot present a private invitation, compare a pending join and substitute a possession proof or an issuance signature at admission. Port the Rust checks in one_private_read_then_compare_and_sign_a_separate_admission."
+    },
+    {
+      "id": "CNF-001",
+      "kind": "no-input",
+      "reason": "The portable runner cannot bind a root signature to a compared device join, test the verified class or swap the key after comparison. Port the Rust checks in enrollment_vectors_and_negative_proofs."
+    },
+    {
+      "id": "CNF-002",
+      "kind": "no-input",
+      "reason": "The portable runner cannot interrupt a signed console founding and resume it to compare the reserved identities, initial grants, trust domain, epoch and code generation. Port the Rust checks in competing_starts_interruption_resume_and_private_delivery."
+    },
+    {
+      "id": "CNF-003",
+      "kind": "no-input",
+      "reason": "The portable runner cannot bind a root signature to a compared device join, test the verified class or swap the key after comparison. Port the Rust checks in enrollment_vectors_and_negative_proofs."
+    },
+    {
+      "id": "CNF-004",
+      "kind": "no-input",
+      "reason": "The portable runner cannot bind a root signature to a compared device join, test the verified class or swap the key after comparison. Port the Rust checks in enrollment_vectors_and_negative_proofs."
+    },
+    {
+      "id": "CNF-007",
+      "kind": "no-input",
+      "reason": "The portable runner cannot race a reserved recovery code with renewal, lose a private reply or exchange recovery and admission signatures. Port the Rust checks in one_code_one_transaction_and_a_separate_signed_admission and renewed_codes_are_private_across_both_commit_faults."
+    },
+    {
+      "id": "CNF-008",
+      "kind": "no-input",
+      "reason": "The portable runner cannot race a reserved recovery code with renewal, lose a private reply or exchange recovery and admission signatures. Port the Rust checks in one_code_one_transaction_and_a_separate_signed_admission and renewed_codes_are_private_across_both_commit_faults."
+    },
+    {
+      "id": "CNF-011",
+      "kind": "no-input",
+      "reason": "The portable runner cannot issue, sign and spend a resolved act after changing its grant, key class, revision or destruction terms. Port the Rust checks in decision_uses_installed_marks_and_checks_grant_ceiling and lost_authority_or_a_changed_revision_blocks_decision_and_spend. V-30f checks role and Hook authority, exact signed differences, cap and login changes, native placement and unsigned narrowing."
+    },
+    {
+      "id": "CNF-012",
+      "kind": "no-input",
+      "reason": "The portable runner cannot issue, sign and spend a resolved act after changing its grant, key class, revision or destruction terms. Port the Rust checks in decision_uses_installed_marks_and_checks_grant_ceiling and lost_authority_or_a_changed_revision_blocks_decision_and_spend."
+    },
+    {
+      "id": "CNF-013",
+      "kind": "no-input",
+      "reason": "The portable runner cannot issue, sign and spend a resolved act after changing its grant, key class, revision or destruction terms. Port the Rust checks in decision_uses_installed_marks_and_checks_grant_ceiling and lost_authority_or_a_changed_revision_blocks_decision_and_spend."
+    },
+    {
+      "id": "CNF-014",
+      "kind": "no-input",
+      "reason": "The portable runner cannot submit a hardware-signed private replacement to the file store, substitute the value or interrupt its reply. Compare failure and uncertainty, old holders and non-retention with the private delivery and committed store tests."
+    },
+    {
+      "id": "CNF-016",
+      "kind": "no-input",
+      "reason": "The portable runner cannot take over an answered but unspent challenge or distinguish its approving client from a console ceremony without a client. Port the Rust checks in input_challenge_never_echoes_state_and_cannot_outlive_takeover and console_lock_abandon_and_recovery_without_a_client."
+    },
+    {
+      "id": "CNF-017",
+      "kind": "no-input",
+      "reason": "The portable runner cannot take over an answered but unspent challenge or distinguish its approving client from a console ceremony without a client. Port the Rust checks in input_challenge_never_echoes_state_and_cannot_outlive_takeover and console_lock_abandon_and_recovery_without_a_client."
+    },
+    {
       "id": "CTR-001",
       "kind": "uncased",
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-002",
+      "kind": "uncased",
+      "reason": "Port the contract loader examples and decision_uses_installed_marks_and_checks_grant_ceiling. Compare direct, inherited and absent destroysData with hint-only exports and check the installation receipt."
     },
     {
       "id": "CTR-003",
@@ -31,6 +131,11 @@
       "reason": "E05 evaluates Schema spec values, but no isolated case asserts the entire-spec rule against an incorrectly unwrapped spec. Add this distinction. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
+      "id": "CTR-009",
+      "kind": "uncased",
+      "reason": "Port the root reservation checks. Compare a package operation with the same local name and verify removal is limited by client authority without a generic root reservation."
+    },
+    {
       "id": "CTR-012",
       "kind": "uncased",
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
@@ -46,6 +151,21 @@
       "reason": "Its cases were retired by V-03a: fleet-names, fleet-register-name-clash."
     },
     {
+      "id": "FST-001",
+      "kind": "ahead-of-build",
+      "reason": "The portable runner cannot interrupt a signed console founding and resume it to compare the reserved identities, initial grants, trust domain, epoch and code generation. Port the Rust checks in competing_starts_interruption_resume_and_private_delivery."
+    },
+    {
+      "id": "FST-003",
+      "kind": "ahead-of-build",
+      "reason": "The portable runner cannot interrupt a signed console founding and resume it to compare the reserved identities, initial grants, trust domain, epoch and code generation. Port the Rust checks in competing_starts_interruption_resume_and_private_delivery. Exclude every Hook even when the initial key signs. V-30f rechecks after declarations land."
+    },
+    {
+      "id": "FST-007",
+      "kind": "ahead-of-build",
+      "reason": "The portable runner cannot interrupt a signed console founding and resume it to compare the reserved identities, initial grants, trust domain, epoch and code generation. Port the Rust checks in competing_starts_interruption_resume_and_private_delivery."
+    },
+    {
       "id": "IFC-005",
       "kind": "no-input",
       "reason": "A case has one specification version. No input changes its MCP baseline between versions."
@@ -59,6 +179,11 @@
       "id": "IFC-020",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-s1-plain-filter, fleets-list-fleet, fleets-list-pool, fleets-partial-authority-no-count, list-onward-caller, records-broker, records-broker-filtered, requests-identity-scope. Add a case for an onward request naming the invocation it serves."
+    },
+    {
+      "id": "IFC-021",
+      "kind": "no-input",
+      "reason": "The portable runner cannot compare the caller and original sender on verified client, Instance and onward requests to the same tool. Port the Rust checks in management_on_verified_socket_requires_fresh_proof_for_each_call. V-30f accepts only a controller-established Hook as independent sender on its sole grant. Reject an asserted Hook ID."
     },
     {
       "id": "IFC-023",
@@ -101,6 +226,66 @@
       "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared. Add a case for an undeclared capability rejected before an implementation acts."
     },
     {
+      "id": "IFC-061",
+      "kind": "no-input",
+      "reason": "The portable runner cannot supply a Unix peer and signed request, replay it on another connection or distinguish paused, frozen and removed admissions. Port the Rust checks in only_current_peer_and_fresh_proof_can_authenticate_a_request."
+    },
+    {
+      "id": "IFC-062",
+      "kind": "no-input",
+      "reason": "The portable runner cannot supply a Unix peer and signed request, replay it on another connection or distinguish paused, frozen and removed admissions. Port the Rust checks in only_current_peer_and_fresh_proof_can_authenticate_a_request."
+    },
+    {
+      "id": "IFC-065",
+      "kind": "no-input",
+      "reason": "The portable runner cannot send duplicate headers and changed request correlations or check status, diagnostics and task headers on the wire. Port the Rust checks in the HTTP request and response tests in client_api."
+    },
+    {
+      "id": "IFC-066",
+      "kind": "no-input",
+      "reason": "The portable runner cannot supply a Unix peer and signed request, replay it on another connection or distinguish paused, frozen and removed admissions. Port the Rust checks in only_current_peer_and_fresh_proof_can_authenticate_a_request."
+    },
+    {
+      "id": "IFC-067",
+      "kind": "no-input",
+      "reason": "The portable runner cannot send duplicate headers and changed request correlations or check status, diagnostics and task headers on the wire. Port the Rust checks in the HTTP request and response tests in client_api."
+    },
+    {
+      "id": "IFC-068",
+      "kind": "no-input",
+      "reason": "The portable runner cannot exercise single-use private handoff and check ordinary tools, errors and exports for protected output. Port the Rust checks in invitation_uses_private_http_and_rejects_tool_calls."
+    },
+    {
+      "id": "IFC-069",
+      "kind": "no-input",
+      "reason": "The portable runner cannot substitute canonical message fields, signer purpose or proof class during a live exchange. Port the Rust checks in all_three_console_messages_reproduce_from_controller_terms and enrollment_vectors_and_negative_proofs."
+    },
+    {
+      "id": "IFC-070",
+      "kind": "no-input",
+      "reason": "The portable runner cannot substitute canonical message fields, signer purpose or proof class during a live exchange. Port the Rust checks in all_three_console_messages_reproduce_from_controller_terms and enrollment_vectors_and_negative_proofs."
+    },
+    {
+      "id": "IFC-071",
+      "kind": "no-input",
+      "reason": "The portable runner cannot substitute canonical message fields, signer purpose or proof class during a live exchange. Port the Rust checks in all_three_console_messages_reproduce_from_controller_terms and enrollment_vectors_and_negative_proofs."
+    },
+    {
+      "id": "IFC-072",
+      "kind": "no-input",
+      "reason": "The portable runner cannot detach and rejoin a running task with a sibling, lose a reply, cancel during completion or revoke access while a write is blocked. Port the Rust checks in losing_two_http_waits_leaves_one_invocation_and_close_cuts_the_next and racing_completion_and_signed_cancellation_publish_one_end."
+    },
+    {
+      "id": "IFC-079",
+      "kind": "no-input",
+      "reason": "The portable runner cannot request the admitted reader’s inbox, limited Fleet status and per-field export under changing inspection rights and compare hidden counts on replay. Port the Rust checks in private_views_never_echo_evidence_and_recheck_the_reader."
+    },
+    {
+      "id": "IFC-080",
+      "kind": "no-input",
+      "reason": "The portable runner cannot detach and rejoin a running task with a sibling, lose a reply, cancel during completion or revoke access while a write is blocked. Port the Rust checks in losing_two_http_waits_leaves_one_invocation_and_close_cuts_the_next and racing_completion_and_signed_cancellation_publish_one_end."
+    },
+    {
       "id": "IMP-003",
       "kind": "uncased",
       "reason": "Base types select no turn operation. A portable omitted-versus-false startsModelWork pair is absent; add it with wrapper contract vectors."
@@ -134,6 +319,11 @@
       "id": "LIF-012",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: list-kind-filter, list-management, records-inspection."
+    },
+    {
+      "id": "LIF-013",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: change-unknown-setting, e4-inventory, e4-inventory-from-first-start, e4-inventory-pool-holder, e4-inventory-reading, e4-inventory-scope, e4-inventory-template, e4-inventory-tombstones, e4-pool-administrators, inventory-own-tools-holder, inventory-own-tools-null, inventory-own-tools-string, records-expected-id, records-input-reference, records-inspection, records-purge, records-purge-succeeded, registration-implementations-inspected, requests-turn-names-fleet-and-login. Inspect a mixed-subject delay before and after losing answer authority. Check filtered records without changing the inventory. V-16v compares a placement that never ran with a current and last Instance, login and isolation evidence, bypasses, availability, filtered inventory and unreconciled IDs after record purge."
     },
     {
       "id": "LIF-015",
@@ -461,6 +651,11 @@
       "reason": "Its cases were retired by V-03a: e4-reconcile-sender-hook, records-input-reference, records-purge, records-purge-succeeded, requests-failed-read-repeat, requests-identity-scope, requests-key-scope, requests-reason-reconsidered, requests-unknown-write, s1-whole."
     },
     {
+      "id": "OPS-009",
+      "kind": "ahead-of-build",
+      "reason": "The portable runner cannot replay a signed operation after reply loss and compare the currently visible outputs without repeating its private input or effect. Port the Rust checks in one_decision_one_effect_one_invocation_after_reply_loss."
+    },
+    {
       "id": "OPS-010",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: records-purge-succeeded, requests-identity-scope, requests-key-scope."
@@ -506,6 +701,11 @@
       "reason": "Its cases were retired by V-03a: requests-reason-reconsidered."
     },
     {
+      "id": "OPS-027",
+      "kind": "no-input",
+      "reason": "The portable runner cannot detach and rejoin a running task with a sibling, lose a reply, cancel during completion or revoke access while a write is blocked. Port the Rust checks in losing_two_http_waits_leaves_one_invocation_and_close_cuts_the_next and racing_completion_and_signed_cancellation_publish_one_end."
+    },
+    {
       "id": "OPS-028",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."
@@ -524,6 +724,11 @@
       "id": "OPS-034",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-declared-outputs, requests-plain-content."
+    },
+    {
+      "id": "OPS-036",
+      "kind": "ahead-of-build",
+      "reason": "Machine lists do not exercise the pending projection. Distinguish eligible items from limited status and omit hidden counts on list and repeat. One eligible and one hidden gives unanswered 1. Exclude zero, Agent results and inspection-only delays. Keep pendingAction separate. V-16v checks the Machine and current or last Instance summary by ID, including a placement without an Instance, an unavailable Machine and a hidden member."
     },
     {
       "id": "OPS-037",
@@ -561,9 +766,29 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. No planned order before v0 explicitly builds serialized concurrent package installation; V-39 retains this unbuilt debt."
     },
     {
+      "id": "PND-002",
+      "kind": "no-input",
+      "reason": "The portable runner cannot request the admitted reader’s inbox, limited Fleet status and per-field export under changing inspection rights and compare hidden counts on replay. Port the Rust checks in private_views_never_echo_evidence_and_recheck_the_reader."
+    },
+    {
+      "id": "PND-006",
+      "kind": "uncased",
+      "reason": "Port pending_and_answer_list_and_dismiss_a_failed_setup. Compare retry, dismissal and reconciliation under the current inbox rights."
+    },
+    {
+      "id": "PND-007",
+      "kind": "no-input",
+      "reason": "The portable runner cannot request the admitted reader’s inbox, limited Fleet status and per-field export under changing inspection rights and compare hidden counts on replay. Port the Rust checks in private_views_never_echo_evidence_and_recheck_the_reader."
+    },
+    {
       "id": "PND-018",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-turn-exclusion-ends, requests-turn-exclusion-held, requests-turn-exclusion-refused."
+    },
+    {
+      "id": "PND-019",
+      "kind": "ahead-of-build",
+      "reason": "Test mixed visibility, coordinator-only Fleet status, ordered lapse IDs and absent evidence. V-18f checks the same read during replay. V-37a checks that standing authority never delivers an ask or its evidence to the coordinator Agent. Validate delay-status.v1 in list and subject inspection alongside an eligible action. Reject even empty evidence on a delay. In both views show awaiting-enrollment when no eligible Interface holds a qualifying key. Enroll one for any eligible Interface and require pending even for an inspector with no key. Name no Interface or key. The schema case checks the delay shape only. Test entitlement and filtering on actual admission delays."
     },
     {
       "id": "POOL-001",
@@ -574,6 +799,11 @@
       "id": "POOL-004",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-owner, registration-owner-retired. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-39 owes its case."
+    },
+    {
+      "id": "REC-002",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed, e4-lift-root, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-keyed-conflict, records-keyed-invalid, records-keyed-refused, records-purge, records-purge-succeeded, records-refused-operation, records-replay-register, records-replay-replace, requests-limits-kept, requests-limits-paid-usage, requests-records-disabled, requests-records-inputs, requests-records-inputs-invalid, requests-records-key, requests-turn-names-fleet-and-login, requests-usage-kept, s1-whole, secret-reads-pool-run, setup-close-in-flight, setup-review-provider-records, setup-run-v2. Check actual admitted client, unestablished versus unavailable caller, linked decisions and redaction even when a Type retains inputs. V-18i checks later lifecycle records. Preserve requester across handoff, distinct approver and retained verification. V-18p checks proposal cause and V-18f checks participant reports. Check a standalone root read with its own invocation, client and signer, no serving, launch grant or value. Fail closed before dispatch if recording fails. V-18w checks the assignment debit at durable dispatch. V-30f checks the Hook caller, event, signed allowance, both counts and retained cause. V-16a correlates each provider start, inspection and stop with object, Instance and Machine IDs. Contrast signed root stop with retirement, end facts with loss evidence and restart with no finished serving invocation."
     },
     {
       "id": "REC-003",
@@ -589,6 +819,11 @@
       "id": "REC-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: records-lost, records-purge, records-purge-succeeded, records-unreadable."
+    },
+    {
+      "id": "REC-008",
+      "kind": "no-input",
+      "reason": "The portable runner cannot request the admitted reader’s inbox, limited Fleet status and per-field export under changing inspection rights and compare hidden counts on replay. Port the Rust checks in private_views_never_echo_evidence_and_recheck_the_reader."
     },
     {
       "id": "REV-001",
@@ -709,6 +944,16 @@
       "id": "SCT-017",
       "kind": "ahead-of-build",
       "reason": "V-04b cut the sentence on a Pool's entries, which the removal of Pool entries left (D-49); its citing cases check the same rule; recheck them."
+    },
+    {
+      "id": "SEC-007",
+      "kind": "ahead-of-build",
+      "reason": "The portable runner cannot supply a fresh root signature for each private read or challenge an ordinary caller for the same Resource. Port the Rust checks in private_delivery_is_single_use_and_never_reaches_retained_output."
+    },
+    {
+      "id": "SEC-026",
+      "kind": "no-input",
+      "reason": "The portable runner cannot submit a hardware-signed private replacement to the file store, substitute the value or interrupt its reply. Compare failure and uncertainty, old holders and non-retention with the private delivery and committed store tests."
     },
     {
       "id": "SUB-007",

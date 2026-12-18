@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "CLT-006",
+      "kind": "unbuilt",
+      "reason": "Switch between equally authorized clients and a client without grants in the CLI. Check the visible participant and that the selected program cannot use a different admission."
+    },
+    {
       "id": "CLT-013",
       "kind": "unbuilt",
       "reason": "On disposable state run conduit client invite with an explicit client reference. Test one private handoff from the CLI to the installed client outside the page. Check cancellation, lost delivery, signed replacement and refusal of the old code. Check that no code reaches the page, clipboard, files, arguments, output streams or logs. Compare the pending client before signing admission separately."

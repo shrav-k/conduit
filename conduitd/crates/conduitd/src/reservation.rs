@@ -172,6 +172,13 @@ impl Reservations {
         self.live.is_empty()
     }
 
+    #[cfg(test)]
+    pub(super) fn issued(&self, key: &Attempt) -> bool {
+        self.live
+            .get(key)
+            .is_some_and(|r| r.permit.load(Ordering::Acquire))
+    }
+
     pub(super) fn contains_key(&self, key: &Attempt) -> bool {
         self.live.contains_key(key)
     }

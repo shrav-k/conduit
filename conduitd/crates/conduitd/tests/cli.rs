@@ -118,8 +118,10 @@ fn plan_and_apply_are_unknown_commands() {
             .unwrap();
         assert!(!output.status.success());
         let error = String::from_utf8(output.stderr).unwrap();
-        assert!(error.contains(&format!("unknown command {:?}", args[0])));
-        assert!(error.contains("run conduit --help for commands"));
+        assert!(error.contains("D-32: unknown command"));
+        assert!(error.contains("Use conduit --help to list commands"));
+        assert!(error.contains("No request was sent"));
+        assert!(!error.contains(args[0]));
         assert!(!error.contains("unknown argument"));
     }
     let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
@@ -127,11 +129,11 @@ fn plan_and_apply_are_unknown_commands() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(
-        String::from_utf8(output.stderr)
-            .unwrap()
-            .contains("help for unknown command \"plan\"")
-    );
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("D-32: help for unknown command"));
+    assert!(error.contains("Use conduit --help to list commands"));
+    assert!(error.contains("No request was sent"));
+    assert!(!error.contains("plan"));
     let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
         .arg("--help")
         .output()
@@ -169,7 +171,7 @@ fn command(store: &Path, verb: &str, extra: &[&str]) -> Output {
 
 #[test]
 fn init_inspect_and_export() {
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = parent.path().join("store");
     let first = command(&store, "init", &[]);
     assert_eq!(
@@ -238,7 +240,7 @@ fn init_inspect_and_export() {
 
 #[test]
 fn serve_management_commands_and_fixed_audience() {
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = parent.path().join("store");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -327,7 +329,8 @@ fn serve_management_commands_and_fixed_audience() {
             }
         });
     }
-    let failed = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let failed = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
         .args(["call", "--store"])
         .arg(&store)
         .args([
@@ -343,7 +346,8 @@ fn serve_management_commands_and_fixed_audience() {
         serde_json::from_slice::<Value>(&tools_by_kind.stdout).unwrap()["tools"],
         tools["tools"]
     );
-    let absent = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let absent = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
         .args(["tools", "--store"])
         .arg(&store)
         .args(["--as", "Agent/absent"])
@@ -377,14 +381,20 @@ fn serve_management_commands_and_fixed_audience() {
         {"apiVersion":api,"kind":"Resource","metadata":{"name":"empty"},"from":"empty-template","owner":"team"}
     ]);
     std::fs::write(project.join("documents.json"), docs.to_string()).unwrap();
-    let partial = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let partial = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
         .args(["submit", "--store"])
         .arg(&store)
         .arg(&project)
         .output()
         .unwrap();
     // FLEET-005 supplies root's setup authority even though the authored path only inspects.
-    assert!(partial.status.success());
+    assert!(
+        partial.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&partial.stderr),
+        String::from_utf8_lossy(&partial.stdout)
+    );
     let rows: Vec<Value> = String::from_utf8(partial.stdout)
         .unwrap()
         .lines()
@@ -407,7 +417,8 @@ fn serve_management_commands_and_fixed_audience() {
     assert_eq!(steps[3]["outcome"], "succeeded");
     let first_step = rows.iter().position(|r| r.get("step").is_some()).unwrap();
     assert!(rows[first_step..].iter().all(|r| r.get("step").is_some()));
-    let no_run_client = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let no_run_client = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
+        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
         .args(["tools", "--store"])
         .arg(&store)
         .args(["--as", "Resource/empty"])
@@ -415,12 +426,19 @@ fn serve_management_commands_and_fixed_audience() {
         .unwrap();
     assert!(!no_run_client.status.success());
     assert!(String::from_utf8_lossy(&no_run_client.stderr).contains("object exists"));
-    let permission = std::fs::metadata(store.join("client-tokens")).unwrap();
     use std::os::unix::fs::PermissionsExt;
-    assert_eq!(permission.permissions().mode() & 0o777, 0o700);
-    for file in std::fs::read_dir(store.join("client-tokens")).unwrap() {
+    assert!(!store.join("client-tokens").exists());
+    assert_eq!(
+        std::fs::metadata(&store).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    for name in ["fixture.json", "client.sock"] {
         assert_eq!(
-            file.unwrap().metadata().unwrap().permissions().mode() & 0o777,
+            std::fs::metadata(store.join(name))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
             0o600
         );
     }
@@ -463,13 +481,11 @@ fn help_describes_every_command_without_store_access() {
     let all_help = String::from_utf8_lossy(&all.stdout);
     for text in [
         "CONDUIT_CONFIG_DIR",
-        "exit 2",
-        "every command but init",
-        "default 67108864",
-        "default 604800",
-        "default 120",
-        "default 30",
-        "repeatable",
+        "--client REF",
+        "admitted client",
+        "IFC-061",
+        "controller context",
+        "root client",
     ] {
         assert!(all_help.contains(text), "missing {text}: {all_help}");
     }
@@ -654,12 +670,12 @@ fn version_refreshes_when_a_reftable_branch_moves() {
 
 #[test]
 fn registration_does_not_install_s1_packages() {
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = parent.path().join("store");
     command(&store, "init", &[]);
     let project =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/fixtures/s1/project");
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let output = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
         .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
         .env("HOME", parent.path())
         .args(["register", "--store"])
@@ -682,7 +698,7 @@ fn registration_does_not_install_s1_packages() {
 fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
     use serde_json::json;
     use std::fs;
-    let parent = tempfile::tempdir().unwrap();
+    let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = parent.path().join("store");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -716,7 +732,7 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
     for (i, doc) in docs.iter().enumerate() {
         fs::write(project.join(format!("{i}.json")), doc.to_string()).unwrap();
     }
-    let registration = Command::new(env!("CARGO_BIN_EXE_conduit"))
+    let registration = Command::new(env!("CARGO_BIN_EXE_fixture-installation"))
         .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
         .env("HOME", parent.path())
         .arg("register")
@@ -726,7 +742,11 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
         .output()
         .unwrap();
     // FLEET-005: root needs no authored Pool Conduit to set up or inspect its Resource.
-    assert!(registration.status.success());
+    assert!(
+        registration.status.success(),
+        "{}",
+        String::from_utf8_lossy(&registration.stderr)
+    );
     let roles = parent.path().join("config/machine-role");
     let role = fs::read_dir(roles).unwrap().next().unwrap().unwrap().path();
     assert_eq!(fs::read_to_string(role.join("epoch")).unwrap(), "1");
@@ -888,4 +908,58 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
     }
     assert!(server.0.wait().unwrap().success());
     assert_inspection(&read_lines(command(&store, "inspect", &[])));
+}
+
+#[test]
+fn local_command_errors_explain_the_shape_without_echoing_input() {
+    let home = tempfile::tempdir().unwrap();
+    let marker = "synthetic-local-marker";
+    for (args, rule, usage) in [
+        (vec![marker], "D-32", "--help"),
+        (vec![marker, "--help"], "D-32", "--help"),
+        (vec!["init", marker], "D-32", "conduit init"),
+        (
+            vec!["call", "--client", marker, "--client", marker],
+            "D-32",
+            "--client REF",
+        ),
+        (
+            vec!["call", "--client", marker, marker],
+            "IFC-065",
+            "ROUTE.OPERATION",
+        ),
+        (
+            vec!["call", "--client", marker, "management.list.v1", "[]"],
+            "IFC-065",
+            "JSON object",
+        ),
+        (
+            vec![
+                "call",
+                "--client",
+                marker,
+                "management.list.v1",
+                "--arguments-file",
+                marker,
+            ],
+            "IFC-065",
+            "PATH|-",
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+            .args(args)
+            .current_dir(home.path())
+            .env_clear()
+            .env("HOME", home.path())
+            .output()
+            .unwrap();
+        let message = String::from_utf8(output.stderr).unwrap();
+        assert!(!output.status.success() && output.stdout.is_empty());
+        assert!(
+            message.contains(rule)
+                && message.contains("No request was sent")
+                && message.contains(usage)
+        );
+        assert!(!message.contains(marker) && !message.contains("IFC-061"));
+    }
 }

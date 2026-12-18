@@ -34,7 +34,7 @@ pub(super) struct Contracts {
     // Qualified capability -> qualified operations, including cross-package offers.
     capabilities: BTreeMap<String, BTreeSet<String>>,
     types: BTreeMap<String, Value>,
-    // IFC-064 is authoritative over the temporary subset in the core manifest.
+    // IFC-064 specifies the caller independently of the Operation's root marker.
     client: BTreeMap<String, bool>,
 }
 
@@ -247,7 +247,7 @@ impl Contracts {
         }
 
         if let Some(reserved) = self.client.get(name) {
-            if !matches!(route.as_str(), "" | "management") {
+            if route != "management" {
                 return Err(format!("{key}: IFC-064 requires management, found {route}"));
             }
             let caller = match name {
@@ -422,7 +422,7 @@ fn changes_in_the_contracts_invalidate_stale_rows() {
         assert!(error.starts_with(&format!("{key}: {field} ")), "{error}");
         tree.operations.get_mut(&key).unwrap().spec = original;
     }
-    // IFC-064 changes who can ask, even with the temporary core marker unchanged.
+    // IFC-064 changes who can ask independently of the Operation's root marker.
     tree.client.insert("remove-client.v1".into(), true);
     let error = tree.check(COVERAGE).unwrap_err();
     assert!(
@@ -430,6 +430,13 @@ fn changes_in_the_contracts_invalidate_stale_rows() {
         "{error}"
     );
     tree.client.insert("remove-client.v1".into(), false);
+
+    // Losing the offered management capability must invalidate the row.
+    let name = format!("{}#list-clients.v1", tree.core);
+    assert!(
+        tree.route_and_actor(&name, &tree.operations[&name], BTreeSet::new())
+            .is_err()
+    );
 
     // A different Type family changes the target without changing the Operation.
     tree.types

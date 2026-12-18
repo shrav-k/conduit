@@ -168,82 +168,42 @@ fn url(controller: &Controller) -> String {
 }
 
 fn binary_value(controller: &Controller, args: &[&str]) -> Output {
-    let directory = tempfile::tempdir().unwrap();
-    let config = tempfile::tempdir().unwrap();
+    let directory = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
+    let config = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     tokio::task::block_in_place(|| tool(controller, directory.path(), config.path(), args))
 }
 
 // Forward root's calls to the serving fixture, changing only the chosen reply.
 // This exercises the CLI's real transport and leaves requests after a fault observable.
 async fn save_fault(fault: &str) -> (String, String, Vec<String>) {
-    use axum::{Json, Router, response::IntoResponse, routing::post};
-    let controller = Arc::new(Controller::start().await);
+    let controller = Controller::start().await;
     let old = register(&controller, "acct", OLD, None).await;
-    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
-        .await
-        .unwrap();
-    let endpoint = format!("http://{}/mcp", listener.local_addr().unwrap());
-    let forwarded = controller.clone();
     let calls = Arc::new(Mutex::new(Vec::new()));
     let observed = calls.clone();
     let fault = fault.to_owned();
-    let app = Router::new().route(
-        "/mcp",
-        post(move |Json(request): Json<Value>| {
-            let controller = forwarded.clone();
-            let calls = observed.clone();
-            let fault = fault.clone();
-            async move {
-                let reply = match request["method"].as_str() {
-                    Some("initialize") => json!({
-                        "protocolVersion": request["params"]["protocolVersion"],
-                        "capabilities":{"tools":{}},
-                        "serverInfo":{"name":"conduit","version":env!("CARGO_PKG_VERSION")}
-                    }),
-                    Some("tools/call") => {
-                        let tool = request["params"]["name"].as_str().unwrap();
-                        calls.lock().unwrap().push(tool.to_owned());
-                        if fault == "lift" && tool == "access.lift.v1" {
-                            json!({"isError":true,"content":[],"_meta":{
-                                "io.github.shrav-k.conduit/outcome":"failed"
-                            }})
-                        } else {
-                            let mut reply = controller
-                                .call(tool, request["params"]["arguments"].clone(), None)
-                                .await;
-                            if tool == "management.list.v1"
-                                && reply["structuredContent"]["tombstones"]
-                                    .as_array()
-                                    .is_some_and(|s| !s.is_empty())
-                            {
-                                if fault == "missing tombstone" {
-                                    reply["structuredContent"]["tombstones"] = json!([]);
-                                } else if fault == "list" {
-                                    reply = json!({"isError":true,"content":[],"_meta":{
-                                        "io.github.shrav-k.conduit/outcome":"failed"
-                                    }});
-                                }
-                            }
-                            if fault == "missing ID" && tool == "management.register.v1" {
-                                reply["structuredContent"]["objects"] = json!([]);
-                            }
-                            reply
-                        }
-                    }
-                    _ => return axum::http::StatusCode::ACCEPTED.into_response(),
-                };
-                Json(json!({"jsonrpc":"2.0","id":request["id"],"result":reply})).into_response()
-            }
-        }),
-    );
-    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    std::fs::write(
-        controller.directory().join("controller-url.json"),
-        serde_json::to_vec(&endpoint).unwrap(),
-    )
-    .unwrap();
-    let (code, output, transcript, _) =
-        scripted(&controller, &["set", "acct"], true, &[NEW, "y"]).await;
+    let intercept = move |tool: &str, mut reply: Value| {
+        observed.lock().unwrap().push(tool.to_owned());
+        let listing = tool == "management.list.v1"
+            && reply["structuredContent"]["tombstones"]
+                .as_array()
+                .is_some_and(|s| !s.is_empty());
+        if (fault == "lift" && tool == "access.lift.v1") || (fault == "list" && listing) {
+            return json!({"isError":true,"content":[],"_meta":{"io.github.shrav-k.conduit/outcome":"failed"}});
+        }
+        if listing && fault == "missing tombstone" {
+            reply["structuredContent"]["tombstones"] = json!([]);
+        }
+        if fault == "missing ID" && tool == "management.register.v1" {
+            reply["structuredContent"]["objects"] = json!([]);
+        }
+        reply
+    };
+    let (code, output, transcript, _) = conduitd::client_api::fixture::RESPONSE
+        .scope(
+            Box::new(intercept),
+            scripted(&controller, &["set", "acct"], true, &[NEW, "y"]),
+        )
+        .await;
     assert_eq!(code, 1);
     no_values(&output);
     let seen = calls.lock().unwrap().clone();
@@ -256,9 +216,7 @@ async fn save_fault(fault: &str) -> (String, String, Vec<String>) {
         .last()
         .unwrap()
         .replace(old.as_str().unwrap(), "OLD");
-    server.abort();
-    let _ = server.await;
-    Arc::try_unwrap(controller).ok().unwrap().close().await;
+    controller.close().await;
     (output, error, seen)
 }
 
@@ -331,7 +289,7 @@ async fn check_save_faults() {
 }
 
 async fn check_local_faults(controller: &Controller) {
-    let missing = tempfile::tempdir().unwrap();
+    let missing = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let before = controller.write_requests();
     let mut failures = Vec::new();
     for (store, invalid_at, wanted) in [
@@ -521,8 +479,8 @@ async fn value_set_refuses_before_it_reads_a_value() {
         assert_eq!(transcript,[wanted]);
         assert_eq!(controller.write_requests(), before);
     }
-    let dir = tempfile::tempdir().unwrap();
-    let config = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
+    let config = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let piped = tokio::task::block_in_place(|| {
         binary(dir.path(), config.path())
             .args(["value", "set", "x", "--store"])

@@ -1,0 +1,20 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "wrong.v1"
+    },
+    "spec": {}
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "check.v1"
+    },
+    "spec": {
+      "$ref": "#wrong.v1"
+    }
+  }
+]

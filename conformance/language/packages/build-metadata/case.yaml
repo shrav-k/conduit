@@ -8,10 +8,6 @@
     "PKG-017"
   ],
   "title": "build-metadata; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -28,18 +24,69 @@
       },
       "expect": {
         "reply": {
-          "accepted": true,
           "digest": "sha256:58db5be3d677465ebe3d993530bfb08a17bbdd4922fb91adab5f6d6db8a06beb",
-          "diagnostics": [],
-          "source": "preinstalled-snapshot"
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Schema",
+              "name": "public.v1",
+              "reference": "example.org/test/p#public.v1",
+              "scope": "project",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Schema",
+              "name": "private.v1",
+              "reference": "#private.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/project",
+              "digest": "sha256:58db5be3d677465ebe3d993530bfb08a17bbdd4922fb91adab5f6d6db8a06beb",
+              "relative_programs": []
+            },
+            "snapshot-0": {
+              "address": "example.org/test/p",
+              "version": "1.0.0+manifest",
+              "digest": "sha256:cca80b2f00945a95609c3784eca16af25bf69ec8476623bed4e195a104b317e1",
+              "source": "preinstalled-snapshot",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "PKG-003",
-          "PKG-017"
-        ]
+        "records": []
       }
     }
   ]

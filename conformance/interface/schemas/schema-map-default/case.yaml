@@ -9,25 +9,35 @@
     "SCH-010"
   ],
   "title": "schema-map-default; preinstalled snapshots, no installation or registration claimed",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
-    "fixture": "fixture.json"
+    "fixture-project-documents": "fixture-project-documents.json",
+    "fixture-project-manifest": "fixture-project-manifest.json",
+    "fixture-project": "fixture-project.json"
   },
   "steps": [
     {
       "input": {
-        "kind": "schema-admission",
-        "file": "fixture"
+        "kind": "resolve-project",
+        "file": "fixture-project"
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
           "accepted": true,
-          "diagnostics": []
-        },
-        "stateUnchanged": true
+          "diagnostics": [],
+          "environment": {
+            "scopes": {
+              "project": {
+                "contracts": {
+                  "good.v1": {
+                    "kind": "Type"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   ]

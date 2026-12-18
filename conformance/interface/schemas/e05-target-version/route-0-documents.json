@@ -1,0 +1,47 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "path.v1"
+    },
+    "spec": {
+      "type": "integer"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "test.v1",
+      "description": "Local path tool"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  }
+]

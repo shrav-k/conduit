@@ -9,10 +9,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: invalid-version",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/s1/archives/filesystem.tar.gz"
@@ -29,17 +25,16 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "PKG-001"
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-001",
-          "PKG-023"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

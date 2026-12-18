@@ -1,0 +1,26 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "agent"
+    },
+    "spec": {
+      "type": "example.org/test/library#test.v1",
+      "config": {},
+      "implementation": {
+        "example.org/test/library#read.v1": "#selected"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "a"
+    },
+    "from": "agent",
+    "owner": "core",
+    "machine": "local"
+  }
+]

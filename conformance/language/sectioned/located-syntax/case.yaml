@@ -8,10 +8,6 @@
     "SCT-008"
   ],
   "title": "A reserved consumes target has a place without a translation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.yaml": "authored.yaml"
   },

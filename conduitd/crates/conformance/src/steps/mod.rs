@@ -8,11 +8,9 @@ mod machines;
 mod read;
 mod resolve_project;
 mod restore_state;
-mod schema_case;
 mod shape;
 pub(super) use shape::check as check_shape;
 mod translate;
-mod validate_values;
 pub(super) struct Step<'a> {
     pub base: &'a Path,
     pub case: &'a Case,
@@ -21,7 +19,7 @@ pub(super) struct Step<'a> {
     pub state: &'a State,
     pub context: &'a Context,
     pub spec: &'a Specification,
-    pub symbols: &'a BTreeMap<String, Value>,
+    pub resolution: Option<&'a Value>,
 }
 impl Step<'_> {
     fn file_bytes(&self, alias: &str) -> Checked<(String, Vec<u8>)> {
@@ -48,8 +46,6 @@ pub(super) fn run(step: &Step<'_>) -> Execution<(Value, State)> {
         "read" => read::run(step),
         "load" | "submit-files" => load::run(step),
         "translate" => translate::run(step),
-        "schema-case" | "schema-admission" | "schema-evaluation" => schema_case::run(step),
-        "validate-values" => validate_values::run(step),
         "machine-observe" | "machine-report" => machines::run(step),
         _ => return core::run(step),
     };

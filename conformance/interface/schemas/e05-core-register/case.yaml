@@ -14,88 +14,412 @@
     "PND-019"
   ],
   "title": "Core registration inputs and eligible versus inspection-only Machine admission rows",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
-    "fixture": "fixture.json",
-    "eligible": "eligible.json",
-    "inspection": "inspection.json"
+    "project": "project.json",
+    "manifest": "manifest.json",
+    "contracts": "contracts.json"
   },
   "steps": [
     {
       "input": {
-        "kind": "schema-case",
-        "file": "fixture"
+        "kind": "list-tools",
+        "identity": {
+          "kind": "object",
+          "id": "$root"
+        }
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
-          "tool": {
-            "name": "use.register.v1"
+          "cacheScope": "private",
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            }
+          },
+          "tools": [
+            {
+              "name": "access.close.v1"
+            },
+            {
+              "name": "access.lift.v1"
+            },
+            {
+              "name": "access.open.v1"
+            },
+            {
+              "name": "access.reconcile.v1"
+            },
+            {
+              "name": "core.answer.v1"
+            },
+            {
+              "name": "core.inspect.v1"
+            },
+            {
+              "name": "core.list.v1"
+            },
+            {
+              "name": "core.reconcile.v1"
+            },
+            {
+              "name": "core.register-replacement.v1"
+            },
+            {
+              "name": "core.register.v1"
+            },
+            {
+              "name": "core.retire.v1"
+            },
+            {
+              "name": "core.set-up.v1"
+            },
+            {
+              "name": "core.sign-in.v1"
+            },
+            {
+              "name": "local.inspect.v1"
+            },
+            {
+              "name": "local.list.v1"
+            },
+            {
+              "name": "management.admit-client.v1"
+            },
+            {
+              "name": "management.answer.v1"
+            },
+            {
+              "name": "management.declare-lost.v1"
+            },
+            {
+              "name": "management.inspect.v1"
+            },
+            {
+              "name": "management.install.v1"
+            },
+            {
+              "name": "management.list.v1"
+            },
+            {
+              "name": "management.purge.v1"
+            },
+            {
+              "name": "management.reconcile.v1"
+            },
+            {
+              "name": "management.register-replacement.v1"
+            },
+            {
+              "name": "management.register.v1"
+            },
+            {
+              "name": "management.remove-client.v1"
+            },
+            {
+              "name": "management.replace.v1"
+            },
+            {
+              "name": "management.retire.v1"
+            },
+            {
+              "name": "management.set-up.v1"
+            },
+            {
+              "name": "management.unregister.v1"
+            }
+          ]
+        },
+        "schema_samples": [
+          {
+            "tool": "management.register.v1",
+            "operation": "@core#register.v1",
+            "inputSchema": [
+              {
+                "value": {
+                  "documents": [
+                    {
+                      "apiVersion": "@apiVersion",
+                      "kind": "Agent",
+                      "metadata": {
+                        "name": "test"
+                      },
+                      "spec": {
+                        "type": "example.org/e05/agents#agent.v1"
+                      }
+                    }
+                  ]
+                },
+                "valid": true
+              },
+              {
+                "value": {
+                  "documents": [
+                    {
+                      "kind": "Malformed"
+                    }
+                  ]
+                },
+                "valid": false
+              }
+            ],
+            "outputSchema": [
+              {
+                "value": {
+                  "objects": [],
+                  "diagnostics": []
+                },
+                "valid": true
+              },
+              {
+                "value": {
+                  "objects": "bad",
+                  "diagnostics": []
+                },
+                "valid": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "project"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "reply": {
+          "accepted": true,
+          "diagnostics": [],
+          "environment": {
+            "scopes": {
+              "project": {
+                "contracts": {
+                  "eligible.v1": {
+                    "kind": "Schema",
+                    "spec": {
+                      "$ref": "@core#pending-action.v1"
+                    }
+                  },
+                  "inspection.v1": {
+                    "kind": "Schema",
+                    "spec": {
+                      "$ref": "@core#delay-status.v1"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
-        "stateUnchanged": true
-      }
-    },
-    {
-      "input": {
-        "kind": "schema-evaluation",
-        "file": "eligible"
-      },
-      "expect": {
-        "reply": {
-          "samples": [
-            {
-              "valid": true
-            },
-            {
-              "valid": true
-            },
-            {
-              "valid": false
-            },
-            {
-              "valid": false
-            },
-            {
-              "valid": false
-            },
-            {
-              "valid": false
-            }
-          ]
-        },
-        "stateUnchanged": true
-      }
-    },
-    {
-      "input": {
-        "kind": "schema-evaluation",
-        "file": "inspection"
-      },
-      "expect": {
-        "reply": {
-          "samples": [
-            {
-              "valid": true
-            },
-            {
-              "valid": true
-            },
-            {
-              "valid": false
-            },
-            {
-              "valid": false
-            },
-            {
-              "valid": false
-            }
-          ]
-        },
-        "stateUnchanged": true
+        "schema_samples": [
+          {
+            "contract": "eligible.v1",
+            "samples": [
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "evidence": []
+                },
+                "mode": "supplied",
+                "valid": true
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "evidence": [],
+                  "answerState": "awaiting-enrollment"
+                },
+                "mode": "supplied",
+                "valid": true
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z"
+                },
+                "mode": "supplied",
+                "valid": false
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "state": "pending"
+                },
+                "mode": "supplied",
+                "valid": false
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "state": "pending",
+                  "evidence": []
+                },
+                "mode": "supplied",
+                "valid": false
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "evidence": [],
+                  "answerState": "pending"
+                },
+                "mode": "supplied",
+                "valid": false
+              }
+            ]
+          },
+          {
+            "contract": "inspection.v1",
+            "samples": [
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "state": "pending"
+                },
+                "mode": "supplied",
+                "valid": true
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "state": "awaiting-enrollment"
+                },
+                "mode": "supplied",
+                "valid": true
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "state": "pending",
+                  "evidence": []
+                },
+                "mode": "supplied",
+                "valid": false
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z"
+                },
+                "mode": "supplied",
+                "valid": false
+              },
+              {
+                "value": {
+                  "id": "pending-admission",
+                  "kind": "admission",
+                  "subject": [
+                    {
+                      "kind": "Machine",
+                      "id": "guest-id",
+                      "name": "guest"
+                    }
+                  ],
+                  "expiry": "2026-12-02T12:00:00Z",
+                  "state": "pending",
+                  "answerState": "awaiting-enrollment"
+                },
+                "mode": "supplied",
+                "valid": false
+              }
+            ]
+          }
+        ]
       }
     }
-  ]
+  ],
+  "from": "first-start"
 }

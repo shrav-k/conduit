@@ -1,0 +1,30 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "address": "example.org/e05/main",
+  "version": "1.0.0",
+  "packages": {
+    "example.org/e05/left": {
+      "version": "1.0.0",
+      "digest": "sha256:5ad4d593ce63a5f5acf22ab662208fbbdfdcd6c8618a0bd43ae7452cce0c18e4"
+    },
+    "example.org/e05/right": {
+      "version": "1.0.0",
+      "digest": "sha256:253b6af0e81b698dc5dabb3a159570b498124a2d5a68f84c99466dbb9338e97d"
+    }
+  },
+  "implementations": {
+    "server": {
+      "implements": [
+        "#test.v1"
+      ],
+      "command": [
+        "server"
+      ]
+    }
+  },
+  "exports": [
+    "test.v1",
+    "use.v1",
+    "subject.v1"
+  ]
+}

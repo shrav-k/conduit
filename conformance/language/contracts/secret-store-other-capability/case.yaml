@@ -7,10 +7,6 @@
     "SEC-005"
   ],
   "title": "Refuse a second capability on a secret store Type",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "project-manifest": "project/conduit.json",
     "project-documents": "project/documents.json",
@@ -23,30 +19,36 @@
         "file": "fixture"
       },
       "expect": {
+        "absent": [
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/contexts",
+          "/reply/references"
+        ],
         "reply": {
           "accepted": false,
+          "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "SEC-005",
               "level": "error",
+              "ruleId": "SEC-005",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/test-store.v1"
+                    }
+                  ]
+                }
+              ],
               "message": {
                 "text": "example.org/vectors/secret-store-other-capability: secret store Type test-store.v1 offers capabilities github.com/shrav-k/conduit/core#secret.v1, #listing.v1"
               }
             }
-          ],
-          "reason": "invalid"
+          ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "SEC-005"
-        ],
-        "absent": [
-          "/reply/environment",
-          "/reply/digest",
-          "/reply/contexts"
-        ]
+        "records": []
       }
     }
   ]

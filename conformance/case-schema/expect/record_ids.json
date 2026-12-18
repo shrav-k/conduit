@@ -1,0 +1,13 @@
+{
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "array",
+    "minItems": 2,
+    "uniqueItems": true,
+    "items": {
+      "type": "string",
+      "pattern": "^/(records/(0|[1-9][0-9]*)/(id|data/(invocation|object|placement|serving|target))|reply/(objects/(0|[1-9][0-9]*)/id|invocation|_meta/[a-z0-9.-]+~1invocation))$"
+    }
+  }
+}

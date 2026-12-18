@@ -17,29 +17,125 @@ steps:
     expect:
       reply: {started: true}
       records:
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready, check: first-start}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
-        - {type: object-change, data: {action: registered, cause: default}}
-        - {type: object-change, data: {state: ready, cause: default}}
-        - {type: object-change, data: {action: registered}}
-        - {type: object-change, data: {state: ready}}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready, check: first-start}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: default, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: default, previous: registered, state: ready}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: registered, cause: first-start, previous: null, state: registered}
+        - type: object-change
+          source: urn:conduit:first-build
+          time: "2026-11-09T12:00:00Z"
+          epoch: 1
+          data: {action: lifecycle-changed, cause: first-start, previous: registered, state: ready}
+      record_ids:
+        - [/records/0/data/target, /records/1/data/target]
+        - [/records/2/data/target, /records/3/data/target]
+        - [/records/4/data/target, /records/5/data/target]
+        - [/records/6/data/target, /records/7/data/target]
+        - [/records/8/data/target, /records/9/data/target]
+        - [/records/10/data/target, /records/11/data/target]
+        - [/records/12/data/target, /records/13/data/target]
+        - [/records/14/data/target, /records/15/data/target]
+        - [/records/16/data/target, /records/17/data/target]
+        - [/records/18/data/target, /records/19/data/target]
       external_intents: []
     capture:
+      corePool: /records/0/data/target
       local: /records/2/data/target
       management: /records/4/data/target
       root: /records/8/data/target
       managementRoute: /records/10/data/target
+      accessTarget: /records/6/data/target
+      accessRoute: /records/12/data/target
+      placementRoute: /records/16/data/target
+      coreRoute: /records/14/data/target

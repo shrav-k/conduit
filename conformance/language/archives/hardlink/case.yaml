@@ -12,10 +12,6 @@
     "MAN-011"
   ],
   "title": "Archive installation: hardlink",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/hardlink.tar.gz"
@@ -29,36 +25,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:aa8bc009b352d07dcfe246112b1a513f8f0c85f798eca9a140976250bcc5c0f0"
           }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-004",
-          "PKG-022",
-          "PKG-026",
-          "PKG-017",
-          "MAN-011"
-        ],
-        "state": {
-          "objects": [],
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

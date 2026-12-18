@@ -157,27 +157,45 @@ block and decision citations (ACC-056, IFC-025, IFC-050). Loader assertions
 can check physical and logical locations. `diagnostic_facts` follows a keyword
 location from the pinned root Schema contract to the asserted keyword.
 
+Use [`record_ids`](case-schema/expect/record_ids.json) for IDs that first
+appear together in one step. Each group lists literal JSON Pointers to one
+nonempty ID in the public reply or records. Different groups require distinct
+IDs. For example, [Agent results](conventions/explain/agent-results/case.yaml)
+matches each placement to its registered object and each child opening to
+its serving invocation. Use a capture for an ID needed in a later step.
+Across scenes and case steps, each `object-change` record with action
+`registered` must name a fresh target ID. Later lifecycle changes and
+other references can use that ID again.
+
 Use `absent` with JSON Pointers for fields that must be missing. For example,
 `{text: marker, under: [/reply, /records]}` scans strings and keys in both
 scopes. Other scopes include `/external_intents` and relayed `/input_required`.
 A missing scan scope fails. Never capture private state.
 
-### Retained checks
+### Compatibility and private regressions
 
-Older cases supply both `profile: first-build` and an explicit `initial`
-recipe. They cannot use `from`. Empty recipes follow the same empty start.
-Only the retained archive holders can start from a snapshot. The
-[root-system snapshot](fixtures/root-system-state.json) remains for the
-registered project holder. Its root-system Conduit occupies the slot where
-real first start opens root-pool. A separate regression starts empty,
-establishes the management route, registers the holder and checks the
-installation conflict under PKG-029 and MAN-016.
+The remaining first-build cases supply both `profile: first-build` and
+`initial: {recipe: empty}`. They cannot use `from`. The runner still reads
+DL8.source and DL10.nesting from the profile. No case can provide a controller
+state snapshot. Every case passes the same input and capture checks before
+prefix selection, including cases listed as expected failures.
 
-[Internal cases](internal-cases.yaml) include implementation checks such as
-stored object projections, private absence scans and schema fixtures.
-The retained checks still enforce exact arrays and `stateUnchanged` where
-declared. A legacy `record_facts` assertion checks a subsequence and cannot
-alone replace an exact event array. Keep private checks out of new cases.
+[The registered holder](language/archives/registered-project-holder/case.yaml)
+starts with the shared scene, registers a project, inspects its template and
+object and checks the catalog across a refused installation. Removing the
+last holder allows installation. Resolving the original project then fails
+under MAN-016. The object-only cases unregister the template before checking
+the surviving object's packages and retire the object without dispatched setup.
+
+The crate keeps separate test data indexed by case ID. The
+[private projections](../conduitd/crates/conformance/tests/fixtures/retained.json)
+use one-based positions including setup. They check stored facts, decision
+citations, unchanged state and private absence scans. The
+[synthetic holders](../conduitd/crates/conformance/tests/fixtures/holders.json)
+cover object shapes that real registration cannot produce. The
+[authored fixtures](../conduitd/crates/conformance/tests/fixtures/authored.json)
+keep injected environments and their original verdicts for mutation tests.
+These tests do not count toward a conformance claim.
 
 ## The coverage index and the case schema in pieces
 
@@ -246,40 +264,48 @@ Success exits 0 and failure exits 1.
 
 ## Authored schemas and E05
 
-Internal cases use `schema-case`, `schema-admission` and `schema-evaluation`. Each names
-one declared fixture file; unsupported metadata fields at the case/step/input level fail the
-case schema. A schema fixture holds an `environment` of exact supplied scopes (`address`,
-optional `version`, `manifest` address-to-scope pins, and ordinary `contracts` documents).
-These are preinstalled snapshots, never successful installations. The runner adds the actual
-core contracts read from `spec/`, and checks every document with the strict loader. The string
-`@apiVersion` expands from the names file, as `@core#name` does for qualified references.
+Use [`schema_samples`](case-schema/expect/schema_samples.json) under `expect`.
+Each group selects one source in the current result. The runner checks the
+group against the input kind before selection.
 
-A publication fixture additionally supplies an established `state`, consumer, Conduit, target,
-operation and authored scope. The runner injects the supplied schema environment into the
-target and calls the core's `tool-definition` input. `samples.inputSchema` and
-`samples.outputSchema` each list `{value, valid}` samples. Every sample is checked independently
-in its original resource context and against the standalone publication. Unequal verdicts or
-one that differs from `valid` fail immediately. Every published reference must resolve locally;
-no package resolver is available on that path. Optional `copy_count` asserts the exact number
-of contract copies at each root, without counting preserved local definitions. Control
-fixtures give separate `narrowings` and `template_scope` for the authored-side intersection;
-the core reads narrowing from the target's stored controls. Omitted controls report invalid
-for the would-be tool through that open Conduit, and closed Conduits report refused.
+| Input | Source and assertions |
+| --- | --- |
+| `read` | Check each returned document against `format` and compare the ordered `valid` array. |
+| `resolve-project` | Select a Schema by `contract` from the returned project scope. |
+| `install-archive` | Select a `type` in the installed package and check its configuration schema. |
+| `list-tools` | Name the returned `tool`, qualified `operation` and the operation's `scope` in the last successful resolution. Omit the scope for a built-in operation. |
 
-Admission fixtures hold `scope` and `documents`; they run strict document validation then the
-core's schema admission checks, including IFC-033's reserved root key. Evaluation fixtures
-hold `scope`, `schema` and samples with `value` and `mode`: `supplied`, `operation-inputs` or
-`output`. Their filled values and validation verdicts are asserted explicitly. Neither input
-registers an object or installs an archive. The conformance suite claims these schema checks,
-not the later transitions that call them.
+For a Schema or Type, give each sample's `value`, `mode`, `valid` and optional
+`filled` result. Modes are `supplied`, `operation-inputs` and `output`. Outputs
+are checked as supplied. [Nested defaults](interface/schemas/schema-defaults/case.yaml)
+compares the filled value with the resolved schema sample.
 
-For schema inputs, `stateUnchanged` is checked at every core call against that call's actual
-snapshot (including publication's injected schema environment), before replies are combined.
-The regression tests inject a returned object mutation into each schema input kind and require
-failure. Conflicting unconditional defaults are rejected at admission under SCH-009; equal
-defaults are accepted. The added vectors cover original control-reference targets, references
-to explicit properties also matched by patterns, and defaults in existing map members reached
-through patterns or additional properties.
+Sample checks describe the returned artifact. To check the implementation's
+behavior, the [schema probes](scenes/schema-probes.yaml) register a Resource,
+open its Conduit and report setup. Cases then submit the values as tool
+arguments. A successful call exposes filled arguments in the dispatch intent.
+An invalid call must return OPS-033 without dispatch. The nested and
+applicator cases also submit incomplete and complete outputs to check that
+the implementation leaves outputs unfilled. [Format letter case](language/loader/format-case/case.yaml)
+submits each string from the reader fixtures. [Installed Agent defaults](language/packages/agents-v2-defaults/case.yaml)
+checks the configuration returned by inspection for both installed Types.
+
+The runner validates literal tool operation selectors against
+`qualified-reference.v1` and `contract-name.v1` before selection. It expands
+`@core#` and accepts a whole capture from an earlier step.
+
+For a tool, give separate `inputSchema` and `outputSchema` arrays of
+`{value, valid}` samples. Always give at least one input sample. Give at least
+one output sample when the Operation declares outputs. Otherwise use an empty
+output array to assert that the tool omits `outputSchema` (IFC-033).
+The runner checks each sample in the authored
+operation's original scope with its own pins and independently against the
+standalone schema in the tool list. All three verdicts must agree. A
+`narrowings` map adds the template's input restrictions in project scope.
+An optional `copy_count` checks the exact contract copy count at each published root.
+[Control intersection](interface/schemas/e05-control/case.yaml) exercises
+resolution, registration, opening and publication. Assert the complete list
+of tool names when testing omission or closure.
 
 ## Package and project contexts
 
@@ -309,7 +335,7 @@ retaining INST-001's provenance. The project `digest` hashes only contract docum
 original manifest under SUB-008, before expansion. Reordered contracts, added templates and
 changed source directories leave that digest unchanged; changed contracts or manifest values
 do change it. A rejection exposes no partial environment, contexts or digest. Every case
-asserts no intents, no records and unchanged objects.
+asserts no intents and no records. The crate separately checks unchanged state.
 
 The [S1 fixtures](fixtures/s1/README.md) retain the three packages and project. The other
 package cases use small ordinary documents and deterministic archive evidence. These cases
@@ -337,7 +363,9 @@ reports `orders_compared: 3`. It commits one resulting transition to the case's 
 Some cases use `register-project`, `registration-orders` or `submit-files` to create
 Interfaces, Pools or Resources as root for later steps. Until V-18p, these state-building
 registration steps stand for root's approved creation commit (PRP-005), as `first-start`
-stands for the signed founding ceremony.
+stands for the signed founding ceremony. From V-18p, use proposal and approval
+for creation outside signed founding and check refusal of direct registration
+by root (PRP-001, PRP-005). This also applies to scenes and schema projects.
 
 ## Archive installation inputs
 
@@ -361,7 +389,7 @@ virtual directory retaining every file's bytes and mode. It survives state seria
 is included in later resolution and registration. Snapshot recipes accept only
 `preinstalled-snapshot`; they cannot claim installation. The legacy `snapshot-N` scope names
 remain catalog positions for compatibility, while each context's `source` distinguishes its
-provenance. `stateUnchanged` checks installed entries as well as objects.
+provenance. The private unchanged-state checks include installed entries.
 
 The [S1 archive case](language/archives/s1/case.yaml) first resolves from snapshots, installs
 filesystem, history and Agent archives in order, then resolves with no supplied snapshots.
@@ -390,9 +418,7 @@ IDs as availability evidence.
 
 ## Planned work
 
-Migrate retained cases by family. Preserve each ID, promise attribution,
-fixture bytes, package pins and public behavior. Compare replies, record
-order, external intents and failures before retiring an old assertion.
-Keep implementation checks separate. Retire snapshots, the internal list
-and the profile only after their last readers move. The register tracks
-remaining coverage by promise and owing order.
+The [register](owed/README.md) tracks remaining cases and the orders that
+owe them. Keep the profile while the record source and depth limit use it.
+When converting a first-build case, compare its public trace and standing
+before removing any private assertions.

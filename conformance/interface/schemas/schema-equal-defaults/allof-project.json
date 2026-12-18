@@ -1,0 +1,9 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "documents.json": "allof-project-documents",
+      "conduit.json": "allof-project-manifest"
+    }
+  }
+}

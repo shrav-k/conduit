@@ -7,10 +7,6 @@
     "SCT-005"
   ],
   "title": "All five template families keep canonical bodies, inputs and template metadata",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

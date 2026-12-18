@@ -1,0 +1,22 @@
+{
+  "snapshots": [
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/e05/main",
+      "version": "1.0.0",
+      "digest": "sha256:d9a33578149a423514444860e1b33bb10d2c8bb75abcb5cd47320ff26c2860a6",
+      "project": {
+        "files": {
+          "documents.json": "project-0-documents",
+          "conduit.json": "project-0-manifest"
+        }
+      }
+    }
+  ],
+  "project": {
+    "files": {
+      "documents.json": "project-documents",
+      "conduit.json": "project-manifest"
+    }
+  }
+}

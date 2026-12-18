@@ -94,7 +94,11 @@ fn a_listed_failing_case_is_reported_apart() {
     assert_eq!(failure.id, ID);
     assert_eq!(failure.promises, ["SUB-005", "SCH-013"]);
     assert_eq!(failure.reason, REASON);
-    assert!(failure.error.starts_with("step 1"));
+    assert!(
+        failure
+            .error
+            .contains("language/loader/bom/case.yaml step 1: /documents/0/a")
+    );
 
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_conduit-conformance"))
         .arg(&repository.0)
@@ -125,7 +129,7 @@ fn an_unlisted_failure_fails_the_run() {
     repository.list(json!([]));
     let error = run_matching_with_threads(&repository.0, ID, 1).unwrap_err();
     assert!(error.contains("0 cases passed; 1 failed"));
-    assert!(error.contains("loader-leading-bom [SUB-005, SCH-013]: step 1"));
+    assert!(error.contains("loader-leading-bom [SUB-005, SCH-013]: loader-leading-bom language/loader/bom/case.yaml step 1: /documents/0/a"));
 }
 
 #[test]
@@ -165,7 +169,11 @@ fn fragments_are_read_as_one_list() {
     assert_eq!(failure.id, ID);
     assert_eq!(failure.promises, ["SUB-005", "SCH-013"]);
     assert_eq!(failure.reason, REASON);
-    assert!(failure.error.starts_with("step 1"));
+    assert!(
+        failure
+            .error
+            .contains("language/loader/bom/case.yaml step 1: /documents/0/a")
+    );
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_conduit-conformance"))
         .arg(&repository.0)
         .arg(ID)
@@ -349,9 +357,23 @@ fn listing_cannot_hide_bad_controls_a_missing_file_or_a_failed_scene() {
     )
     .unwrap();
     controls("invalid file alias");
-    let record = "        - {type: object-change, data: {action: registered}}\n";
-    for change in [String::new(), record.repeat(2)] {
-        std::fs::write(&scene, setup.replacen(record, &change, 1)).unwrap();
+    for private in ["/state/objects/0/id", "/records/0/data/~2", "$root"] {
+        std::fs::write(&scene, setup.replace("/records/19/data/target", private)).unwrap();
+        controls("/record_ids");
+    }
+    std::fs::write(&scene, &setup).unwrap();
+    let (_, original) = repo.document("scenes/first-start.yaml");
+    for extra in [false, true] {
+        let mut changed = original.clone();
+        let records = changed["steps"][0]["expect"]["records"]
+            .as_array_mut()
+            .unwrap();
+        if extra {
+            records.insert(0, records[0].clone());
+        } else {
+            records.remove(0);
+        }
+        write_value(&scene, &changed);
         let error = run().unwrap_err();
         assert!(error.contains("/records: expected") && error.contains("found 20"));
     }
@@ -468,7 +490,7 @@ fn retained_archive_cannot_capture_private_state() {
     let repo = Repository::new("private-capture");
     let (path, mut case) = repo.document(HOLDER);
     for pointer in ["/state", "/state/objects/0/id"] {
-        case["steps"][0]["capture"] = json!({"private":pointer});
+        case["steps"][0]["capture"]["private"] = json!(pointer);
         write_value(&path, &case);
         repo.rejected_before_selection(
             "archives-registered-project-holder",
@@ -513,18 +535,17 @@ fn evidence_diagnostics_withhold_observation_draws_and_times() {
 #[test]
 fn a_private_draw_cannot_reach_an_evidence_diagnostic() {
     let repo = Repository::new("private-draw");
-    let (snapshot, mut state) = repo.document("fixtures/root-system-state.json");
-    state["objects"][0]["syntheticMarker"] = json!("synthetic-marker");
-    write_value(&snapshot, &state);
     let (path, mut case) = repo.document(HOLDER);
-    case["steps"][0]["capture"] = json!({"private":"/state/objects/0/syntheticMarker"});
+    case["steps"][0]["input"]["evidence"]["revisions"] =
+        json!(["synthetic-marker", "next", "third", "fourth"]);
+    case["steps"][0]["capture"]["private"] = json!("/state/objects/10/revision");
     let mut ids: Vec<_> = (1..=10)
         .map(|i| format!("10000000-0000-4000-8000-{i:012}"))
         .collect();
     ids.push("$private".into());
     case["steps"].as_array_mut().unwrap().push(json!({
         "input":{"kind":"stop","evidence":{"time":"2026-12-01T12:00:05Z","ids":ids}},
-        "expect":{}
+        "expect":{"reply":{},"records":[],"external_intents":[]}
     }));
     write_value(&path, &case);
     let error =
@@ -655,13 +676,13 @@ fn restore_evidence_is_checked_before_selection() {
     write_value(&path, &case);
     conduit_conformance::run_exact(&repo.0, REPLAY).unwrap();
     // Legacy cases do not receive deterministic fill.
-    let (legacy, mut body) = repo.document("language/loader/bom/case.yaml");
+    let (legacy, mut body) = repo.document("language/loader/interface-declared/case.yaml");
     body["steps"]
         .as_array_mut()
         .unwrap()
         .push(case["steps"][6].clone());
     write_value(&legacy, &body);
-    conduit_conformance::run_exact(&repo.0, ID).unwrap();
+    conduit_conformance::run_exact(&repo.0, "loader-interface-declared").unwrap();
 }
 
 #[test]
@@ -716,48 +737,46 @@ fn test_withhold_evidence() {
     let repo = Repository::new("expanded-evidence");
     let id = "archives-registered-project-holder";
     let (path, original) = repo.document(HOLDER);
-    for (field, marker, capture, assertion) in [
-        (
-            "/ids/0",
-            "f7d5b163-a5dd-4407-8c1f-f3e89ad72bc6",
-            "/records/2/data/target",
-            "absent_objects",
-        ),
-        (
-            "/time",
-            "2026-11-09T12:37:41Z",
-            "/records/0/time",
-            "required_promises",
-        ),
+    conduit_conformance::run_exact(&repo.0, id).unwrap();
+    let draw = "f7d5b163-a5dd-4407-8c1f-f3e89ad72bc6";
+    let time = "2026-11-09T12:37:41Z";
+    let withheld = |text: &str| !text.contains(draw) && !text.contains(time);
+    for (field, marker, capture) in [
+        ("ids", draw, "/records/2/data/target"),
+        ("time", time, "/records/0/time"),
     ] {
         let mut case = original.clone();
         let step = &mut case["steps"][0];
-        let expect = step["expect"].as_object_mut().unwrap();
-        expect.remove("records");
-        expect.insert(
-            "record_facts".into(),
-            json!([{"type":"object-change","data":{"action":"registered"}}]),
-        );
-        if assertion == "absent_objects" {
-            expect["state"]["objects"][10]
-                .as_object_mut()
-                .unwrap()
-                .remove("id");
-        }
-        *step["input"]["evidence"].pointer_mut(field).unwrap() = json!(marker);
-        step["capture"] = json!({"observed":capture});
+        step["input"]["evidence"][field] = if field == "ids" {
+            let mut ids: Vec<_> = (1..=32)
+                .map(|n| format!("10000000-0000-4000-8000-{n:012}"))
+                .collect();
+            ids[0] = draw.into();
+            json!(ids)
+        } else {
+            // This variant supplies a different time and checks it by capture on inspection.
+            for record in step["expect"]["records"].as_array_mut().unwrap() {
+                assert_eq!(
+                    record.as_object_mut().unwrap().remove("time"),
+                    Some(json!("2026-11-09T12:00:00Z"))
+                );
+            }
+            json!(time)
+        };
+        step["capture"]["observed"] = json!(capture);
+        // Check that inspection returns this same draw or time from registration.
+        let registered = if field == "ids" {
+            json!({"data":{"target":"$observed"}})
+        } else {
+            json!({"time":"$observed"})
+        };
+        case["steps"][1]["expect"]["reply"]["structuredContent"]["records"] =
+            json!([registered,{"type":"access-decision"},{"type":"invocation-dispatched"}]);
         write_value(&path, &case);
         conduit_conformance::run_exact(&repo.0, id).unwrap();
 
-        let list = case["steps"][1]["expect"]
-            .as_object_mut()
-            .unwrap()
-            .entry(assertion)
-            .or_insert_with(|| json!([]))
-            .as_array_mut()
-            .unwrap();
-        let pointer = format!("/expect/{assertion}/{}", list.len());
-        list.push(json!("$observed"));
+        let pointer = "/reply/structuredContent/declared/name";
+        *case["steps"][1]["expect"].pointer_mut(pointer).unwrap() = json!("$observed");
         assert_eq!(case.to_string().matches(marker).count(), 1);
         write_value(&path, &case);
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_conduit-conformance"))
@@ -768,11 +787,11 @@ fn test_withhold_evidence() {
         assert_eq!(output.status.code(), Some(1));
         let error = String::from_utf8(output.stderr).unwrap();
         assert!(
-            !error.contains(marker) && !String::from_utf8(output.stdout).unwrap().contains(marker),
+            withheld(&error) && withheld(&String::from_utf8(output.stdout).unwrap()),
             "CLI disclosed {field}"
         );
         assert!(
-            error.contains("step 2") && error.contains(&pointer),
+            error.contains("case.yaml step 2") && error.contains(pointer),
             "{error}"
         );
 
@@ -780,7 +799,11 @@ fn test_withhold_evidence() {
         repo.list(json!([{"id":id,"reason":"Test product gap."}]));
         let listed = conduit_conformance::run_exact(&repo.0, id).unwrap();
         let diagnostic = listed.expected_failures[0].to_string();
-        assert!(diagnostic.contains(&pointer) && !diagnostic.contains(marker));
+        assert!(
+            diagnostic.contains("case.yaml step 2")
+                && diagnostic.contains(pointer)
+                && withheld(&diagnostic)
+        );
         repo.list(json!([]));
     }
 }
@@ -983,5 +1006,99 @@ fn schema_and_projection_keep_their_locations() {
         for part in parts {
             assert!(error.contains(part), "missing {part}");
         }
+    }
+}
+
+#[test]
+fn listed_core_tool_cannot_skip_declared_output_samples() {
+    let repo = Repository::new("output-samples");
+    let id = "e05-core-replace";
+    let (path, mut case) = repo.document("interface/schemas/e05-core-replace/case.yaml");
+    repo.list(json!([{"id":id,"reason":"Test product gap."}]));
+    case["steps"][0]["expect"]["schema_samples"][0]["outputSchema"] = json!([]);
+    write_value(&path, &case);
+    repo.rejected_before_selection(
+        id,
+        "case.yaml step 1",
+        "/expect/schema_samples/0/outputSchema",
+    );
+}
+
+#[test]
+fn listed_controls_cannot_defer_an_invalid_sample_source() {
+    let repo = Repository::new("sample-source");
+    let (path, original) = repo.document(EXAMPLE);
+    let mut case = original.clone();
+    repo.list(json!([{"id":REPLAY,"reason":"Test product gap."}]));
+    case["steps"][0]["expect"]["schema_samples"] = json!([{"format":"duration","valid":[true]}]);
+    write_value(&path, &case);
+    repo.rejected_before_selection(REPLAY, "case.yaml step 1", "/expect/schema_samples/0");
+    case["steps"][0]["expect"]["schema_samples"][0]["state"] = json!({});
+    write_value(&path, &case);
+    repo.rejected_before_selection(REPLAY, "case.yaml step 1", "case-schema");
+
+    write_value(&path, &original);
+    let id = "e05-core-register";
+    let (path, mut case) = repo.document("interface/schemas/e05-core-register/case.yaml");
+    repo.list(json!([{"id":id,"reason":"Test product gap."}]));
+    for operation in [
+        "register.v1",
+        "synthetic-marker#register.v1",
+        "@core#register",
+        "@core#register.v1#extra",
+    ] {
+        case["steps"][0]["expect"]["schema_samples"][0]["operation"] = json!(operation);
+        write_value(&path, &case);
+        repo.rejected_before_selection(
+            id,
+            "case.yaml step 1",
+            "/expect/schema_samples/0/operation",
+        );
+        let error = conduit_conformance::standing(&repo.0).unwrap_err();
+        assert!(
+            !error.contains(operation) && !error.contains("synthetic-marker"),
+            "{error}"
+        );
+    }
+    // An earlier public capture can supply the entire qualified selection.
+    let (_, setup) = repo.document("language/sectioned/located-existing/case.yaml");
+    let mut registration = setup["steps"][0].clone();
+    registration["capture"] = json!({"op":"/records/0/data/operation"});
+    for name in ["initial.json", "existing.json"] {
+        case["files"][name] = json!(format!(
+            "../../../language/sectioned/located-existing/{name}"
+        ));
+    }
+    case["steps"][0]["expect"]["schema_samples"][0]["operation"] = json!("$op");
+    case["steps"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, registration);
+    write_value(&path, &case);
+    repo.list(json!([]));
+    conduit_conformance::run_exact(&repo.0, id).unwrap();
+}
+
+#[test]
+fn listed_recovery_checks_literal_draws_and_time_before_selection() {
+    let repo = Repository::new("recovery-literals");
+    let (path, mut case) = repo.document(EXAMPLE);
+    repo.list(json!([{"id":REPLAY,"reason":"Test product gap."}]));
+    case["steps"].as_array_mut().unwrap().push(json!({
+        "input":{"kind":"restore-state"},
+        "expect":{"reply":{"restored":true},"records":[],"external_intents":[]}
+    }));
+    for (value, pointer) in [
+        (json!({"ids":["synthetic-marker"]}), "/evidence/ids/0"),
+        (json!({"time":"synthetic-marker"}), "/evidence/time"),
+    ] {
+        case["steps"][6]["input"]["evidence"] = value;
+        write_value(&path, &case);
+        repo.rejected_before_selection(REPLAY, "case.yaml step 7", pointer);
+        assert!(
+            !conduit_conformance::standing(&repo.0)
+                .unwrap_err()
+                .contains("synthetic-marker")
+        );
     }
 }

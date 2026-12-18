@@ -12,10 +12,6 @@
     "MAN-011"
   ],
   "title": "Archive installation: nested-document",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/nested-document.tar.gz"
@@ -29,36 +25,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:0ff28a88e97ee28761e1953484beea345eba6d2f3c5ae7e926bacca7a425704c"
           }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-004",
-          "PKG-022",
-          "PKG-026",
-          "PKG-017",
-          "MAN-011"
-        ],
-        "state": {
-          "objects": [],
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

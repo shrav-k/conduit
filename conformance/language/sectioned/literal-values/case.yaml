@@ -8,10 +8,6 @@
     "SCH-007"
   ],
   "title": "References in config and arguments survive translation unchanged",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

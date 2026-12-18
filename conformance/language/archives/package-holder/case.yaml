@@ -9,103 +9,315 @@
     "PKG-023"
   ],
   "title": "Archive installation: package-holder",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "snapshot",
-    "file": "initial"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/program.tar.gz",
-    "initial": "initial.json"
+    "project-0-documents": "project-0-documents.json",
+    "project-0-manifest": "project-0-manifest.json",
+    "project-documents": "project-documents.json",
+    "project-manifest": "project-manifest.json",
+    "project": "project.json"
   },
   "steps": [
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "project",
+        "request": {
+          "sender": "$root",
+          "caller": "$root",
+          "conduit": "$managementRoute",
+          "target": "$management",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ],
+        "external_intents": [],
+        "reply": {
+          "accepted": true,
+          "diagnostics": [],
+          "objects": [
+            {
+              "name": "agent",
+              "kind": "Agent"
+            }
+          ]
+        }
+      },
+      "capture": {
+        "definition": "/reply/objects/0/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Agent",
+              "name": "agent"
+            }
+          }
+        }
+      },
+      "expect": {
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#inspect.v1",
+              "tool": "management.inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "object": "$definition"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "object": "$definition"
+            }
+          }
+        ],
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "declared": {
+              "kind": "Agent",
+              "metadata": {
+                "name": "agent"
+              },
+              "name": "agent",
+              "spec": {
+                "config": {},
+                "type": "example.org/s1/filesystem#test.v1"
+              }
+            },
+            "packages": [
+              {
+                "address": "example.org/s1/filesystem",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "version": "1.0.0"
+              }
+            ],
+            "id": "$definition",
+            "implementations": {}
+          }
+        }
+      },
+      "capture": {
+        "templateId": "/reply/structuredContent/id",
+        "templateRevision": "/reply/structuredContent/revision"
+      }
+    },
     {
       "input": {
         "kind": "install-archive",
         "file": "install"
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:31f2712f66ee1f45c3b0a352dc5c07205b575c5798086ee404a3939805dd890a"
           }
-        },
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "PKG-017",
-          "PKG-023"
-        ],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              },
-              "files": {
-                "bin": {
-                  "kind": "directory"
-                },
-                "bin/server": {
-                  "kind": "file",
-                  "mode": 420,
-                  "bytes": [
-                    114,
-                    101,
-                    112,
-                    111,
-                    115,
-                    105,
-                    116,
-                    111,
-                    114,
-                    121,
-                    45,
-                    97,
-                    117,
-                    116,
-                    104,
-                    111,
-                    114,
-                    101,
-                    100,
-                    32,
-                    105,
-                    110,
-                    101,
-                    114,
-                    116,
-                    32,
-                    112,
-                    114,
-                    111,
-                    103,
-                    114,
-                    97,
-                    109,
-                    32,
-                    98,
-                    121,
-                    116,
-                    101,
-                    115,
-                    10
-                  ]
-                }
-              }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.list.v1",
+          "arguments": {
+            "kind": "Agent"
+          }
+        }
+      },
+      "expect": {
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#list.v1",
+              "tool": "management.list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
             }
-          ]
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ],
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "objects": [
+              {
+                "kind": "Agent",
+                "name": "agent",
+                "template": true,
+                "id": "$definition"
+              }
+            ],
+            "packages": [
+              {
+                "address": "example.org/s1/filesystem",
+                "digest": "sha256:31f2712f66ee1f45c3b0a352dc5c07205b575c5798086ee404a3939805dd890a",
+                "version": "0.1.0"
+              }
+            ]
+          }
         }
       }
     }
-  ]
+  ],
+  "from": "first-start"
 }

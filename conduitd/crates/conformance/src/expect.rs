@@ -195,6 +195,71 @@ pub(super) fn absence_mismatch(
     Ok(mismatch)
 }
 
+// Only registration introduces an object ID. Remember public targets across
+// scenes and body steps, including founding objects that have no capture.
+pub(super) fn registrations(records: &Value, registered: &mut BTreeSet<String>) -> Checked<()> {
+    for (index, record) in records.as_array().into_iter().flatten().enumerate() {
+        if record["type"] == "object-change"
+            && record["data"]["action"] == "registered"
+            && let Some(id) = record["data"]["target"].as_str()
+            && !registered.insert(id.to_owned())
+        {
+            return Err(problem(
+                "record-ids",
+                &format!("/records/{index}/data/target"),
+                "registration reused a previously registered object ID",
+            ));
+        }
+    }
+    Ok(())
+}
+
+// Group IDs returned together, before captures become available to later steps.
+// Only the case schema's public, literal pointers can appear in these groups.
+fn record_ids(actual: &Value, groups: &Value) -> Checked<()> {
+    let malformed = || {
+        problem(
+            "record-ids",
+            "/record_ids",
+            "group public ID pointers in arrays",
+        )
+    };
+    let mut seen = BTreeSet::new();
+    for group in groups.as_array().ok_or_else(malformed)? {
+        let (first, rest) = group
+            .as_array()
+            .and_then(|g| g.split_first())
+            .ok_or_else(malformed)?;
+        let lookup = |pointer: &str| {
+            actual
+                .pointer(pointer)
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| problem("record-ids", pointer, "expected a returned ID"))
+        };
+        let pointer = first.as_str().ok_or_else(malformed)?;
+        let id = lookup(pointer)?;
+        if !seen.insert(id) {
+            return Err(problem(
+                "record-ids",
+                pointer,
+                "different groups must identify distinct IDs",
+            ));
+        }
+        for field in rest {
+            let pointer = field.as_str().ok_or_else(malformed)?;
+            if lookup(pointer)? != id {
+                return Err(problem(
+                    "record-ids",
+                    pointer,
+                    "ID differs from the first ID in its group",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn check(
     raw_step: &Value,
     expected: Value,
@@ -215,6 +280,18 @@ pub(super) fn check(
     let mut fields = expected.as_object().ok_or("missing expectation")?.clone();
     if raw_step["input"]["kind"] == "translate" {
         fields.remove("framed");
+    }
+    if let Some(assertions) = fields.remove("schema_samples") {
+        schemas::samples(
+            step.kind,
+            step.context,
+            step.resolution,
+            actual,
+            &assertions,
+        )?;
+    }
+    if fields.remove("record_ids").is_some() {
+        record_ids(actual, &raw_step["expect"]["record_ids"])?;
     }
     if let Some(count) = fields.remove("object_count") {
         projection(&json!(next.objects.len()), &count, "/object_count")?;
@@ -584,6 +661,28 @@ fn list_matches(actual: &[Value], expected: &[Value]) -> Vec<Option<usize>> {
         augment(e, &edges, &mut matched, &mut vec![false; actual.len()]);
     }
     matched
+}
+
+#[test]
+fn record_id_groups_require_nonempty_independent_ids() {
+    let groups = json!([
+        ["/reply/objects/0/id", "/records/0/data/target"],
+        ["/reply/objects/1/id", "/records/1/data/target"]
+    ]);
+    let returned = |id: Value| {
+        json!({
+            "reply":{"objects":[{"id":"a"},{"id":id}]},
+            "records":[{"data":{"target":"a"}},{"data":{"target":id}}]
+        })
+    };
+    record_ids(&returned(json!("b")), &groups).unwrap();
+    for id in [json!("a"), json!(""), Value::Null] {
+        let error = record_ids(&returned(id), &groups).unwrap_err().to_string();
+        assert!(
+            error.contains("/reply/objects/1/id") && error.contains("[rule=record-ids]"),
+            "{error}"
+        );
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,588 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "nested.v1"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "nest": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "default": 2
+            }
+          },
+          "required": [
+            "count"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "default": 3
+              }
+            },
+            "required": [
+              "count"
+            ]
+          }
+        },
+        "optional": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          "required": [
+            "x"
+          ]
+        }
+      },
+      "required": [
+        "nest",
+        "items"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "array.v1"
+    },
+    "spec": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "object",
+          "properties": {
+            "a": {
+              "default": 1
+            }
+          }
+        }
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "b": {
+            "default": 2
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "defaults.v1"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "default": 1
+        }
+      },
+      "required": [
+        "x"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "ref.v1"
+    },
+    "spec": {
+      "type": "object",
+      "$ref": "#defaults.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "conditional.v1"
+    },
+    "spec": {
+      "$defs": {
+        "defaults": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          "required": [
+            "x"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/defaults"
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "formats.v1"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "duration": {
+          "type": "string",
+          "format": "duration"
+        }
+      },
+      "required": [
+        "uuid",
+        "duration"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "applicator.v1"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "fixed": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          "required": [
+            "n"
+          ]
+        }
+      },
+      "patternProperties": {
+        "^[😀-🙏]$": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          "required": [
+            "n"
+          ]
+        },
+        "^😀$": {
+          "properties": {
+            "m": {
+              "default": 2
+            }
+          },
+          "required": [
+            "m"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "default": 1
+          },
+          "additionalOnly": {
+            "default": 7
+          }
+        },
+        "required": [
+          "n"
+        ]
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "equal.v1"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "default": 1
+        }
+      },
+      "$ref": "#/$defs/other",
+      "$defs": {
+        "other": {
+          "properties": {
+            "x": {
+              "type": "integer",
+              "default": 1
+            }
+          }
+        },
+        "third": {
+          "properties": {
+            "x": {
+              "type": "integer",
+              "default": 1
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/third"
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-nested.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#nested.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#nested.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-array.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#array.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-ref.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#ref.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-inputs.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "$ref": "#defaults.v1"
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-conditional.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#conditional.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-formats.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#formats.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-applicator.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#applicator.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#applicator.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-equal.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "$ref": "#equal.v1"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-duration.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "type": "string",
+            "format": "duration"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "check-uuid.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sample": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "sample"
+        ],
+        "additionalProperties": false
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "use.v1"
+    },
+    "spec": {
+      "operations": [
+        "#check-nested.v1",
+        "#check-array.v1",
+        "#check-ref.v1",
+        "#check-inputs.v1",
+        "#check-conditional.v1",
+        "#check-formats.v1",
+        "#check-applicator.v1",
+        "#check-equal.v1",
+        "#check-duration.v1",
+        "#check-uuid.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "subject.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64"
+        ]
+      },
+      "protocols": {
+        "mcp": {}
+      },
+      "schema": {
+        "type": "object"
+      },
+      "implementation": {
+        "#check-nested.v1": "#server",
+        "#check-array.v1": "#server",
+        "#check-ref.v1": "#server",
+        "#check-inputs.v1": "#server",
+        "#check-conditional.v1": "#server",
+        "#check-formats.v1": "#server",
+        "#check-applicator.v1": "#server",
+        "#check-equal.v1": "#server",
+        "#check-duration.v1": "#server",
+        "#check-uuid.v1": "#server"
+      },
+      "offers": [
+        "#use.v1"
+      ]
+    }
+  }
+]

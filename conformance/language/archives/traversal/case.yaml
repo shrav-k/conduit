@@ -9,10 +9,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: traversal",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/traversal.tar.gz"
@@ -29,17 +25,16 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "MAN-014"
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "MAN-014",
-          "PKG-023"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

@@ -10,10 +10,6 @@
     "SUB-005"
   ],
   "title": "Install checks Type platform declarations and each required program",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "platforms-missing.tar.gz": "../../../fixtures/install-archives/platforms-missing.tar.gz",
     "missing.json": "missing.json",
@@ -45,26 +41,24 @@
         "file": "missing.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-013",
               "level": "error",
+              "ruleId": "MAN-013",
               "message": {
                 "text": "platforms-missing.tar.gz: example.org/conformance/platforms: item server, Type platform linux/arm64: platforms/linux/arm64/bin/server is missing or not executable by its owner; supply a regular file at that path that its owner can execute (MAN-013)"
               }
             }
           ]
         },
-        "stateUnchanged": true
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     },
     {
@@ -73,26 +67,24 @@
         "file": "not-executable.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-013",
               "level": "error",
+              "ruleId": "MAN-013",
               "message": {
                 "text": "platforms-not-executable.tar.gz: example.org/conformance/platforms: item server, Type platform linux/arm64: platforms/linux/arm64/bin/server is missing or not executable by its owner; supply a regular file at that path that its owner can execute (MAN-013)"
               }
             }
           ]
         },
-        "stateUnchanged": true
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     },
     {
@@ -101,26 +93,24 @@
         "file": "unlisted.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-013",
               "level": "error",
+              "ruleId": "MAN-013",
               "message": {
                 "text": "platforms-unlisted.tar.gz: example.org/conformance/platforms: per-platform item server is selected by Type example.org/conformance/platforms#service.v1, which lists no platforms; list machine.platforms on the Type or provide one program at bin/server (MAN-013)"
               }
             }
           ]
         },
-        "stateUnchanged": true
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     },
     {
@@ -129,17 +119,12 @@
         "file": "platforms-absent.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "MAN-013",
               "message": {
                 "text": "platforms-absent.tar.gz: example.org/conformance/platforms: item server: bin/server is not a regular file in the archive and no per-platform program exists; supply one program or a program for each Type platform (MAN-013)"
@@ -147,7 +132,11 @@
             }
           ]
         },
-        "stateUnchanged": true
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     },
     {
@@ -156,40 +145,20 @@
         "file": "complete.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": true,
           "changed": true,
+          "outcome": "succeeded",
+          "diagnostics": [],
           "package": {
+            "source": "installed-archive",
             "address": "example.org/conformance/platforms",
             "version": "1.0.0",
             "digest": "sha256:66d2254bd6a6fda9881c15cb3f713d11b53ba939ddd20151251b599c4be9b1ef"
           }
         },
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/conformance/platforms"
-              },
-              "files": {
-                "platforms/darwin/arm64/bin/server": {
-                  "kind": "file",
-                  "mode": 493
-                },
-                "platforms/linux/arm64/bin/server": {
-                  "kind": "file",
-                  "mode": 493
-                }
-              }
-            }
-          ]
-        }
+        "external_intents": [],
+        "records": []
       }
     },
     {
@@ -224,30 +193,20 @@
         "file": "platforms-resource.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": true,
-          "changed": true
+          "changed": true,
+          "outcome": "succeeded",
+          "diagnostics": [],
+          "package": {
+            "source": "installed-archive",
+            "address": "example.org/conformance/platform-resource",
+            "version": "1.0.0",
+            "digest": "sha256:7b30c865adb93afbd7ae91d8bbf506f5ded1be8c028a73cb751e2a4e1bdee6bb"
+          }
         },
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/conformance/platforms"
-              }
-            },
-            {
-              "package": {
-                "address": "example.org/conformance/platform-resource"
-              }
-            }
-          ]
-        }
+        "external_intents": [],
+        "records": []
       }
     },
     {
@@ -256,23 +215,35 @@
         "file": "consumer-missing-fixture.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "stateUnchanged": true,
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "MAN-013",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/consumer.v1/spec/machine/platforms"
+                    }
+                  ]
+                }
+              ],
               "message": {
                 "text": "example.org/conformance/platform-client: Type consumer.v1 machine.platforms: item example.org/conformance/platform-resource#server, Type platform linux/amd64: platforms/linux/amd64/bin/server is missing or not executable by its owner; select a supported pair or supply a regular file at that path that its owner can execute (MAN-013)"
               }
             }
           ]
         },
-        "required_promises": [
-          "MAN-013"
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -282,16 +253,130 @@
         "file": "consumer-complete-fixture.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "stateUnchanged": true,
         "reply": {
+          "digest": "sha256:8b83026c796321c6554eeee139d4b36505252ed1ae3b87c8d4d3eab84a42980b",
+          "source": "package-catalog",
+          "references": [
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "example.org/conformance/platform-resource#probe.v1",
+              "scope": "project",
+              "target_scope": "snapshot-1"
+            },
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "example.org/conformance/platform-resource#probe.v1",
+              "scope": "project",
+              "target_scope": "snapshot-1"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "example.org/conformance/platform-resource#server",
+              "scope": "project",
+              "target_scope": "snapshot-1"
+            },
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "#probe.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "#probe.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "#probe.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Capability",
+              "name": "probe-capability.v1",
+              "reference": "#probe-capability.v1",
+              "scope": "snapshot-1",
+              "target_scope": "snapshot-1"
+            },
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "#probe.v1",
+              "scope": "snapshot-1",
+              "target_scope": "snapshot-1"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "snapshot-1",
+              "target_scope": "snapshot-1"
+            },
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "#probe.v1",
+              "scope": "snapshot-1",
+              "target_scope": "snapshot-1"
+            },
+            {
+              "kind": "Operation",
+              "name": "probe.v1",
+              "reference": "#probe.v1",
+              "scope": "snapshot-1",
+              "target_scope": "snapshot-1"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/conformance/platform-client",
+              "digest": "sha256:8b83026c796321c6554eeee139d4b36505252ed1ae3b87c8d4d3eab84a42980b",
+              "relative_programs": []
+            },
+            "snapshot-0": {
+              "address": "example.org/conformance/platforms",
+              "version": "1.0.0",
+              "digest": "sha256:66d2254bd6a6fda9881c15cb3f713d11b53ba939ddd20151251b599c4be9b1ef",
+              "source": "installed-archive",
+              "relative_programs": [
+                "server"
+              ]
+            },
+            "snapshot-1": {
+              "address": "example.org/conformance/platform-resource",
+              "version": "1.0.0",
+              "digest": "sha256:7b30c865adb93afbd7ae91d8bbf506f5ded1be8c028a73cb751e2a4e1bdee6bb",
+              "source": "installed-archive",
+              "relative_programs": [
+                "server"
+              ]
+            }
+          },
           "accepted": true,
           "diagnostics": []
         },
-        "required_promises": [
-          "MAN-013"
-        ]
+        "external_intents": [],
+        "records": []
       }
     },
     {
@@ -300,25 +385,33 @@
         "file": "platforms-consumer-missing.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "MAN-013",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/consumer.v1/spec/machine/platforms"
+                    }
+                  ]
+                }
+              ],
               "message": {
                 "text": "platforms-consumer-missing.tar.gz: example.org/conformance/platform-consumer: Type consumer.v1 machine.platforms: item example.org/conformance/platform-resource#server, Type platform linux/amd64: platforms/linux/amd64/bin/server is missing or not executable by its owner; select a supported pair or supply a regular file at that path that its owner can execute (MAN-013)"
               }
             }
           ]
         },
-        "stateUnchanged": true
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     },
     {
@@ -327,35 +420,20 @@
         "file": "platforms-consumer-complete.json"
       },
       "expect": {
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
         "reply": {
           "accepted": true,
-          "changed": true
+          "changed": true,
+          "outcome": "succeeded",
+          "diagnostics": [],
+          "package": {
+            "source": "installed-archive",
+            "address": "example.org/conformance/platform-consumer",
+            "version": "1.0.0",
+            "digest": "sha256:2d5a5386cc8bdb830acc72a6d8adff89e693d9e38d9893c1bcd4cd4d73d50735"
+          }
         },
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/conformance/platforms"
-              }
-            },
-            {
-              "package": {
-                "address": "example.org/conformance/platform-resource"
-              }
-            },
-            {
-              "package": {
-                "address": "example.org/conformance/platform-consumer"
-              }
-            }
-          ]
-        }
+        "external_intents": [],
+        "records": []
       }
     }
   ]

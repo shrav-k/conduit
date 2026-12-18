@@ -7,10 +7,6 @@
     "SCT-017"
   ],
   "title": "A framed Resource receives its file Pool only when the owner is absent",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

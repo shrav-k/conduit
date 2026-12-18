@@ -1,0 +1,571 @@
+{
+  "agents-v2-defaults": [
+    {"step": 2, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/agents", "version": "0.1.0"}}]}, "required_promises": ["NAM-024", "PKG-023"]}},
+    {"step": 3, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/agents", "version": "0.1.0"}}, {"package": {"address": "example.org/s1/agents", "version": "0.2.0"}}]}, "required_promises": ["NAM-024", "PKG-023"]}}
+  ],
+  "archives-absolute": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-014", "PKG-023"]}}
+  ],
+  "archives-dangling": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["SUB-010", "PKG-023"]}}
+  ],
+  "archives-digest-format": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-004", "PKG-023"]}}
+  ],
+  "archives-dot-entry": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "MAN-011"]}}
+  ],
+  "archives-hardlink": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "MAN-011"]}}
+  ],
+  "archives-hardlink-escape": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-014", "PKG-023"]}}
+  ],
+  "archives-indirect-link-escape": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-014", "PKG-023"]}}
+  ],
+  "archives-invalid-document": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["SUB-005", "PKG-023"]}}
+  ],
+  "archives-invalid-version": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-001", "PKG-023"]}}
+  ],
+  "archives-link-absolute": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-014", "PKG-023"]}}
+  ],
+  "archives-link-cycle": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-022", "PKG-023"]}}
+  ],
+  "archives-link-escape": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-014", "PKG-023"]}}
+  ],
+  "archives-link-expansions-39": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}}]}, "required_promises": ["PKG-022", "MAN-013", "MAN-011", "PKG-023"]}}
+  ],
+  "archives-link-expansions-40": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}}]}, "required_promises": ["PKG-022", "MAN-013", "MAN-011", "PKG-023"]}}
+  ],
+  "archives-link-expansions-41": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-022", "PKG-023"]}}
+  ],
+  "archives-manifest-directory-parent": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}}]}, "required_promises": ["PKG-022", "MAN-013", "MAN-011", "PKG-023"]}}
+  ],
+  "archives-manifest-file-parent": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-022", "PKG-023", "MAN-013", "SUB-010"]}}
+  ],
+  "archives-manifest-missing-parent": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-022", "PKG-023", "MAN-013", "SUB-010"]}}
+  ],
+  "archives-missing-dependency": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-028", "PKG-023"]}}
+  ],
+  "archives-nested-document": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "MAN-011"]}}
+  ],
+  "archives-nested-manifest": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013", "PKG-023"]}}
+  ],
+  "archives-no-project-holder": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}, "files": {"bin": {"kind": "directory"}, "bin/server": {"kind": "file", "mode": 420, "bytes": [114, 101, 112, 111, 115, 105, 116, 111, 114, 121, 45, 97, 117, 116, 104, 111, 114, 101, 100, 32, 105, 110, 101, 114, 116, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 121, 116, 101, 115, 10]}}}]}, "required_promises": ["PKG-017", "PKG-023"]}}
+  ],
+  "archives-not-gzip": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-022", "PKG-023"]}}
+  ],
+  "archives-not-tar": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-022", "PKG-023"]}}
+  ],
+  "archives-object": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-011", "PKG-023"]}}
+  ],
+  "archives-object-contract-holder": [
+    {"step": 7, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-029", "MAN-016"]}}
+  ],
+  "archives-object-implementation-holder": [
+    {"step": 7, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-029", "MAN-016"]}}
+  ],
+  "archives-package-holder": [
+    {"step": 4, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}, "files": {"bin": {"kind": "directory"}, "bin/server": {"kind": "file", "mode": 420, "bytes": [114, 101, 112, 111, 115, 105, 116, 111, 114, 121, 45, 97, 117, 116, 104, 111, 114, 101, 100, 32, 105, 110, 101, 114, 116, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 121, 116, 101, 115, 10]}}}]}, "required_promises": ["PKG-017", "PKG-023"]}}
+  ],
+  "archives-platform-programs": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013", "PKG-023"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013", "PKG-023"]}},
+    {"step": 3, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013", "PKG-023"]}},
+    {"step": 4, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013", "PKG-023"]}},
+    {"step": 5, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/conformance/platforms"}, "files": {"platforms/darwin/arm64/bin/server": {"kind": "file", "mode": 493}, "platforms/linux/arm64/bin/server": {"kind": "file", "mode": 493}}}]}, "required_promises": ["MAN-013", "PKG-023"]}},
+    {"step": 7, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/conformance/platforms"}}, {"package": {"address": "example.org/conformance/platform-resource"}}]}, "required_promises": ["MAN-013", "PKG-023"]}},
+    {"step": 8, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013"]}},
+    {"step": 9, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013"]}},
+    {"step": 10, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-013", "PKG-023"]}},
+    {"step": 11, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/conformance/platforms"}}, {"package": {"address": "example.org/conformance/platform-resource"}}, {"package": {"address": "example.org/conformance/platform-consumer"}}]}, "required_promises": ["MAN-013", "PKG-023"]}}
+  ],
+  "archives-program": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}, "files": {"bin": {"kind": "directory"}, "bin/server": {"kind": "file", "mode": 420, "bytes": [114, 101, 112, 111, 115, 105, 116, 111, 114, 121, 45, 97, 117, 116, 104, 111, 114, 101, 100, 32, 105, 110, 101, 114, 116, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 121, 116, 101, 115, 10]}}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "MAN-011"]}}
+  ],
+  "archives-project-unheld": [
+    {"step": 4, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}, "files": {"bin": {"kind": "directory"}, "bin/server": {"kind": "file", "mode": 420, "bytes": [114, 101, 112, 111, 115, 105, 116, 111, 114, 121, 45, 97, 117, 116, 104, 111, 114, 101, 100, 32, 105, 110, 101, 114, 116, 32, 112, 114, 111, 103, 114, 97, 109, 32, 98, 121, 116, 101, 115, 10]}}}]}, "required_promises": ["PKG-017", "PKG-023"]}}
+  ],
+  "archives-registered-project-holder": [
+    {"step": 2, "kind": "register-project", "expect": {"state": {"objects": [{"id": "00000000-0000-4000-8000-000000000001"}, {"id": "00000000-0000-4000-8000-000000000002"}, {"id": "00000000-0000-4000-8000-000000000003"}, {"id": "00000000-0000-4000-8000-000000000004"}, {"id": "00000000-0000-4000-8000-000000000005"}, {"id": "00000000-0000-4000-8000-000000000006"}, {"id": "00000000-0000-4000-8000-000000000007"}, {"id": "00000000-0000-4000-8000-000000000008"}, {"id": "00000000-0000-4000-8000-000000000025"}, {"id": "00000000-0000-4000-8000-000000000028"}, {"kind": "Agent", "name": "agent", "id": "00000000-0000-4000-8000-000000000257", "spec": {"type": "#test.v1"}}, {"kind": "Agent", "name": "a", "id": "00000000-0000-4000-8000-000000000258", "state": "registered", "config": {"value": "default"}, "owner": {"kind": "Fleet", "id": "00000000-0000-4000-8000-000000000259"}}, {"kind": "Fleet", "name": "s1", "id": "00000000-0000-4000-8000-000000000259", "from": "@core#fleet", "state": "registered"}, {"kind": "Conduit", "name": "root-fleet-a0000", "id": "00000000-0000-4000-8000-000000000263", "from": "@core#root-fleet", "state": "ready", "consumer": "00000000-0000-4000-8000-000000000005", "target": "00000000-0000-4000-8000-000000000259", "local_name": "s1", "open": true, "provenance": {"cause": "default"}, "protocol": "mcp", "operations": ["@core#register.v1", "@core#inspect.v1", "@core#list.v1", "@core#set-up.v1", "@core#retire.v1", "@core#reconcile.v1", "@core#sign-in.v1", "@core#answer.v1"]}]}, "required_promises": ["TPL-107"]}},
+    {"step": 6, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-029", "MAN-016"]}}
+  ],
+  "archives-s1": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006", "PKG-003", "PKG-021", "NAM-014", "NAM-020", "SUB-008"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem"}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "PKG-028", "MAN-011", "NAM-013"]}},
+    {"step": 3, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem"}}, {"package": {"source": "installed-archive", "address": "example.org/s1/history"}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "PKG-028", "MAN-011", "NAM-013"]}},
+    {"step": 4, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem"}}, {"package": {"source": "installed-archive", "address": "example.org/s1/history"}}, {"package": {"source": "installed-archive", "address": "example.org/s1/agents"}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "PKG-028", "MAN-011", "NAM-013"]}},
+    {"step": 5, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006", "PKG-003", "PKG-021", "NAM-020", "SUB-008"]}},
+    {"step": 6, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-027", "PKG-003"]}},
+    {"step": 7, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-025", "PKG-003"]}}
+  ],
+  "archives-symlink": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"objects": [], "installed_packages": [{"package": {"source": "installed-archive", "address": "example.org/s1/filesystem", "version": "0.1.0"}}]}, "required_promises": ["PKG-004", "PKG-022", "PKG-026", "PKG-017", "MAN-011"]}}
+  ],
+  "archives-template-contract-holder": [
+    {"step": 5, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-029", "MAN-016"]}}
+  ],
+  "archives-template-implementation-holder": [
+    {"step": 5, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-029", "MAN-016"]}}
+  ],
+  "archives-traversal": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-014", "PKG-023"]}}
+  ],
+  "archives-unavailable": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-024"]}}
+  ],
+  "archives-wrong-address": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-017", "PKG-023"]}}
+  ],
+  "archives-wrong-digest": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-026", "PKG-023"]}}
+  ],
+  "archives-wrong-version": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-017", "PKG-023"]}}
+  ],
+  "contracts-client-ids-shared": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}}
+  ],
+  "contracts-control-without-revision": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["CTR-006"]}}
+  ],
+  "contracts-guard-shape": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": []}},
+    {"step": 2, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-002"]}}
+  ],
+  "contracts-login-resource-misplaced": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 2, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 3, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 4, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "contracts-secret-store-control": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 3, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 4, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}}
+  ],
+  "contracts-secret-store-only": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 2, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 3, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 4, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 5, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 6, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 7, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 8, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": []}},
+    {"step": 9, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 10, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 11, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 12, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}},
+    {"step": 13, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": []}},
+    {"step": 14, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/vectors/secret-store-only", "version": "0.1.0", "digest": "sha256:3269ec897cb53d4e70b5d51e891f42213a9a946b29a17b080024657032f99faf"}}]}, "required_promises": ["SEC-005"]}}
+  ],
+  "contracts-secret-store-other-capability": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SEC-005"]}}
+  ],
+  "contracts-sign-in-resolution": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 3, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 4, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 5, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 6, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": ["LGN-001"]}},
+    {"step": 7, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "explain-agent-results": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006"]}},
+    {"step": 3, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": ["TPL-116"]}}
+  ],
+  "explain-failed-model-turn-content": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": []}}
+  ],
+  "explain-failed-turn-content": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": []}}
+  ],
+  "explain-outcome-causes": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006"]}},
+    {"step": 3, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": ["TPL-116"]}}
+  ],
+  "explain-reason-diagnostic": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-024"]}},
+    {"step": 2, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}}
+  ],
+  "explain-refusal-tiers": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}}
+  ],
+  "explain-tier-two-inspectors": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": ["SUB-001"]}}
+  ],
+  "packages-absent-export": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-007"]}}
+  ],
+  "packages-binding-conjunction": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-binding-local-schema": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-binding-nonscalar": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-binding-nonscalar-branch": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-binding-nullable-parent": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-binding-optional": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-binding-optional-parent": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-binding-required-scalar": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-build-metadata": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-003", "PKG-017"]}}
+  ],
+  "packages-contract-version-distinct": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-028"]}}
+  ],
+  "packages-core-no-manifest": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-020"]}}
+  ],
+  "packages-core-pin": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-021"]}}
+  ],
+  "packages-core-project-address": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-021"]}}
+  ],
+  "packages-core-snapshot": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-021"]}}
+  ],
+  "packages-cross-kind-duplicate": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-027"]}}
+  ],
+  "packages-data-not-selections": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-018"]}}
+  ],
+  "packages-digest-mismatch": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-021", "PKG-006"]}}
+  ],
+  "packages-digest-order-and-templates": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SUB-008"]}},
+    {"step": 2, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SUB-008"]}}
+  ],
+  "packages-digest-original": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SUB-008"]}}
+  ],
+  "packages-encoded-fetch-path": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SUB-010"]}}
+  ],
+  "packages-exact": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006", "PKG-003", "PKG-021", "NAM-014", "SCH-015", "SUB-008"]}}
+  ],
+  "packages-fetch-is-inert": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006", "SUB-010"]}}
+  ],
+  "packages-from-needs-template": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["TPL-102"]}}
+  ],
+  "packages-independent-manifests": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-014", "PKG-003"]}}
+  ],
+  "packages-item-document-duplicate": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-027"]}}
+  ],
+  "packages-local-contract": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-022", "SUB-008"]}}
+  ],
+  "packages-missing": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006"]}}
+  ],
+  "packages-missing-selection": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-028"]}}
+  ],
+  "packages-missing-with-fetch": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006"]}}
+  ],
+  "packages-no-cross-scope-lookup": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-028"]}}
+  ],
+  "packages-no-manifest-pin": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-007"]}}
+  ],
+  "packages-own-qualified": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-007"]}}
+  ],
+  "packages-package-binding": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-010", "MAN-017"]}}
+  ],
+  "packages-package-binding-null": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017"]}}
+  ],
+  "packages-package-binding-optional-null": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-010", "MAN-017"]}}
+  ],
+  "packages-package-undeclared-binding": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-010"]}}
+  ],
+  "packages-plain-missing-tool": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-020"]}}
+  ],
+  "packages-prerelease-mismatch": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-003", "PKG-006"]}}
+  ],
+  "packages-private-export": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-018", "NAM-028"]}}
+  ],
+  "packages-program-path-punctuation": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SUB-008", "SUB-010"]}}
+  ],
+  "packages-project-address-required": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-015"]}}
+  ],
+  "packages-project-installed-address": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-016"]}}
+  ],
+  "packages-qualified-implementation-override": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-017", "NAM-022", "TPL-004"]}}
+  ],
+  "packages-qualified-template": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-018", "NAM-028"]}}
+  ],
+  "packages-relative-fetch-directory": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SUB-008", "SUB-010"]}}
+  ],
+  "packages-relative-fetch-values": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-006"]}}
+  ],
+  "packages-relative-program-directory": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SUB-008", "SUB-010"]}}
+  ],
+  "packages-relative-program-parent-traversal": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-010", "SUB-010"]}}
+  ],
+  "packages-relative-program-values": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-010"]}}
+  ],
+  "packages-s1": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006", "PKG-003", "PKG-021", "NAM-014", "NAM-020", "SUB-008"]}}
+  ],
+  "packages-s1-digest-mismatch": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-021", "PKG-006"]}}
+  ],
+  "packages-s1-missing": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-006"]}}
+  ],
+  "packages-schema-kind": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["SCH-015"]}}
+  ],
+  "packages-snapshot-address": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-017"]}}
+  ],
+  "packages-snapshot-object": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-011"]}}
+  ],
+  "packages-snapshot-version": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-017"]}}
+  ],
+  "packages-type-family": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["TPL-002"]}}
+  ],
+  "packages-unused-pin": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["NAM-008"]}}
+  ],
+  "packages-version-mismatch": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["PKG-003", "PKG-006"]}}
+  ],
+  "release-adds-default-rejected": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"}}]}, "required_promises": ["NAM-024", "PKG-023"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["NAM-024", "PKG-023"]}},
+    {"step": 3, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"}}, {"package": {"address": "example.org/s1/filesystem", "version": "0.2.1", "digest": "sha256:76e0f45e4a328838b83f624aa1c2b6a47b1ce4bb6ba6b1df3d65260b5b6c10be"}}]}, "required_promises": ["NAM-024", "NAM-018", "NAM-022"]}}
+  ],
+  "release-adds-optional-accepted": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"}}]}, "required_promises": ["NAM-024", "PKG-023", "NAM-018", "NAM-022"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"}}, {"package": {"address": "example.org/s1/filesystem", "version": "0.1.2", "digest": "sha256:adc5e633651dd240c6546732caca9e3c87fc1061f28e4caf9182bac0e58bddad"}}]}, "required_promises": ["NAM-024", "PKG-023", "NAM-018", "NAM-022"]}}
+  ],
+  "release-adds-recursive-default-rejected": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}}
+  ],
+  "release-adds-referenced-default-rejected": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}}
+  ],
+  "release-adds-schema-contract-default-rejected": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}}
+  ],
+  "release-changes-default-rejected": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}}
+  ],
+  "release-equal-default-accepted": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}, {"package": {"address": "example.org/s1/filesystem", "version": "0.1.2", "digest": "sha256:cb0c5970c52b54e39bc82a419dc18dea916528ed6f21e94b702e78ee11a2299e"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}}
+  ],
+  "release-new-version-segment-with-default-accepted": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"}}]}, "required_promises": ["NAM-024", "PKG-023"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"}}, {"package": {"address": "example.org/s1/filesystem", "version": "0.1.2", "digest": "sha256:0192518a03e86f530f47f018be2e460e42363b9e37f0252cb018ee2c7633f21d"}}]}, "required_promises": ["NAM-024", "PKG-023"]}}
+  ],
+  "release-removes-default-rejected": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}}
+  ],
+  "release-reorders-default-rejected": [
+    {"step": 1, "kind": "install-archive", "expect": {"state": {"installed_packages": [{"package": {"address": "example.org/s1/filesystem", "version": "0.1.1", "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"}}]}, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["NAM-024", "PKG-023", "SCH-007", "SCH-009", "SCH-015"]}}
+  ],
+  "sectioned-archive-install": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-011", "PKG-023"]}},
+    {"step": 2, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-011", "PKG-023"]}},
+    {"step": 3, "kind": "install-archive", "expect": {"state": {"started": false}, "required_promises": ["MAN-011", "PKG-023"]}}
+  ],
+  "sectioned-conduits": [
+    {"step": 2, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 3, "kind": "register-project", "expect": {"state": {"started": true, "objects": [{"name": "core"}, {"name": "local"}, {"name": "management"}, {"name": "access"}, {"name": "root"}, {"name": "root-management-abc01"}, {"name": "root-access-abc02"}, {"name": "root-pool-abc03"}, {"name": "root-machine-abc04"}, {"name": "store"}, {"name": "direct--t"}, {"name": "catalog", "local_name": "catalog"}, {"name": "direct", "local_name": "manage"}]}, "required_promises": ["SUB-001"]}}
+  ],
+  "sectioned-inline-equivalence": [
+    {"step": 2, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 3, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": ["SUB-001"]}}
+  ],
+  "sectioned-name-collision": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": ["NAM-027"]}}
+  ],
+  "sectioned-pool-inline": [
+    {"step": 2, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 3, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": ["SUB-001"]}}
+  ],
+  "sectioned-pool-key-archive": [
+    {"step": 1, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["MAN-011", "PKG-023"]}}
+  ],
+  "sectioned-pool-key-located": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"state": {"started": true}, "required_promises": []}},
+    {"step": 3, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sectioned-pool-key-registered": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"state": {"started": true}, "required_promises": ["SUB-001"]}}
+  ],
+  "sectioned-wire-framed-only": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}}
+  ],
+  "sections-equivalent-all-sections": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": []}}
+  ],
+  "sections-equivalent-capability": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-equivalent-mixed": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": []}}
+  ],
+  "sections-equivalent-shared-fleet": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "register-project", "expect": {"state": {"started": true}, "required_promises": []}}
+  ],
+  "sections-located-capability": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-duplicate": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-existing": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"state": {"started": true}, "required_promises": []}},
+    {"step": 3, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-nested-member": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-operator": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"state": {"started": true}, "required_promises": []}},
+    {"step": 3, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-shared-fleet": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"state": {"started": true}, "required_promises": []}},
+    {"step": 3, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-standard-reference": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-supplied-fleet": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"state": {"started": true}, "required_promises": []}},
+    {"step": 3, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-located-template-body": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": []}}
+  ],
+  "sections-secret-framed": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "invoke", "expect": {"absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}},
+    {"step": 3, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-023", "SCH-019"], "absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}}
+  ],
+  "sections-secret-long-chain": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": [], "absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}},
+    {"step": 3, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-023", "SCH-019"], "absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}}
+  ],
+  "sections-secret-sectioned": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": [], "absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}},
+    {"step": 3, "kind": "install-archive", "expect": {"stateUnchanged": true, "required_promises": ["PKG-023", "SCH-019"], "absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}}
+  ],
+  "sections-secret-unresolved-duplicate": [
+    {"step": 1, "kind": "first-start", "expect": {"state": {"started": true}, "required_promises": ["FST-001"]}},
+    {"step": 2, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": [], "absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}},
+    {"step": 3, "kind": "registration-orders", "expect": {"stateUnchanged": true, "required_promises": [], "absent": [{"text": "synthetic-value-for-redaction", "under": ["/state"]}]}}
+  ],
+  "state-dir-binding": [
+    {"step": 1, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 2, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 3, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 4, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 5, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 6, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 7, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 8, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 9, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018", "TPL-004"]}},
+    {"step": 10, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}},
+    {"step": 11, "kind": "resolve-project", "expect": {"stateUnchanged": true, "required_promises": ["MAN-018"]}}
+  ]
+}

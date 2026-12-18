@@ -8,10 +8,6 @@
     "SCH-013"
   ],
   "title": "Review 1-15 and settlement 2-01: one BOM per YAML document prefix; reject two leading marks in either syntax",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "bom-1.yaml": "bom-1.yaml",
     "bom-1.json": "bom-1.json",
@@ -64,7 +60,22 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-005"
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 2,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": null,
+              "file": null
+            }
           }
         ]
       }
@@ -79,7 +90,22 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-005"
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 2,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": null,
+              "file": null
+            }
           }
         ]
       }

@@ -1,0 +1,61 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "subject"
+    },
+    "spec": {
+      "type": "example.org/samples#subject.v1",
+      "config": {}
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "target"
+    },
+    "from": "subject",
+    "machine": "local",
+    "owner": "core"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "tools"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": [
+        "example.org/samples#check-nested.v1",
+        "example.org/samples#check-array.v1",
+        "example.org/samples#check-ref.v1",
+        "example.org/samples#check-inputs.v1",
+        "example.org/samples#check-conditional.v1",
+        "example.org/samples#check-formats.v1",
+        "example.org/samples#check-applicator.v1",
+        "example.org/samples#check-equal.v1",
+        "example.org/samples#check-duration.v1",
+        "example.org/samples#check-uuid.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "use"
+    },
+    "from": "tools",
+    "consumer": {
+      "kind": "Interface",
+      "name": "root"
+    },
+    "target": {
+      "kind": "Resource",
+      "name": "target"
+    }
+  }
+]

@@ -9,10 +9,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: wrong-version",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/wrong-version.tar.gz"
@@ -29,17 +25,16 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "PKG-017"
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-017",
-          "PKG-023"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

@@ -7,10 +7,6 @@
     "SCH-016"
   ],
   "title": "Review 1-17: document schemas use interoperable pattern tokens",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "allowed.yaml": "allowed.yaml",
     "forbidden.yaml": "../../../../spec/schemas/examples/invalid-by-rule/SCH-016-pattern-outside-the-interoperable-tokens.yaml"
@@ -40,7 +36,30 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SCH-016"
+            "ruleId": "SCH-016",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/pattern"
+                  }
+                ],
+                "physicalLocation": {
+                  "artifactLocation": {
+                    "uri": "forbidden.yaml"
+                  },
+                  "region": {
+                    "startColumn": 12,
+                    "startLine": 12
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": 1,
+              "file": "forbidden.yaml"
+            }
           }
         ]
       }

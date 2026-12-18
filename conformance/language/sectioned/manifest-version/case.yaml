@@ -8,10 +8,6 @@
     "MAN-003"
   ],
   "title": "The manifest supplies the version of each generated frame",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "conduit.json": "conduit.json",
     "authored.json": "authored.json",

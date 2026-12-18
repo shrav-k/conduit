@@ -7,10 +7,6 @@
     "TPL-102"
   ],
   "title": "from-needs-template; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -26,26 +22,33 @@
         "file": "fixture"
       },
       "expect": {
+        "absent": [
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/contexts",
+          "/reply/references"
+        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "TPL-102"
+              "level": "error",
+              "ruleId": "TPL-102",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/from-p/from"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "TPL-102"
-        ],
-        "absent": [
-          "/reply/environment",
-          "/reply/digest",
-          "/reply/contexts"
-        ]
+        "records": []
       }
     }
   ]

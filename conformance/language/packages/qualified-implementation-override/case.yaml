@@ -9,10 +9,6 @@
     "TPL-004"
   ],
   "title": "A qualified template override replaces the same package operation selected by a local Type key",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -29,18 +25,90 @@
       },
       "expect": {
         "reply": {
+          "digest": "sha256:43be45a8c78c724c86a57e1d0a90c3b42cba2555228f6732048274d7fd4f37ee",
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Type",
+              "name": "type.v1",
+              "reference": "example.org/test/p#type.v1",
+              "scope": "project",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "example.org/test/p#op.v1",
+              "scope": "project",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Implementation",
+              "name": "override",
+              "reference": "#override",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "example.org/test/p#op.v1",
+              "scope": "project",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Schema",
+              "name": "private.v1",
+              "reference": "#private.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/project",
+              "digest": "sha256:43be45a8c78c724c86a57e1d0a90c3b42cba2555228f6732048274d7fd4f37ee",
+              "relative_programs": []
+            },
+            "snapshot-0": {
+              "address": "example.org/test/p",
+              "version": "1.0.0",
+              "digest": "sha256:aa40599494e59d66090ed4f42647a81705fe78cde0eebd1efbc956c6d40b391d",
+              "source": "preinstalled-snapshot",
+              "relative_programs": []
+            }
+          },
           "accepted": true,
-          "diagnostics": [],
-          "source": "preinstalled-snapshot"
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-017",
-          "NAM-022",
-          "TPL-004"
-        ]
+        "records": []
       }
     }
   ]

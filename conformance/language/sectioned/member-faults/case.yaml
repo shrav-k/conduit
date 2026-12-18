@@ -11,10 +11,6 @@
     "SUB-005"
   ],
   "title": "An invalid member cannot hide a valid sibling's translation fault",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "definitions.json": "definitions.json",
     "consumes.json": "consumes.json",

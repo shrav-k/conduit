@@ -8,10 +8,6 @@
     "SUB-005"
   ],
   "title": "Consumes rejects a bare target, mixed forms and use on a Pool",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "bare.json": "bare.json",
     "mixed.json": "mixed.json",

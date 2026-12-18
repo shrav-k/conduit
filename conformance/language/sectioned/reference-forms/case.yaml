@@ -8,10 +8,6 @@
     "TPL-125"
   ],
   "title": "All four template reference forms and their arguments are preserved",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

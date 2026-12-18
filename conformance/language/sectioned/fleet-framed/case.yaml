@@ -8,10 +8,6 @@
     "FLEET-002"
   ],
   "title": "A framed Agent receives its file's Fleet owner and SCT-011 translation provenance",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json",

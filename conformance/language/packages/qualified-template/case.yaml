@@ -8,10 +8,6 @@
     "NAM-028"
   ],
   "title": "qualified-template; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -28,18 +24,76 @@
       },
       "expect": {
         "reply": {
-          "accepted": true,
           "digest": "sha256:081438e73e3ff39c33dae3ae0f9ba8ff4be11dc0c9c891b37cc800f788c55c18",
-          "diagnostics": [],
-          "source": "preinstalled-snapshot"
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Resource",
+              "name": "directory-template",
+              "reference": "example.org/test/p#directory-template",
+              "scope": "project",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Schema",
+              "name": "private.v1",
+              "reference": "#private.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Type",
+              "name": "type.v1",
+              "reference": "#type.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/project",
+              "digest": "sha256:081438e73e3ff39c33dae3ae0f9ba8ff4be11dc0c9c891b37cc800f788c55c18",
+              "relative_programs": []
+            },
+            "snapshot-0": {
+              "address": "example.org/test/p",
+              "version": "1.0.0",
+              "digest": "sha256:3d87a6e462a7b53c36ac12a4cc3b7c78d74c56034a248e57698f86b133256bf8",
+              "source": "preinstalled-snapshot",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "NAM-018",
-          "NAM-028"
-        ]
+        "records": []
       }
     }
   ]

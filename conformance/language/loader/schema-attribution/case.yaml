@@ -7,10 +7,6 @@
     "SUB-005"
   ],
   "title": "Settlements 1-01 and 1-14: document and manifest schema rejection attribution",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "document.yaml": "project/document.yaml",
     "conduit.yaml": "project/conduit.yaml"
@@ -39,7 +35,16 @@
                   {
                     "fullyQualifiedName": "/metadata/name"
                   }
-                ]
+                ],
+                "physicalLocation": {
+                  "artifactLocation": {
+                    "uri": "document.yaml"
+                  },
+                  "region": {
+                    "startColumn": 13,
+                    "startLine": 5
+                  }
+                }
               }
             ]
           }
@@ -82,7 +87,16 @@
                   {
                     "fullyQualifiedName": "/packages"
                   }
-                ]
+                ],
+                "physicalLocation": {
+                  "artifactLocation": {
+                    "uri": "conduit.yaml"
+                  },
+                  "region": {
+                    "startColumn": 15,
+                    "startLine": 3
+                  }
+                }
               }
             ]
           }

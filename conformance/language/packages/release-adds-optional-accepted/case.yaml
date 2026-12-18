@@ -11,10 +11,6 @@
     "NAM-018",
     "NAM-022"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "base": "base.json",
     "base-archive": "../../../fixtures/install-archives/filesystem-0.1.1.tar.gz",
@@ -30,10 +26,14 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/filesystem",
+            "version": "0.1.1",
+            "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672",
             "project": {
               "documents": [
                 {
@@ -97,25 +97,8 @@
             }
           }
         },
-        "required_promises": [
-          "NAM-024",
-          "PKG-023",
-          "NAM-018",
-          "NAM-022"
-        ],
-        "records": [],
         "external_intents": [],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.1",
-                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     },
     {
@@ -126,10 +109,14 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/filesystem",
+            "version": "0.1.2",
+            "digest": "sha256:adc5e633651dd240c6546732caca9e3c87fc1061f28e4caf9182bac0e58bddad",
             "project": {
               "documents": [
                 {
@@ -193,32 +180,8 @@
             }
           }
         },
-        "required_promises": [
-          "NAM-024",
-          "PKG-023",
-          "NAM-018",
-          "NAM-022"
-        ],
-        "records": [],
         "external_intents": [],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.1",
-                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
-              }
-            },
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.2",
-                "digest": "sha256:adc5e633651dd240c6546732caca9e3c87fc1061f28e4caf9182bac0e58bddad"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

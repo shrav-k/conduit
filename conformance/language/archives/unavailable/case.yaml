@@ -8,10 +8,6 @@
     "PKG-024"
   ],
   "title": "Archive installation: unavailable",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/s1/archives/filesystem.tar.gz"
@@ -25,14 +21,19 @@
       "expect": {
         "reply": {
           "accepted": false,
-          "reason": "unavailable"
+          "reason": "unavailable",
+          "diagnostics": [
+            {
+              "level": "error",
+              "ruleId": "PKG-024"
+            }
+          ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-024"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

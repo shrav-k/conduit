@@ -37,36 +37,15 @@
       "const": "first-build"
     },
     "initial": {
-      "oneOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "recipe": {
-              "const": "empty"
-            }
-          },
-          "required": [
-            "recipe"
-          ]
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "recipe": {
-              "const": "snapshot"
-            },
-            "file": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "recipe",
-            "file"
-          ]
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recipe": {
+          "const": "empty"
         }
+      },
+      "required": [
+        "recipe"
       ]
     },
     "files": {
@@ -165,28 +144,6 @@
                   "required": [
                     "accepted",
                     "diagnostics"
-                  ]
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "input": {
-                  "properties": {
-                    "kind": {
-                      "const": "validate-values"
-                    }
-                  }
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "expect": {
-                  "required": [
-                    "valid"
                   ]
                 }
               }

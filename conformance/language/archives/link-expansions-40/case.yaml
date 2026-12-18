@@ -11,10 +11,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: link-expansions-40",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/link-expansions-40.tar.gz"
@@ -28,35 +24,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:cac5b31e3d6148581478c6236217acb4b947016b9fe946ddab83445fd404806b"
           }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-022",
-          "MAN-013",
-          "MAN-011",
-          "PKG-023"
-        ],
-        "state": {
-          "objects": [],
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

@@ -9,10 +9,6 @@
     "SUB-005"
   ],
   "title": "Settlement 1-12: noncharacters, surrogate escapes and malformed UTF-8",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "noncharacters.yaml": "bytes/noncharacters.yaml",
     "noncharacters.json": "bytes/noncharacters.json",
@@ -69,7 +65,22 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-005"
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 6,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": null,
+              "file": null
+            }
           }
         ]
       }
@@ -84,7 +95,22 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-005"
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 6,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": null,
+              "file": null
+            }
           }
         ]
       }
@@ -116,7 +142,22 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-005"
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 4,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": null,
+              "file": null
+            }
           }
         ]
       }
@@ -148,7 +189,22 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-005"
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 4,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": null,
+              "file": null
+            }
           }
         ]
       }
@@ -163,7 +219,22 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-005"
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 5,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": null,
+              "file": null
+            }
           }
         ]
       }

@@ -1,0 +1,10 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "address": "example.org/e05/tools",
+  "packages": {
+    "example.org/e05/main": {
+      "version": "1.0.0",
+      "digest": "sha256:805c91c71f8cc7306d64742437b1ee5daf92e66cc86ea5bb37cb78521461f68a"
+    }
+  }
+}

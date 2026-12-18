@@ -7,10 +7,6 @@
     "SCT-009"
   ],
   "title": "An inline operator Conduit is consumed by root and targets its definition",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

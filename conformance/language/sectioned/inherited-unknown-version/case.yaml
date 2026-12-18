@@ -11,10 +11,6 @@
     "SUB-005"
   ],
   "title": "An inherited unknown version points only to its manifest",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "conduit.json": "conduit.json",
     "authored.json": "authored.json"

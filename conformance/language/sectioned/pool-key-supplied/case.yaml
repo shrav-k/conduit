@@ -8,10 +8,6 @@
     "SCT-006"
   ],
   "title": "A file Pool supplies a missing Resource owner and preserves a stated owner",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

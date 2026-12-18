@@ -1,0 +1,57 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "sample.v1"
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "nest": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "default": 2
+            }
+          },
+          "required": [
+            "count"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "default": 3
+              }
+            },
+            "required": [
+              "count"
+            ]
+          }
+        },
+        "optional": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          "required": [
+            "x"
+          ]
+        }
+      },
+      "required": [
+        "nest",
+        "items"
+      ]
+    }
+  }
+]

@@ -12,17 +12,14 @@
     "NAM-018",
     "NAM-022"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/agents-0.2.0.tar.gz",
-    "claude-code.v2": "claude-code.v2-values.json",
-    "codex.v2": "codex.v2-values.json",
     "base": "../../archives/s1/agents.json",
-    "agents-a": "../../../fixtures/s1/archives/agents.tar.gz"
+    "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
+    "agents": "agents.json",
+    "manifest": "manifest.json",
+    "project": "project.json"
   },
   "steps": [
     {
@@ -33,24 +30,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "diagnostics": []
+          "changed": true,
+          "outcome": "succeeded",
+          "diagnostics": [],
+          "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/agents",
+            "version": "0.1.0",
+            "digest": "sha256:61fba9e383f37b83db55a7f67724b505faf28ce15cdf9228a4551dfbde531d78"
+          }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "NAM-024",
-          "PKG-023"
-        ],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/agents",
-                "version": "0.1.0"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     },
     {
@@ -59,10 +50,24 @@
         "file": "install"
       },
       "expect": {
+        "absent": [
+          "/reply/package/project/documents/2/spec/schema/properties/apiKey",
+          "/reply/package/project/documents/2/spec/schema/oneOf",
+          "/reply/package/project/documents/2/spec/schema/properties/account/default",
+          "/reply/package/project/documents/3/spec/schema/properties/apiKey",
+          "/reply/package/project/documents/3/spec/schema/oneOf",
+          "/reply/package/project/documents/3/spec/schema/properties/account/default"
+        ],
         "reply": {
           "accepted": true,
+          "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/agents",
+            "version": "0.2.0",
+            "digest": "sha256:85e34753e7ac597019504248d7529b1b45708fedec7c9d1c90d4de14737553f3",
             "project": {
               "documents": [
                 {
@@ -160,245 +165,732 @@
             }
           }
         },
-        "absent": [
-          "/reply/package/project/documents/2/spec/schema/properties/apiKey",
-          "/reply/package/project/documents/2/spec/schema/oneOf",
-          "/reply/package/project/documents/2/spec/schema/properties/account/default",
-          "/reply/package/project/documents/3/spec/schema/properties/apiKey",
-          "/reply/package/project/documents/3/spec/schema/oneOf",
-          "/reply/package/project/documents/3/spec/schema/properties/account/default"
-        ],
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "NAM-024",
-          "PKG-023"
-        ],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/agents",
-                "version": "0.1.0"
-              }
-            },
-            {
-              "package": {
-                "address": "example.org/s1/agents",
-                "version": "0.2.0"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "input": {
-        "kind": "schema-evaluation",
-        "file": "claude-code.v2"
-      },
-      "expect": {
-        "reply": {
-          "samples": [
-            {
-              "valid": true,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "peerMessaging": false,
-                "account": "agent@example.org",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "apiKey": {
-                  "kind": "Resource",
-                  "name": "api-key"
+        "records": [],
+        "schema_samples": [
+          {
+            "type": "claude-code.v2",
+            "samples": [
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org"
                 },
-                "peerMessaging": false,
-                "account": null,
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "peerMessaging": false,
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": true,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "peerMessaging": false,
-                "account": null,
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "apiKey": {
-                  "kind": "Resource",
-                  "name": "api-key"
+                "valid": true,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "peerMessaging": false,
+                  "account": "agent@example.org",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": null,
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  }
                 },
-                "peerMessaging": false,
-                "account": "agent@example.org",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
+                "valid": false,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  },
+                  "peerMessaging": false,
+                  "account": null,
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {},
+                "valid": false,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "peerMessaging": false,
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": null
+                },
+                "valid": true,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "peerMessaging": false,
+                  "account": null,
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org",
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  }
+                },
+                "valid": false,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  },
+                  "peerMessaging": false,
+                  "account": "agent@example.org",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org",
+                  "accountServices": true,
+                  "model": "chosen"
+                },
+                "valid": true,
+                "filled": {
+                  "accountServices": true,
+                  "model": "chosen",
+                  "peerMessaging": false,
+                  "account": "agent@example.org",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org",
+                  "peerMessaging": true
+                },
+                "valid": true,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "peerMessaging": true,
+                  "account": "agent@example.org",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
               }
-            },
-            {
-              "valid": true,
-              "value": {
-                "accountServices": true,
-                "model": "chosen",
-                "peerMessaging": false,
-                "account": "agent@example.org",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
+            ]
+          },
+          {
+            "type": "codex.v2",
+            "samples": [
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org"
+                },
+                "valid": true,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "account": "agent@example.org",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": null,
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  }
+                },
+                "valid": false,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  },
+                  "account": null,
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {},
+                "valid": false,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": null
+                },
+                "valid": true,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "account": null,
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org",
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  }
+                },
+                "valid": false,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "apiKey": {
+                    "kind": "Resource",
+                    "name": "api-key"
+                  },
+                  "account": "agent@example.org",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org",
+                  "accountServices": true,
+                  "model": "chosen"
+                },
+                "valid": true,
+                "filled": {
+                  "accountServices": true,
+                  "model": "chosen",
+                  "account": "agent@example.org",
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
+              },
+              {
+                "mode": "supplied",
+                "value": {
+                  "account": "agent@example.org",
+                  "peerMessaging": true
+                },
+                "valid": false,
+                "filled": {
+                  "accountServices": false,
+                  "model": "",
+                  "account": "agent@example.org",
+                  "peerMessaging": true,
+                  "directory": null,
+                  "turnDeadlineSeconds": 180,
+                  "effort": ""
+                }
               }
-            },
-            {
-              "valid": true,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "peerMessaging": true,
-                "account": "agent@example.org",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            }
-          ]
-        },
-        "stateUnchanged": true,
-        "required_promises": [
-          "SCH-009"
+            ]
+          }
         ]
       }
     },
     {
       "input": {
-        "kind": "schema-evaluation",
-        "file": "codex.v2"
+        "kind": "register-project",
+        "file": "project",
+        "request": {
+          "sender": "$root",
+          "caller": "$root",
+          "conduit": "$managementRoute",
+          "target": "$management",
+          "operation": "@core#register.v1"
+        }
       },
       "expect": {
         "reply": {
-          "samples": [
+          "accepted": true,
+          "diagnostics": [],
+          "objects": [
             {
-              "valid": true,
-              "value": {
+              "name": "worker-0",
+              "kind": "Agent"
+            },
+            {
+              "name": "worker-1",
+              "kind": "Agent"
+            },
+            {
+              "name": "sample-0",
+              "kind": "Agent"
+            },
+            {
+              "name": "sample-1",
+              "kind": "Agent"
+            },
+            {
+              "name": "s1",
+              "kind": "Fleet"
+            },
+            {
+              "name": "root-fleet-00301",
+              "kind": "Conduit"
+            }
+          ]
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "cause": "default",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "lifecycle-changed",
+              "state": "ready",
+              "cause": "default",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "conduitRevision": "r9",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root",
+              "conduit": "$placementRoute"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "conduitRevision": "r9",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root",
+              "conduit": "$placementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ],
+        "external_intents": [],
+        "record_ids": [
+          [
+            "/reply/objects/0/id",
+            "/records/2/data/target"
+          ],
+          [
+            "/reply/objects/1/id",
+            "/records/3/data/target"
+          ],
+          [
+            "/reply/objects/2/id",
+            "/records/4/data/target",
+            "/records/9/data/object"
+          ],
+          [
+            "/reply/objects/3/id",
+            "/records/5/data/target",
+            "/records/10/data/object"
+          ],
+          [
+            "/reply/objects/4/id",
+            "/records/6/data/target"
+          ],
+          [
+            "/reply/objects/5/id",
+            "/records/7/data/target",
+            "/records/8/data/target"
+          ],
+          [
+            "/records/0/data/invocation",
+            "/records/1/data/invocation",
+            "/records/2/data/invocation",
+            "/records/3/data/invocation",
+            "/records/4/data/invocation",
+            "/records/5/data/invocation",
+            "/records/6/data/invocation",
+            "/records/7/data/invocation",
+            "/records/8/data/invocation",
+            "/records/9/data/invocation",
+            "/records/10/data/invocation",
+            "/records/11/data/invocation",
+            "/records/12/data/invocation"
+          ],
+          [
+            "/records/9/id",
+            "/records/9/data/placement"
+          ],
+          [
+            "/records/10/id",
+            "/records/10/data/placement"
+          ]
+        ]
+      },
+      "capture": {
+        "agentA": "/reply/objects/2/id",
+        "agentB": "/reply/objects/3/id",
+        "fleet": "/reply/objects/4/id",
+        "fleetRoute": "/reply/objects/5/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "s1.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Agent",
+              "name": "sample-0"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "content": [],
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "id": "$agentA",
+            "declared": {
+              "config": {
                 "accountServices": false,
                 "model": "",
+                "peerMessaging": false,
                 "account": "agent@example.org",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "apiKey": {
-                  "kind": "Resource",
-                  "name": "api-key"
-                },
-                "account": null,
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": true,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "account": null,
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "apiKey": {
-                  "kind": "Resource",
-                  "name": "api-key"
-                },
-                "account": "agent@example.org",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": true,
-              "value": {
-                "accountServices": true,
-                "model": "chosen",
-                "account": "agent@example.org",
-                "directory": null,
-                "turnDeadlineSeconds": 180,
-                "effort": ""
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "accountServices": false,
-                "model": "",
-                "account": "agent@example.org",
-                "peerMessaging": true,
                 "directory": null,
                 "turnDeadlineSeconds": 180,
                 "effort": ""
               }
             }
-          ]
+          }
         },
-        "stateUnchanged": true,
-        "required_promises": [
-          "SCH-009"
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#inspect.v1",
+              "tool": "s1.inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute",
+              "object": "$agentA"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute",
+              "object": "$agentA"
+            }
+          }
+        ],
+        "external_intents": [],
+        "record_ids": [
+          [
+            "/reply/_meta/io.github.shrav-k.conduit~1invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation",
+            "/records/2/data/invocation",
+            "/records/3/data/invocation"
+          ]
+        ],
+        "absent": [
+          "/reply/structuredContent/declared/config/apiKey"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "s1.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Agent",
+              "name": "sample-1"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "content": [],
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "id": "$agentB",
+            "declared": {
+              "config": {
+                "accountServices": false,
+                "model": "",
+                "account": "agent@example.org",
+                "directory": null,
+                "turnDeadlineSeconds": 180,
+                "effort": ""
+              }
+            }
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#inspect.v1",
+              "tool": "s1.inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute",
+              "object": "$agentB"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$fleet",
+              "consumer": "$root",
+              "conduit": "$fleetRoute",
+              "object": "$agentB"
+            }
+          }
+        ],
+        "external_intents": [],
+        "record_ids": [
+          [
+            "/reply/_meta/io.github.shrav-k.conduit~1invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation",
+            "/records/2/data/invocation",
+            "/records/3/data/invocation"
+          ]
+        ],
+        "absent": [
+          "/reply/structuredContent/declared/config/apiKey",
+          "/reply/structuredContent/declared/config/peerMessaging"
         ]
       }
     }
-  ]
+  ],
+  "from": "first-start"
 }

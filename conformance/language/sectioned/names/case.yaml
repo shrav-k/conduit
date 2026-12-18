@@ -9,10 +9,6 @@
     "SUB-005"
   ],
   "title": "Name restrictions and the generated-name length limit locate authored keys",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "double-dash.json": "double-dash.json",
     "reserved.json": "reserved.json",

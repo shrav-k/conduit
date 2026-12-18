@@ -9,10 +9,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: object",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/object.tar.gz"
@@ -29,17 +25,16 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "MAN-011"
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "MAN-011",
-          "PKG-023"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

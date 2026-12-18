@@ -8,10 +8,6 @@
     "SUB-005"
   ],
   "title": "Type platforms are non-empty and unique",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "empty-type.json": "empty-type.json",
     "duplicate-type.json": "duplicate-type.json"

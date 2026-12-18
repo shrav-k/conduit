@@ -15,110 +15,18 @@
     "OPS-005"
   ],
   "title": "A refusal names one rule, with tier 2 for root",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {},
   "steps": [
     {
       "input": {
-        "kind": "first-start",
-        "evidence": {
-          "time": "2026-11-09T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000001",
-            "00000000-0000-4000-8000-000000000002",
-            "00000000-0000-4000-8000-000000000003",
-            "00000000-0000-4000-8000-000000000004",
-            "00000000-0000-4000-8000-000000000005",
-            "00000000-0000-4000-8000-000000000006",
-            "00000000-0000-4000-8000-000000000007",
-            "00000000-0000-4000-8000-000000000008",
-            "00000000-0000-4000-8000-000000000009",
-            "00000000-0000-4000-8000-000000000010",
-            "00000000-0000-4000-8000-000000000011",
-            "00000000-0000-4000-8000-000000000012",
-            "00000000-0000-4000-8000-000000000013",
-            "00000000-0000-4000-8000-000000000014",
-            "00000000-0000-4000-8000-000000000015",
-            "00000000-0000-4000-8000-000000000016",
-            "00000000-0000-4000-8000-000000000017",
-            "00000000-0000-4000-8000-000000000018",
-            "00000000-0000-4000-8000-000000000019",
-            "00000000-0000-4000-8000-000000000020",
-            "00000000-0000-4000-8000-000000000021",
-            "00000000-0000-4000-8000-000000000022",
-            "00000000-0000-4000-8000-000000000023",
-            "00000000-0000-4000-8000-000000000024",
-            "00000000-0000-4000-8000-000000000025",
-            "00000000-0000-4000-8000-000000000026",
-            "00000000-0000-4000-8000-000000000027",
-            "00000000-0000-4000-8000-000000000028",
-            "00000000-0000-4000-8000-000000000029",
-            "00000000-0000-4000-8000-000000000030"
-          ],
-          "revisions": [
-            "r1",
-            "r2",
-            "r3",
-            "r4",
-            "r5",
-            "r6",
-            "r7",
-            "r8",
-            "r9",
-            "r10"
-          ],
-          "suffixes": [
-            "abc01",
-            "abc02",
-            "abc03",
-            "abc04"
-          ]
-        },
-        "machine": {
-          "hostname": " WORKSTATION.Example ",
-          "labels": {
-            "kubernetes.io/hostname": "workstation.example",
-            "kubernetes.io/os": "darwin",
-            "kubernetes.io/arch": "arm64",
-            "example.org/role": "test"
-          },
-          "state": "reachable"
-        },
-        "trustDomain": "vectors-040.example"
-      },
-      "expect": {
-        "reply": {
-          "started": true
-        },
-        "external_intents": [],
-        "required_promises": [
-          "FST-001"
-        ],
-        "state": {
-          "started": true
-        },
-        "record_facts": []
-      }
-    },
-    {
-      "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-11-09T13:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8046-a00000000001",
-            "00000000-0000-4000-8046-a00000000002",
-            "00000000-0000-4000-8046-a00000000003",
-            "00000000-0000-4000-8046-a00000000004"
-          ]
+          "time": "2026-11-09T13:00:00Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "management.retire.v1",
           "arguments": {
@@ -130,45 +38,35 @@
         }
       },
       "expect": {
-        "external_intents": [],
-        "record_facts": [
-          {
-            "type": "request-ended",
-            "data": {
-              "reason": "refused",
-              "ruleId": "LIF-034",
-              "refusalTier": 2
-            }
-          }
-        ],
         "reply": {
+          "isError": true,
           "_meta": {
             "io.github.shrav-k.conduit/reason": "refused"
           },
-          "isError": true,
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "LIF-034",
                 "level": "error",
+                "ruleId": "LIF-034",
                 "properties": {
                   "refusal": {
                     "tier": 2,
                     "operation": "@core#retire.v1",
+                    "cause": "First-start objects are protected against retirement and unregistration.",
                     "named": {
-                      "tool": "management.retire.v1",
                       "conduit": "management",
                       "objects": [
                         {
                           "kind": "Pool",
                           "name": "core"
                         }
-                      ]
+                      ],
+                      "tool": "management.retire.v1"
                     },
                     "target": {
                       "kind": "Resource",
                       "name": "management",
-                      "id": "00000000-0000-4000-8000-000000000003"
+                      "id": "$management"
                     },
                     "exists": true,
                     "conduits": [
@@ -181,46 +79,80 @@
                 }
               }
             ]
+          },
+          "content": [
+            {
+              "text": "refused: management.retire.v1 is refused under LIF-034: First-start objects are protected against retirement and unregistration.",
+              "type": "text"
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "refused",
+              "refusalTier": 2,
+              "dispatched": false,
+              "ruleId": "LIF-034",
+              "operation": "@core#retire.v1",
+              "tool": "management.retire.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "refusalTier": 2,
+              "ruleId": "LIF-034",
+              "operation": "@core#retire.v1",
+              "tool": "management.retire.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
           }
-        }
+        ]
       }
     },
     {
       "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-11-09T13:00:01Z",
-          "ids": [
-            "00000000-0000-4000-8046-a00000000005",
-            "00000000-0000-4000-8046-a00000000006",
-            "00000000-0000-4000-8046-a00000000007",
-            "00000000-0000-4000-8046-a00000000008"
-          ]
+          "time": "2026-11-09T13:00:01Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "nope.list.v1",
           "arguments": {}
         }
       },
       "expect": {
-        "external_intents": [],
         "reply": {
           "error": {
             "code": -32602,
+            "message": "No tool named nope.list.v1 is presented to this object. nope.list.v1 is refused under ACC-001: No open Conduit from the caller to the target as named lists the operation.",
             "data": {
               "io.github.shrav-k.conduit/reason": "refused",
               "diagnostics": [
                 {
-                  "ruleId": "ACC-001",
                   "level": "error",
+                  "ruleId": "ACC-001",
                   "properties": {
                     "refusal": {
                       "tier": 2,
                       "operation": "nope.list.v1",
+                      "cause": "No open Conduit from the caller to the target as named lists the operation.",
                       "named": {
                         "tool": "nope.list.v1"
                       },
@@ -232,30 +164,46 @@
               ]
             }
           }
-        }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "refused",
+              "refusalTier": 2,
+              "dispatched": false,
+              "ruleId": "ACC-001",
+              "tool": "nope.list.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "refusalTier": 2,
+              "ruleId": "ACC-001",
+              "tool": "nope.list.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          }
+        ]
       }
     },
     {
       "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-12-02T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-a014-000004000001",
-            "00000000-0000-4000-a014-000004000002",
-            "00000000-0000-4000-a014-000004000003",
-            "00000000-0000-4000-a014-000004000004",
-            "00000000-0000-4000-a014-000004000005",
-            "00000000-0000-4000-a014-000004000006",
-            "00000000-0000-4000-a014-000004000007",
-            "00000000-0000-4000-a014-000004000008",
-            "00000000-0000-4000-a014-000004000009"
-          ]
+          "time": "2026-12-02T12:00:00Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "access.close.v1",
           "arguments": {
@@ -275,24 +223,61 @@
           "structuredContent": {
             "diagnostics": [
               {
+                "level": "error",
                 "ruleId": "ACC-024",
                 "properties": {
                   "refusal": {
                     "tier": 2,
-                    "cause": "Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close."
+                    "operation": "@core#close.v1",
+                    "cause": "Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close.",
+                    "named": {
+                      "conduit": "access",
+                      "objects": [
+                        {
+                          "kind": "Conduit",
+                          "name": "root-access-abc02"
+                        }
+                      ],
+                      "tool": "access.close.v1"
+                    }
                   }
                 }
               }
             ]
-          }
+          },
+          "content": [
+            {
+              "text": "refused: access.close.v1 is refused under ACC-024: Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close. This protected grant must stay open.",
+              "type": "text"
+            }
+          ]
         },
         "external_intents": [],
-        "record_facts": [
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "refused",
+              "refusalTier": 2,
+              "dispatched": false,
+              "ruleId": "ACC-024",
+              "operation": "@core#close.v1",
+              "tool": "access.close.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
           {
             "type": "request-ended",
             "data": {
+              "reason": "refused",
+              "refusalTier": 2,
               "ruleId": "ACC-024",
-              "reason": "refused"
+              "operation": "@core#close.v1",
+              "tool": "access.close.v1",
+              "caller": "$root",
+              "consumer": "$root"
             }
           }
         ]
@@ -302,16 +287,12 @@
       "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-12-02T12:00:01Z",
-          "ids": [
-            "00000000-0000-4000-a008-000000000091",
-            "00000000-0000-4000-a008-000000000092"
-          ]
+          "time": "2026-12-02T12:00:01Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "missing.interrupt-turn.v1",
           "arguments": {
@@ -321,31 +302,6 @@
         }
       },
       "expect": {
-        "reply": {
-          "error": {
-            "code": -32602,
-            "data": {
-              "io.github.shrav-k.conduit/reason": "refused",
-              "diagnostics": [
-                {
-                  "ruleId": "ACC-001",
-                  "level": "error",
-                  "properties": {
-                    "refusal": {
-                      "tier": 2,
-                      "operation": "missing.interrupt-turn.v1",
-                      "named": {
-                        "tool": "missing.interrupt-turn.v1"
-                      },
-                      "exists": false,
-                      "conduits": []
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        },
         "absent": [
           "/reply/result",
           "/reply/_meta",
@@ -365,28 +321,62 @@
             ]
           }
         ],
-        "record_facts": [
+        "reply": {
+          "error": {
+            "code": -32602,
+            "message": "No tool named missing.interrupt-turn.v1 is presented to this object. missing.interrupt-turn.v1 is refused under ACC-001: No open Conduit from the caller to the target as named lists the operation.",
+            "data": {
+              "io.github.shrav-k.conduit/reason": "refused",
+              "diagnostics": [
+                {
+                  "level": "error",
+                  "ruleId": "ACC-001",
+                  "properties": {
+                    "refusal": {
+                      "tier": 2,
+                      "operation": "missing.interrupt-turn.v1",
+                      "cause": "No open Conduit from the caller to the target as named lists the operation.",
+                      "named": {
+                        "tool": "missing.interrupt-turn.v1"
+                      },
+                      "exists": false,
+                      "conduits": []
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "external_intents": [],
+        "records": [
           {
             "type": "access-decision",
             "data": {
               "permitted": false,
-              "dispatched": false,
               "reason": "refused",
+              "refusalTier": 2,
+              "dispatched": false,
               "ruleId": "ACC-001",
-              "refusalTier": 2
+              "tool": "missing.interrupt-turn.v1",
+              "caller": "$root",
+              "consumer": "$root"
             }
           },
           {
             "type": "request-ended",
             "data": {
               "reason": "refused",
+              "refusalTier": 2,
               "ruleId": "ACC-001",
-              "refusalTier": 2
+              "tool": "missing.interrupt-turn.v1",
+              "caller": "$root",
+              "consumer": "$root"
             }
           }
-        ],
-        "external_intents": []
+        ]
       }
     }
-  ]
+  ],
+  "from": "first-start"
 }

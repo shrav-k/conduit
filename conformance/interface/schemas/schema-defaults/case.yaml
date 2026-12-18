@@ -10,25 +10,430 @@
     "SCH-010"
   ],
   "title": "schema-defaults; preinstalled snapshots, no installation or registration claimed",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
-    "fixture": "fixture.json"
+    "fixture-project-documents": "fixture-project-documents.json",
+    "fixture-project-manifest": "fixture-project-manifest.json",
+    "fixture-project": "fixture-project.json"
   },
   "steps": [
     {
       "input": {
-        "kind": "schema-evaluation",
-        "file": "fixture"
+        "kind": "resolve-project",
+        "file": "fixture-project"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "reply": {
+          "accepted": true,
+          "diagnostics": [],
+          "environment": {
+            "scopes": {
+              "project": {
+                "contracts": {
+                  "sample.v1": {
+                    "kind": "Schema"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "schema_samples": [
+          {
+            "contract": "sample.v1",
+            "samples": [
+              {
+                "value": {
+                  "nest": {},
+                  "items": [
+                    {}
+                  ]
+                },
+                "mode": "supplied",
+                "valid": true,
+                "filled": {
+                  "nest": {
+                    "count": 2
+                  },
+                  "items": [
+                    {
+                      "count": 3
+                    }
+                  ]
+                }
+              },
+              {
+                "value": {
+                  "nest": {},
+                  "items": [
+                    {}
+                  ]
+                },
+                "mode": "output",
+                "valid": false,
+                "filled": {
+                  "nest": {},
+                  "items": [
+                    {}
+                  ]
+                }
+              },
+              {
+                "value": {
+                  "nest": null,
+                  "items": []
+                },
+                "mode": "supplied",
+                "valid": false,
+                "filled": {
+                  "nest": null,
+                  "items": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-nested.v1",
+          "arguments": {
+            "sample": {
+              "nest": {},
+              "items": [
+                {}
+              ]
+            }
+          }
+        }
       },
       "expect": {
         "reply": {
-          "samples": [
+          "pending": true,
+          "attempt": 1
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/samples#check-nested.v1",
+              "tool": "use.check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/samples#check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$probeTarget",
+            "call": {
+              "method": "tools/call",
+              "params": {
+                "arguments": {
+                  "sample": {
+                    "items": [
+                      {
+                        "count": 3
+                      }
+                    ],
+                    "nest": {
+                      "count": 2
+                    }
+                  }
+                },
+                "name": "check-nested.v1"
+              }
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
+        ],
+        "absent": [
+          "/external_intents/0/call/params/arguments/sample/optional"
+        ]
+      },
+      "capture": {
+        "sampleCall": "/reply/invocation"
+      }
+    },
+    {
+      "input": {
+        "kind": "complete",
+        "invocation": "$sampleCall",
+        "attempt": 1,
+        "completion": {
+          "kind": "result",
+          "result": {
+            "content": [],
+            "structuredContent": {
+              "sample": {
+                "nest": {},
+                "items": [
+                  {}
+                ]
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "content": [
             {
-              "valid": true,
-              "value": {
+              "text": "unknown: example.org/samples#check-nested.v1 for tool use.check-nested.v1 ended unknown under OPS-007: The implementation gave no valid result establishing the outcome.",
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "io.github.shrav-k.conduit/invocation": "$sampleCall",
+            "io.github.shrav-k.conduit/outcome": "unknown"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "example.org/samples#check-nested.v1 for tool use.check-nested.v1 ended unknown under OPS-007: The implementation gave no valid result establishing the outcome."
+                },
+                "ruleId": "OPS-007"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "unknown",
+              "attempt": 1,
+              "operation": "example.org/samples#check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute",
+              "invocation": "$sampleCall"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "unknown",
+              "operation": "example.org/samples#check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute",
+              "invocation": "$sampleCall"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-nested.v1",
+          "arguments": {
+            "sample": {
+              "nest": null,
+              "items": []
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "content": [
+            {
+              "text": "invalid: use.check-nested.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract.",
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "use.check-nested.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract."
+                },
+                "ruleId": "OPS-033"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "invalid",
+              "dispatched": false,
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-nested.v1",
+              "tool": "use.check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-nested.v1",
+              "tool": "use.check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-nested.v1",
+          "arguments": {
+            "sample": {
+              "nest": {},
+              "items": [
+                {}
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true,
+          "attempt": 1
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/samples#check-nested.v1",
+              "tool": "use.check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/samples#check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$probeTarget",
+            "call": {
+              "method": "tools/call",
+              "params": {
+                "arguments": {
+                  "sample": {
+                    "items": [
+                      {
+                        "count": 3
+                      }
+                    ],
+                    "nest": {
+                      "count": 2
+                    }
+                  }
+                },
+                "name": "check-nested.v1"
+              }
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
+        ],
+        "absent": [
+          "/external_intents/0/call/params/arguments/sample/optional"
+        ]
+      },
+      "capture": {
+        "secondCall": "/reply/invocation"
+      }
+    },
+    {
+      "input": {
+        "kind": "complete",
+        "invocation": "$secondCall",
+        "attempt": 1,
+        "completion": {
+          "kind": "result",
+          "result": {
+            "content": [],
+            "structuredContent": {
+              "sample": {
                 "nest": {
                   "count": 2
                 },
@@ -38,27 +443,61 @@
                   }
                 ]
               }
-            },
-            {
-              "valid": false,
-              "value": {
-                "nest": {},
-                "items": [
-                  {}
-                ]
-              }
-            },
-            {
-              "valid": false,
-              "value": {
-                "nest": null,
-                "items": []
-              }
             }
-          ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "content": [],
+          "_meta": {
+            "io.github.shrav-k.conduit/invocation": "$secondCall",
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "sample": {
+              "nest": {
+                "count": 2
+              },
+              "items": [
+                {
+                  "count": 3
+                }
+              ]
+            }
+          }
         },
-        "stateUnchanged": true
+        "records": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "example.org/samples#check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute",
+              "invocation": "$secondCall"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "example.org/samples#check-nested.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute",
+              "invocation": "$secondCall"
+            }
+          }
+        ],
+        "external_intents": []
       }
     }
-  ]
+  ],
+  "from": "schema-probes"
 }

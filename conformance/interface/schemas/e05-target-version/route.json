@@ -1,0 +1,22 @@
+{
+  "snapshots": [
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/e05/main",
+      "version": "2.0.0",
+      "digest": "sha256:105c8a6b5245c9767e388efbe27dbc91684deb2d1868a82a75a39b6621293d7b",
+      "project": {
+        "files": {
+          "documents.json": "route-0-documents",
+          "conduit.json": "route-0-manifest"
+        }
+      }
+    }
+  ],
+  "project": {
+    "files": {
+      "documents.json": "route-documents",
+      "conduit.json": "route-manifest"
+    }
+  }
+}

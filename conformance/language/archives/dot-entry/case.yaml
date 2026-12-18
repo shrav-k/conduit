@@ -12,10 +12,6 @@
     "MAN-011"
   ],
   "title": "Archive installation: dot-entry",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/dot-entry.tar.gz"
@@ -29,36 +25,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:e0464f807393179d9ab028d4387f5d249bd9df635046872777be25073416c8be"
           }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-004",
-          "PKG-022",
-          "PKG-026",
-          "PKG-017",
-          "MAN-011"
-        ],
-        "state": {
-          "objects": [],
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

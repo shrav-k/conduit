@@ -9,10 +9,6 @@
     "SUB-001"
   ],
   "title": "Renaming and reordering files, reordering keys and changing YAML style preserve frames",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "z-flow.yaml": "z-flow.yaml",
     "a-block.yaml": "a-block.yaml",

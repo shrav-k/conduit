@@ -54,8 +54,6 @@ struct Case {
 enum Initial {
     #[default]
     Empty,
-    /// A supplied established state, not a first-start transition or a registration.
-    Snapshot { file: String },
 }
 
 #[derive(Debug, PartialEq)]
@@ -203,7 +201,6 @@ struct PreparedCases {
     known_promises: BTreeSet<String>,
     register: owed::Register,
     expected: BTreeMap<String, expected::Listed>,
-    portable: portable::Controls,
     prepared: Vec<(PathBuf, Case)>,
 }
 
@@ -256,7 +253,7 @@ fn prepare(repository: &Path, exact: Option<&str>) -> Result<PreparedCases> {
     let spec = Specification::read(&repository.join("spec"))
         .map_err(|_| sanitize("/spec", Fault::Document).to_string())?;
     let schema = pieces::assemble(&metadata)?;
-    let controls = scenes::Controls::new(schema)?;
+    let controls = scenes::Controls::new(schema, &spec)?;
     let profile = read_value(&repository.join("conformance/profiles/first-build.yaml"))?;
     if profile["DL10"]["nesting"] != conduit_loader::MAX_DEPTH {
         return Err("profile/loader depth mismatch".into());
@@ -266,8 +263,6 @@ fn prepare(repository: &Path, exact: Option<&str>) -> Result<PreparedCases> {
         .iter()
         .map(|entry| entry["id"].as_str().unwrap().to_owned())
         .collect();
-    let portable_value = read_value(&directory.join("internal-cases.yaml"))
-        .map_err(|_| "conformance/internal-cases.yaml: restore a readable control document")?;
     let selected = exact
         .map(|id| {
             let entry = inventory
@@ -284,7 +279,7 @@ fn prepare(repository: &Path, exact: Option<&str>) -> Result<PreparedCases> {
             continue;
         }
         let case = controls
-            .read(&directory, &path, &spec)
+            .read(&directory, &path, &spec, &context)
             .map_err(|d| d.to_string())?;
         let relative = path
             .strip_prefix(&directory)
@@ -348,17 +343,6 @@ fn prepare(repository: &Path, exact: Option<&str>) -> Result<PreparedCases> {
     }
     let expected = expected::read(&directory, &ids)?;
     let register = owed::read(&directory, &manifest, &inventory, &known_promises)?;
-    let cases = prepared.iter().map(|(_, c)| (c.id.as_str(), c)).collect();
-    let portable = portable::Controls::read_inventory(&portable_value, &cases, &ids)?;
-    for (path, case) in &prepared {
-        portable.check_case(case).map_err(|e| {
-            format!(
-                "{} {}: {e}",
-                case.id,
-                path.strip_prefix(&directory).unwrap().display()
-            )
-        })?;
-    }
     prepared.sort_by(|a, b| a.1.id.cmp(&b.1.id));
     Ok(PreparedCases {
         spec,
@@ -366,7 +350,6 @@ fn prepare(repository: &Path, exact: Option<&str>) -> Result<PreparedCases> {
         known_promises,
         register,
         expected,
-        portable,
         prepared,
     })
 }
@@ -405,15 +388,8 @@ pub fn run_exact(repository: &Path, id: &str) -> Result<RunReport> {
 
 impl PreparedCases {
     fn execute(&self, path: &Path, case: &Case) -> Execution<Vec<Value>> {
-        run_case_steps(
-            path,
-            case,
-            &self.spec,
-            &self.context,
-            &self.known_promises,
-            &self.portable,
-        )
-        .map(|run| run.storage)
+        run_case_steps(path, case, &self.spec, &self.context, &self.known_promises)
+            .map(|run| run.storage)
     }
 }
 
@@ -712,26 +688,6 @@ fn keyword_value(spec: &Specification, root: &str, location: &str) -> Checked<Va
     Ok(current)
 }
 
-#[cfg(test)]
-fn run_case(
-    path: &Path,
-    case: &Case,
-    spec: &Specification,
-    context: &Context,
-    known: &BTreeSet<String>,
-) -> Result<Vec<Value>> {
-    run_case_steps(
-        path,
-        case,
-        spec,
-        context,
-        known,
-        &portable::Controls::default(),
-    )
-    .map(|r| r.storage)
-    .map_err(Failure::message)
-}
-
 struct CaseRun {
     #[cfg(test)]
     state: State,
@@ -746,10 +702,9 @@ fn run_case_steps(
     spec: &Specification,
     context: &Context,
     known: &BTreeSet<String>,
-    portable: &portable::Controls,
 ) -> Execution<CaseRun> {
     let mut index = 0;
-    run_steps(path, case, spec, context, known, portable, &mut index).map_err(|failure| {
+    run_steps(path, case, spec, context, known, &mut index, steps::run).map_err(|failure| {
         let source = case.location(index);
         match failure {
             Failure::Product(d) if index >= case.setup_steps => {
@@ -769,8 +724,8 @@ fn run_steps(
     spec: &Specification,
     context: &Context,
     known: &BTreeSet<String>,
-    portable: &portable::Controls,
     current: &mut usize,
+    run_step: impl Fn(&steps::Step<'_>) -> Execution<(Value, State)>,
 ) -> Execution<CaseRun> {
     if case.profile.as_deref().is_some_and(|p| p != "first-build")
         || case.title.is_empty()
@@ -784,16 +739,11 @@ fn run_steps(
     let mut trace = vec![];
     let mut state = match &case.initial {
         Initial::Empty => State::default(),
-        Initial::Snapshot { file } => {
-            let path = case.files.get(file).ok_or("undeclared initial snapshot")?;
-            let snapshot = read_fixture(&base.join(path), "/initial/file")?;
-            let value = expand(&snapshot, &BTreeMap::new(), spec)?;
-            serde_json::from_value(value)
-                .map_err(|e| sanitize("/initial/file", Fault::Json(e.classify())))?
-        }
     };
     let mut storage = vec![];
     let mut symbols = BTreeMap::new();
+    let mut registered = BTreeSet::new();
+    let mut resolution = None;
     let checks = checks::Checks::new(spec)?;
     for (index, raw_step) in case.steps.iter().enumerate() {
         *current = index;
@@ -814,9 +764,9 @@ fn run_steps(
             state: &state,
             context,
             spec,
-            symbols: &symbols,
+            resolution: resolution.as_ref(),
         };
-        let (mut actual, next) = steps::run(&step)?;
+        let (mut actual, next) = run_step(&step)?;
         checks
             .run(&input, &actual, &state, &next, context, known)
             .map_err(|d| d.field("/reply"))?;
@@ -826,14 +776,13 @@ fn run_steps(
             expect::prepare(&mut actual, &next)?;
         }
         let absence = expect::absence_mismatch(&mut expected, &actual)?;
-        portable
-            .after_step(&case.id, &expected, &actual, context)
-            .map_err(Failure::Product)?;
+        portable::after_step(&expected, &actual, context).map_err(Failure::Product)?;
         if raw_step["input"]["kind"] == "translate" && actual["accepted"] == true {
             expect::framed(&expected, &actual, base, case)?;
         }
         expect::check(raw_step, expected, absence, &step, known, &next, &actual)
             .map_err(Failure::Product)?;
+        expect::registrations(&actual["records"], &mut registered).map_err(Failure::Product)?;
         if let Some(captures) = raw_step["capture"].as_object() {
             for (name, pointer) in captures {
                 if symbols.contains_key(name) {
@@ -855,6 +804,9 @@ fn run_steps(
                         })?;
                 symbols.insert(name.clone(), value.clone());
             }
+        }
+        if kind == "resolve-project" {
+            resolution = actual["reply"].get("environment").cloned();
         }
         if actual.get("decisions").is_some() {
             storage.push(storage::sample(index + 1, kind, &state, &next)?);
@@ -1012,7 +964,7 @@ mod explanation_regressions {
             state: &state,
             context: &context,
             spec: &spec,
-            symbols: &BTreeMap::new(),
+            resolution: None,
         });
         std::fs::remove_dir_all(temporary).unwrap();
         let Err(error) = outcome else {

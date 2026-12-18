@@ -8,10 +8,6 @@
     "SUB-005"
   ],
   "title": "Literal Type logins, including device and typed codes, and their closed schema",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "agent.json": "agent.json",
     "resource.json": "resource.json",

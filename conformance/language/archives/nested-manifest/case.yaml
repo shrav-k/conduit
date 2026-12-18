@@ -9,10 +9,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: nested-manifest",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/nested-manifest.tar.gz"
@@ -29,21 +25,19 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-013",
               "level": "error",
+              "ruleId": "MAN-013",
               "message": {
                 "text": "example.org/s1/filesystem: filesystem.tar.gz has no manifest at its root; put conduit.yaml, conduit.yml or conduit.json at the archive root (MAN-013)"
               }
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "MAN-013",
-          "PKG-023"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

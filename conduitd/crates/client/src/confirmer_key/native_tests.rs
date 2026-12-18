@@ -138,6 +138,77 @@ fn vectors() -> Value {
 }
 
 #[test]
+fn console_vectors_through_swift() {
+    let tmp = scratch();
+    let mut s = client(&tmp);
+    s.identity.controller = "installation-console".into();
+    s.identity.interface = "id-5".into();
+    s.fake.as_mut().unwrap().driver = Some(Driver::install(&s.root));
+    let index: Value =
+        serde_json::from_str(include_str!("../../../../vectors/client/console.json")).unwrap();
+    assert_eq!(index.as_array().unwrap().len(), CONSOLE_CASES.len());
+    for ((kind, signed), row) in CONSOLE_CASES.into_iter().zip(index.as_array().unwrap()) {
+        let raw = signed.strip_suffix('\n').unwrap().as_bytes();
+        let payload = payload(signed);
+        let terms = &row["terms"];
+        let public = payload["publicKey"].as_str().unwrap();
+        let challenge = ConsoleChallenge {
+            transaction: kind,
+            transaction_id: payload["transactionId"].as_str().unwrap(),
+            epoch: 1,
+            key_id: payload["keyId"].as_str().unwrap(),
+            nonce: payload["nonce"].as_str().unwrap(),
+            expires: "2030-01-01T00:01:00Z",
+        };
+        assert_eq!(challenge::hash(raw), row["sha256"]);
+        // The driver can only return the vector's signature on an exact match.
+        let vectors = json!([
+            {"request":{},"reply":{"publicKey":public}},
+            {"request":{"message":B64.encode(raw)},"reply":{"signature":row["signature"]}},
+        ]);
+        fs::write(
+            s.root.join("vectors.json"),
+            serde_json::to_vec(&vectors).unwrap(),
+        )
+        .unwrap();
+        if kind != ConsoleKind::RecoveryAdmission {
+            s.create(challenge.transaction_id, &|| true).unwrap();
+        }
+        let mut displayed = false;
+        let proof = s
+            .console(ConsoleTransaction {
+                challenge,
+                terms,
+                signing_bytes: raw,
+                show: &mut |d| {
+                    assert!(!displayed);
+                    assert_eq!(d.terms, terms);
+                    assert_eq!(d.controller, s.identity.controller);
+                    assert_eq!(d.interface, s.identity.interface);
+                    assert_eq!(d.public_key, public);
+                    assert!(d.challenge.transaction == kind);
+                    assert_eq!(d.challenge.expires, challenge.expires);
+                    displayed = true;
+                    true
+                },
+                current: &|| true,
+            })
+            .unwrap();
+        assert!(displayed);
+        let (fields, key, bytes) = proof.evidence();
+        assert_eq!(bytes, raw);
+        assert_eq!(key, public);
+        let mut expected = payload;
+        expected["signature"] = row["signature"].clone();
+        assert_eq!(fields, &expected);
+    }
+    assert_eq!(
+        fs::read_to_string(s.root.join("trace")).unwrap(),
+        "PCPTRSIPCPTRSIPTRSI"
+    );
+}
+
+#[test]
 fn verified_swift_driver_and_swapped_image() {
     let tmp = scratch();
     let mut s = client(&tmp);

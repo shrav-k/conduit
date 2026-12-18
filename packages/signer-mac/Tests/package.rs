@@ -73,14 +73,15 @@ fn schema_and_signatures() -> Result<()> {
 // Acceptance witnesses only. The client owns the independent reviewed pin.
 fn accepts(record: &Value, host: &str, binary: &[u8], hash: &str) -> bool {
     let host = Version::parse(host).unwrap();
-    record["platform"] == "darwin/arm64"
+    record["version"] == "0.2.0"
+        && record["platform"] == "darwin/arm64"
         && record["entryPoint"] == ENTRY
         && record["sha256"] == digest(binary)
         && record["cdhash"] == hash
         && record["apiVersion"] == "github.com/shrav-k/conduit/v0"
         && record["provides"] == json!([CONTRACT])
         && record["requires"] == json!(["github.com/shrav-k/conduit/core#schema.v1"])
-        && record["interfaces"] == json!({"purposes":["enroll-v1","answer-v1"]})
+        && record["interfaces"] == json!({"purposes":["enroll-v1","answer-v1","console-v1"]})
         && record["conduit"]["minimum"] == MINIMUM
         && host >= Version::parse(MINIMUM).unwrap()
         && record["conduit"]["excludes"]
@@ -181,11 +182,13 @@ fn artifact_and_compatibility() -> Result<()> {
     assert!(!accepts(&record, MINIMUM, b"changed", &hash));
     assert!(!accepts(&record, MINIMUM, binary, "wrong"));
     for (path, value) in [
+        ("/version", json!("0.1.0")),
         ("/platform", json!("darwin/amd64")),
         ("/apiVersion", json!("wrong/v1")),
         ("/provides/0", json!("wrong.v1")),
         ("/requires/0", json!("wrong.v1")),
-        ("/interfaces/purposes", json!([])),
+        ("/interfaces/purposes", json!(["enroll-v1", "answer-v1"])),
+        ("/interfaces/purposes/2", json!("request-v1")),
         ("/conduit/minimum", json!("0.0.1")),
         ("/conduit/minimum", Value::Null),
         ("/conduit/excludes", json!([MINIMUM])),
@@ -412,6 +415,11 @@ mod mac {
         for message in [
             br#"["request-v1",{}]"#.as_slice(),
             br#"["act-v1",{}]"#,
+            br#"["console-v1", {}]"#,
+            br#"["console-v2",{}]"#,
+            br#"["console-v1",{"transactionId":"t}]"#,
+            br#"["enroll-v1",{"subject":"t}]"#,
+            br#"["answer-v1",{"client":"t}]"#,
             &[0; 32],
             b"[\"answer-v1\",{\xff}]",
             b" [\"answer-v1\",{}]",

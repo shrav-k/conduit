@@ -52,6 +52,29 @@ by dropping its future. This detaches the reader and leaves the task running.
 `Error::Unread` means a passive read can be repeated. `Error::Uncertain` means a
 request may have taken effect. Follow its recovery instruction before acting.
 
+## Review a console transaction
+
+On Apple silicon with macOS 26 or later, `confirmer_key::Client` pins
+[`signer-mac` 0.2.0](../../../packages/signer-mac/README.md) for `confirmer-signer.v1`.
+Like the other signing entry points, `Client::console` is crate-private. Only the
+trusted controller console adapter in this crate may call it, and that adapter is
+not built yet. Until it is, the CLI's founding and recovery stop under CNF-002 and
+CNF-008. The adapter owns both callbacks. Its `show` keeps the full display visible
+through authentication and returns false on cancellation. Its `current` check stops
+review if the transaction, key or comparison changes.
+
+Create the candidate under the transaction ID. The adapter supplies the expected
+`ConsoleChallenge` from the current ceremony together with the
+[controller's resolved terms and signing bytes](../../README.md#console-signatures).
+The client compares the pending key and checks the entire canonical message
+before calling `show`. If the admitted client's request key equals the confirmer
+key, review stops before display under IFC-062.
+
+Recovery needs no approving client. For an optional compared admission, review a
+separate `RecoveryAdmission` challenge with its own nonce and the same pending
+candidate. Give each proof only to the console transaction that requested it.
+Bind the key only after the controller commits.
+
 ## Check the attended example
 
 The `attended` feature is off by default. Only the owner's disposable example uses

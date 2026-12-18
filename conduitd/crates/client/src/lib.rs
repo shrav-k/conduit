@@ -18,6 +18,9 @@
 //! let _ = conduit_client::confirmer_key::Client::possess;
 //! ```
 //! ```compile_fail
+//! let _ = conduit_client::confirmer_key::Client::console;
+//! ```
+//! ```compile_fail
 //! fn no_raw_review(client: &conduit_client::confirmer_key::Client) {
 //!     let _ = client.confirm(todo!(), &[], |_| None, &|| true);
 //! }

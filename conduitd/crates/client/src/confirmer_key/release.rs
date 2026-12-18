@@ -14,7 +14,7 @@ const MEMBERS: [&str; 5] = [
     "bin/signer-mac",
 ];
 const ADDRESS: &str = "example.org/conduit/signer-mac";
-const VERSION: &str = "0.1.0";
+const VERSION: &str = "0.2.0";
 
 fn compatibility(spec: &Specification, v: &Value, binary_hash: &str) -> Result<()> {
     let host = Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
@@ -56,7 +56,7 @@ fn compatibility(spec: &Specification, v: &Value, binary_hash: &str) -> Result<(
         ),
         (
             v["version"] == VERSION,
-            "Wrong signer version. Install signer-mac 0.1.0.",
+            "Wrong signer version. Install signer-mac 0.2.0.",
         ),
         (
             v["platform"] == "darwin/arm64",
@@ -72,7 +72,7 @@ fn compatibility(spec: &Specification, v: &Value, binary_hash: &str) -> Result<(
         ),
         (
             v["provides"] == json!([format!("{ADDRESS}#{}", signer::CONTRACT)]),
-            "Missing signer contract. Install signer-mac 0.1.0 providing confirmer-signer.v1.",
+            "Missing signer contract. Install signer-mac 0.2.0 providing confirmer-signer.v1.",
         ),
         (
             v["requires"] == json!([format!("{}#schema.v1", spec.names().core_package)])
@@ -80,8 +80,8 @@ fn compatibility(spec: &Specification, v: &Value, binary_hash: &str) -> Result<(
             "Schema contract mismatch. Restore the package and core with schema.v1.",
         ),
         (
-            v["interfaces"] == json!({"purposes":["enroll-v1","answer-v1"]}),
-            "Purpose revision mismatch. Install the signer for enroll-v1 and answer-v1.",
+            v["interfaces"] == json!({"purposes":["enroll-v1","answer-v1","console-v1"]}),
+            "Purpose revision mismatch. Install the signer for enroll-v1, answer-v1 and console-v1.",
         ),
     ] {
         if !matches {
@@ -175,10 +175,10 @@ fn release_contract_and_pins() {
     let record = json!({"conduit":{"minimum":"0.1.0","excludes":[]},"apiVersion":spec.names().api_version,
         "version":VERSION,"platform":"darwin/arm64","minimumMacOS":"26.0","entryPoint":MEMBERS[4],
         "provides":[format!("{ADDRESS}#{}",signer::CONTRACT)],"requires":[format!("{}#schema.v1",spec.names().core_package)],
-        "interfaces":{"purposes":["enroll-v1","answer-v1"]},"cdhash":macos::CDHASH,"sha256":format!("sha256:{}",macos::EXECUTABLE)});
+        "interfaces":{"purposes":["enroll-v1","answer-v1","console-v1"]},"cdhash":macos::CDHASH,"sha256":format!("sha256:{}",macos::EXECUTABLE)});
     compatibility(&spec, &record, macos::EXECUTABLE).unwrap();
     for (path, value) in [
-        ("/version", json!("0.1.1")),
+        ("/version", json!("0.1.0")),
         ("/apiVersion", json!("v1")),
         ("/minimumMacOS", json!("27.0")),
         ("/entryPoint", json!("bin/unknown")),
@@ -188,7 +188,11 @@ fn release_contract_and_pins() {
             json!("example.org/conduit/signer-mac#confirmer-signer.v2"),
         ),
         ("/requires", json!([])),
-        ("/interfaces/purposes", json!(["request-v1"])),
+        ("/interfaces/purposes", json!(["enroll-v1", "answer-v1"])),
+        (
+            "/interfaces/purposes",
+            json!(["enroll-v1", "answer-v1", "request-v1"]),
+        ),
         ("/conduit/minimum", json!("1.0.0")),
         ("/conduit/excludes", json!(["0.1.0"])),
         ("/sha256", json!("wrong")),
@@ -198,14 +202,14 @@ fn release_contract_and_pins() {
         *wrong.pointer_mut(path).unwrap() = value;
         let refusal = compatibility(&spec, &wrong, macos::EXECUTABLE).unwrap_err();
         let cause = match path {
-            "/version" => "signer-mac 0.1.0",
+            "/version" => "signer-mac 0.2.0",
             "/apiVersion" => "apiVersion",
             "/minimumMacOS" => "macOS 26.0",
             "/entryPoint" => "bin/signer-mac",
             "/platform" => "darwin/arm64",
             "/provides/0" => "confirmer-signer.v1",
             "/requires" => "schema.v1",
-            "/interfaces/purposes" => "answer-v1",
+            "/interfaces/purposes" => "console-v1",
             "/conduit/minimum" => "below",
             "/conduit/excludes" => "excluded",
             _ => {

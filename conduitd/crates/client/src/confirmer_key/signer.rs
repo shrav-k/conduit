@@ -110,13 +110,7 @@ impl Client {
         let request = &mut fields.0;
         let message = msg.map(|m| m.bytes.as_slice());
         if let Some(bytes) = message {
-            if !(1..=32768).contains(&bytes.len())
-                || !(bytes.starts_with(br#"["enroll-v1",{"#)
-                    || bytes.starts_with(br#"["answer-v1",{"#))
-                || !bytes.ends_with(b"}]")
-            {
-                return Err(Error::Challenge);
-            }
+            // Message::new encodes the complete, bounded purpose and object.
             request["op"] = json!("sign");
             request["message"] = Value::String(B64.encode(bytes));
             request["publicKey"] = json!(c.public_key);

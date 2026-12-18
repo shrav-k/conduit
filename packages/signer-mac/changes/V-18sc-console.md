@@ -1,0 +1,2 @@
+- Added: signer-mac 0.2.0 accepts the console-v1 purpose for founding, recovery and the separate client admission during recovery (IFC-069, CNF-002, CNF-008).
+- Security: The Mac signer accepts a message only after parsing all of it as compact JSON of a literal purpose and one object without duplicate names, so a bracket inside a string can no longer make a truncated message look complete (IFC-069).

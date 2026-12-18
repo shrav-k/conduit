@@ -74,7 +74,7 @@ actual terminal outcome. The private reads and signed replacements follow the
 [client API](#client-api) below.
 
 For confirmation on Apple silicon with macOS 26 or later, the client pins
-[`signer-mac`](../packages/signer-mac/README.md) 0.1.0 and `confirmer-signer.v1`.
+[`signer-mac`](../packages/signer-mac/README.md) 0.2.0 and `confirmer-signer.v1`.
 It checks the executable digest and the suspended process's CodeDirectory hash before
 writing to a private pipe. Swift alone manages the opaque Secure Enclave representation
 in `slots/`. Rust keeps public metadata and binds a candidate once the protected
@@ -84,14 +84,14 @@ authority and key class. Without independent attestation the claim is `hardware-
 The client passes the original challenge bytes to the signer, shows the Interface,
 controller prompt, destruction mark, required key class and exact expiry, and checks
 for cancellation or changes in client and key status. Rust verifies each signature over the original canonical
-`enroll-v1` or `answer-v1` bytes. The controller must recheck the act and consume
-the challenge once. Keep the process token and match number with the requester.
+`enroll-v1`, `answer-v1` or [`console-v1`](#console-signatures) bytes. The controller
+must recheck the act and consume the challenge once. Keep the process token and
+match number with the requester.
 
 A program running as the same user could read the opaque file and choose its own
 prompt text. Checking the signer's identity cannot authenticate the caller or the
 display to the signer (D-73). The CLI and controller still need to join these interfaces.
-The pinned signer cannot yet sign the console transactions for founding and recovery. Automated
-tests use synthetic signatures. Only the owner can check Keychain consent and
+Automated tests use synthetic signatures. Only the owner can check Keychain consent and
 fresh Touch ID and login password prompts on a disposable installation.
 
 ## Client API
@@ -104,8 +104,8 @@ use synthetic values and a fixed clock.
 On macOS the controller serves active installations on the private Unix socket.
 A connection alone cannot establish an Interface. The Instance listener stays
 separate. The older unsigned setup and local token instructions below cannot
-bootstrap this service. Without a console signer that supports `console-v1`,
-founding and recovery stop under CNF-002 and CNF-008. Client commands require
+bootstrap this service. Until the console commands use the signer, founding and
+recovery stop under CNF-002 and CNF-008. Client commands require
 `--client REF` and custody of the client signing key. Until the signer is available,
 they stop under IFC-061 without sending. A process running as the same operating system user
 can still reach files readable by that user outside Conduit's managed paths.

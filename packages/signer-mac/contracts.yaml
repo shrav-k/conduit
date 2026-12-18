@@ -17,7 +17,7 @@
         "type": "string", "pattern": "^B[A-P][A-Za-z0-9_-]{84}[AEIMQUYcgkosw048]$"
       },
       "message": {
-        "description": "Unpadded base64url of 1 to 32768 bytes of UTF-8 tagged enroll-v1 or answer-v1.",
+        "description": "Unpadded base64url of 1 to 32768 UTF-8 bytes encoding one compact JSON pair of a literal purpose (enroll-v1, answer-v1 or console-v1) and an object, without duplicate names.",
         "type": "string", "minLength": 2, "maxLength": 43691, "pattern": "^[A-Za-z0-9_-]+$"
       },
       "signature": {

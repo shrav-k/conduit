@@ -1,6 +1,12 @@
 //! Mac confirmer key client. Only the controller may decide authority.
 //! The caller is the trusted client adapter, never an Agent or page.
 mod challenge;
+// Only the trusted console adapter, not yet built, will call this outside tests.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "awaiting the trusted console adapter")
+)]
+mod console;
 mod custody;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos;
@@ -59,6 +65,7 @@ pub enum Error {
     Busy,
     Unavailable,
     Console,
+    SharedRequestKey,
 }
 
 impl std::error::Error for Error {}
@@ -74,20 +81,20 @@ impl std::fmt::Display for Error {
             MissingSigner(path) => {
                 return write!(
                     f,
-                    "IFC-071 confirmer-signer.v1. Missing signer path {path:?}. Install signer-mac 0.1.0 in the verified installation. No proof released."
+                    "IFC-071 confirmer-signer.v1. Missing signer path {path:?}. Install signer-mac 0.2.0 in the verified installation. No proof released."
                 );
             }
             SignerPin(path) => {
                 return write!(
                     f,
-                    "IFC-071 confirmer-signer.v1. Executable digest for {path:?} differs from the release pin. Restore signer-mac 0.1.0. No proof released."
+                    "IFC-071 confirmer-signer.v1. Executable digest for {path:?} differs from the release pin. Restore signer-mac 0.2.0. No proof released."
                 );
             }
             #[cfg(test)]
             Compatibility(reason) => reason,
-            Pin => "Executable digest differs from the release pin. Restore signer-mac 0.1.0.",
-            Image => "Running image failed the pinned cdhash check. Restore signer-mac 0.1.0.",
-            Contract => "Contract mismatch. Install signer-mac 0.1.0 with confirmer-signer.v1.",
+            Pin => "Executable digest differs from the release pin. Restore signer-mac 0.2.0.",
+            Image => "Running image failed the pinned cdhash check. Restore signer-mac 0.2.0.",
+            Contract => "Contract mismatch. Install signer-mac 0.2.0 with confirmer-signer.v1.",
             Missing => "No such local key. Check the original installation.",
             Invalidated => "Key invalidated. Reconcile enrollment before replacing it.",
             KeyMismatch => "Restored public key differs. Check the enrolled device.",
@@ -124,7 +131,10 @@ impl std::fmt::Display for Error {
                 "Device protection unavailable. Check the local authentication settings."
             }
             Console => {
-                "CNF-002/CNF-008 console signing unavailable. Use a signer with console support."
+                "IFC-069, CNF-002 and CNF-008 require matching console terms, transaction and provisional key. Review a fresh console challenge."
+            }
+            SharedRequestKey => {
+                "IFC-062 requires the client request key and the confirmer key to differ. Compare a separate request key before retrying admission."
             }
         };
         write!(
@@ -198,12 +208,6 @@ impl Drop for Proof {
         crate::exchange::wipe(&mut self.fields);
         self.canonical.zeroize();
     }
-}
-
-pub enum ConsoleTransaction {
-    Founding,
-    Recovery,
-    ComparedAdmission,
 }
 
 pub struct Client {
@@ -425,10 +429,5 @@ impl Client {
         }
         guard.check()?;
         Ok(msg.proof(std::mem::take(&mut sig), c.public_key))
-    }
-
-    /// The pinned signer does not support console transactions. Never substitute an ordinary answer.
-    pub fn console(&self, _transaction: ConsoleTransaction) -> Result<Proof> {
-        Err(Error::Console)
     }
 }

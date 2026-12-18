@@ -7,7 +7,7 @@ use std::{fs, io::Write, path::Path, process::Command};
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const CONTRACT: &str = "example.org/conduit/signer-mac#confirmer-signer.v1";
-const BASE: &str = "5e7f7eebd71936e5e5891f5f7c304b8aa9f3165c";
+const BASE: &str = "b2b9a1422b2c74b8acb40aa5c5a5e715c0f51eca";
 const MINIMUM: &str = "0.1.0";
 const TRIPLE: &str = "arm64-apple-macosx26.0";
 const IDENTIFIER: &str = "org.example.conduit.signer-mac";
@@ -64,7 +64,7 @@ fn compatibility_for_manifests(
         "apiVersion": "github.com/shrav-k/conduit/v0",
         "provides": [CONTRACT],
         "requires": ["github.com/shrav-k/conduit/core#schema.v1"],
-        "interfaces": {"purposes": ["enroll-v1", "answer-v1"]}
+        "interfaces": {"purposes": ["enroll-v1", "answer-v1", "console-v1"]}
     }))
 }
 

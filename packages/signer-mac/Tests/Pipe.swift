@@ -38,6 +38,7 @@ struct RecordingFake: KeyProvider, SigningContext {
         switch reason {
         case "prove this Mac holds your Conduit key": event("E")
         case "sign the Conduit answer shown in your Conduit window": event("A")
+        case "sign the Conduit transaction shown at the controller console": event("T")
         default: _exit(3)
         }
         return self

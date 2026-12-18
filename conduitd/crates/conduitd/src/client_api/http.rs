@@ -1,4 +1,4 @@
-//! The bounded HTTP/1.1 adapter for local management. No client identity,
+//! The bounded local HTTP adapter for local management. No client identity,
 //! grant, outcome or approval is accepted from an operation's JSON inputs.
 use super::*;
 use axum::{
@@ -157,7 +157,7 @@ impl ResponseBody {
         }
         body
     }
-    fn success(value: Value) -> Self {
+    pub(super) fn success(value: Value) -> Self {
         Self {
             status: 200,
             reason: None,
@@ -167,11 +167,27 @@ impl ResponseBody {
             invocation: None,
         }
     }
-    pub(super) fn problem(context: &Context, path: &str, why: &str) -> Self {
+    pub(super) fn feed(context: &Context, path: &str, reply: feed::Reply) -> Self {
+        match reply {
+            Ok(value) => Self::success(value),
+            Err(problem) => {
+                let mut body = Self::problem(context, path, &problem.message);
+                if let Some(range) = problem.gap {
+                    body.value["gap"] = range;
+                }
+                body
+            }
+        }
+    }
+
+    pub(super) fn classification(why: &str) -> (u16, &str, &'static str) {
         // Never send a backend error, a request fragment, or an unverified
         // identifier to the caller. Only public diagnostics cross this edge.
         let rule = why.split_once(':').map(|(r, _)| r).unwrap_or("");
         let (status, rule) = match rule {
+            "IFC-076" if why == feed::CONFLICT => (409, rule),
+            "IFC-076" if matches!(why, feed::GAP | feed::TOO_LARGE) => (503, rule),
+            "IFC-076" | "IFC-074" => (400, rule),
             "IFC-065" | "IFC-067" | "IFC-070" | "IFC-068" | "IFC-071" | "IFC-072" | "IFC-080"
             | "IFC-073" | "IFC-049" | "OPS-023" => (400, rule),
             "CLT-004" if why == lifecycle::UNKNOWN_CLIENT => (400, rule),
@@ -188,32 +204,46 @@ impl ResponseBody {
             }
             _ => (503, "REC-007"),
         };
-        let (reason, title, repair) = match status {
-            400 => (
-                "invalid",
+        let reason = match status {
+            400 => "invalid",
+            401 | 403 => "refused",
+            409 => "conflict",
+            _ => "unavailable",
+        };
+        (status, rule, reason)
+    }
+
+    pub(super) fn problem(context: &Context, path: &str, why: &str) -> Self {
+        let (status, rule, reason) = Self::classification(why);
+        let (title, repair) = match reason {
+            "invalid" => (
                 "Invalid request",
                 "Check the request encoding, fields and operation inputs.",
             ),
-            401 | 403 => (
-                "refused",
+            "refused" => (
                 "Request refused",
                 "Obtain current authorization for this request.",
             ),
-            409 => (
-                "conflict",
+            "conflict" => (
                 "Request conflict",
                 "Resolve the earlier request or conflicting change.",
             ),
             _ => (
-                "unavailable",
                 "Service unavailable",
                 "The controller cannot serve this request. Check availability before retrying.",
             ),
         };
-        // Only the five unfinished management operations and two fixed
-        // client routes can name an unavailable implementation.
+        // Only fixed management names may appear in an unavailability diagnostic.
         let cause = explain::cause(reason, rule).unwrap_or(repair);
-        let detail = if why == lifecycle::LAST_ROOT {
+        let detail = if rule == "IFC-076" {
+            match why {
+                feed::CONFLICT => "Open a new history read for this scope.",
+                feed::GAP | feed::TOO_LARGE => &why[9..],
+                _ => "Send the cursor exactly as issued.",
+            }
+        } else if rule == "IFC-074" {
+            "Supply the Fleet, a valid filter and bounded page or poll. Use HTTP/2 for a stream."
+        } else if why == lifecycle::LAST_ROOT {
             "The last root client cannot be removed. Admit another root client first or freeze instead."
         } else if why == lifecycle::DUPLICATE_NAME {
             "An admitted client already uses this name. Choose another name."
@@ -231,8 +261,6 @@ impl ResponseBody {
                             | "change-steward.v1"
                             | "transfer-root.v1"
                             | "resume-approval.v1"
-                            | "/client/history"
-                            | "/client/stream"
                     )
                 })
         {
@@ -258,14 +286,15 @@ impl ResponseBody {
             diagnostic["properties"] = json!({"refusal":{"tier":1,"operation":operation,
                 "named":{"tool":path},"cause":if rule=="CLT-004"{cause}else{&detail}}});
         }
+        let value = json!({"type":format!("/problems/{reason}"),"status":status,
+                "title":title,"detail":detail,"diagnostic":diagnostic});
         Self {
             status,
             reason: Some(reason),
             outcome: None,
             metadata: vec![],
             invocation: None,
-            value: json!({"type":format!("/problems/{reason}"),"status":status,
-                "title":title,"detail":detail,"diagnostic":diagnostic}),
+            value,
         }
     }
     fn pending(value: Value) -> Self {
@@ -457,12 +486,19 @@ impl Writer<'_> {
         let mut route = None;
         let mut supplied_key = None;
         let mut common = false;
+        let feed = matches!(path, "/client/history" | "/client/stream");
+        let stream = path == "/client/stream";
         let response = (|| -> Result<ResponseBody> {
             let headers = &parts.headers;
             if parts.method != "POST"
                 || parts.uri.query().is_some()
-                || parts.uri.scheme().is_some()
-                || parts.uri.authority().is_some()
+                || if parts.version == axum::http::Version::HTTP_2 {
+                    !feed
+                        || parts.uri.scheme_str() != Some("http")
+                        || parts.uri.authority().is_none_or(|a| a != "localhost")
+                } else {
+                    parts.uri.scheme().is_some() || parts.uri.authority().is_some()
+                }
                 || headers.contains_key("content-encoding")
                 || headers
                     .keys()
@@ -527,10 +563,11 @@ impl Writer<'_> {
             let key = get("conduit-idempotency-key");
             supplied_key = key.map(str::to_owned);
             route = get("conduit-route").map(str::to_owned);
-            if matches!(path, "/client/history" | "/client/stream") {
-                return Err(format!(
-                    "IFC-064: {path} has no implementation yet. Nothing was dispatched."
-                ));
+            if feed {
+                let opened = self.open_feed(context, who, &input, parts, now);
+                let (delivery, open) = self.feed_reply(Some(who), stream, now, opened)?;
+                read = open.map(reads::Read::feed);
+                return Ok(ResponseBody::feed(context, path, delivery));
             }
             if path == "/client/answer" {
                 return self
@@ -702,21 +739,29 @@ impl Writer<'_> {
                 codes.into_response(&mut response.value);
             }
             Ok(response)
-        })()
-        .unwrap_or_else(|e| {
-            let mut response = ResponseBody::problem(context, path, &e);
-            if response.status == 409 {
-                response.invocation = conflict;
+        })();
+        let attempted = !body.is_empty() || parts.headers.contains_key("authorization");
+        let response = match response {
+            Ok(response) => response,
+            // IFC-062. A failed proof has no caller. The empty challenge
+            // request that precedes a read has no result of its own.
+            Err(why) if feed && attempted && actor.is_none() => {
+                let (reply, _) = self.feed_reply(None, stream, now, Err(why))?;
+                ResponseBody::feed(context, path, reply)
             }
-            response
-        });
-        // The common invoke path already recorded its decision. Discovery
-        // carries no claimed identity and is not an attempted operation.
+            Err(why) => {
+                let mut response = ResponseBody::problem(context, path, &why);
+                if response.status == 409 {
+                    response.invocation = conflict;
+                }
+                response
+            }
+        };
+        // Common invokes and feed reads already recorded their decisions.
         if !common
+            && !feed
             && let Some(reason) = response.reason
-            && (actor.is_some()
-                || response.status == 401
-                    && (!body.is_empty() || parts.headers.contains_key("authorization")))
+            && (actor.is_some() || response.status == 401 && attempted)
         {
             self.update(|state| {
                 audit::Denial {
@@ -739,7 +784,8 @@ impl Writer<'_> {
                 .headers_mut()
                 .insert("connection", axum::http::HeaderValue::from_static("close"));
         } else if let Some(who) = actor
-            && result.status().is_success()
+            && (result.status().is_success()
+                || read.as_ref().and_then(reads::Read::follow).is_some())
         {
             let grant = route.and_then(|route| {
                 state

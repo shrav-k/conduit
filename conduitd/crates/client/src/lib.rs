@@ -31,6 +31,7 @@ pub mod request_key;
 pub mod challenge;
 mod error;
 pub mod exchange;
+pub mod feed;
 pub mod join;
 pub mod operation;
 pub mod task;

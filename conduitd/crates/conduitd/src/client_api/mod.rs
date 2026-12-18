@@ -3,6 +3,7 @@
 mod act;
 mod audit;
 mod dispatch;
+pub(crate) mod feed;
 #[cfg(feature = "store-checks")]
 #[path = "../../tests/fixtures/installation/mod.rs"]
 pub mod fixture;
@@ -46,7 +47,7 @@ pub use act::{Confirmation, Execution, Proof};
 pub(crate) use invitation::Handoffs;
 pub use join::{Comparison, FirstContact, Possession};
 pub use lifecycle::{ApprovalAtUse, Change, Management};
-pub(crate) use listener::platform;
+pub(crate) use listener::{AgentGate, AgentListener, platform};
 pub use listener::{ClientSocket, Session};
 pub use operation::Operation;
 pub use peer::Peer;
@@ -124,6 +125,11 @@ impl<'a> Writer<'a> {
     }
 }
 
+enum Update {
+    Request,
+    FeedResults,
+}
+
 impl Writer<'_> {
     fn update<T>(&mut self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         self.update_with_times(|state, _| change(state))
@@ -138,6 +144,15 @@ impl Writer<'_> {
 
     fn update_with_store<T>(
         &mut self,
+        receiver: Option<&mut Vec<Intent>>,
+        change: impl FnOnce(&mut Transition, &mut BTreeMap<String, String>, &Store) -> Result<T>,
+    ) -> Result<T> {
+        self.commit_update(Update::Request, receiver, change)
+    }
+
+    fn commit_update<T>(
+        &mut self,
+        update: Update,
         receiver: Option<&mut Vec<Intent>>,
         change: impl FnOnce(&mut Transition, &mut BTreeMap<String, String>, &Store) -> Result<T>,
     ) -> Result<T> {
@@ -173,7 +188,7 @@ impl Writer<'_> {
                 .fault
                 .replace(Some(crate::store::WriteFault::DirectorySync));
         }
-        let written = self.store.write_state(state, &memory.output_times);
+        let written = self.store.commit_state(state, &memory.output_times);
         // A rename followed by a failed directory sync is visible on
         // readback. Settle its charge without releasing any dispatch.
         if let Err(error) = &written
@@ -211,6 +226,12 @@ impl Writer<'_> {
                 }
                 let bindings = pipeline::bindings(writer, &t.external_intents)?;
                 let notices = match publisher {
+                    // A follow only appends read results. It cannot start a
+                    // guard ask or change any consumer's tool list (IFC-038).
+                    // Keep the same durable write, reservations and publication.
+                    Publisher::Shell(_) if matches!(update, Update::FeedResults) => {
+                        (vec![], vec![])
+                    }
                     Publisher::Shell(shell) => {
                         pipeline::notices(&before, &previous_asks, &t.state, &shell.context)?
                     }

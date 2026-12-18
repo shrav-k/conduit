@@ -212,6 +212,7 @@ pub(crate) fn raise_notices(
         }
         let action =
             json!({"id":id,"kind":"notice","subject":subjects,"evidence":items,"expiry":expiry});
+        crate::feed::pending(state, &action, &json!(fleet), false);
         state.pending_actions.insert(
             id.clone(),
             json!({
@@ -429,6 +430,12 @@ pub(crate) fn raise_sign_in(
         entry["about"] =
             json!({"subject":[subject_id], "evidence":[subject_id, agent, agent, agent, agent]});
     }
+    crate::feed::pending(
+        state,
+        &action,
+        reporting_agent.unwrap_or(&Value::Null),
+        false,
+    );
     state.pending_actions.insert(id, entry);
     Ok(Some(action))
 }
@@ -506,6 +513,7 @@ pub(crate) fn store_login_notice(
     entry["action"]["expiry"] =
         json!(week_after(&a.evidence.time).ok_or("notice expiry is out of range")?);
     entry["action"].as_object_mut().unwrap().remove("answer");
+    crate::feed::pending(state, &entry["action"], &Value::Null, false);
     state.pending_actions.insert(id.clone(), entry);
     Ok(json!(id))
 }
@@ -530,7 +538,9 @@ pub(crate) fn void_sign_in(
         .to_owned();
     let action = &mut state.pending_actions.get_mut(&id)?["action"];
     action["answer"] = invocation_answer("void", invocation, time);
-    Some(action.clone())
+    let action = action.clone();
+    crate::feed::pending(state, &action, &Value::Null, true);
+    Some(action)
 }
 
 // Sign-in actions are answered by sign-in or retirement, not answer.v1.
@@ -563,6 +573,12 @@ pub(crate) fn store_answer(state: &mut State, mut action: Value, answer: Value) 
         .as_str()
         .expect("pending action has an ID")
         .to_owned();
+    let fleet = state
+        .pending_actions
+        .get(&id)
+        .map(|e| e["fleet"].clone())
+        .unwrap_or_default();
+    crate::feed::pending(state, &action, &fleet, true);
     action["answer"] = answer;
     if action["kind"] != "setup"
         && let Some(entry) = state.pending_actions.get_mut(&id)

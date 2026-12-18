@@ -175,12 +175,13 @@ pub fn changed(directory: &Path, before: &Mark) -> bool {
 
 /// Private socket tests need a bounded absolute path with no symlink
 /// ancestors, regardless of the length of the build's temporary directory
-/// (sun_path holds 104 bytes on macOS). TMPDIR never chooses it. Each test
+/// (sun_path holds 104 bytes on macOS). Each test
 /// process gets its own owner-only root under the user's private temporary
 /// directory. The root is removed when the process exits, including the
-/// read-only program folders that `TempDir` cannot remove.
+/// read-only program folders that `TempDir` cannot remove. A sandbox that
+/// denies the system directory can supply a short private test directory.
 pub fn socket_root() -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     extern "C" fn remove_root() {
         if let Some(root) = ROOT.get() {
@@ -188,10 +189,20 @@ pub fn socket_root() -> PathBuf {
         }
     }
     ROOT.get_or_init(|| {
-        let root = private_temporary().join(format!("cdt-{}", std::process::id()));
+        let mut root = private_temporary().join(format!("cdt-{}", std::process::id()));
         // No live process shares this ID, so an existing root is stale.
         remove_tree(&root);
-        std::fs::create_dir(&root).unwrap();
+        if let Err(error) = std::fs::DirBuilder::new().mode(0o700).create(&root) {
+            assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+            let base = std::env::temp_dir().canonicalize().unwrap();
+            let meta = base.metadata().unwrap();
+            assert!(meta.uid() == rustix::process::geteuid().as_raw() && meta.mode() & 0o022 == 0);
+            root = base.join(format!("t{}", std::process::id()));
+            std::fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&root)
+                .unwrap();
+        }
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
         // SAFETY: registers a function that takes no arguments and does not unwind.
         assert_eq!(unsafe { libc::atexit(remove_root) }, 0);

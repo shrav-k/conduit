@@ -944,7 +944,7 @@ impl Shell {
         &self,
         writer: &Writer,
         stored: &mut Memory,
-        transition: &Transition,
+        transition: &mut Transition,
     ) -> std::result::Result<(store::backend::Written, Duration), PersistenceError> {
         let now = Utc::now();
         #[cfg(test)]
@@ -976,7 +976,7 @@ impl Shell {
         let started = Instant::now();
         let written = writer
             .store
-            .write_state(&transition.state, &stored.output_times)
+            .commit_state(&mut transition.state, &stored.output_times)
             .map_err(|error| {
                 if error.outcome == store::backend::Outcome::Unknown {
                     // Startup and registration can be waiting for a deferred setup before
@@ -1045,8 +1045,8 @@ impl Shell {
                 total -= size;
             }
         }
-        if let Some(t) = last {
-            measures.written(self.persist(writer, stored, &t)?);
+        if let Some(mut t) = last {
+            measures.written(self.persist(writer, stored, &mut t)?);
             stored.state = Arc::new(t.state);
         }
         Ok(())
@@ -1067,9 +1067,9 @@ impl Shell {
         while let Some(input) = writer.held_records.front() {
             let state = Arc::unwrap_or_clone(std::mem::take(&mut stored.state));
             let started = Instant::now();
-            let t = input.step(state, &self.context)?;
+            let mut t = input.step(state, &self.context)?;
             measures.step_time += started.elapsed();
-            match self.persist(writer, stored, &t) {
+            match self.persist(writer, stored, &mut t) {
                 Ok(written) => {
                     measures.written(written);
                     writer.held_records.pop_front();
@@ -1120,11 +1120,11 @@ impl Shell {
             suffixes: vec![],
         };
         let settlement = RecordFault::delivery(evidence, id.clone(), *n, delivery);
-        let t = settlement.step(state, &self.context)?;
+        let mut t = settlement.step(state, &self.context)?;
         if delivery == Delivery::Handed && t.reply["ignored"] == true {
             return Err("CON-041: dispatch ended before adapter handoff".into());
         }
-        match self.persist(writer, &mut stored, &t) {
+        match self.persist(writer, &mut stored, &mut t) {
             Ok(_) => {
                 writer.held_records.clear();
                 stored.state = Arc::new(t.state);
@@ -1356,7 +1356,7 @@ impl Shell {
                             PersistenceError::Write(CommitError::not_landed(message))
                         })?;
                 }
-                self.persist(&writer, &mut stored, &t)
+                self.persist(&writer, &mut stored, &mut t)
             })();
             match persisted {
                 Ok(written) => {
@@ -1406,9 +1406,9 @@ impl Shell {
                     &writer.held_records,
                 )?;
                 let step_started = Instant::now();
-                let t = fault.step(state, &self.context)?;
+                let mut t = fault.step(state, &self.context)?;
                 measures.step_time += step_started.elapsed();
-                match self.persist(&writer, &mut stored, &t) {
+                match self.persist(&writer, &mut stored, &mut t) {
                     Ok(written) => {
                         measures.written(written);
                         writer.held_records.clear();

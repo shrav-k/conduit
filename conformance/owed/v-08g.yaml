@@ -1,0 +1,14 @@
+{
+  "promises": [
+    {
+      "id": "IFC-078",
+      "kind": "unbuilt",
+      "reason": "Publish the missing core history.v1 operation and Fleet grant, then exercise the real contract through subscriptions/listen, missed hints and older-session polling. The Rust adapter test uses a fixture contract. Require current Fleet visibility for journal-bearing results returned through any export."
+    },
+    {
+      "id": "REC-001",
+      "kind": "unbuilt",
+      "reason": "Compare inspection, feed and export after revocation. Check that protected evidence, proofs, prompts and invitations stay out of all three. Verify the records for trust transitions, including console recovery and revocation, and check the deciding rule and tier for refusals before dispatch."
+    }
+  ]
+}

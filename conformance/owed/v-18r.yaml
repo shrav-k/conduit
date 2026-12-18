@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "REC-007",
+      "kind": "unbuilt",
+      "reason": "Fail decision and dispatch writes. Require unavailable without dispatch or disclosure. Check that REC-007 alone takes precedence over refused but follows ACC-037, with SEC-016 alone for secret reads. If end recording fails after dispatch, preserve a validated no-effect reason or report unknown. On recovery require unavailable for proved non-dispatch and unknown for uncertain dispatch. Write missing records exactly once when recording resumes, without substituting a late reply."
+    }
+  ]
+}

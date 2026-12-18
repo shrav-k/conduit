@@ -240,7 +240,23 @@ async fn serve_request(
                 }
             }
         }
-        if reply.response.status().is_success() {
+        reply.response = feed::respond(
+            shell.clone(),
+            &session,
+            reply.changes,
+            end,
+            &release,
+            reply.response,
+        )
+        .await?;
+        // A feed gap can disclose a visible event and its resume cursor on 503.
+        let feed_gap = reply.response.status() == 503
+            && release
+                .read
+                .as_ref()
+                .and_then(reads::Read::follow)
+                .is_some();
+        if reply.response.status().is_success() || feed_gap {
             session.protect(&shell, release)?;
         }
     }

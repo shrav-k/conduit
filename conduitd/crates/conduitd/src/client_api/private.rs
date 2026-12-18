@@ -237,7 +237,7 @@ impl Writer<'_> {
                 "client":{"id":who.client(),"name":client.name},"target":plan.terms["targets"][0]["id"],
                 "revision":plan.terms["targets"][0]["revision"],"operation":plan.terms["operation"],
                 "attempt":1,"state":"in-progress","approvalId":facts["approvalId"],"approvalRecord":facts,"keyId":key,"private_exchange":true});
-            requests::private_event(s,ctx,&dispatch::evidence(now)?,&v,"invocation-dispatched")?;
+            requests::private_event(s,&mut trial.feed,ctx,&dispatch::evidence(now)?,&v,"invocation-dispatched")?;
             // Only the reference crosses publication. Keep the private value
             // in the one-use holder, never in the general delivery queue.
             trial.external_intents.push(json!({"kind":"dispatch","invocation":invocation,"attempt":1}));
@@ -420,7 +420,7 @@ impl Job {
                 )),
             ),
         };
-        let reader = w.update(|s| {
+        let reader = w.update_with_feed(|s, batch| {
             let authorized = self.current(s, ctx).is_ok();
             let v = s
                 .invocations
@@ -434,6 +434,7 @@ impl Job {
             let event = v.clone();
             requests::private_event(
                 s,
+                batch,
                 ctx,
                 &dispatch::evidence(now)?,
                 &event,

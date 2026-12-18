@@ -1392,3 +1392,28 @@ fn pending_and_answer_list_and_dismiss_a_failed_setup() {
     assert!(!stderr.contains("unanswered"), "{stderr}");
     stop_server(&mut server, &store, &[]);
 }
+
+#[test]
+fn feed_daemon_audits_without_following_its_own_reads() {
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
+    let store = temp.path().join("store");
+    let (port, _) = records_store(&store);
+    let mut server = start_server(&store, port);
+    let before = state(&store);
+    let page = cli(&store, "fixture-history", &[]);
+    assert_eq!(page["through"], true);
+    assert!(page["events"].as_u64().unwrap() > 0);
+    assert_eq!(cli(&store, "fixture-history", &[]), page);
+    let after = state(&store);
+    assert_eq!(
+        after["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["type"] == "feed-read")
+            .count(),
+        2
+    );
+    assert_eq!(after["journal"], before["journal"]);
+    terminate_server(&mut server);
+}

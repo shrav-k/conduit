@@ -20,6 +20,85 @@ fn fixture() -> (Transition, Context, Evidence) {
 }
 
 #[test]
+fn feed_instance_history_keeps_each_decision_in_one_batch() {
+    let (mut t, c, e) = fixture();
+    let a = &mut Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    let first = reserve(&mut t, a, &c, 0, "m").unwrap();
+    boot(&mut t, a, &c).unwrap();
+    boot(&mut t, a, &c).unwrap();
+    t.state.invocations[0]["placement"]["placement"] = json!("next");
+    let next = reserve(&mut t, a, &c, 0, "m").unwrap();
+    observe(
+        &mut t,
+        a,
+        &c,
+        &next,
+        Observation::Running { provider_id: None },
+    )
+    .unwrap();
+    stopping(&mut t, a, &c, &next).unwrap();
+    stop_reply(&mut t, a, &c, &next, StopReply::Owed).unwrap();
+    observe(&mut t, a, &c, &next, Observation::end(Cause::Exited)).unwrap();
+    // The last stop pays the debt without a second terminal transition.
+    stopping(&mut t, a, &c, &next).unwrap();
+    stop_reply(&mut t, a, &c, &next, StopReply::Succeeded).unwrap();
+    let mut ids = (1..).map(|i| format!("fact-{i}"));
+    feed::finalize(&mut t.state, t.feed, 1, || ids.next().unwrap()).unwrap();
+    let states: Vec<_> = t
+        .state
+        .journal
+        .iter()
+        .filter(|e| e.kind == "instance-state")
+        .map(|e| {
+            assert!(e.scope.is_empty());
+            (
+                e.change["instance"].as_str().unwrap(),
+                e.change["state"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            (first.instance.as_str(), "starting"),
+            (first.instance.as_str(), "ended"),
+            (next.instance.as_str(), "starting"),
+            (next.instance.as_str(), "running"),
+            (next.instance.as_str(), "stopping"),
+            (next.instance.as_str(), "ended"),
+        ]
+    );
+}
+
+#[test]
+fn feed_instance_removal_and_late_teardown_keep_the_launch_fleet() {
+    let (mut t, c, e) = fixture();
+    let a = &mut Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    t.state.objects[1]["kind"] = json!("Agent");
+    t.state.objects[1]["owner"] = json!({"id":"red"});
+    t.state.objects.push(json!({"kind":"Fleet","id":"red"}));
+    let key = reserve(&mut t, a, &c, 0, "m").unwrap();
+    observe(&mut t, a, &c, &key, Observation::end(Cause::Exited)).unwrap();
+    t.state.objects[1]["state"] = json!("retired");
+    crate::retirement::confirm(&mut t, a, &c, 0, &json!("o")).unwrap();
+    assert!(access::object_by_id(&t.state, &json!("o")).is_none());
+    assert!(teardown(&mut t, a, &c, &key, true).unwrap());
+
+    let mut ids = (1..).map(|i| format!("fact-{i}"));
+    feed::finalize(&mut t.state, t.feed, 1, || ids.next().unwrap()).unwrap();
+    assert!(t.state.journal.iter().all(|entry| entry.scope == "red"));
+    assert_eq!(t.state.journal.len(), 6);
+    assert_eq!(t.state.journal[4].change["record"], t.records[2]["id"]);
+    assert_eq!(t.state.journal[5].change["record"], t.records[3]["id"]);
+}
+
+#[test]
 fn one_live_across_reopen_clock_rollback_and_late_end() {
     let (mut t, c, mut e) = fixture();
     let mut a = Allocation {
@@ -235,7 +314,7 @@ fn resources_once_agents_wait_and_loss_has_no_cause() {
         boot(&mut t, &mut a, &c).unwrap();
         assert_eq!(t.records.len(), n);
         assert_eq!(queued(&t.state, &json!("o")), kind == "Resource");
-        let row = take(&mut t.state, &json!("o"));
+        let row = take(&mut t, &json!("o"));
         assert_eq!(row.is_some(), kind == "Resource");
         if row.is_some() {
             let row = latest(&t.state, &json!("o")).unwrap();
@@ -244,7 +323,7 @@ fn resources_once_agents_wait_and_loss_has_no_cause() {
             assert_eq!(row.setup, "setup");
         }
         boot(&mut t, &mut a, &c).unwrap();
-        assert!(take(&mut t.state, &json!("o")).is_none());
+        assert!(take(&mut t, &json!("o")).is_none());
         assert!(
             observe(&mut t, &mut a, &c, &key, Observation::end(Cause::Exited)).unwrap()
                 == ObservationResult::Final
@@ -287,9 +366,9 @@ fn crv_crash_between_boot_and_restart_keeps_the_owed_attempt() {
         "INST-007: the attempt owed by the first boot was dropped by the second boot"
     );
 
-    let mut retired_state = t.state.clone();
+    let mut retired_state = t.clone();
     retired(&mut retired_state, &json!("o"));
-    assert!(pending(&retired_state).is_empty());
+    assert!(pending(&retired_state.state).is_empty());
     t.state.invocations[0]["placement"]["placement"] = json!("new-grant");
     reserve(&mut t, &mut a, &c, 0, "m").unwrap();
     assert!(pending(&t.state).is_empty());

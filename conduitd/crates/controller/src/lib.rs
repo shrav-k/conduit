@@ -18,6 +18,7 @@ pub mod authority;
 mod client_ids;
 mod clients;
 pub mod confirmation;
+pub mod feed;
 pub mod grants;
 mod guard;
 mod guard_ask;
@@ -123,6 +124,12 @@ pub struct State {
     pub records: Vec<Value>,
     #[serde(default)]
     pub instances: instances::History,
+    #[serde(default)]
+    pub journal: Vec<feed::Entry>,
+    #[serde(default)]
+    pub journals: BTreeMap<String, feed::Journal>,
+    #[serde(default)]
+    pub cursor_seal: Option<feed::Seal>,
     pub allocated_ids: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tombstones: BTreeMap<String, Value>,
@@ -228,6 +235,9 @@ impl State {
             objects,
             records,
             instances,
+            journal,
+            journals,
+            cursor_seal,
             allocated_ids,
             tombstones,
             machine_reports,
@@ -254,6 +264,12 @@ impl State {
             objects: &'a [Value],
             records: &'a [Value],
             instances: &'a instances::History,
+            #[serde(skip_serializing_if = "<[feed::Entry]>::is_empty")]
+            journal: &'a [feed::Entry],
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            journals: &'a BTreeMap<String, feed::Journal>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            cursor_seal: &'a Option<feed::Seal>,
             allocated_ids: &'a BTreeSet<String>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             tombstones: &'a BTreeMap<String, Value>,
@@ -291,6 +307,9 @@ impl State {
             objects,
             records,
             instances,
+            journal,
+            journals,
+            cursor_seal,
             allocated_ids,
             tombstones,
             machine_reports,
@@ -571,6 +590,9 @@ pub struct InputRequired {
 #[derive(Clone, Debug, Serialize)]
 pub struct Transition {
     pub state: State,
+    /// The writer consumes this proposal with the State it belongs to.
+    #[serde(skip)]
+    pub feed: feed::Batch,
     pub decisions: Vec<Decision>,
     pub records: Vec<Value>,
     pub external_intents: Vec<Value>,
@@ -594,6 +616,7 @@ impl Transition {
             reply: Value::Null,
             request_replies: vec![],
             input_required: vec![],
+            feed: Default::default(),
             validated_reason: None,
         }
     }
@@ -636,6 +659,7 @@ impl Allocation<'_> {
     fn record(
         &mut self,
         state: &mut State,
+        feed: &mut feed::Batch,
         context: &Context,
         event: &str,
         data: Value,
@@ -654,11 +678,12 @@ impl Allocation<'_> {
         {
             crate::confirmation::attach_record(&mut data, v);
         }
-        self.record_from(state, &context.record_source, event, data)
+        self.record_from(state, feed, &context.record_source, event, data)
     }
     fn record_from(
         &mut self,
         state: &mut State,
+        feed: &mut feed::Batch,
         source: &str,
         event: &str,
         data: Value,
@@ -668,6 +693,7 @@ impl Allocation<'_> {
         if let Some(subject) = record["data"].as_object_mut().unwrap().remove("subject") {
             record["subject"] = subject;
         }
+        feed::record(state, feed, &record);
         state.records.push(record.clone());
         Ok(record)
     }
@@ -831,7 +857,7 @@ pub fn step_reviewed(
     for stored in &mut transition.request_replies {
         explain::first_text(&mut stored.reply, context);
     }
-    instances::connectivity(&mut transition.state);
+    instances::connectivity(&mut transition);
     instances::check_history(&transition.state).map_err(|e|format!("INST-012: this transition would break the Instance history ({e}). Nothing was committed."))?;
     Ok(transition)
 }
@@ -1275,7 +1301,7 @@ fn step_body(
                     return Err("Invalid provider stop outcome (IFC-055).".into());
                 }
                 instances::append(
-                    &mut transition.state,
+                    &mut transition,
                     &key,
                     instances::Event::Receipt {
                         operation: instances::Operation::Stop,
@@ -1292,7 +1318,7 @@ fn step_body(
                 if current {
                     let reply = instances::StopReply::provider(&key, current, &outcome, &outputs);
                     instances::append(
-                        &mut transition.state,
+                        &mut transition,
                         &key,
                         instances::Event::RoleStopReply { reply },
                     )?;
@@ -1302,7 +1328,7 @@ fn step_body(
                 facts["outputs"] = outputs;
             } else {
                 instances::append(
-                    &mut transition.state,
+                    &mut transition,
                     &key,
                     instances::Event::Claim {
                         operation: instances::Operation::Stop,
@@ -1346,6 +1372,7 @@ fn step_body(
             };
             transition.records.push(a.record(
                 &mut transition.state,
+                &mut transition.feed,
                 context,
                 "refuse-lower-epoch",
                 facts,
@@ -1678,7 +1705,13 @@ fn first_start(
             return Err("trustDomain never changes (FST-007)".into());
         }
         let hostname = report_hostname(&machine)?;
-        machines::refresh_controller(&mut t.state, &machine, &hostname, &evidence.time)?;
+        machines::refresh_controller(
+            &mut t.state,
+            &mut t.feed,
+            &machine,
+            &hostname,
+            &evidence.time,
+        )?;
         t.decisions.push(decision(
             "keep-first-start-identities",
             &["FST-001", "FST-005", "FST-007", "MCH-021"],
@@ -1756,6 +1789,13 @@ fn first_start(
                 ids[i].clone(),
                 machines::Report::first_start(&object, &machine, &hostname, &evidence.time)?,
             );
+            feed::machine(
+                &t.state,
+                &mut t.feed,
+                &ids[i],
+                &context.record_source,
+                &evidence.time,
+            );
             object["lease"] = json!(lease);
             object["exclusive"] = json!(false);
             promises.extend(["MCH-023", "MCH-021", "MCH-018", "OBJ-029"]);
@@ -1801,7 +1841,8 @@ fn first_start(
             if i == 1 && action == "lifecycle-changed" {
                 data["check"] = json!("first-start");
             }
-            let record = allocations.record(&mut t.state, context, "object-change", data)?;
+            let record =
+                allocations.record(&mut t.state, &mut t.feed, context, "object-change", data)?;
             t.records.push(record);
         }
     }
@@ -1818,7 +1859,7 @@ fn first_start(
         ("registered", Value::Null, "registered"),
         ("lifecycle-changed", json!("registered"), "ready"),
     ] {
-        t.records.push(allocations.record(&mut t.state, context, "object-change",
+        t.records.push(allocations.record(&mut t.state, &mut t.feed, context, "object-change",
             json!({"target":id,"cause":"default","action":action,"previous":previous,"state":state}))?);
     }
     t.decisions.push(decision(
@@ -1840,7 +1881,7 @@ fn first_start(
         ("registered", Value::Null, "registered"),
         ("lifecycle-changed", json!("registered"), "ready"),
     ] {
-        t.records.push(allocations.record(&mut t.state, context, "object-change",
+        t.records.push(allocations.record(&mut t.state, &mut t.feed, context, "object-change",
             json!({"target":store,"cause":"first-start","action":action,"previous":previous,"state":state}))?);
     }
     t.decisions.push(decision(
@@ -1940,7 +1981,7 @@ fn end_request(
         if let Some(object) = object {
             data["object"] = json!(object);
         }
-        let record = allocation.record(&mut t.state, context, event, data)?;
+        let record = allocation.record(&mut t.state, &mut t.feed, context, event, data)?;
         t.records.push(record);
     }
     placement::missing(t, &mut allocation, context, route)?;

@@ -1,4 +1,5 @@
 //! Loopback MCP adapter. Access, records and outcomes stay in the core.
+mod feed;
 use crate::{Execution, Executor, Result, RunIdentity, Shell, Ticket};
 use axum::{
     Json, Router,
@@ -357,7 +358,10 @@ struct Authenticated {
     client: Option<conduit_controller::access::Client>,
 }
 #[derive(Clone, Default)]
-struct Audit(Arc<AtomicU8>);
+struct Audit {
+    status: Arc<AtomicU8>,
+    delivery: feed::Delivery,
+}
 #[derive(Clone)]
 struct ResponseLifetime(CancellationToken);
 // Hold shutdown until each tools/call response reaches its HTTP body, or its
@@ -401,7 +405,7 @@ impl Handler {
             .get::<Parts>()
             .and_then(|p| p.extensions.get::<Audit>())
         {
-            audit.0.store(1, Ordering::SeqCst);
+            audit.status.store(1, Ordering::SeqCst);
         }
     }
 }
@@ -483,7 +487,7 @@ impl ServerHandler for Handler {
         )
     }
     fn get_info(&self) -> ServerConfig {
-        serde_json::from_value(json!({"protocolVersion":"2026-07-28","capabilities":{"tools":{"listChanged":true},"extensions":{format!("{}implementation-interface",self.shell.context.meta_prefix):{"revision":"v0"}}},"serverInfo":{"name":"conduit","version":wire_version()}})).unwrap()
+        serde_json::from_value(json!({"protocolVersion":"2026-07-28","capabilities":{"resources":{"subscribe":true},"tools":{"listChanged":true},"extensions":{format!("{}implementation-interface",self.shell.context.meta_prefix):{"revision":"v0"}}},"serverInfo":{"name":"conduit","version":wire_version()}})).unwrap()
     }
     async fn initialize(
         &self,
@@ -585,7 +589,10 @@ impl ServerHandler for Handler {
         &self,
         requested: &SubscriptionFilter,
     ) -> Option<SubscriptionFilter> {
-        Some(requested.clone())
+        let mut accepted = SubscriptionFilter::new();
+        accepted.tools_list_changed = requested.tools_list_changed;
+        accepted.resource_subscriptions = requested.resource_subscriptions.clone();
+        Some(accepted)
     }
     async fn listen(&self, context: SubscriptionContext) -> std::result::Result<(), ErrorData> {
         let identity = self.identity(context.request_context())?;
@@ -598,11 +605,14 @@ impl ServerHandler for Handler {
         {
             return Ok(());
         }
+        let hints = feed::hints(self, &context);
+        tokio::pin!(hints);
         loop {
             tokio::select! {
+                finished=&mut hints=>return finished,
                 _=context.cancelled()=>return Ok(()),
                 _=self.shutdown.cancelled()=>return Ok(()),
-                event=changes.recv()=>match event {
+                event=changes.recv(), if context.accepted().tools_list_changed==Some(true)=>match event {
                     Ok(id) if id == identity.id=> {
                         if !object_exists(self.shell.clone(), identity.clone()).await.map_err(internal)? { return Ok(()); }
                         context.sink().notify_tool_list_changed().await.map_err(|_|internal("subscription closed"))?;
@@ -619,6 +629,17 @@ impl ServerHandler for Handler {
         context: RequestContext<RoleServer>,
     ) -> std::result::Result<CallToolResponse, ErrorData> {
         let identity = self.identity(&context)?;
+        if let Some(local) = feed::route(&self.shell, &identity.id, &request.name) {
+            self.handled(&context);
+            return feed::call(
+                self,
+                &context,
+                &identity.id,
+                &local,
+                json!(request.arguments),
+            )
+            .await;
+        }
         let response_lifetime = context
             .extensions
             .get::<Parts>()
@@ -1013,7 +1034,18 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
         handler.responses.fetch_add(1, Ordering::SeqCst);
         CallResponse(handler.responses.clone())
     });
-    let audit = Audit::default();
+    let mut audit = Audit::default();
+    audit.delivery.gate = parts
+        .extensions
+        .get::<axum::extract::ConnectInfo<crate::client_api::AgentGate>>()
+        .map(|c| c.0.clone());
+    let one_read = parts.version == axum::http::Version::HTTP_11
+        && (value["method"] == "subscriptions/listen"
+            && value["params"]["notifications"]["resourceSubscriptions"].is_array()
+            || value["method"] == "tools/call"
+                && value["params"]["name"]
+                    .as_str()
+                    .is_some_and(|n| feed::route(&handler.shell, &identity.id, n).is_some()));
     let response_lifetime = CancellationToken::new();
     let response_guard = response_lifetime.clone().drop_guard();
     let (session_binding, session_receiver) = watch::channel(None);
@@ -1038,6 +1070,17 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
         }
         return (StatusCode::BAD_REQUEST,axum::Json(json!({"jsonrpc":"2.0","id":value["id"],"error":{"code":-32021,"message":"Missing required client capability","data":{"requiredCapabilities":{"extensions":{format!("{prefix}implementation-interface"): {"revision":"v0"}}},format!("{prefix}reason"):"invalid","diagnostics":[{"ruleId":"IFC-036","level":"error","message":{"text":"Missing required client capability"}}]}}}))).into_response();
     }
+    parts.extensions.insert(audit.delivery.clone());
+    let mut value = value;
+    let bytes = if audit
+        .delivery
+        .subscribe(&handler.shell, &identity.id, &mut value)
+    {
+        parts.headers.remove(header::CONTENT_LENGTH);
+        axum::body::Bytes::from(value.to_string())
+    } else {
+        bytes
+    };
     let response = next
         .run(Request::from_parts(parts, Body::from(bytes)))
         .await;
@@ -1063,7 +1106,7 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
         // IFC-036/OPS-023: transport failures (including fallback 404s) remain
         // unreadable requests, recorded as invalid on both listeners.
         if error["error"]["code"] != json!(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)
-            && audit.0.swap(2, Ordering::SeqCst) == 0
+            && audit.status.swap(2, Ordering::SeqCst) == 0
             && record_rejection(&handler, Some(&identity), &value, false)
                 .await
                 .is_err()
@@ -1076,6 +1119,16 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
     };
     let (mut parts, body) = response.into_parts();
     parts.headers.remove("content-length");
+    if one_read {
+        parts.headers.insert(
+            header::CONNECTION,
+            header::HeaderValue::from_static("close"),
+        );
+    }
+    parts.headers.insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
     let stream = body.into_data_stream();
     // rmcp emits each JSON reply or SSE event as a frame (as in experiment 008).
     let output = futures_util::stream::unfold(
@@ -1104,11 +1157,19 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
                     {
                         drop(call_response.take());
                     }
-                    if value.get("error").is_some()
-                        && value["error"]["code"] != json!(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)
-                        && audit.0.load(Ordering::SeqCst) != 1
+                    let end = if request["method"] == "subscriptions/listen"
+                        && value.get("id") == request.get("id")
+                        && value["result"].is_object()
                     {
-                        if audit.0.swap(2, Ordering::SeqCst) == 0
+                        audit.delivery.hint_end()
+                    } else {
+                        None
+                    };
+                    let rewrite = if value.get("error").is_some()
+                        && value["error"]["code"] != json!(ErrorCode::UNSUPPORTED_PROTOCOL_VERSION)
+                        && audit.status.load(Ordering::SeqCst) != 1
+                    {
+                        if audit.status.swap(2, Ordering::SeqCst) == 0
                             && record_rejection(&handler, Some(&identity), &request, false)
                                 .await
                                 .is_err()
@@ -1129,6 +1190,15 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
                         if value["error"]["data"].get("diagnostics").is_none() {
                             value["error"]["data"]["diagnostics"] = json!([{"ruleId":"IFC-036","level":"error","message":{"text":value["error"]["message"]}}]);
                         }
+                        true
+                    } else if let Some(end) = end {
+                        value["result"]["_meta"]
+                            [format!("{}end", handler.shell.context.meta_prefix)] = end;
+                        true
+                    } else {
+                        false
+                    };
+                    if rewrite {
                         if data_line.is_some() {
                             Ok(text
                                 .split_inclusive('\n')
@@ -1144,12 +1214,19 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
                         } else {
                             Ok(value.to_string().into())
                         }
+                    } else if request["method"] == "subscriptions/listen"
+                        && value["method"] == "notifications/resources/updated"
+                    {
+                        Ok(audit.delivery.track_hint(bytes)?)
                     } else {
                         Ok(bytes)
                     }
                 }
                 Err(e) => Err(e),
             };
+            if !audit.delivery.authorize(&handler.shell) {
+                return None;
+            }
             Some((
                 chunk,
                 (
@@ -1415,9 +1492,12 @@ pub async fn serve_with_ready(
         let ended = ended.clone();
         let shutdown = shutdown.clone();
         async move {
-            let result = axum::serve(listener, router)
-                .with_graceful_shutdown(ended.cancelled_owned())
-                .await;
+            let result = axum::serve(
+                crate::client_api::AgentListener(listener),
+                router.into_make_service_with_connect_info::<crate::client_api::AgentGate>(),
+            )
+            .with_graceful_shutdown(ended.cancelled_owned())
+            .await;
             if result.is_err() {
                 shutdown.cancel();
             }

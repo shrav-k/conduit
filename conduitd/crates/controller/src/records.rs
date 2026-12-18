@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 /// their closed public facts the same allocation and order as all other events.
 pub fn client_event(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     evidence: &crate::Evidence,
     event: &str,
     mut data: Value,
@@ -35,7 +36,7 @@ pub fn client_event(
         evidence,
         cursor: 0,
     }
-    .record_from(state, &source, event, data)?;
+    .record_from(state, batch, &source, event, data)?;
     Ok(())
 }
 
@@ -211,6 +212,7 @@ pub(crate) fn preflight(
             reply: Value::Null,
             request_replies: vec![],
             input_required: vec![],
+            feed: Default::default(),
             validated_reason: None,
         };
         if let Some(mut rejection) = register_project(&mut trial, args, c, a, route)? {
@@ -255,6 +257,7 @@ fn replacement(s: &State, args: &Value, c: &Context, a: &Allocation<'_>) -> Resu
         reply: Value::Null,
         request_replies: vec![],
         input_required: vec![],
+        feed: Default::default(),
         validated_reason: None,
     };
     let evidence = crate::Evidence {
@@ -341,7 +344,7 @@ fn invocation_names(v: &Value, id: &Value) -> bool {
             .as_array()
             .is_some_and(|ids| ids.contains(id))
 }
-fn record_names(r: &Value, id: &Value) -> bool {
+pub(crate) fn record_names(r: &Value, id: &Value) -> bool {
     r["subject"] == *id
         || ["target", "object", "caller", "consumer", "conduit"]
             .iter()
@@ -559,7 +562,7 @@ fn projected_record(r: &Value, root: bool, visible: &std::collections::BTreeSet<
     record
 }
 
-fn visible_objects(
+pub(crate) fn visible_objects(
     state: &State,
     ctx: &Context,
     actor: &Value,
@@ -831,6 +834,7 @@ pub(crate) fn execute(
             .ok_or("answer action absent after preflight")?;
         let action = pending::store_answer(
             &mut t.state,
+            &mut t.feed,
             action,
             pending::invocation_answer(value, &v, time),
         );
@@ -1339,6 +1343,7 @@ pub(crate) fn execute(
                 .any(|p| p["id"] == r["id"] && p["source"] == r["source"])
         });
         if !removed.is_empty() {
+            crate::feed::purge(&mut t.state, &removed);
             t.state
                 .record_gaps
                 .push(json!({"cause":"purged","before":args["before"],"records":removed}));
@@ -1429,6 +1434,7 @@ pub(crate) fn registration_boundary(
     let published = t.records.clone();
     let first = t.state.records.len() - published.len();
     t.state.records.truncate(first);
+    crate::feed::withdraw(&mut t.feed, &published);
     t.records.clear();
     let cursor = evidence
         .ids
@@ -1457,6 +1463,7 @@ pub(crate) fn registration_boundary(
     requests::record(t, &mut a, c, "invocation-dispatched", route.clone())?;
     for mut r in published {
         r["data"]["invocation"] = json!(id);
+        crate::feed::record(&t.state, &mut t.feed, &r);
         t.state.records.push(r.clone());
         t.records.push(r);
     }

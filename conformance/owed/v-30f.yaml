@@ -156,6 +156,11 @@
       "reason": "Strike before and after expiry and deny an inspector. Require a separate record without reviving the action or changing the answer. Try a second strike."
     },
     {
+      "id": "REC-009",
+      "kind": "unbuilt",
+      "reason": "Add the membership and Hook decisions from FLEET-017 and check joint commit, retained retired workers and filtered replay alongside Instance transitions. Portable calls cannot yet observe the stored journal, expiry or a rollback. Rust feed tests cover Instance observations and teardown on both stores."
+    },
+    {
       "id": "TPL-102",
       "kind": "ahead-of-build",
       "reason": "Keep missing-template and nested source checks for document families. Contrast a checked Hook created without a template with a rejected standalone Hook frame."

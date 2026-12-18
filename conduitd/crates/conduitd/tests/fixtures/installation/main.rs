@@ -191,6 +191,17 @@ fn run() -> Result<()> {
         }
         return Err("requires a disposable fixture".into());
     }
+    if command == "fixture-history" {
+        let page = tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(conduitd::client_api::fixture::history(&store))?;
+        // Keep cursors and feed payloads out of captured command logs.
+        println!(
+            "{}",
+            json!({"through":page["through"].is_string(),"events":page["events"].as_array().map(Vec::len)})
+        );
+        return Ok(());
+    }
     if let Some(index) = command.strip_prefix("private-read-") {
         let index = index
             .parse::<usize>()

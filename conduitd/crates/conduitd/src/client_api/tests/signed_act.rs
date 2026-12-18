@@ -840,8 +840,8 @@ fn sibling_rejoins_and_replaces_signed_cancellation_without_dispatching_again() 
                 .body["state"],
             "pending"
         );
-        // A get has exactly one durable read record. Removing just that
-        // record and its ID must leave every prior state field intact.
+        // V-18f §3.1.1–2 journals the one durable get record even without a
+        // Fleet. This task read is outside the feed-read exception (§3.4.5).
         let mut observed = (*lab.state()).clone();
         let record = observed.records.pop().unwrap();
         assert_eq!(record["type"], "task-continuation");
@@ -852,7 +852,13 @@ fn sibling_rejoins_and_replaces_signed_cancellation_without_dispatching_again() 
                 .allocated_ids
                 .remove(record["id"].as_str().unwrap())
         );
-        assert_eq!(*prior, observed);
+        let expected = crate::tests::expect_controller_event(
+            &prior,
+            &observed,
+            "record",
+            json!({"record":record["id"],"source":record["source"],"time":record["time"]}),
+        );
+        assert_eq!(expected, observed);
         let mut w = lab.writer();
         let takeover = json!({"taskId":id,"action":"get","takeover":true});
         w.task(ctx, &other, takeover, None, now(), None).unwrap();

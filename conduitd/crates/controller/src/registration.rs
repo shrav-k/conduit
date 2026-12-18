@@ -4225,9 +4225,10 @@ pub(crate) fn prepare(
     b.state.objects.extend(resolved);
     crate::access::keep_bound_targets(&mut b.state, context);
     let before_records = t.records.len();
+    let mut batch = crate::feed::Batch::default();
     let before_decisions = t.decisions.len();
     for object in &registered {
-        let record=b.allocation.record(&mut b.state,context,"object-change",json!({"target":object["id"],"caller":request.caller,"consumer":request.sender,"conduit":request.conduit,"operation":request.operation,"action":"registered","state":"registered"}))?;
+        let record=b.allocation.record(&mut b.state, &mut batch,context,"object-change",json!({"target":object["id"],"caller":request.caller,"consumer":request.sender,"conduit":request.conduit,"operation":request.operation,"action":"registered","state":"registered"}))?;
         t.records.push(record);
     }
     // FLEET-005 / CON-036: allocate every default object and its records AFTER all authored
@@ -4276,7 +4277,7 @@ pub(crate) fn prepare(
             ("registered", Value::Null, "registered"),
             ("lifecycle-changed", json!("registered"), "ready"),
         ] {
-            let record = b.allocation.record(&mut b.state, context, "object-change", json!({"target":id,
+            let record = b.allocation.record(&mut b.state, &mut batch, context, "object-change", json!({"target":id,
                 "caller":request.caller,"consumer":request.sender,"conduit":request.conduit,"operation":request.operation,
                 "cause":"default","action":action,"previous":previous,"state":state}))?;
             t.records.push(record);
@@ -4337,12 +4338,15 @@ pub(crate) fn prepare(
         }
         crate::placement::record(
             &mut b.state,
+            &mut batch,
             &mut t.records,
             &mut b.allocation,
             context,
             check,
         )?;
     }
+    batch.prepend(std::mem::take(&mut t.feed));
+    t.feed = batch;
     t.state = b.state;
     t.decisions.push(decision(
         "register-project-atomically",

@@ -809,6 +809,9 @@ pub(crate) struct Store {
     pub(crate) handoffs: crate::client_api::Handoffs,
     pub(crate) pages: crate::client_api::Pages,
     pub(crate) turns: crate::client_api::Turns,
+    pub(crate) readers: BTreeMap<String, std::sync::Weak<tokio::sync::Semaphore>>,
+    #[cfg(test)]
+    pub(crate) feed_rechecks: Arc<std::sync::atomic::AtomicUsize>,
     pub(crate) publications: tokio::sync::watch::Sender<()>,
     pub directory: PathBuf,
     pub(crate) cleanup: Arc<CleanupDirectory>,
@@ -827,6 +830,9 @@ pub(crate) struct Store {
     // that may have landed did not finish, so the next commit erases again.
     never_kept: RefCell<BTreeSet<String>>,
     erasure_owed: std::cell::Cell<bool>,
+    // Paired store tests provide the same journal evidence to both writers.
+    #[cfg(test)]
+    pub(crate) parity_seal: Option<conduit_controller::feed::Seal>,
     #[cfg(test)]
     pub erasing_commits: std::cell::Cell<usize>,
     #[cfg(test)]
@@ -1017,6 +1023,9 @@ impl Store {
             handoffs: Default::default(),
             pages: Default::default(),
             turns: Default::default(),
+            readers: Default::default(),
+            #[cfg(test)]
+            feed_rechecks: Arc::default(),
             publications: tokio::sync::watch::channel(()).0,
             directory,
             cleanup,
@@ -1028,6 +1037,8 @@ impl Store {
             unknown: RefCell::new(None),
             never_kept: RefCell::new(BTreeSet::new()),
             erasure_owed: std::cell::Cell::new(false),
+            #[cfg(test)]
+            parity_seal: None,
             #[cfg(test)]
             erasing_commits: std::cell::Cell::new(0),
             #[cfg(test)]
@@ -1189,7 +1200,58 @@ impl Store {
             .collect();
         serde_json::to_vec(&state.with_installed_packages(&packages)).map_err(|e| e.to_string())
     }
-    pub fn write_state(
+    // The one document write for both writers, including recovery and settlement.
+    pub fn commit_state(
+        &self,
+        trial: &mut conduit_controller::Transition,
+        output_times: &BTreeMap<String, String>,
+    ) -> std::result::Result<Written, CommitError> {
+        let state = &mut trial.state;
+        #[cfg(test)]
+        let mut parity_position = self.parity_seal.as_ref().map(|seal| {
+            if state.started {
+                state.cursor_seal.get_or_insert_with(|| seal.clone());
+            }
+            // A reopen continues above all IDs allocated before it. One
+            // shared event can advance several heads, so gaps are expected.
+            state
+                .journals
+                .values()
+                .map(|j| u128::from(j.head))
+                .sum::<u128>()
+        });
+        if state.cursor_seal.is_none() && state.started {
+            let mut secret = [0; 32];
+            getrandom::fill(&mut secret).map_err(|_| {
+                CommitError::not_landed("IFC-076: cannot initialize cursor protection")
+            })?;
+            state.cursor_seal = Some(conduit_controller::feed::Seal(secret));
+        }
+        conduit_controller::feed::finalize(
+            state,
+            std::mem::take(&mut trial.feed),
+            self.epoch(),
+            || {
+                #[cfg(test)]
+                if let Some(position) = &mut parity_position {
+                    *position += 1;
+                    return Uuid::from_u128(*position).to_string();
+                }
+                uuid::Uuid::new_v4().to_string()
+            },
+        )
+        .map_err(CommitError::not_landed)?;
+        self.write_document(state, output_times)
+    }
+    #[cfg(any(test, feature = "store-checks"))]
+    pub(crate) fn write_state(
+        &self,
+        state: &State,
+        output_times: &BTreeMap<String, String>,
+    ) -> std::result::Result<Written, CommitError> {
+        self.write_document(state, output_times)
+    }
+    fn write_document(
         &self,
         state: &State,
         output_times: &BTreeMap<String, String>,

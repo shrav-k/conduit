@@ -276,6 +276,26 @@
       "reason": "The portable runner cannot detach and rejoin a running task with a sibling, lose a reply, cancel during completion or revoke access while a write is blocked. Port the Rust checks in losing_two_http_waits_leaves_one_invocation_and_close_cuts_the_next and racing_completion_and_signed_cancellation_publish_one_end."
     },
     {
+      "id": "IFC-074",
+      "kind": "no-input",
+      "reason": "No admitted history page, pinned backfill or long-poll input. Rust feed_cut_backfill_scope_and_repair and feed_tail_on_verified_socket compare both directions and a commit at the handoff."
+    },
+    {
+      "id": "IFC-075",
+      "kind": "no-input",
+      "reason": "No private HTTP/2 stream, Last-Event-ID, disconnect or blocked socket input. Rust feed_tail_on_verified_socket and feed_blocked_socket_rechecks_on_freeze_and_times_out exercise local delivery. Repeat over HTTP/3 when Network supplies a route."
+    },
+    {
+      "id": "IFC-076",
+      "kind": "no-input",
+      "reason": "No admitted feed cursor, release barrier or restore of a journal position. Rust feed_fresh_authority_before_cursor_and_at_release, feed_cut_backfill_scope_and_repair and feed_purge_invalidates_pinned_history check current grants, conflicts, tampering and gaps."
+    },
+    {
+      "id": "IFC-077",
+      "kind": "no-input",
+      "reason": "No caller checkpoint, interrupted frame or reader takeover input. Rust feed_resume_after_every_byte_and_commit and feed_resume_rejects_gaps_conflicts_and_unknown_kinds check atomic application and replay."
+    },
+    {
       "id": "IFC-079",
       "kind": "no-input",
       "reason": "The portable runner cannot request the admitted reader’s inbox, limited Fleet status and per-field export under changing inspection rights and compare hidden counts on replay. Port the Rust checks in private_views_never_echo_evidence_and_recheck_the_reader."

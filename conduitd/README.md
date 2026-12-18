@@ -298,6 +298,107 @@ On a task continuation, `requester` remains the client that began the task and
 `client` identifies the client that continued it. Console records identify the
 transaction and signer without inventing a client. Keep protected evidence separate.
 
+### Fleet history and follow (DL8)
+
+POST to `/client/history` on the private socket. Set `fleet` to one immutable Fleet ID.
+The local default for a change with no Fleet is a separate controller journal selected
+by `"fleet": null`. Each scope has its own publication order. A Machine shared by two
+Fleets has the same event ID at two independent positions. A late record keeps its
+original source and time. Never sort a page by observation time.
+
+Use an optional `filter` array of one or more event kinds. Reordering or repeating
+kinds has no effect. Omit the filter to read all kinds. `limit` defaults to 100 and
+accepts 1 through 100. Pages fit in 256 KiB. Results contain `events` oldest first,
+an opaque `through` cursor and `more` for remaining visible changes.
+
+* Start without a cursor. Save the recent page and its `through` together. If the page
+  has `older`, send it with the same Fleet and filter for the preceding page. The
+  returned `through` stays at the original cut. Keep the live checkpoint unchanged.
+* Supply `after` instead to read strictly later changes. Continue while `more` is true.
+  With `after`, `wait` is an integer number of seconds from 0 (default) to 30.
+  An empty result can still advance the cursor.
+* To follow over HTTP/2 use one connection for the challenge and one proved POST to
+  `/client/stream`. Use authority `localhost` and the same Fleet and filter. Send
+  the committed cursor in both `Last-Event-ID` and body `cursor`. The 200 response
+  is `text/event-stream`. Each frame ends with a blank line. Its `id` is the next
+  cursor and its JSON `data` adds `prev` to the event. A five-second idle bookmark
+  has only `kind` (`bookmark`) and `prev`. Comments advance nothing.
+
+Each event has `eventId`, `kind` and `change`. These references tell a reader what to
+refresh. A private detail, task result or confirmation requires its own authorized read.
+
+| Kind | Members of `change` |
+| --- | --- |
+| `record` | `record` (ID), `source`, `time` |
+| `machine-status` | `machine` (ID), `source`, `time` |
+| `instance-state` | `object` (ID for inspection), `instance` (immutable Instance ID), `state` (INST-013) |
+| `pending-added`, `pending-answered` | `action` (ID) |
+| `turn-started`, `turn-ended` | `agent`, `invocation`, `attempt`, `time`. The end includes `state` and, when authorized, `output` with the invocation and attempt for a task read. |
+
+An Agent's Instance changes appear in its owning Fleet. A Resource's appear in
+the controller journal. Each new Instance starts with its own ID. A change to
+the state shown by inspection produces one `instance-state` event. A record of
+the same change has its own `record` event. Settling a stop after an end leaves
+the terminal state intact.
+
+The controller writes the journal with the change in the same store transaction.
+It retains entries until root purges records. In each affected journal it trims the
+prefix through the last removed reference, including a late record. Fresh pages report
+a missing prefix as `gap.missing` equal to `prefix`. Backup copies may retain purged
+data until rotation. Final output remains subject to the seven-day and 64 MiB limits
+and the original dispatch grant. Expired output gives `gap.missing` equal to `output`
+on the change. The feed carries no partial turn text or protected evidence. Feed read
+audits remain available through export and stay out of the live sequence.
+
+The cursor authenticates the controller, Fleet, journal generation, filter, position
+and event identity at that position. It conveys no authority. IFC-076 lets a sibling
+client or another authorized Interface resume under its own current rights. The
+controller checks the presenter and current visibility before opening the cursor
+and again at each write. An incompatible scope, direction or filter
+gives 409, malformed input gives 400 and a lost position gives 503 with `gap`
+(IFC-076). The gap names the interval from `after-cursor` to `retained-boundary`
+without positions or counts. After stream headers, a gap frame has `event: gap` and
+JSON `data` with `ruleId`, `detail` and `gap`, then the stream ends. Start a fresh
+history read and preserve the missing interval. Freeze cuts delivery. Resume only
+after explicit thaw and fresh authentication. A disconnected reader leaves work running.
+
+The shared Rust client uses `Client::history` and `feed::Reader`. Implement
+`Checkpoint::commit` as one transaction over unseen event IDs, their fingerprints,
+the applied changes and the cursor. Call `take_over` before switching routes. The
+`feed-http2` feature enables SSE. The fallback is long polling from committed
+progress. A reader discards a partial frame and stops on a broken link, unknown kind
+or conflicting duplicate. Catch up from the last commit. Frames fit in 64 KiB. The
+server pulls a frame on demand, cuts blocked writes after 30 seconds and limits each
+client to four concurrent readers. It rechecks at most four pending frames per write
+until the transport consumes and flushes their bytes. HTTP/3 awaits a network route.
+
+After 1,024 events, excluding bookmarks, the stream sends `event: end` with JSON
+`data` containing `ruleId` (`IFC-075`), `detail` and `cursor`. This frame has no
+`id`. Its cursor must match the last committed link. Resume with `after` or open
+a new stream from that cursor. If the next event exceeds 64 KiB but fits on a
+page, the end directs the reader to history from the same position.
+
+If the next visible event exceeds the page limit, history, long polling and
+stream opening return 503 under IFC-076. An open stream sends `event: gap` and
+ends. The event remains retained. In either response, `gap.missing` is `event`
+and `gap.cursor` resumes just after that event. The Rust reader returns this
+cursor in `End::Gap` and leaves the last checkpoint intact. Record the gap
+before resuming with `after`. For recent and older pages, use `gap.older`
+to continue backfill while keeping the original cut.
+
+On MCP 2026-07-28 an Agent requests `conduit://journal/{fleet}/{local}` in
+`resourceSubscriptions` on `subscriptions/listen`. Check the acknowledged subset.
+Read `{local}.history.v1` immediately, on hints, periodically and after reconnect.
+After hints covering 1,024 events, the final `subscriptions/listen` result carries
+the Conduit-prefixed `end` in `_meta` with `ruleId` (`IFC-078`), `detail` and the
+hint `cursor`. Hints never commit events. Resubscribe and read history from your
+own committed cursor, even when the hint cursor is farther ahead.
+Poll on older revisions or if the subscription was omitted. The adapter accepts one
+authorized journal per subscription and keeps tool-list changes independent. This
+requires a published core `history.v1` grant on that Fleet. The bundled core still
+lacks this operation, so the adapter currently works only with a fixture contract.
+Membership and Hook events await their producers.
+
 ### Problems
 
 [problems.json](vectors/client/problems.json) uses RFC 9457 `application/problem+json`.

@@ -129,6 +129,7 @@ fn agent_fleet<'a>(state: &'a State, id: &Value) -> Option<&'a str> {
 
 pub(crate) fn raise_notices(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     resource: &Value,
     invocation: &Value,
     time: &str,
@@ -212,6 +213,7 @@ pub(crate) fn raise_notices(
         }
         let action =
             json!({"id":id,"kind":"notice","subject":subjects,"evidence":items,"expiry":expiry});
+        crate::feed::pending(state, batch, &action, &json!(fleet), false);
         state.pending_actions.insert(
             id.clone(),
             json!({
@@ -332,6 +334,7 @@ pub(crate) enum SignInRequest<'a> {
 
 pub(crate) fn raise_sign_in(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     object: &Value,
     account: &str,
     pointer: &str,
@@ -429,6 +432,13 @@ pub(crate) fn raise_sign_in(
         entry["about"] =
             json!({"subject":[subject_id], "evidence":[subject_id, agent, agent, agent, agent]});
     }
+    crate::feed::pending(
+        state,
+        batch,
+        &action,
+        reporting_agent.unwrap_or(&Value::Null),
+        false,
+    );
     state.pending_actions.insert(id, entry);
     Ok(Some(action))
 }
@@ -450,6 +460,7 @@ pub(crate) fn login_notice_resource<'a>(state: &'a State, action: &Value) -> Opt
 
 pub(crate) fn login_notice_for_lapse(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     resource: &Value,
     agent: &Value,
     invocation: &Value,
@@ -488,11 +499,12 @@ pub(crate) fn login_notice_for_lapse(
         "action":{"kind":"notice","subject":[inventory::object(resource),inventory::object(agent)],"evidence":evidence},
         "about":{"subject":[resource["id"],agent["id"]],"evidence":evidence_about}
     });
-    store_login_notice(state, resource, entry, a)
+    store_login_notice(state, batch, resource, entry, a)
 }
 
 pub(crate) fn store_login_notice(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     resource: &Value,
     mut entry: Value,
     a: &mut Allocation<'_>,
@@ -506,6 +518,7 @@ pub(crate) fn store_login_notice(
     entry["action"]["expiry"] =
         json!(week_after(&a.evidence.time).ok_or("notice expiry is out of range")?);
     entry["action"].as_object_mut().unwrap().remove("answer");
+    crate::feed::pending(state, batch, &entry["action"], &Value::Null, false);
     state.pending_actions.insert(id.clone(), entry);
     Ok(json!(id))
 }
@@ -521,6 +534,7 @@ pub(crate) fn unanswered_login_notice<'a>(
 
 pub(crate) fn void_sign_in(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     object: &Value,
     time: &str,
     invocation: &Value,
@@ -530,7 +544,9 @@ pub(crate) fn void_sign_in(
         .to_owned();
     let action = &mut state.pending_actions.get_mut(&id)?["action"];
     action["answer"] = invocation_answer("void", invocation, time);
-    Some(action.clone())
+    let action = action.clone();
+    crate::feed::pending(state, batch, &action, &Value::Null, true);
+    Some(action)
 }
 
 // Sign-in actions are answered by sign-in or retirement, not answer.v1.
@@ -558,11 +574,22 @@ fn setup_dispatch<'a>(state: &'a State, id: &str) -> &'a Value {
         .map_or(&Value::Null, |v| &v["dispatched"])
 }
 
-pub(crate) fn store_answer(state: &mut State, mut action: Value, answer: Value) -> Value {
+pub(crate) fn store_answer(
+    state: &mut State,
+    batch: &mut crate::feed::Batch,
+    mut action: Value,
+    answer: Value,
+) -> Value {
     let id = action["id"]
         .as_str()
         .expect("pending action has an ID")
         .to_owned();
+    let fleet = state
+        .pending_actions
+        .get(&id)
+        .map(|e| e["fleet"].clone())
+        .unwrap_or_default();
+    crate::feed::pending(state, batch, &action, &fleet, true);
     action["answer"] = answer;
     if action["kind"] != "setup"
         && let Some(entry) = state.pending_actions.get_mut(&id)
@@ -577,6 +604,7 @@ pub(crate) fn store_answer(state: &mut State, mut action: Value, answer: Value) 
 
 pub(crate) fn answer_before_change(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     object: &Value,
     time: &str,
     value: &str,
@@ -594,11 +622,12 @@ pub(crate) fn answer_before_change(
     }
     if !is_raised_at(&action, time) {
         let answer = expired_answer(&action);
-        store_answer(state, action, answer);
+        store_answer(state, batch, action, answer);
         return None;
     }
     Some(store_answer(
         state,
+        batch,
         action,
         invocation_answer(value, invocation, time),
     ))
@@ -971,6 +1000,7 @@ mod tests {
                 "operation":context.qualified("retire.v1")});
             let ids = raise_notices(
                 state,
+                &mut Default::default(),
                 resource,
                 &invocation,
                 time,
@@ -1140,7 +1170,12 @@ mod tests {
 
         let answered = "2026-11-12T13:00:00Z";
         let answer = json!({"value":"acknowledged","actor":"r","invocation":"d1","at":answered});
-        let stored = store_answer(&mut state, expected.clone(), answer.clone());
+        let stored = store_answer(
+            &mut state,
+            &mut Default::default(),
+            expected.clone(),
+            answer.clone(),
+        );
         let after_expiry = "2026-11-20T12:00:00Z";
         assert_eq!(named(&state, "n1", Some(after_expiry))["answer"], answer);
         assert_eq!(
@@ -1210,6 +1245,7 @@ mod tests {
             };
             let action = raise_sign_in(
                 state,
+                &mut Default::default(),
                 &agent,
                 "primary-account",
                 "/account",
@@ -1273,7 +1309,14 @@ mod tests {
         assert!(!accepts_answer(&action["kind"], &json!("dismissed")));
 
         let retirement = json!({"id":"retirement","caller":"r"});
-        let voided = void_sign_in(&mut before_expiry, &agent, retired, &retirement).unwrap();
+        let voided = void_sign_in(
+            &mut before_expiry,
+            &mut Default::default(),
+            &agent,
+            retired,
+            &retirement,
+        )
+        .unwrap();
         let void_answer =
             json!({"value":"void","actor":"r","invocation":"retirement","at":retired});
         assert_eq!(voided["answer"], void_answer);
@@ -1282,7 +1325,16 @@ mod tests {
             json!({"action":voided,"dispatched":null,"raisedBy":"c1"})
         );
         assert!(views(&before_expiry, &root, retired).is_empty());
-        assert!(void_sign_in(&mut before_expiry, &agent, retired, &retirement).is_none());
+        assert!(
+            void_sign_in(
+                &mut before_expiry,
+                &mut Default::default(),
+                &agent,
+                retired,
+                &retirement
+            )
+            .is_none()
+        );
         state.records.clear();
         before_expiry.records.clear();
         assert_eq!(lookup(&state, expiry)["answer"], expired_answer);
@@ -1327,6 +1379,7 @@ mod tests {
         };
         let action = raise_sign_in(
             &mut state,
+            &mut Default::default(),
             &agent,
             "primary-account",
             "/account",
@@ -1401,6 +1454,7 @@ mod tests {
             };
             let action = raise_sign_in(
                 state,
+                &mut Default::default(),
                 &agent,
                 "primary-account",
                 "/account",
@@ -1483,6 +1537,7 @@ mod tests {
             };
             let action = raise_sign_in(
                 state,
+                &mut Default::default(),
                 &agent,
                 "primary-account",
                 "/account",
@@ -1570,6 +1625,7 @@ mod tests {
         let at = "2026-11-19T13:00:00Z";
         let voided = void_sign_in(
             &mut retired,
+            &mut Default::default(),
             &agent,
             at,
             &json!({"id":"retirement","caller":"r"}),
@@ -1857,7 +1913,12 @@ mod tests {
 
         let mut dismissed = initial.clone();
         let dismissal = json!({"value":"dismissed","actor":"r","invocation":"d1","at":answered});
-        let stored = store_answer(&mut dismissed, original.clone(), dismissal.clone());
+        let stored = store_answer(
+            &mut dismissed,
+            &mut Default::default(),
+            original.clone(),
+            dismissal.clone(),
+        );
         assert_eq!(
             dismissed.pending_actions["s1"],
             json!({"action":stored,"dispatched":1})
@@ -1880,6 +1941,7 @@ mod tests {
         assert_eq!(
             answer_before_change(
                 &mut expired_state,
+                &mut Default::default(),
                 &agent,
                 eight_days,
                 "retried",
@@ -1929,9 +1991,16 @@ mod tests {
 
         let mut retried = initial.clone();
         let retry_answer = json!({"value":"retried","actor":"r","invocation":"s2","at":answered});
-        let action =
-            answer_before_change(&mut retried, &agent, answered, "retried", &retry, &context)
-                .unwrap();
+        let action = answer_before_change(
+            &mut retried,
+            &mut Default::default(),
+            &agent,
+            answered,
+            "retried",
+            &retry,
+            &context,
+        )
+        .unwrap();
         assert_eq!(action["answer"], retry_answer);
         assert_answer(&retried, "s1", answered, &retry_answer);
         retried
@@ -1946,6 +2015,7 @@ mod tests {
         let retire_answer = json!({"value":"retired","actor":"r","invocation":"t1","at":answered});
         let action = answer_before_change(
             &mut retired,
+            &mut Default::default(),
             &agent,
             answered,
             "retired",
@@ -1957,6 +2027,7 @@ mod tests {
         assert_eq!(
             answer_before_change(
                 &mut dismissed,
+                &mut Default::default(),
                 &agent,
                 answered,
                 "retired",
@@ -1981,11 +2052,17 @@ mod tests {
             lookup(state, "s1", Some(time))
         };
         let mut redispatched = initial.clone();
-        store_answer(&mut redispatched, original.clone(), dismissal.clone());
+        store_answer(
+            &mut redispatched,
+            &mut Default::default(),
+            original.clone(),
+            dismissal.clone(),
+        );
         let retry = json!({"id":"s1","caller":"r"});
         assert_eq!(
             answer_before_change(
                 &mut redispatched,
+                &mut Default::default(),
                 &agent,
                 eight_days,
                 "retried",

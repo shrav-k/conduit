@@ -4,7 +4,7 @@ mod act;
 mod audit;
 mod dispatch;
 mod draws;
-use draws::Draws;
+pub(crate) mod feed;
 #[cfg(feature = "store-checks")]
 #[path = "../../tests/fixtures/installation/mod.rs"]
 pub mod fixture;
@@ -35,7 +35,8 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
-use conduit_controller::{State, Transition, authority::*};
+use conduit_controller::{State, Transition, authority::*, feed::Batch};
+use draws::Draws;
 use p256::ecdsa::signature::Verifier;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -50,7 +51,7 @@ pub use act::{Confirmation, Execution, Proof};
 pub(crate) use invitation::Handoffs;
 pub use join::{Comparison, FirstContact, Possession};
 pub use lifecycle::{ApprovalAtUse, Change, Management};
-pub(crate) use listener::platform;
+pub(crate) use listener::{AgentGate, AgentListener, platform};
 pub use listener::{ClientSocket, Session};
 pub use operation::Operation;
 pub use peer::Peer;
@@ -124,9 +125,21 @@ impl<'a> Writer<'a> {
     }
 }
 
+enum Update {
+    Request,
+    FeedResults,
+}
+
 impl Writer<'_> {
     fn update<T>(&mut self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         self.update_with_times(|state, _| change(state))
+    }
+
+    fn update_with_feed<T>(
+        &mut self,
+        change: impl FnOnce(&mut State, &mut Batch) -> Result<T>,
+    ) -> Result<T> {
+        self.update_with_store(None, |t, _, _| change(&mut t.state, &mut t.feed))
     }
 
     fn update_with_times<T>(
@@ -138,6 +151,15 @@ impl Writer<'_> {
 
     fn update_with_store<T>(
         &mut self,
+        receiver: Option<&mut Vec<Intent>>,
+        change: impl FnOnce(&mut Transition, &mut BTreeMap<String, String>, &Store) -> Result<T>,
+    ) -> Result<T> {
+        self.commit_update(Update::Request, receiver, change)
+    }
+
+    fn commit_update<T>(
+        &mut self,
+        update: Update,
         receiver: Option<&mut Vec<Intent>>,
         change: impl FnOnce(&mut Transition, &mut BTreeMap<String, String>, &Store) -> Result<T>,
     ) -> Result<T> {
@@ -161,7 +183,7 @@ impl Writer<'_> {
             return Err("IFC-064: this request needs a running implementation".into());
         }
         let state = &mut trial.state;
-        audit::notices(state, start)?;
+        audit::notices(state, &mut trial.feed, start)?;
         validate_structure(state)?;
         let write = std::time::Instant::now();
         #[cfg(test)]
@@ -173,7 +195,8 @@ impl Writer<'_> {
                 .fault
                 .replace(Some(crate::store::WriteFault::DirectorySync));
         }
-        let written = self.store.write_state(state, &memory.output_times);
+        let written = self.store.commit_state(&mut trial, &memory.output_times);
+        let state = &trial.state;
         // A rename followed by a failed directory sync is visible on
         // readback. Settle its charge without releasing any dispatch.
         if let Err(error) = &written
@@ -214,6 +237,12 @@ impl Writer<'_> {
                     shell.checkpoint("client-publication")?;
                 }
                 let notices = match publisher {
+                    // A follow only appends read results. It cannot start a
+                    // guard ask or change any consumer's tool list (IFC-038).
+                    // Keep the same durable write, reservations and publication.
+                    Publisher::Shell(_) if matches!(update, Update::FeedResults) => {
+                        (vec![], vec![])
+                    }
                     Publisher::Shell(shell) => {
                         pipeline::notices(&before, &previous_asks, &t.state, &shell.context)?
                     }

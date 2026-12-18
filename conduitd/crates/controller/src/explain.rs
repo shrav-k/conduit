@@ -1561,6 +1561,7 @@ pub(crate) mod tests {
             reply: Value::Null,
             request_replies: vec![],
             input_required: vec![],
+            feed: Default::default(),
             validated_reason: None,
         }
     }

@@ -30,7 +30,7 @@ fn record(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, mut data: Val
     let core = access::management(&t.state, "core", c)?;
     data["target"] = core["id"].clone();
     t.records
-        .push(a.record(&mut t.state, c, "controller-stop", data)?);
+        .push(a.record(&mut t.state, &mut t.feed, c, "controller-stop", data)?);
     Ok(())
 }
 

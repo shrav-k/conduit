@@ -3,11 +3,24 @@
 use super::*;
 use conduit_controller::{Context, Evidence, records};
 
-pub(super) fn event(s: &mut State, now: Time, kind: &str, data: Value) -> Result<()> {
-    event_with(s, now, kind, data, &mut Draws::Live)
+pub(super) fn event(
+    s: &mut State,
+    batch: &mut Batch,
+    now: Time,
+    kind: &str,
+    data: Value,
+) -> Result<()> {
+    event_with(s, batch, now, kind, data, &mut Draws::Live)
 }
 
-fn event_with(s: &mut State, now: Time, kind: &str, data: Value, draws: &mut Draws) -> Result<()> {
+fn event_with(
+    s: &mut State,
+    batch: &mut Batch,
+    now: Time,
+    kind: &str,
+    data: Value,
+    draws: &mut Draws,
+) -> Result<()> {
     let evidence = Evidence {
         time: timestamp(now),
         ids: vec![draws.id()?],
@@ -15,18 +28,19 @@ fn event_with(s: &mut State, now: Time, kind: &str, data: Value, draws: &mut Dra
         suffixes: vec![],
         state_bytes: None,
     };
-    records::client_event(s, &evidence, kind, data, draws.program_check())
+    records::client_event(s, batch, &evidence, kind, data, draws.program_check())
         .map_err(|_| "REC-007: could not record client event".into())
 }
 
 /// Notices are also used by trust review. Project only public fields, including
 /// the actual answering client separately from the original requester.
-pub(super) fn notices(s: &mut State, start: usize) -> Result<()> {
-    notices_with(s, start, &mut Draws::Live, Utc::now)
+pub(super) fn notices(s: &mut State, batch: &mut Batch, start: usize) -> Result<()> {
+    notices_with(s, batch, start, &mut Draws::Live, Utc::now)
 }
 
 pub(super) fn notices_with(
     s: &mut State,
+    batch: &mut Batch,
     start: usize,
     draws: &mut Draws,
     fallback: impl Fn() -> Time,
@@ -95,13 +109,14 @@ pub(super) fn notices_with(
             .as_str()
             .and_then(|v| v.parse().ok())
             .unwrap_or_else(&fallback);
-        event_with(s, now, kind, data, draws)?;
+        event_with(s, batch, now, kind, data, draws)?;
     }
     Ok(())
 }
 
 pub(super) fn identity(
     state: &mut State,
+    batch: &mut Batch,
     who: &Principal,
     v: &Value,
     now: Time,
@@ -115,9 +130,16 @@ pub(super) fn identity(
     conduit_controller::confirmation::attach_record(&mut data, v);
     let mut access = data.clone();
     access["permitted"] = json!(true);
-    event_with(state, now, "access-decision", access, draws)?;
+    event_with(state, batch, now, "access-decision", access, draws)?;
     if !repeat {
-        event_with(state, now, "invocation-dispatched", data.clone(), draws)?;
+        event_with(
+            state,
+            batch,
+            now,
+            "invocation-dispatched",
+            data.clone(),
+            draws,
+        )?;
         if let Some(change) = state
             .trust
             .active()?
@@ -138,20 +160,21 @@ pub(super) fn identity(
                     effect[key] = value.clone();
                 }
             }
-            event_with(state, now, "object-change", effect, draws)?;
+            event_with(state, batch, now, "object-change", effect, draws)?;
         }
         data["outcome"] = v["state"].clone();
         if let Some(client) = v.pointer("/retained/outputs/client") {
             data["outputs"] = json!({"client":client});
         }
-        event_with(state, now, "invocation-ended", data.clone(), draws)?;
+        event_with(state, batch, now, "invocation-ended", data.clone(), draws)?;
     }
     data["outcome"] = v["state"].clone();
-    event_with(state, now, "request-ended", data, draws)
+    event_with(state, batch, now, "request-ended", data, draws)
 }
 
 pub(super) fn continuation(
     s: &mut State,
+    batch: &mut Batch,
     who: &Principal,
     index: usize,
     action: &str,
@@ -167,7 +190,7 @@ pub(super) fn continuation(
     }
     // The approval names the signer. The task keeps its originator.
     data["requester"] = v["client"].get("id").unwrap_or(&v["client"]).clone();
-    event(s, now, "task-continuation", data)
+    event(s, batch, now, "task-continuation", data)
 }
 
 pub(super) struct Denial<'a> {
@@ -179,7 +202,13 @@ pub(super) struct Denial<'a> {
     pub key: Option<&'a str>,
 }
 impl Denial<'_> {
-    pub fn record(&self, state: &mut State, ctx: &Context, now: Time) -> Result<()> {
+    pub fn record(
+        &self,
+        state: &mut State,
+        batch: &mut Batch,
+        ctx: &Context,
+        now: Time,
+    ) -> Result<()> {
         let mut data =
             json!({"decision":"deny","reason":self.reason,"ruleId":self.rule,"dispatched":false});
         if self.reason == "refused" {
@@ -229,7 +258,7 @@ impl Denial<'_> {
         } else {
             data["identityStatus"] = json!("not-established");
         }
-        event(state, now, "access-decision", data.clone())?;
-        event(state, now, "request-ended", data)
+        event(state, batch, now, "access-decision", data.clone())?;
+        event(state, batch, now, "request-ended", data)
     }
 }

@@ -1,20 +1,20 @@
 # Decisions in force
 
-The owner's decisions in force, grouped by subject under stable numbers. `spec/` alone binds; `PLAN.md` holds the plan; open questions stay with the coordinator until answered.
+`PLAN.md` holds the work. Open questions stay private.
 
-Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (owner, 2026-12-11), (Recommended) or (Rec.) being part of the chosen option's label; **Rule**, in the words of D-14, D-15 and D-67; **From**, the old entries it carries (DEC-NNN of `docs/decisions/log.md`, lines of `docs/archive/IN_FORCE.md` and the enrollment promises ENR-NNN of `spec/promises/enrollment.yaml`, all at the tag `pre-v0-reset`), archived rulings (`docs/proposals/` at commit `077fa47`), and items of the owner's direction of 2026-12-11 to 13 (item N, kept in the coordinator's private notes); and **Tag**, owner, or reading where the whole entry is the coordinator's. A sentence is the owner's unless tagged [default] (the coordinator's proposal, unopposed and open to the owner's strike) or [reading] (the coordinator's reading of the owner's words); a tag covers the sentence it ends or, inside parentheses, only them. Replacing or amending an old entry is the coordinator's reading unless the owner's question named it. The appendices place the rest of DEC-001 to DEC-226.
+**Owner** gives dated quotes and options. **Rule** follows D-14, D-15 and D-67. **From** cites private items, `docs/proposals/` at `077fa47` and, at `pre-v0-reset`, `docs/decisions/log.md` (DEC), `docs/archive/IN_FORCE.md` and `spec/promises/enrollment.yaml` (ENR). Appendices cover other DECs through 226. **Tag** covers the entry. [default] and [reading] cover one sentence or parenthesis. Amendments are readings unless the owner's question named the entry.
 
 ## 1. This log and who decides
 
-### D-01. This log holds the decisions in force
+### D-01. Decisions in force
 - **Owner:** "In-force log, D- series (Recommended)" (owner, 2026-12-11); "By date (Recommended)" (owner, 2026-12-12)
-- **Rule:** `spec/` alone binds: a change is done when spec text and a case that can fail exist. This log keeps only decisions in force, each naming its old numbers and citing the owner by date, so DEC-001's append-only rule ends; it and `HOW-WE-WORK.md` serve every official repository until revisited after v0. A superseded entry is deleted (git keeps it), open points stay out of this log until answered, and the full review's open items lapse [reading].
+- **Rule:** Only `spec/` binds. Require spec text and a case that can fail. End DEC-001's append-only rule. Cite old numbers and date owner quotes. This log and `HOW-WE-WORK.md` govern all official repositories until review after v0. Leave superseded entries to git [reading]. The full review's open items lapse [reading].
 - **From:** DEC-001, 187, 195; items 47, 80 · **Tag:** owner
 
-### D-02. The owner decides; deferrals are logged
+### D-02. The owner decides
 - **Owner:** "Yes, until you confirm or strike (Rec.)" (owner, 2026-11-20); "No freeze; each deferral logged (Recommended)" (owner, 2026-11-24); "Take clear defaults, hold direction (Recommended)" (owner, 2026-12-13)
-- **Rule:** The owner decides; a coordinator's decision (an implementation choice taking the recommended default) or reading is labeled so, open to the owner's strike until confirmed, never logged as the owner's, while direction, scope, money, accounts and publication wait for the owner, their track pausing. Deferring or dropping an accepted capability takes one entry each. There is no freeze: what is accepted and unbuilt by its date is listed for the owner to defer or keep.
-- **From:** DEC-004, 029, 188; item 88 · **Tag:** owner
+- **Rule:** Tag coordinator proposals `[default]` and interpretations `[reading]`, open to strike until confirmed. Take recommended implementation defaults. Pause the track for the owner on direction, scope, money, accounts or publication. No freeze. Log each drop or deferral separately. List overdue work for the owner to keep or defer.
+- **From:** DEC-004, 029, 188; items 88, 739 · **Tag:** owner
 
 ### D-03. Git is the archive; a durable record
 - **Owner:** "Git is the archive (Rec.)" (owner, 2026-11-20); "Yes, that format (Recommended)" (owner, 2026-12-12)
@@ -37,8 +37,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-06. Every result says what happened and why
 - **Owner:** "Confirm all five (Rec.)" (owner, 2026-11-20)
-- **Rule:** Every result, refusal and diagnostic says what happened and why, as explicitly as possible for agent callers, and every refusal names its deciding rule (a lapsed lease's too [reading]).
-- **From:** DEC-010; item 59 · **Tag:** owner
+- **Rule:** Tell callers, especially Agents, what happened and why. Refusals name the deciding rule (even lease lapse [reading]). **Invariant B″** gathers all applicable rules across grants, routes and subjects [reading]. Only the OPS-023 chooser ranks the full set [reading]. **B‴** checks return only candidates, including missing leases or grants and unknown roles [reading]. Only the chooser's private constructor builds denials from the full set [reading]. Inconsistent package-source claims are never embedding errors [reading]. Rank them as ordinary unavailability candidates [reading]. A distinct PKG code names the inconsistency [reading].
+- **From:** DEC-010; items 59, 670, 718, 753 · **Tag:** owner
 
 ## 3. The v0 refactor and the order of work
 
@@ -57,10 +57,10 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 - **Rule:** Every first-party package, core included, resets to 0.1.0 and versions on its own; contract versions (`.v1`) stay on Types and operations. Each contract restarts at `.v1` [reading]. The new store refuses any other [default].
 - **From:** items 48, 56 · **Tag:** owner
 
-### D-10. The stop, and phase 0
-- **Owner:** "Lift stop; Codex builds (Recommended)"; "both all the time, maximize speed" (owner, 2026-12-11); "Build, gate, review, merge (Recommended)"; "Yes, while work runs (Recommended)" (owner, 2026-12-13). "Team accounts that could be isolated as Claude 2" (owner, 2026-12-16)
-- **Rule:** Only the owner lifts the stop. Phase 0 ends at the first dogfood order (D-62 exception [reading]). The coordinator uses Claude Code normally, without lanes. Codex (owner's everyday login, pinned CLI), Claude and Claude 2 (isolated Team seats, container sign-in only) build in parallel. Codex or a Claude subagent covers until sign-in. No added Claude spend. The coordinator flags low usage. The owner adds Team accounts or resets usage. No date floors. Run three Mac Rust orders as load allows, four after a measured day shows room [reading], plus text. Blind reads per D-59. Gate and merge by hand. Require a pass and no review blockers. Log each hand step and its retiring order. Until the switch, Workflow scripts outside the repository may run them. At a limit pause only that builder and tell the owner (overnight, in the morning [reading]). Never substitute an API key. Keep the Mac awake with `caffeinate` while work runs and stop it when work stops.
-- **From:** DEC-027, 132; items 3, 45, 53, 57, 71, 83, 88, 98, 111, 489, 505 · **Tag:** owner
+### D-10. Stop and phase 0
+- **Owner:** "3 Rust + text freely" (owner, 2026-12-11). "Yes, all four (Recommended)" (owner, 2026-12-13). "isolated as Claude 2" (owner, 2026-12-16). "minimize Claude work and maximize codex work" (owner, 2026-12-17)
+- **Rule:** Only the owner lifts the stop. Phase 0 lasts through the first dogfood order (D-62 exception [reading]). Codex first everywhere. Limit Claude workflows to content-filtered Codex steps [reading]. Use medium effort on fallback [default]. A Codex runner takes broad checks unless also filtered [default]. All Claude tests run on the Mac [default]. Reserve the PC for capped Codex sessions [default]. Pin the everyday Codex login (D-13 on AWS). Isolate Claude 2 Team seats in containers. No extra Claude spend. Flag low usage for owner resets or added seats. No date floors. Allow three Mac Rust orders plus text as load permits. Add a fourth once a measured day shows room. Merge by hand after blind reads, no blockers and a manual gate pass. Log hand steps and retiring orders. External Workflow scripts may run them until the switch. At limits pause that builder alone and alert the owner (overnight, next morning [reading]). No API fallback. Use `caffeinate` only during work.
+- **From:** DEC-027, 132; items 3, 45, 53, 57, 71, 83, 88, 98, 108, 111, 489, 505, 522, 702, 710, 743, 766 · **Tag:** owner
 
 ### D-11. The switch, the dates and the order of work
 - **Owner:** "The switch, aimed 12-31 (Recommended)" (owner, 2026-12-11)
@@ -73,9 +73,9 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 - **From:** DEC-005, 016, 073, 182; items 62, 68, 72 · **Tag:** owner
 
 ### D-13. The build box on AWS
-- **Owner:** "1, but when conduit is functional should be able to deploy agents there too" (owner, 2026-12-11); "Decide at stage B" (owner, 2026-12-12). "Codex device sign in is fine" (owner, 2026-12-16)
-- **Rule:** The owner approved an arm64 `c8g.12xlarge` in their AWS account for builds and tests. The owner signs in to Codex by subscription device code, never an API key. Profile the region on access. Monitor usage without a fixed release date. Claude studies safe early use as a Conduit Machine. D-64 still governs when its guests can host Instances. Linux is advisory. Record one fix turn per failure. The Mac gate decides even if the box is down. Decide on other parties' cloud accounts at stage B.
-- **From:** items 57, 63, 68, 87, 505 · **Tag:** owner
+- **Owner:** "Decide at stage B" (owner, 2026-12-12). "Codex device sign in is fine" (owner, 2026-12-16). "We will use team seats only on this box." (owner, 2026-12-16)
+- **Rule:** After 15 private read-only admin checks (PLAN §2), the owner may launch one arm64 `c8g.12xlarge` in the shared AWS sandbox. Change nothing else. Require the tailnet rule before join, our disk key, GRUB password and serial login off. No personal logins or API keys. The owner signs in by device code on an isolated Codex workspace seat first. Move Codex builds and tests there on a pass (owner, 2026-12-17). Claude Team may follow as Claude 2. Profile the region. Track usage and cost to release, date open. Skip a failed box for the switch. On failure or delay past about 12-19 keep live grants and accept 01-02. Study early Machine use. Borrow deployment patterns only. D-64 stands. Decide other parties' cloud accounts at stage B. Linux is advisory with one recorded fix turn per failure. The Mac decides even during outages.
+- **From:** items 57, 63, 68, 87, 505, 515, 522 to 524, 702, 710 · **Tag:** owner
 
 ## 4. Words
 
@@ -103,13 +103,13 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-17. Instances, and what is placed on a Machine
 - **Owner:** "Resources once; Agents wait (Recommended)" (owner, 2026-12-11)
-- **Rule:** An Instance is the running copy of an Agent or Resource on a Machine, with its own ID; a thing runs on a Machine when it has an Instance and is otherwise only placed there (a folder, data, a device); a Machine's provider reports its status, the owner declares the Resources placed on it, and discoveries are suggestions the owner adds. `conduit instance start` and `stop` start and stop one, applying a document never starts one, and after a controller restart Resources get a new Instance once, by themselves, while Agents wait for `instance start`. An object has at most one Instance in v0, ending on a pause, drain or cloud reclaim without ending the Agent, and inspecting a Machine lists its Instances and Resources [default].
-- **From:** DEC-115; items 6, 9, 10, 58, 66 · **Tag:** owner
+- **Rule:** An Instance is an Agent or Resource running on a Machine under its own ID. Otherwise it is only placed. Providers report Machine status. The owner declares Resources and accepts discoveries. Use `conduit instance start` or `stop`. Applying never starts one. Allow one live Instance per object in v0 [default]. Pause, drain or reclaim ends it alone [default]. Machine inspection lists Instances and Resources [default]. Agents wait at boot. Under **Invariant K** one function derives state from durable per-ID history, supervision, host and Machine, decides dispatch at claim, ends live controller-supervised Instances at boot and preserves one restart per affected nonretired Resource across boots until consumed, retired or reserved anew [reading].
+- **From:** DEC-115; items 6, 9, 10, 58, 66, 661, 690 · **Tag:** owner
 
 ### D-68. How an Instance ends
 - **Owner:** "I prefer the simpler words with codes and reasons, let’s discuss"; "Drained, Paused, Reclaimed" (owner, 2026-12-12)
-- **Rule:** An ended Instance carries, as in Kubernetes, `endCause` (a code), `endMessage` (one human sentence) and, where they apply, `exitCode` and `signal` (the owner's codes and reasons [reading]). Its causes are `stopped` (by root's `conduit instance stop`, the record naming who), `exited` (its program ended by itself), `out-of-memory`, `conduit-closed` (a Conduit it needed closed, a folder grant's expiry included), `retired` (its object was), `machine-stopped`, `controller-restarted`, `lease-ended`, `start-failed` (it never reached running), `expired` (its maximum lifetime) and `proxy-exited` (its egress proxy died, so it was stopped), with `drained`, `paused` and `reclaimed` later.
-- **From:** items 55, 74, 79 · **Tag:** owner
+- **Rule:** Keep `endCause`, one sentence in `endMessage` and reported `exitCode` and `signal` [reading]. Causes are `stopped` (record who), `exited`, `out-of-memory`, `conduit-closed` (including folder grant expiry), `retired`, `machine-stopped`, `controller-restarted`, `lease-ended`, `start-failed`, `expired` and `proxy-exited`, later `drained`, `paused` and `reclaimed`. Under **Invariant J** the first end stands, retirement of an ended subject succeeds and exit leaves provider debt and its start block until confirmed whole-unit absence [reading].
+- **From:** items 55, 74, 79, 647, 685 · **Tag:** owner
 
 ### D-18. Every Type states `machine:`
 - **Owner:** "many resources and agents may not need a machine to run" (owner, 2026-12-11)
@@ -162,8 +162,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-25. One Conduit object gives all access
 - **Owner:** "one consistent conduit object with protocols for all grant access" (owner, 2026-12-11). "Live now". "Add `tls` (Recommended)" (owner, 2026-12-16)
-- **Rule:** A Resource Type offers `protocols:` and serves them all. Open a Conduit to grant access (reopens DEC-151), naming one `protocol:` where applicable. v0 has mcp, filesystem, git, whole-host http (list only a Resource's declared hosts in full, TLS unread) and `tls` (the enforcer opens mutual TLS to a declared Resource port, records it and cuts it on close). Mid-run http and git grants work at once except credentialed git, which waits for the next Instance start. Bounded http and ssh follow v0. The spec says each Conduit bounds its connection without tracking data between Conduits. The app warns on private data, untrusted input and outward access combined for one Agent.
-- **From:** DEC-012, 151; items 15, 23, 26, 56, 499, 500 · **Tag:** owner
+- **Rule:** Resource Types serve all their `protocols:`. Open a Conduit naming one `protocol:` where applicable (reopens DEC-151). v0 has mcp, filesystem, git, whole-host http (declared hosts in full, TLS unread) and `tls` (enforcer opens mutual TLS to a declared Resource port, records it and cuts it on close or lapse). A running server Resource may keep or reopen its declared database connection between invocations under its own lease-scoped grant (owner, 2026-12-17). Mid-run http and git grants work immediately except credentialed git at next start. Bounded http and ssh follow v0. Bound connections without tracking data across Conduits. Warn on private data, untrusted input and outward access combined for one Agent.
+- **From:** DEC-012, 151; items 15, 23, 26, 56, 499, 500, 697, 702 · **Tag:** owner
 
 ### D-26. Never coarse; Resources as managed connections
 - **Owner:** "Agents should never be given coarse access to anything." (owner, 2026-12-11)
@@ -172,7 +172,7 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-27. Enforcement
 - **Owner:** "2. B sounds correct" (owner, 2026-12-11)
-- **Rule:** Every protocol, MCP included, is enforced at the consumer's Machine, the controller being the control plane and machine roles the data plane (its own objects, the owner's asks and the records' home staying central [default]); enforced means five layers for every protocol (reach, credential, operations, arguments, and limits, asks and records), each protocol defining its operations and arguments. Placing work is the owner's trust control: on an isolated Machine work is enforced, non-MCP Conduits through the container (and an egress proxy [default]), on a native one only recorded; the owner rejected MCP failing closed when the controller is unreachable. MCP Conduits keep working within the lease (D-35), test 9 (D-04) replaces the rule that in v0 every restriction is mediated, and on native Machines non-MCP Conduits are declared and recorded [reading].
+- **Rule:** Enforce every protocol including MCP at the consumer's Machine. The controller decides access and keeps its objects, asks and records central [default]. Machine roles enforce reach, credentials, operations, arguments, and limits, asks and records. Each protocol defines operations and arguments. The owner chooses trust by placement. Isolated Machines enforce through the container for non-MCP, with an egress proxy [default]. Native Machines only declare and record non-MCP grants [reading]. MCP works within the lease even without the controller (D-35). D-04 test 9 replaces universal mediation in v0.
 - **From:** ruling 40 point 3f; `IN_FORCE.md` line 28; items 20, 21, 25, 65 · **Tag:** owner
 
 ### D-28. MCP requests from server to client
@@ -187,12 +187,12 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-30. The MCP gateway
 - **Owner:** "Agentgateway plus small guard but we should eventually build our own, this is a stopgap" (owner, 2026-12-12)
-- **Rule:** agentgateway, pinned, enforces MCP Conduits on each Machine (tokens, tool lists, CEL conditions, rates, and its rule stopping a client's answer to a stripped request); Conduit adds asks and elicitations to the app through its hook (`ExtMcp`), and the gateway's guard where the server gate meets the server (D-71), a stopgap until we build our own gateway, learning from agentgateway (both after v0 [default]). A tool the Conduit does not list is hidden, and a call to it is refused, naming the Conduit, the operation and the rule. The pinned clients are measured in containers before the gateway order; nothing is posted to agentgateway's project.
-- **From:** items 60, 70, 76, 82 · **Tag:** owner
+- **Rule:** Pin agentgateway on each Machine for MCP tokens, tool lists, CEL, rates and blocking answers to stripped requests. Add asks and app elicitations via `ExtMcp` and the gateway's guard at the server gate (D-71). Learn from it and replace it after v0 [default]. Hide unlisted tools and refuse calls naming Conduit, operation and rule. Post nothing upstream. Measure pinned clients in containers before building. Under **Invariant L** one MCP reader checks the full result shape before decoding, settles malformed results as unknown without retry and moves and wipes private outputs [reading].
+- **From:** items 60, 70, 76, 82, 661 · **Tag:** owner
 
 ### D-71. The gate in front of a server
 - **Owner:** "Combination, program by default (Recommended)"; "Gate should not be irrevocably tied to only docker" (owner, 2026-12-12)
-- **Rule:** The server gate, through which the machine role reaches an MCP server's Instance, is a program by default and a library too: its contract is in the spec, one crate builds both, the gateway package ships the program for any Machine provider to start next to a server Instance (Docker now, a VM or native provider later), a Rust provider may embed the library, and one test suite covers both. Calls through the gate share one session, and MCP 2026-07-28 passes it. It is never tied to Docker alone, though the docker package is bundled for now (D-54).
+- **Rule:** The machine role reaches each MCP server Instance through a server gate. One spec contract, crate and suite cover the default program and a library Rust providers can embed. The gateway package ships the program for any Machine provider to run beside the Instance (Docker now, VM or native later, D-54). Calls share one session. Support MCP 2026-07-28.
 - **From:** item 82 · **Tag:** owner
 
 ### D-31. Asks, health and history
@@ -204,7 +204,7 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-32. `conduitd` and the machine role
 - **Owner:** "Built in for v0 (Recommended)" (owner, 2026-12-11)
-- **Rule:** `conduitd` is one program with the roles `controller` and `machine`: one Machine is the controller, each other computer runs the machine role, which connects out, enforces locally and never decides access, built into the controller in v0 and a separate service from the network stage, before the Pi move; it ships per OS as packages, the owner runs the join, and standbys hold a store copy. `conduitd run` runs the role its file names, `start`, `stop` and `status` wrap launchd and systemd, `restore` (later `export`, `import`, `promote`) acts on a stopped store, a launchd job runs the controller on the Mac, plan, apply and author later become an Interface package, and the agent kit is part of the controller and runtime. The controller decides access, keeps the store and records, signs identities and leases out Conduits; the machine role (the computer Machine's provider [reading]) starts Instances, runs a per-Instance egress proxy and MCP gateway and injects credentials; the launchd job keeps the Mac awake during a turn [default].
+- **Rule:** One `conduitd` ships per OS. One Machine runs the controller. Other computers run the machine role, built in until Network separates it before the Pi move. The owner runs join. Standbys hold a store copy. `conduitd run` takes its role from its file. `start`, `stop` and `status` wrap launchd and systemd. Use `restore` (later `export`, `import`, `promote`) on a stopped store. On Mac launchd runs the controller and keeps the Mac awake during turns [default]. Plan, apply and author later form an Interface package. The agent kit belongs to controller and runtime. The controller decides access, stores state and records, signs identities and leases Conduits. The machine role connects out, enforces locally, starts Instances, runs each Instance's egress proxy and MCP gateway and injects credentials. It provides the computer Machine [reading].
 - **From:** DEC-106, 146, 178, 193; items 29, 30, 39, 49, 59 · **Tag:** owner
 
 ### D-33. The network: endpoints, identity, links
@@ -219,15 +219,15 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-35. Durability, leases and epochs
 - **Owner:** "3. yes, extending this will be  a large focus of v1" (owner, 2026-12-11)
-- **Rule:** The controller runs on the Mac, then moves to the Pi inside v0 as the durability test, its store following under the controller's identity (D-33) by `conduitd export` and `import`, which is not migration code; a standby comes next, and replication needs a majority of always-on voters, which a small witness can supply. Leases bound how late a revocation lands: a `disconnected` Machine stops what it enforces when its `lease` ends (5 minutes by default, set per Machine); epoch fencing is in v0, each failover raising the epoch and machine roles obeying only the highest seen, the owner setting how much history a failover may lose and how long the system may be down; self-fencing and signed promotions come later (automatic failover being a v1 focus [reading]). The owner promotes the standby, a lease is an absolute end time on a clock that counts sleep, and the epoch rises on a planned move or an owner-confirmed failover and travels on every instruction, lease and record [default].
-- **From:** items 32, 33, 34, 43, 55, 62 · **Tag:** owner
+- **Rule:** Move the stopped store and controller from Mac to Pi in v0 via `conduitd export` and `import` under one identity (D-33). Docker volumes stay put. After Move keep PostgreSQL and Temporal together initially on the admitted Mac Docker guest, subject to Network's remote-role and availability proofs (owner, 2026-12-17). A standby follows. Replication needs a majority of always-on voters, possibly a small witness. On disconnect each Machine stops enforced work at lease end (five minutes by default, set per Machine). In v0 failover raises the epoch. Roles obey only the highest seen. The owner sets tolerable history loss and downtime. Self-fencing and signed promotions follow, automatic failover a v1 focus [reading]. The owner promotes the standby [default]. Leases end at an absolute time counting sleep [default]. Every instruction, lease and record carries the epoch raised at move or confirmed failover [default].
+- **From:** items 32, 33, 34, 43, 55, 62, 697, 702 · **Tag:** owner
 
 ## 9. The store
 
 ### D-36. The store
 - **Owner:** "Yes, but SQLite default at the switch" (owner, 2026-12-11). "Keep until purge, purge only archived (Recommended)" (owner, 2026-12-16)
-- **Rule:** Pool `core`'s `store` Resource holds controller state. Before reading state, `conduitd.yaml` [reading] names its folder (`storeDirectory` [default]), `store: file` or `store: sqlite` and the signing key store (D-54). Stop to move, unlock or restore. Both stores share one interface and test suite. SQLite, a separate crate, is the switch default. Until then default new State fields and change the file marker only on declared breaks. Report size and warn without refusing. Keep archives once per digest and clear ended Instances' leftovers. Keep finished requests pending study before v1. Keep write-once records in a Merkle log with signed checkpoints until root purges, only up to a time a verified off-Pi archive covers. Keep hashes on erasure. After the move the Mac root client verifies pulls and cosigns checkpoints alongside daily store copies.
-- **From:** DEC-138 to 142, 144, 145, 148; items 62, 72, 75, 81, 493, 501 · **Tag:** owner
+- **Rule:** Pool `core`'s `store` Resource holds state. Before reading it, `conduitd.yaml` [reading] names its folder (`storeDirectory` [default]), `store: file` or `store: sqlite` and signing key store (D-54). Stop to move, unlock or restore. Both stores share one interface and suite. SQLite is a separate crate and the switch default. Until then default new fields and change file markers only for declared breaks. Warn on size without refusing. Keep one archive per digest and finished requests pending pre-v1 study. Clear ended Instances' leftovers. Keep write-once records and signed Merkle checkpoints until root purges verified off-Pi history. Retain hashes. After Move the Mac root client verifies pulls and cosigns checkpoints alongside daily copies. Under **Invariant N** all writers reserve, discharge, publish and issue permits after a durable write through one locked pipeline that alone constructs intents and settles publication failures [reading].
+- **From:** DEC-138 to 142, 144, 145, 148; items 62, 72, 75, 81, 493, 501, 675 · **Tag:** owner
 
 ## 10. Secrets, values, logins, confirmation and model access
 
@@ -248,8 +248,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-40. Logins for tests, and added logins
 - **Owner:** "for now claude is the operator." (owner, 2026-12-11)
-- **Rule:** Tests of isolated Docker packages or pieces of Conduit use the Codex account (the everyday Codex login [reading]), Claude operating; new accounts join after the escape test as usage runs out; no login is ever mounted in a Docker window (owner, 2026-12-13). Tests use the container's own login volume [reading]. An added login signs in fresh into its own volume, never onto the Mac; what a Codex probe in Docker proves becomes an order, never a script; and no test run reaches the owner's real credentials, the macOS Keychain included [reading].
-- **From:** items 54, 57, 70, 71, 78, 101 · **Tag:** owner
+- **Rule:** Use Codex first for isolated Docker tests (D-10). Add logins as usage runs out after the escape test, except D-13's build seat. Sign in fresh to each login volume, never onto the Mac. Never mount a login during a Docker window (owner, 2026-12-13). Use the container's volume [reading]. Turn probe results into orders, never scripts. No test reaches real owner credentials or the macOS Keychain [reading].
+- **From:** items 54, 57, 70, 71, 78, 101, 522, 523, 710 · **Tag:** owner
 
 ### D-41. Sign-in, admission and person-only acts
 - **Owner:** "admitted clients also should allow for these commands, that's main utility of an interface/client" (owner, 2026-12-11)
@@ -258,40 +258,40 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-72. Confirmation from any device
 - **Owner:** "Or can run the client for it."; "The controller, via confirmer keys (Recommended)" (owner, 2026-12-12)
-- **Rule:** A person confirms a person-only act from any device running a Conduit client, whatever the arrangement (the controller on the Pi, the client on a phone), and the controller verifies presence itself through confirmer keys: each confirming device enrolls a hardware-held key that signs only after biometrics or a PIN; the act creates at the controller a challenge bound to it (its hash, the requester, an expiry, a nonce); the controller writes the prompt; any enrolled device may approve; and the controller checks the signature, so one act's signature never authorizes another. In a cross-device approval the approving device shows the controller's text of the act, and the owner picks the number the requesting device shows. The client contract gains controller operations to enroll, list and revoke confirmers, and a confirmation challenge and answer, which every person-only operation takes instead of a claim that a person is present.
-- **From:** items 83, 84, 85 · **Tag:** owner
+- **Rule:** Confirm from any client device. Each confirming device enrolls a hardware-held key that signs only after biometrics or a PIN. The controller writes the prompt and binds its challenge to act hash, requester, expiry and nonce. It verifies the signature to prove presence for that act alone. Any enrolled device can approve. The signer requires a strict whole-frame JSON parse of the exact expected shape, never a suffix match [reading]. Across devices the owner sees the controller's text on the approving device and picks the number the requesting device shows. The client contract exposes controller operations to enroll, list and revoke confirmers. Every person-only operation takes a challenge and answer instead of claimed presence.
+- **From:** items 83, 84, 85, 745 · **Tag:** owner
 
 ### D-73. Confirmers: kinds, enrollment and recovery
 - **Owner:** "Device keys + security keys (Recommended)"; "Init + approve-from-device + codes (Recommended)" (owner, 2026-12-12). "when a client is attached to root it should be able to confirm anything root could" (owner, 2026-12-16)
-- **Rule:** Support every kind in the contract from the start. v0 uses device keys (Mac Secure Enclave via CLI helper and app) and CTAP2 security keys. Phones await a mobile client. Passkeys use the domain the owner registers for Conduit's namespace before the v0 tag. No developer account in v0 pending platform checks [default]. At `conduitd controller init` a person there enrolls the first confirmer and keeps the once-printed recovery codes offline. An enrolled device approves later ones. Signed root client admission enrolls its separate hardware key for all root confirmations without another invitation. The console is the last resort. Changes are immediate, notified and `localOnly` (D-69). Only the asking process gets the match number and required final token. Check signatures before the pick or a security key's counter. Keep Mac handles in 0600 files, keychain-wrapped once CLI and app are development-signed. Locks persist locally on the asking device until cleared. Console recovery may admit one client. Show exact expiry. Android Protected Confirmation is unavailable. Trust-domain labels separate tests sharing Docker Desktop on the Mac. Use CNF for promises [default]. Research fills details only [default].
-- **From:** items 85, 89, 490, 492 · **Tag:** owner
+- **Rule:** Support all contract kinds from the start. v0 has Mac Secure Enclave keys via CLI helper and app, and CTAP2 security keys. Test with software CTAP2 pending real-key evidence. Buy neither keys nor developer membership. Phones await mobile. Passkeys use the owner's namespace domain. At `conduitd controller init` enroll locally and keep once-printed recovery codes offline. An enrolled device approves later ones. Signed root client admission enrolls its distinct hardware key for all root acts without another invitation. Last resort console recovery may admit one client. Changes are immediate, notified and `localOnly` (D-69). Only the asking process gets the match number and final token. Check signatures before the pick or key counter. Keep Mac handles in 0600 files, keychain-wrapped once CLI and app are development-signed. Locks persist on the requester until cleared. Show exact expiry. Android Protected Confirmation is unavailable. Trust-domain labels separate tests sharing Docker Desktop. Use CNF for promises [default]. Research fills details only [default].
+- **From:** items 85, 89, 490, 492, 515 · **Tag:** owner
 
 ### D-42. Model access
 - **Owner:** "we should support every subscription type" (owner, 2026-11-21)
 - **Rule:** Model access is by subscription, every type supported, and no Agent holds a model service's API key. API access comes later, only through a declared gateway route, and an API key is never a fallback: when an allowance runs out, workers pause and the owner is told.
 - **From:** DEC-019, 042; ruling 83; item 42 · **Tag:** owner
 
-### D-43. Usage and the guard
-- **Owner:** "changing the settings manually is against the whole principle!!" (owner, 2026-11-24); "allow / hold (Recommended)" (owner, 2026-12-12)
-- **Rule:** In v0 every turn reports the usage limits its client saw; the controller keeps the newest per window on the Agent and its login, adding nothing up and relaying nothing to the model; each turn's record carries its tokens, model and client version and names its Fleet and login; totals are a UI's; the report's shape stays in core. The guard is declared on the login Resource and tuned by explicit flags, usage credits among them, each login's package defining its levers and measures and the controller trusting its report, and no Agent tunes a login's levers; it checks before each call that starts model work, a started turn running to its end, and its verdicts are `allow` and `hold` (as in `paidUsage: allow` and `whenUnknown: allow | hold`). The spec's third `whenUnknown` value, `one-trial`, stays, as built [default]. Conduit tracks usage itself; no admin-console change serves as a guard (which bounds every first sign-in, D-39 [reading]).
-- **From:** DEC-047 (part), 077, 093, 094, 104, 117, 119, 120; items 80, 90 · **Tag:** owner
+### D-43. Usage, the guard and turns in progress
+- **Owner:** "changing the settings manually is against the whole principle!!" (owner, 2026-11-24); "allow / hold (Recommended)" (owner, 2026-12-12). "Included-first with a margin (Recommended)" (owner, 2026-12-16)
+- **Rule:** Report client limits per turn. Keep the latest per window on Agent and login. Never sum them or tell the model. Record tokens, model, client version, Fleet and login. Core defines the report. UIs total it. The login Resource declares the guard. Its package defines measures and levers including credits, set by explicit flags only, never Agents. The controller trusts its report before model work. Allow `one-trial` beside `allow` and `hold` for `whenUnknown` [default]. Conduit tracks usage itself. No admin-console change serves as guard. Guard first sign-ins [reading]. Codex requires `ordinaryUsageAllowed` exactly true and measured role margin in every window (initial cutoff 90% used), else `hold` under IMP-013. Missing or null never proves inclusion. No paid signal required. Log paid crossings and hold. Barrier merges are lattice joins that never lose or weaken a crossing in any order [reading]. An unknown epoch holds until a known reset is observed, with no S2 lift [reading]. The guard never stops a turn. Only its initiator or root for a live worker assignment may intervene, each with a separate Agent grant. Root needs Fleet inspection rights on that Agent at decision and dispatch. Submit `steer-turn.v1` deliberately once. Sign every `interrupt-turn.v1`. Neither starts a turn. Require an exact-attempt receipt and label use unverified. Spare slots only, Codex first, Claude Code interrupt only where proved.
+- **From:** DEC-047 (part), 077, 093, 094, 104, 117, 119, 120; items 80, 90, 547, 578, 634, 747 · **Tag:** owner
 
 ## 11. Interfaces, clients and apps
 
 ### D-44. The command line
 - **Owner:** "Conduits as default noun (Recommended)" (owner, 2026-12-11)
-- **Rule:** The CLI, `conduit`, is one client of root's client interface: noun first, Conduits the default noun (`list`, `inspect`, `open`, `close`, `call`), a closed list of system verbs (`apply`, `plan`, `remove`, `records`, `pending`, `answer`, `sign-in`), every other family under its noun (`machine`, `instance`, `package`, `client`, `value`, `secret`, `peer`), no bare verb guessing another family, any new top-level word going to the owner, and output always JSON lines. Confirmers have the top-level noun `confirmer` (owner, 2026-12-13). `apply` exists from the first build and starts nothing; until the plan returns after the switch it refuses a changed template; `submit` and `register` go, and `replace` merges into `apply` after the switch. The controller owns a long turn: `call --detach` prints an ID, `call --wait ID` rejoins, `call --cancel ID` cancels, on MCP tasks if they fit.
-- **From:** items 55, 56, 58, 59, 87, 100 · **Tag:** owner
+- **Rule:** `conduit` is a client of root's Interface. Noun first, Conduits by default (`list`, `inspect`, `open`, `close`, `call`). System verbs are limited to `apply`, `plan`, `remove`, `records`, `pending`, `answer` and `sign-in`. Allow `conduit tools` as an exception to that list [default]. Other families require their noun (`machine`, `instance`, `package`, `client`, `value`, `secret`, `peer`). Confirmers use `confirmer` (owner, 2026-12-13). Never infer a family from a bare verb. The owner decides all new top-level words. Output is always JSON lines. Ship `apply` from the first build. It starts nothing. Until `plan` returns after the switch, `apply` refuses a changed template. Drop `submit` and `register`. Fold `replace` into `apply` after the switch. The controller owns long turns. Use MCP tasks if they fit. `call --detach` prints an ID, `call --wait ID` rejoins and `call --cancel ID` cancels.
+- **From:** items 55, 56, 58, 59, 87, 100, 715, 720 · **Tag:** owner
 
 ### D-45. The app and contributors
-- **Owner:** "Built here" (owner, 2026-12-12). "option A, staged, with no hard cutoff" (owner, 2026-12-15)
-- **Rule:** A UI is an Interface package under the client contract. The CLI proves it and remains the control and fallback. Build our first-party app here and port reviewed views alongside switch work. Neither gates the switch. Stage reads, writes, then native approvals. Trial approval needs scratch rehearsal, verification and the owner's attended check. Use a separate key and human confirmation (D-47, D-72). Track work from the first reliable view. The second contributor may join. Reuse only ideas from their app. A contributor's trial on the owner's controller waits for Network and is read-only, remote over mutual TLS with a separate key. Contributors may use their own controllers and accounts. Their Agents run only on their machines. Cross-system work needs peers after v0 (D-65). The owner rules on proposed changes to spec, controller, client contract, log or work rules. Outside clients needn't use Rust.
-- **From:** DEC-086, 087, 092, 101, 109, 110, 217, 218, 219, items 41, 51, 69, 77, 83, 376 · **Tag:** owner
+- **Owner:** "Built here" (owner, 2026-12-12). "option A, staged, with no hard cutoff" (owner, 2026-12-15). "We should aim for the root app and patch any bugs as we find them." (owner, 2026-12-16)
+- **Rule:** UIs are Interface packages. The CLI proves the contract and stays control and fallback. Build the root app here for parity in spare slots without delaying the switch. Port reviewed views, then writes and native approvals. Trial approval needs scratch rehearsal, verification, separate key and attended check (D-47, D-72). Track work from the first reliable view. Dashboard counts waits, running, failed, unresolved and ended work. Fleet, Agent and Records show detail. Decisions replace input with native review. Link out for code review until a granted repository read after v0. After the switch expose standing Agents through Hooks and Temporal without default approval. Disable Hook Submit until the allowance sets fires and a deadline. Incomplete drafts stay local and send nothing (owner, 2026-12-17). The second contributor may join. Reuse only ideas. Trials here require Network, read-only access, mutual TLS and a separate key. Contributors may use their own controllers and model accounts. Their Agents run only on their Machines. Cross-system work needs peers (D-65). The owner rules on spec, controller, client contract, log and work rules. Outside clients needn't use Rust.
+- **From:** DEC-086, 087, 092, 101, 109, 110, 217, 218, 219, items 41, 51, 69, 77, 83, 376, 516, 517, 536, 542, 676, 677 · **Tag:** owner
 
 ### D-74. The app's stack
 - **Owner:** "Rust core, then hardened Tauri 2 (Recommended)"; "A second Claude account" (owner, 2026-12-12)
-- **Rule:** Build the Rust core first (the CLI's `conduit-client` plus app logic). Display exact controller prompts and take act details only from its pending action, never the page. Harden the Tauri 2 shell. If the second contributor leads screens in another toolkit, the shell may change before the app order, keeping the core. Restrict each window to its own commands. Ask grants use one-click native dialogs written by Rust. Claude 2 takes client and UI orders (crate, feed, then app [reading]). Codex builds the pre-switch feed until a seat signs in (D-10).
-- **From:** items 73, 83, 489 · **Tag:** owner
+- **Rule:** Build Rust first (`conduit-client` and app logic). Show the controller's exact pending prompt, never page terms. Use native Rust dialogs for one-click ask grants. Harden Tauri 2 with per-window commands. If the second contributor leads screens elsewhere, the shell may change before build. Keep Rust. Sign for development on this Mac only. Notarize after v0. D-10 covers clients, feed and UI.
+- **From:** items 73, 83, 489, 515, 710 · **Tag:** owner
 
 ### D-46. Client endpoints, and what only a person may see
 - **Owner:** "Special, admitted clients only (Recommended)" (owner, 2026-11-23)
@@ -310,10 +310,10 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ## 12. The language and packages
 
-### D-49. The spec's form, and what the purge takes from it
+### D-49. Spec form and purge
 - **Owner:** "Always qualified (Recommended)" (owner, 2026-12-12)
-- **Rule:** The spec keeps layered promises, each with a case that can fail, and its names in `spec/names.yaml`, edited in place; its confirmed parts stay, in the new words [reading]. There is no grouping shorthand; a request whose record cannot be kept reports unavailable, naming the promise (unknown if already dispatched); Pool entries are deleted (a package restores them from the tag); `remote` implementation items wait for the first hosted MCP server; plan and apply's own rules are deleted until the plan returns after the switch, CON-008's close cascade staying; and NAM-024 stays with NAM-025 merged in, binding from the switch, after which a breaking change takes a new `.vN` name. Spec text uses US spelling (quotes keep theirs) and never a bare account (model, cloud or service account), wire names included: `signIn.modelAccount`, `model-account-hook.v1`, the output `modelAccount`.
-- **From:** DEC-006, 007, 009, 012, 013, 020, 044; items 65, 74, 81 · **Tag:** owner
+- **Rule:** Use current terms in confirmed spec [reading]. Pair promises with failing cases. Edit `spec/names.yaml` in place. Use repository-derived names until the owner's domain replaces them before v0's tag. No grouping shorthand. On recording failure name the promise and report unavailable (unknown after dispatch). Remove Pool entries (restore by package from the tag). Defer `remote` until the first hosted MCP server and full `plan` and `apply` until after the switch. Keep initial `conduit apply` (D-44) and CON-008's close cascade. Merge NAM-025 into NAM-024, binding at switch. Breaks then need a new `.vN`. US spelling except in quotes. Qualify model, cloud or service account even on the wire (`signIn.modelAccount`, `model-account-hook.v1`, `modelAccount`). **Invariant M** limits validation to `Compiled` [reading]. Only the compile module constructs it [reading]. Resolve references once at compile time [reading]. Take one stream's first error [reading]. Work is O(schema positions × value locations) [reading]. Count one compile per schema position per registration [reading]. Prove linear work by count at depths 10, 100 and 1,000 [reading]. Refuse depth over 2,048 before descent under SUB-011 (owner, 2026-12-17). Use one bounded validator for values and defaults [reading]. Test named depth refusals separately at RegisterProject, InstallArchive and Agent registration [reading].
+- **From:** DEC-006, 007, 009, 012, 013, 020, 044; items 65, 74, 81, 515, 674, 678, 702, 755 · **Tag:** owner
 
 ### D-50. Promise IDs
 - **Owner:** "Renumber only movers (Recommended)" (owner, 2026-12-11)
@@ -322,8 +322,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-51. Pins, init and role templates
 - **Owner:** "Exact digests + closure walk (Recommended)" (owner, 2026-11-21)
-- **Rule:** Bare `conduit init` is dropped, `conduit package install` writing `conduit.yaml` when there is none and saying so; resolvers are researched, with no hacks; exact pins are the lock, install pins exactly and installs the missing closure, and nothing is remote in v0. Agent packages take `instructions` and `outputSchema` inputs, pinned role templates fix each role's text, schema, model and effort, and client memory, hooks, plugins, subagents and repository discovery stay off (a worker's telemetry too [default]).
-- **From:** DEC-040, 047 (part), 048; items 59, 78 · **Tag:** owner
+- **Rule:** Drop bare `conduit init`. On missing `conduit.yaml`, `conduit package install` writes it and says so. Research resolvers. Exact pins lock installation including missing dependencies. Nothing remote in v0. Agent packages take `instructions` and `outputSchema`. Role templates pin text, schema, model and effort. No automatic upgrades. The Fleet package defaults to cross-vendor review (Codex builds, Claude Code reviews). Same-vendor review changes only the reviewer to Codex (owner, 2026-12-17). Disable client memory, hooks, plugins, subagents and repository discovery, also worker telemetry [default].
+- **From:** DEC-040, 047 (part), 048; items 59, 78, 676, 677 · **Tag:** owner
 
 ### D-52. Rust where it must be
 - **Owner:** "only the runtime engine must be" (owner, 2026-11-23)
@@ -337,13 +337,13 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-54. Packages bundled with `conduitd`; the secret stores
 - **Owner:** "secrets-file now, Keychain later (Recommended)"; "Not yet (Recommended)" (owner, 2026-12-12)
-- **Rule:** First-party gateway, egress and docker ship with `conduitd` by default, independently versioned and replaceable. Envoy handles v0 egress. Once proven, agentgateway may take over. Every Unix build ships `secrets-file` (`file-secret.v1`) for the signing key. macOS adds `secrets-keychain` (`keychain-secret.v1`) once stably signed. Defer the Apple Developer Program until it or the app needs a second Mac. In v0 `secrets-1password` (`onepassword-secret.v1`) proves interchangeability (D-05). Rust runs `op` with one `op://` reference, only a service account token in a cleared environment, cache and desktop integration off (after the switch [default]). The fourth store is `secrets-github-app` (D-55).
-- **From:** items 60, 61, 72, 82, 86, 499, 500 · **Tag:** owner
+- **Rule:** Bundle replaceable, independently versioned gateway, egress and docker by default. Envoy handles v0 egress. A proven agentgateway may take over. Unix ships `secrets-file` (`file-secret.v1`) for the signing key. Add macOS `secrets-keychain` (`keychain-secret.v1`) once stably signed. Defer the Apple Developer Program until it or the app needs a second Mac. Prove interchangeability in v0 with `secrets-1password` (`onepassword-secret.v1`, D-05) on the existing subscription, one Conduit vault and one service account. Rust runs `op` with one `op://` reference, only its token in a cleared environment, cache and desktop integration off (after the switch [default]). D-55 covers `secrets-github-app`.
+- **From:** items 60, 61, 72, 82, 86, 499, 500, 515 · **Tag:** owner
 
 ### D-55. GitHub credentials
 - **Owner:** "Contents + PR write, this repo (Recommended)" (owner, 2026-11-24). "All repository access (Recommended)". "One App per authority level (Recommended)" (owner, 2026-12-16)
-- **Rule:** After the switch use separate read-only and write GitHub Apps for all repository access. If the read-only App mints by 01-02, replace the token on 01-04. Otherwise rotate it then (PLAN.md section 6). `secrets-github-app` mints one-hour tokens for one repository and permission. The clerk pushes until V-23b scans worker pushes at the gateway before forwarding to the main repository. `github` wraps GitHub's MCP server. Only root's write Conduit merges here with Contents and Pull requests write access.
-- **From:** DEC-034, 173, 212; items 52, 493, 499, 500 · **Tag:** owner
+- **Rule:** Keep the roughly 01-07 expiry and rotate the read token through `conduit secret set` around 01-04. After the switch move all repository access to separate read-only and write GitHub Apps. `secrets-github-app` mints one-hour tokens for one repository and permission. The clerk pushes until V-23b scans pushes at the gateway before forwarding here. `github` wraps GitHub's MCP server. Only root's write Conduit merges here with Contents and Pull requests write.
+- **From:** DEC-034, 173, 212; items 52, 493, 499, 500, 523 · **Tag:** owner
 
 ### D-56. Releases, conformance and queues
 - **Owner:** "Tagged spec, result records (Recommended)" (owner, 2026-11-24)
@@ -359,18 +359,18 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-58. Ruling 92's rules, proof and testing
 - **Owner:** "Adopt all eight (Recommended)" (owner, 2026-11-20)
-- **Rule:** Every order names the preservation tests (D-04) it serves and, before dispatch, the existing tool that does the work or the promise that makes it Conduit's; one copying a shared thing to an Agent is refused, one over 20 KB signals that the controller should do the work, code is tested against the real binary, private values stay outside the tree, and a gap is an order, never a script. There are no read rounds on order texts; a must is a failing case or test; every turn records its tokens; each fact has one place; a scenario passes only when its access was exercised; a second implementation comes later; and until v0 the whole suite runs at most once per order and readers run only what settles a doubt. Until the switch a promise may land without a case if the register lists the order owing it one; from the switch a new promise needs a case; the gate chooses tests by what a change reaches (owner, 2026-12-13). The one read yields to D-59.
-- **From:** DEC-026, 028, 033; items 96, 104 · **Tag:** owner
+- **Rule:** Orders name D-04 tests and, before dispatch, the existing tool or promise requiring Conduit. Refuse copies of shared things to Agents. Over 20 KB suggests controller work. Test the real binary. Keep private values outside the tree. A gap is an order, never a script. No read rounds on order texts. Musts require failing cases or tests. Log tokens each turn. State facts once. Exercise scenario access. A second implementation follows. Until v0 run the suite at most once per order. Readers test only to settle doubts. Write every property test's reference model from the spec without importing, calling or copying production helpers [reading]. Show it catches a mutation of each helper [reading]. Register the order owing each missing case until the switch, then require cases for new promises (owner, 2026-12-13). Select gate tests by impact. D-59 governs reads.
+- **From:** DEC-026, 028, 033; items 96, 104, 685, 747 · **Tag:** owner
 
 ### D-59. Every order is read before it merges
 - **Owner:** "Both, every order (Recommended)" (owner, 2026-11-22)
-- **Rule:** A Codex verifier reads every order blind, and a Claude reader also reads, blind and at the same time, an order that changes `spec/`, a diagnostic, agent- or owner-facing text, or a README; one fix turn covers both, and nothing merges unread. AGENTS.md is at most 150 lines.
-- **From:** DEC-030, 050, 071, 189 · **Tag:** owner
+- **Rule:** Codex first (D-10) for blind verification, re-checks and parallel blind reads of spec, diagnostics, refusals, Agent or owner text and READMEs. Prefer another Machine and log exceptions. Display-only app changes need just verifier and clerk. Give actions and actor, target or effect selection a short expert pass. Keep full native signing review. Fix findings together. The coordinator sets rounds. No automatic pause. Cap AGENTS.md at 150 lines.
+- **From:** DEC-030, 050, 071, 189; items 538, 710, 766 · **Tag:** owner
 
 ### D-60. The gate and merges
 - **Owner:** "Measure first" (owner, 2026-12-11)
-- **Rule:** A merge waits for the local gate's pass on the Mac; a second machine's results never decide a merge, the build box's Linux leg being advisory (D-13), and a queue may gate up to three orders as one tree once failures fall. No machine is bought or rented for the gate until measured merges per day fall below orders built per day, each gate run records the load, and the PC's offload drops out while Windows waits.
-- **From:** DEC-060, 061, 062; item 63 · **Tag:** owner
+- **Rule:** The Mac gate must pass. Record load. No gate purchase or rental until builds outpace merges. Other computers are advisory. PC offload ends while Windows waits. Measure ten orders. In spare slots trial-merge the next candidate in scratch onto main plus the gating order. One gate. No grouped merges. Later a queue may gate up to three together once failures fall.
+- **From:** DEC-060, 061, 062; items 63, 538 · **Tag:** owner
 
 ### D-61. Commit identity, fragments and the parts catalog
 - **Owner:** "agrees (Recommended)" (owner, 2026-11-22)
@@ -379,8 +379,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-62. The dogfood and tracking
 - **Owner:** "Directly through Conduit (Recommended)" (owner, 2026-11-20)
-- **Rule:** Conduit builds Conduit, directly through Conduit, in the new dogfood: every account may run Agents, growing by measurement, a usage limit pauses only that account, work never moves between accounts, there is one Fleet per track, and more Codex and Claude accounts are discussed in the dogfood. All tracking moves to a tracker reached through Conduit, in the owner's Linear workspace, `tracker` and `linear` being general packages and Linear testing the UI. Until the tracking moves, `PLAN.md` holds the work [reading].
-- **From:** DEC-027, 046, 196, 215, 216, 220 (residual); items 52, 57 · **Tag:** owner
+- **Rule:** Conduit builds itself directly, one Fleet per track. Any model account may run Agents. Discuss additions in dogfood and measure growth. At a limit pause only that model account. Never transfer work. After the switch allow direct PC Codex builds only as recorded exceptions until Network admits the PC as its first step. Move tracking through Conduit to the owner's Linear workspace. Keep `tracker` and `linear` general. Linear tests the UI. Until then use `PLAN.md` [reading].
+- **From:** DEC-027, 046, 196, 215, 216, 220 (residual); items 52, 57, 515 · **Tag:** owner
 
 ### D-63. The coordinator never ends a running call
 - **Owner:** "Yes end the stalled call, Mac is plugged in now" (owner, 2026-12-01)
@@ -401,8 +401,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-66. A cap on turns per Conduit waits for v1
 - **Owner:** "when: and rates in v0 (Recommended)" (owner, 2026-12-12)
-- **Rule:** A cap on turns per Conduit is deferred to v1; v0's limits are `when:` conditions and rates (D-29).
-- **From:** DEC-118; item 68 · **Tag:** owner
+- **Rule:** Defer a general cap on turns per Conduit to v1. Alongside `when:` and rates (D-29), v0 bounds assignment turns and Hook firings by count and last-start deadline.
+- **From:** DEC-118; items 68, 174, 181 to 186, 677 · **Tag:** owner
 
 ### D-75. Tool-definition pinning waits for the first hosted MCP server
 - **Owner:** "Defer (Recommended)" (owner, 2026-12-13)

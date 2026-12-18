@@ -123,6 +123,7 @@ later input or assertion. Missing pointers and forward references fail.
 | `machine-observe`, `machine-report` | Machine ID, then observation, provider Machine and ordered facts with observation times. |
 | `resolve-project`, `register-project`, `registration-orders` | A project recipe and, for registration, the established authorizing request. |
 | `submit-files`, `install-archive` | Submitted aliases and request, or an archive recipe with completion evidence. |
+| `founded-client` | The name of a registered Interface and the name of the joining client. |
 | `list-tools`, `invoke` | Identity, and for invocation the tool and arguments, with any explicit key or archive. |
 | `complete`, `respond`, `cancel`, `setup-report` | The relevant invocation and actual completion, response, cancellation or provider report. |
 | `stop`, `restore-state`, `export-records` | Stop facts, recovery of state reached in the case, or record availability evidence. |
@@ -135,6 +136,51 @@ comparisons share the same evidence. Explicit values, including empty lists,
 are preserved. A reused or exhausted allocation fails. Supply authority,
 provider facts, signatures, archive bytes and `stateBytes` wherever required.
 No clock, hostname or randomness comes from the host.
+
+### Admitting a client
+
+Use `founded-client` after `first-start` and registration. The
+[dispatch case](conventions/assignments/dispatch/case.yaml) captures the two IDs
+from the admission receipt. For a later `invoke`, give the Interface ID as
+`identity.id` and supply the client's ID and name in `identity.client`.
+
+```yaml
+- input: {kind: founded-client, interface: dispatch, name: fixture}
+  capture: {dispatcher: /reply/client/interface/id, client: /reply/client/id}
+  expect:
+    reply: {client: {name: fixture, interface: {kind: Interface, name: dispatch}}}
+    records:
+      - {type: client-join, data: {action: redeemed}}
+      - {type: client-join, data: {action: verified}}
+      - {type: evidence-read}
+      - {type: confirmation, data: {phase: requested}}
+      - {type: confirmation, data: {phase: answered}}
+      - {type: access-decision}
+      - {type: invocation-dispatched}
+      - {type: object-change}
+      - {type: invocation-ended}
+      - {type: request-ended}
+    external_intents: []
+```
+
+Including this step selects signed first start for the case, including its
+scenes. Expect a console record at first start and confirmation records at
+Interface creation and signed grant openings. In this runner the accepted
+registration and root's approval of its digest, resolved Interfaces and
+invitation commitments publish together. This models the creation step of
+PRP-005 and PRP-006 while durable proposals remain separate work. Redeem
+the invitation within five minutes of case time. For an existing Interface
+without that delivery, an active client of that Interface needs an open
+management grant for `invite-client.v1`. Root signs issuance separately.
+
+The joining device derives its synthetic key after reservation. Root compares
+the private fingerprint and signs the exact admission. The runner keeps the
+signers and invitation deliveries in memory for this case alone. Only the
+client receipt and public records can supply captures. An invocation by
+root with no client named uses the founding client. Each client invocation
+uses a fresh request proof. The closed step accepts optional `evidence.time`
+and `evidence.ids` in both profiles. The other protocol exchanges draw from
+separate per-step ranges so they never shift a case's object IDs.
 
 ## Assertions
 

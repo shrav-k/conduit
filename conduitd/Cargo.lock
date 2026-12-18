@@ -427,6 +427,7 @@ version = "0.1.0"
 dependencies = [
  "conduit-controller",
  "conduit-loader",
+ "conduitd",
  "flate2",
  "jsonschema",
  "serde",

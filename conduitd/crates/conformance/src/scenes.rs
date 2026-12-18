@@ -267,7 +267,7 @@ impl Controls {
                     }
                 }
                 let mut supplied = input.clone();
-                if case.profile.is_none() {
+                if case.profile.is_none() || input["kind"] == "founded-client" {
                     supply(&mut supplied, case.steps.len()).map_err(at)?;
                 }
                 steps::validate(&supplied).map_err(at)?;
@@ -327,10 +327,19 @@ impl Case {
     }
 }
 
+// Founding, registration approval and signed opens have their own block.
+// Never take a draw from the controller input they accompany.
+pub(super) fn client_ids(index: usize) -> Vec<String> {
+    (1..=256)
+        .map(|n| format!("00000000-0000-4000-b018-{:012}", index * 256 + n))
+        .collect()
+}
+
 // Reserve disjoint blocks so explicit evidence or unused draws never shift later steps.
 pub(super) fn supply(input: &mut Value, index: usize) -> Checked<()> {
     let (ids, revisions, suffixes) = match input["kind"].as_str() {
         Some("first-start") => (30, 10, 4),
+        Some("founded-client") => (64, 0, 0),
         Some("machine-observe") => (1, 0, 0),
         Some("machine-report") => (0, 0, 0),
         Some(

@@ -1,7 +1,9 @@
 //! One module per existing input-dispatch arm.
 use super::*;
 mod core;
+mod founded_client;
 pub(super) use core::validate;
+pub(super) use founded_client::Founded;
 mod install_archive;
 mod load;
 mod machines;

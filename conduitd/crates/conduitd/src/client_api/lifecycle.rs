@@ -478,6 +478,7 @@ pub(super) fn apply(
     change: Change<'_>,
     approval: Option<ApprovalAtUse<'_>>,
     now: Time,
+    draws: &mut Draws,
 ) -> Result<(Value, Option<PrivateCodes>, Option<invitation::Handoff>)> {
     let terms = m.terms(state, &change, now)?;
     m.authorize(state, &change, approval.as_ref(), now)?;
@@ -489,7 +490,7 @@ pub(super) fn apply(
         .ok_or(NEED)?["name"]
         .clone();
     let interface = json!({"kind":"Interface","id":subject,"name":name});
-    let record = fresh(state)?;
+    let record = draws.fresh(state)?;
     let a = state.trust.active_mut()?;
     let mut notice = json!({
         "id":record, "operation":change.operation(), "interface":m.who.interface,
@@ -534,7 +535,8 @@ pub(super) fn apply(
     let mut handoff = None;
     let result = match change {
         Change::Invite { expires } => {
-            let (receipt, pending) = invitation::issue(state, &m, decision.ok_or(NEED)?, expires)?;
+            let (receipt, pending) =
+                invitation::issue(state, &m, decision.ok_or(NEED)?, expires, draws)?;
             handoff = Some(pending);
             receipt
         }
@@ -648,9 +650,9 @@ pub(super) fn apply(
             json!({"keyId":key,"revokedAt":timestamp(now)})
         }
         Change::Renew => {
-            let generation = fresh(state)?;
+            let generation = draws.fresh(state)?;
             let a = state.trust.active_mut()?;
-            let (codes, batch) = recovery::issue(&a.controller, &generation)?;
+            let (codes, batch) = recovery::issue(&a.controller, &generation, draws)?;
             a.codes = codes;
             a.recovery = None;
             notice["generation"] = json!(generation);
@@ -675,6 +677,8 @@ impl Writer<'_> {
         approval: Option<ApprovalAtUse<'_>>,
         now: Time,
     ) -> Result<(Value, Option<PrivateCodes>)> {
-        self.update(|state| apply(state, m, change, approval, now).map(|(v, b, _)| (v, b)))
+        self.update(|state| {
+            apply(state, m, change, approval, now, &mut Draws::Live).map(|(v, b, _)| (v, b))
+        })
     }
 }

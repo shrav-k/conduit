@@ -272,16 +272,30 @@ async fn signed_request(
         .find(|line| line.starts_with("www-authenticate:"))
         .unwrap();
     let body = input.to_string();
-    let mut envelope = json!({"controller":ids["controller"],"client":ids["client"],"interface":ROOT,
+    let mut envelope = json!({"controller":ids["controller"],"client":ids["client"],"interface":ids["interface"],
         "nonce":nonce.split('"').nth(3).unwrap(),"expires":nonce.split('"').nth(5).unwrap()});
     let mut headers = BTreeMap::from([
-        ("conduit-interface", B64.encode(canonical(&ROOT).unwrap())),
+        (
+            "conduit-interface",
+            B64.encode(canonical(&ids["interface"]).unwrap()),
+        ),
         (
             "conduit-client",
             B64.encode(canonical(&ids["client"]).unwrap()),
         ),
     ]);
-    if endpoint == "/operations/turn.v1" {
+    if let Some(route) = ids["route"]
+        .as_str()
+        .filter(|_| endpoint.starts_with("/operations/"))
+    {
+        headers.insert("conduit-route", B64.encode(canonical(&route).unwrap()));
+        if let Some(key) = ids["requestKey"].as_str() {
+            headers.insert(
+                "conduit-idempotency-key",
+                B64.encode(canonical(&key).unwrap()),
+            );
+        }
+    } else if endpoint == "/operations/turn.v1" {
         headers.insert("conduit-route", B64.encode(canonical(&"first").unwrap()));
         headers.insert(
             "conduit-idempotency-key",
@@ -304,7 +318,7 @@ async fn signed_request(
     payload["path"] = json!(endpoint);
     payload["bodyHash"] = json!(digest(&body));
     envelope["signature"] = json!(sign(
-        "request",
+        ids["signer"].as_str().unwrap_or("request"),
         &canonical(&json!(["request-v1", payload])).unwrap()
     ));
     let proof = B64.encode(canonical(&envelope).unwrap());

@@ -1,0 +1,1 @@
+- Fixed: The portable assignment case admits its dispatching client through a signed join and verifies each client request before exercising turn limits and replay. Live `access-decision` records for allowed identity operations now include `permitted: true` (CLT-001, CLT-010, CON-040, OPS-012).

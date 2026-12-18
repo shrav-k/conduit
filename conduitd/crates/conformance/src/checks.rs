@@ -89,6 +89,10 @@ pub(super) fn record_kind(record: &Value) -> Option<&'static str> {
         "object-change",
         "pending-action-answered",
         "controller-stop",
+        "console",
+        "confirmation",
+        "client-join",
+        "evidence-read",
     ]
     .into_iter()
     .find(|kind| record["type"] == *kind)

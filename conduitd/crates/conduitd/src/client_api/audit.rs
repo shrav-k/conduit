@@ -4,20 +4,33 @@ use super::*;
 use conduit_controller::{Context, Evidence, records};
 
 pub(super) fn event(s: &mut State, now: Time, kind: &str, data: Value) -> Result<()> {
+    event_with(s, now, kind, data, &mut Draws::Live)
+}
+
+fn event_with(s: &mut State, now: Time, kind: &str, data: Value, draws: &mut Draws) -> Result<()> {
     let evidence = Evidence {
         time: timestamp(now),
-        ids: vec![uuid::Uuid::new_v4().to_string()],
+        ids: vec![draws.id()?],
         revisions: vec![],
         suffixes: vec![],
         state_bytes: None,
     };
-    records::client_event(s, &evidence, kind, data, Peer::program_check())
+    records::client_event(s, &evidence, kind, data, draws.program_check())
         .map_err(|_| "REC-007: could not record client event".into())
 }
 
 /// Notices are also used by trust review. Project only public fields, including
 /// the actual answering client separately from the original requester.
 pub(super) fn notices(s: &mut State, start: usize) -> Result<()> {
+    notices_with(s, start, &mut Draws::Live, Utc::now)
+}
+
+pub(super) fn notices_with(
+    s: &mut State,
+    start: usize,
+    draws: &mut Draws,
+    fallback: impl Fn() -> Time,
+) -> Result<()> {
     let Ok(a) = s.trust.active() else {
         return Ok(());
     };
@@ -81,8 +94,8 @@ pub(super) fn notices(s: &mut State, start: usize) -> Result<()> {
         let now = n["time"]
             .as_str()
             .and_then(|v| v.parse().ok())
-            .unwrap_or_else(Utc::now);
-        event(s, now, kind, data)?;
+            .unwrap_or_else(&fallback);
+        event_with(s, now, kind, data, draws)?;
     }
     Ok(())
 }
@@ -93,15 +106,18 @@ pub(super) fn identity(
     v: &Value,
     now: Time,
     repeat: bool,
+    draws: &mut Draws,
 ) -> Result<()> {
     let mut data = json!({"interface":who.interface(),"client":who.client(),"conduit":v["conduit"],
         "operation":v["operation"],"subject":v["subject"],"target":v["target"],"invocation":v["id"],
         "attempt":v["attempt"],"idempotencyKey":v["key"],"decision":"allow","dispatched":!repeat,
         "requester":v["client"]["id"],"approvalMode":"one-click"});
     conduit_controller::confirmation::attach_record(&mut data, v);
-    event(state, now, "access-decision", data.clone())?;
+    let mut access = data.clone();
+    access["permitted"] = json!(true);
+    event_with(state, now, "access-decision", access, draws)?;
     if !repeat {
-        event(state, now, "invocation-dispatched", data.clone())?;
+        event_with(state, now, "invocation-dispatched", data.clone(), draws)?;
         if let Some(change) = state
             .trust
             .active()?
@@ -122,16 +138,16 @@ pub(super) fn identity(
                     effect[key] = value.clone();
                 }
             }
-            event(state, now, "object-change", effect)?;
+            event_with(state, now, "object-change", effect, draws)?;
         }
         data["outcome"] = v["state"].clone();
         if let Some(client) = v.pointer("/retained/outputs/client") {
             data["outputs"] = json!({"client":client});
         }
-        event(state, now, "invocation-ended", data.clone())?;
+        event_with(state, now, "invocation-ended", data.clone(), draws)?;
     }
     data["outcome"] = v["state"].clone();
-    event(state, now, "request-ended", data)
+    event_with(state, now, "request-ended", data, draws)
 }
 
 pub(super) fn continuation(

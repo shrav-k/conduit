@@ -21,6 +21,11 @@
       "reason": "Check each negotiated revision for the required call, metadata, discovery and result features before using it."
     },
     {
+      "id": "IFC-006",
+      "kind": "ahead-of-build",
+      "reason": "Check the remaining keyed request metadata, including object, caller, qualified operation, filters, stored config, revision and the conditional Conduit ID. Check keyed hook metadata, including keyed hooks on plain items. Compare the root caller and missing Conduit on a private read with V-17a launch metadata."
+    },
+    {
       "id": "IFC-007",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: requests-attributed-plain-call, requests-keyed-hook-dispatch, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, s1-whole. The dispatch path omits attribution on plain calls. Verify both IDs and no other Conduit keys for an attributed operation, no keys for an ordinary one and extension negotiation only for keyed hooks. Recheck the capability declaration with V-31h. V-31b verifies supported form and URL negotiation without changing plain metadata."

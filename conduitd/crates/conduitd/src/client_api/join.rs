@@ -143,156 +143,11 @@ impl Writer<'_> {
     }
 
     pub fn redeem(&mut self, peer: Peer, contact: FirstContact, now: Time) -> Result<Value> {
-        self.update(|state| {
-            let hash = digest(&contact.invitation);
-            let a = state.trust.active_mut()?;
-            let Some(invitation) = a.invitations.remove(&hash) else {
-                return Err(AGAIN.into());
-            };
-            if invitation.challenge.is_some() {
-                return Err(AGAIN.into());
-            }
-            if invitation
-                .issuance
-                .as_ref()
-                .is_some_and(|i| !i.delivered || !invitation::current(a, i))
-                || contact.kind != "device-p256"
-                || contact.subject != invitation.subject
-                || contact.purpose != invitation.purpose
-                || now >= instant(&invitation.expires)?
-                || !live_interface(state, &contact.subject)
-            {
-                return Ok(Err(AGAIN.into()));
-            }
-            let id = if contact.purpose == Purpose::EnrollClient {
-                Some(fresh(state)?)
-            } else {
-                None
-            };
-            let a = state.trust.active_mut()?;
-            let end = instant(&invitation.expires)?
-                .with_timezone(&Utc)
-                .min(now + Duration::seconds(60));
-            let reservation = Reservation {
-                nonce: random()?,
-                program: peer.program,
-                client_id: id,
-                expires: timestamp(end),
-            };
-            let response = challenge(
-                &a.controller,
-                contact.purpose,
-                &contact.subject,
-                &reservation,
-            );
-            // Erase the code verifier at the client's first step. A confirmer
-            // invitation remains bound to its one challenge until verified.
-            let index = if let Some(id) = &reservation.client_id {
-                a.notices.push(json!({
-                    "rule":"CLT-010", "action":"redeemed", "subject":contact.subject,
-                    "client":id, "time":timestamp(now)
-                }));
-                reservation.nonce.clone()
-            } else {
-                hash
-            };
-            a.invitations.insert(
-                index,
-                Invitation {
-                    challenge: Some(reservation),
-                    ..invitation
-                },
-            );
-            Ok(Ok(response))
-        })?
+        self.update(|state| redeem(state, peer, contact, now, &mut Draws::Live))?
     }
 
-    pub fn prove(&mut self, peer: Peer, mut response: Possession, now: Time) -> Result<Value> {
-        self.update(|state| {
-            let a = state.trust.active_mut()?;
-            let index = a
-                .invitations
-                .iter()
-                .find(|(_, i)| {
-                    i.challenge
-                        .as_ref()
-                        .is_some_and(|r| r.nonce == response.proof.nonce)
-                })
-                .map(|(k, _)| k.clone())
-                .ok_or(AGAIN)?;
-            let i = a.invitations.remove(&index).ok_or(AGAIN)?;
-            let r = i.challenge.ok_or(AGAIN)?;
-            let paired = response.confirmer.take();
-            let root = i.subject == a.root;
-            let mut challenge = challenge(&a.controller, i.purpose, &i.subject, &r);
-            // A bad proof ends this reservation, even across a restart.
-            if i.issuance
-                .as_ref()
-                .is_some_and(|origin| !invitation::current(a, origin))
-                || peer.require(&r.program).is_err()
-                || !live_interface(state, &i.subject)
-            {
-                return Ok(Err(AGAIN.into()));
-            }
-            let (point, class, mut evidence) = match response.verify(challenge.clone(), now) {
-                Ok(v) => v,
-                Err(why) => return Ok(Err(why)),
-            };
-            evidence["program"] = json!(peer.program);
-            let confirmer = if let Some(proof) = paired {
-                if !root || i.purpose != Purpose::EnrollClient {
-                    return Ok(Err(AGAIN.into()));
-                }
-                challenge.as_object_mut().ok_or(AGAIN)?.remove("clientId");
-                challenge["purpose"] = json!(Purpose::EnrollConfirmer);
-                let Ok((public_key, Class::HardwareClaimed, mut evidence)) =
-                    proof.verify(challenge, now)
-                else {
-                    return Ok(Err(AGAIN.into()));
-                };
-                if public_key == point || state.trust.active()?.bound(&public_key) {
-                    return Ok(Err(AGAIN.into()));
-                }
-                evidence["program"] = json!(peer.program);
-                Some(JoinedKey { id: fresh(state)?, public_key, evidence })
-            } else {
-                None
-            };
-            let id = match r.client_id {
-                Some(id) => id,
-                None => fresh(state)?,
-            };
-            let join = fresh(state)?;
-            let a = state.trust.active_mut()?;
-            if a.bound(&point) {
-                return Ok(Err("CNF-003: this public key is already bound".into()));
-            }
-            if i.purpose == Purpose::EnrollConfirmer {
-                a.notices.push(json!({
-                    "rule":"CLT-010", "action":"redeemed", "subject":i.subject,
-                    "join":join, "time":timestamp(now)
-                }));
-            }
-            a.notices.push(json!({"rule":"CLT-010","action":"verified","subject":i.subject,"time":timestamp(now)}));
-            a.pending.insert(
-                join.clone(),
-                Join {
-                    confirmer,
-                    invitation: i.issuance,
-                    readers: BTreeMap::new(),
-                    subject: i.subject,
-                    purpose: i.purpose,
-                    expires: i.expires,
-                    program: peer.program,
-                    public_key: point,
-                    id,
-                    class,
-                    evidence,
-                    compared: false,
-                },
-            );
-            Ok(Ok(json!({"join":join})))
-        })?
+    pub fn prove(&mut self, peer: Peer, response: Possession, now: Time) -> Result<Value> {
+        self.update(|state| prove(state, peer, response, now, &mut Draws::Live))?
     }
 
     pub fn compare(
@@ -335,6 +190,174 @@ impl Writer<'_> {
     }
 }
 
+// The inner error commits consumption of an invalid exchange. The outer
+// error aborts the transaction without publishing a challenge or join.
+
+pub(super) fn redeem(
+    state: &mut State,
+    peer: Peer,
+    contact: FirstContact,
+    now: Time,
+    draws: &mut Draws,
+) -> Result<Result<Value>> {
+    let hash = digest(&contact.invitation);
+    let a = state.trust.active_mut()?;
+    let Some(invitation) = a.invitations.remove(&hash) else {
+        return Err(AGAIN.into());
+    };
+    if invitation.challenge.is_some() {
+        return Err(AGAIN.into());
+    }
+    if invitation
+        .issuance
+        .as_ref()
+        .is_some_and(|i| !i.delivered || !invitation::current(a, i))
+        || contact.kind != "device-p256"
+        || contact.subject != invitation.subject
+        || contact.purpose != invitation.purpose
+        || now >= instant(&invitation.expires)?
+        || !live_interface(state, &contact.subject)
+    {
+        return Ok(Err(AGAIN.into()));
+    }
+    let id = if contact.purpose == Purpose::EnrollClient {
+        Some(draws.fresh(state)?)
+    } else {
+        None
+    };
+    let a = state.trust.active_mut()?;
+    let end = instant(&invitation.expires)?
+        .with_timezone(&Utc)
+        .min(now + Duration::seconds(60));
+    let reservation = Reservation {
+        nonce: draws.nonce()?,
+        program: peer.program,
+        client_id: id,
+        expires: timestamp(end),
+    };
+    let response = challenge(
+        &a.controller,
+        contact.purpose,
+        &contact.subject,
+        &reservation,
+    );
+    // Erase the code verifier at the client's first step. A confirmer
+    // invitation remains bound to its one challenge until verified.
+    let index = if let Some(id) = &reservation.client_id {
+        a.notices.push(json!({
+            "rule":"CLT-010", "action":"redeemed", "subject":contact.subject,
+            "client":id, "time":timestamp(now)
+        }));
+        reservation.nonce.clone()
+    } else {
+        hash
+    };
+    a.invitations.insert(
+        index,
+        Invitation {
+            challenge: Some(reservation),
+            ..invitation
+        },
+    );
+    Ok(Ok(response))
+}
+
+pub(super) fn prove(
+    state: &mut State,
+    peer: Peer,
+    mut response: Possession,
+    now: Time,
+    draws: &mut Draws,
+) -> Result<Result<Value>> {
+    let a = state.trust.active_mut()?;
+    let index = a
+        .invitations
+        .iter()
+        .find(|(_, i)| {
+            i.challenge
+                .as_ref()
+                .is_some_and(|r| r.nonce == response.proof.nonce)
+        })
+        .map(|(k, _)| k.clone())
+        .ok_or(AGAIN)?;
+    let i = a.invitations.remove(&index).ok_or(AGAIN)?;
+    let r = i.challenge.ok_or(AGAIN)?;
+    let paired = response.confirmer.take();
+    let root = i.subject == a.root;
+    let mut challenge = challenge(&a.controller, i.purpose, &i.subject, &r);
+    // A bad proof ends this reservation, even across a restart.
+    if i.issuance
+        .as_ref()
+        .is_some_and(|origin| !invitation::current(a, origin))
+        || peer.require(&r.program).is_err()
+        || !live_interface(state, &i.subject)
+    {
+        return Ok(Err(AGAIN.into()));
+    }
+    let (point, class, mut evidence) = match response.verify(challenge.clone(), now) {
+        Ok(v) => v,
+        Err(why) => return Ok(Err(why)),
+    };
+    evidence["program"] = json!(peer.program);
+    let confirmer = if let Some(proof) = paired {
+        if !root || i.purpose != Purpose::EnrollClient {
+            return Ok(Err(AGAIN.into()));
+        }
+        challenge.as_object_mut().ok_or(AGAIN)?.remove("clientId");
+        challenge["purpose"] = json!(Purpose::EnrollConfirmer);
+        let Ok((public_key, Class::HardwareClaimed, mut evidence)) = proof.verify(challenge, now)
+        else {
+            return Ok(Err(AGAIN.into()));
+        };
+        if public_key == point || state.trust.active()?.bound(&public_key) {
+            return Ok(Err(AGAIN.into()));
+        }
+        evidence["program"] = json!(peer.program);
+        Some(JoinedKey {
+            id: draws.fresh(state)?,
+            public_key,
+            evidence,
+        })
+    } else {
+        None
+    };
+    let id = match r.client_id {
+        Some(id) => id,
+        None => draws.fresh(state)?,
+    };
+    let join = draws.fresh(state)?;
+    let a = state.trust.active_mut()?;
+    if a.bound(&point) {
+        return Ok(Err("CNF-003: this public key is already bound".into()));
+    }
+    if i.purpose == Purpose::EnrollConfirmer {
+        a.notices.push(json!({
+            "rule":"CLT-010", "action":"redeemed", "subject":i.subject,
+            "join":join, "time":timestamp(now)
+        }));
+    }
+    a.notices.push(
+        json!({"rule":"CLT-010","action":"verified","subject":i.subject,"time":timestamp(now)}),
+    );
+    a.pending.insert(
+        join.clone(),
+        Join {
+            confirmer,
+            invitation: i.issuance,
+            readers: BTreeMap::new(),
+            subject: i.subject,
+            purpose: i.purpose,
+            expires: i.expires,
+            program: peer.program,
+            public_key: point,
+            id,
+            class,
+            evidence,
+            compared: false,
+        },
+    );
+    Ok(Ok(json!({"join":join})))
+}
 /// A retained response is checked at its original verification instant. It
 /// cannot be used for a fresh join. Only spent challenges omit a live expiry
 /// check. The caller still checks the pending join's own deadline at use.

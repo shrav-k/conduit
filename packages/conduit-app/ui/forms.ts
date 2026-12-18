@@ -115,7 +115,7 @@ export function readForm(ui: Elements, form: Form, rows: ObjectRow[], submit: (e
       const items: Editor[] = []
       const add = button('Add item')
       inner.appendChild(add)
-      add.addEventListener('click',()=>{
+      ui.onClick(add,()=>{
         if (items.length >= 1024 || field.limits.some(l=>l.maxItems != null && items.length >= l.maxItems)) {
           fail('The array is full. Remove an item before adding another.')
           return
@@ -123,7 +123,7 @@ export function readForm(ui: Elements, form: Form, rows: ObjectRow[], submit: (e
         const item = editor(control.array,'Item ' + (serial + 1))
         items.push(item)
         const remove = button('Remove item')
-        remove.addEventListener('click',()=>{
+        ui.onClick(remove,()=>{
           items.splice(items.indexOf(item),1)
           inner.removeChild(item.node)
           add.focus()
@@ -200,7 +200,7 @@ export function readForm(ui: Elements, form: Form, rows: ObjectRow[], submit: (e
   }
   const root = editor(form.root,'Parameters')
   const run = button('Run read','primary')
-  run.addEventListener('click',()=>{
+  ui.onClick(run,()=>{
     remaining = 1024
     bytes = 0
     invalid = undefined

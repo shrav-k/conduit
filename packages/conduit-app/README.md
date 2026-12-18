@@ -7,23 +7,49 @@ admission (owner, 2026-12-16). The controller checks every request and required
 signature. The current windows offer reads. Use the CLI for control until native
 writes and approvals are available.
 
-The desktop build opens Dashboard in Interact with no connected client. It shows
-why local access is unavailable. The installed app still needs admission, a verified
-request provider and a current inventory.
+The desktop build can resume an independently admitted selection. First use is
+on hold. The CLI must first support issuing the expiring invitation for an existing
+root (CLT-013). The app also needs the shared client's combined request and hardware
+confirmer enrollment path. The reader cannot found an installation, borrow the
+CLI's admission or enroll a client. A missing selection leaves it offline.
+
+First use requires a private native handoff outside both webviews. Verify the
+installation, root ID, purpose, device kind, nonce, expiration and fresh reserved
+client ID before proving possession. Compare the pending reference and fingerprint
+privately. Another active root client must admit the exact request. The request
+provider and the hardware confirmer have distinct keys. Keep the CLI available
+and repeat admission for a changed program. Do not provision a selection by hand.
 
 ## Using the reader
 
-With an authorized observation, Dashboard counts distinct eligible actions. The fixed
-Fleet strip shows the same Interface inbox. The projection has no Fleet attribution
-for these IDs. Inspect a card for its current status, then press Escape to return.
-Inspection-only delays carry no answering right. A disappeared action with no proved
-result stays under **Needs checking** alongside unresolved requests for this window.
-An explicit lookup checks the original invocation without repeating it.
+Dashboard opens in Interact. Opening, returning to the window, reconnecting,
+pressing Refresh and each visible minute request a fresh snapshot. Overlapping
+refreshes share one follow-up. The header identifies the installation, client
+and Interface. A failed inbox read leaves the previous check dated and stale.
 
-Select a Fleet from the rail. **Back to last Fleet** requires a fresh list entry with
-the same immutable ID. Rust checks its revision during inspection. The Fleet view shows
-a snapshot of listed Agents. It has no live journal. Declared isolation alone cannot
-establish enforcement.
+- **Waiting on you** counts distinct eligible action IDs across the Interface.
+  A Fleet strip uses only disclosed subjects. An unplaced wait stays on Dashboard.
+  Inspect the current status by ID. Inspection-only delays confer no answering
+  right. Disappearance alone proves no outcome.
+- **Needs checking** counts distinct unreconciled invocations across inspected
+  objects. Historical unknowns and local request lookups stay separate.
+- **Failed** counts distinct failed invocation attempts in the loaded filtered
+  Records. Missing attempt identity or a gap prevents a complete count.
+- **Running** and **Ended** need observed Instance IDs. The installed producer
+  does not provide those yet. A placement or a running condition cannot supply
+  one. Ended work is hidden until selected.
+
+Select a count to filter its rows. **Command** searches loaded places, objects,
+the next wait and available reads locally. Select a Fleet or Agent to see activity
+linked by disclosed IDs. Open an inspector and press Escape to return to its row.
+Related Conduits retain their own IDs. A visible endpoint needs its own authorized
+inspection route. Machine facts keep their source and heartbeat when supplied.
+The reader distinguishes placement, reachability and effective availability.
+
+**Settings · Connected clients** shows CLT-005 names, IDs, device kinds, states
+and last use for the selected Interface. The contract supplies no admission time.
+Use the CLI for changes. A frozen client needs explicit thaw and a fresh check.
+A paused admission requires root review.
 
 **Read forms** offers List objects, Inspect object, Store size, List issues and Read issue
 where available. Choose **Omit** to leave an optional parameter out. A null value and
@@ -36,13 +62,27 @@ Withheld controls explain the deciding rule. A successful read proves only that 
 
 ## Rust boundary
 
-The native host supplies an independently verified snapshot of the selected installation,
-admission, root Interface, objects and open local Conduits. Pass an owned client
-and snapshot to `Session::from_client`, or use `Session::connect` with the matching
-credential and private socket. The session checks the installation, client and
-Interface against the pinned connection. Only
-[conduit-client](../../conduitd/README.md#client-api) handles the connection and proof.
-The snapshot selects a route. The controller decides the request and each disclosure.
+The [installed reader](src/installed.rs) checks the protected public selection
+in the app's private data directory. It binds the controller, Interface, client,
+absolute socket and executable digest to a distinct request-provider reference.
+It checks for changes before each request and at delivery. Only
+[conduit-client](../../conduitd/README.md#client-api) handles the socket, peer
+checks and fresh proofs. The controller decides each request and disclosure.
+
+The installed reader checks the root inventory with List and Inspect through
+the declared management route. Contract rows and templates supply no lifecycle
+bindings. The current controller's List projection omits revisions and owners.
+Until it supplies those facts, the reader withholds reads that depend on them,
+including Connected clients when management lacks a revision. A verified inbox,
+action details and filtered history remain independent. Loss of a grant or
+operation invalidates the session. The [snapshot](src/snapshot.rs) uses the same generated
+forms and typed reads as explicit requests. Each refresh samples at most 32
+action details, 32 object inspections and eight filtered export pages. The
+inbox includes all eligible IDs. Missing details can be requested explicitly.
+If the controller refuses a detail under PND-009, the reader drops that action.
+Its outcome remains unknown. Refresh checks eligibility again.
+A final gap-free page is required for complete history. No time range or
+lifetime total is inferred.
 
 1. Keep the `Window` returned by `Session::open` in Rust. Pass the actual invoking window's
    identity to each method. Opening a replacement supersedes the old generation.
@@ -73,7 +113,8 @@ its rule, status, type, title, permitted tier and reviewed detail. Unrecognized
 text stays local. [View](src/views.rs) projects specific fields. IDs, revisions, byte totals
 and attempt numbers stay strings. Only text rendering is appropriate for display data.
 
-Keep `needsChecking` separate from the inbox. `Check` uses a saved handle for a read-only
+Keep the window's `needsChecking` separate from the inbox and inspected invocation
+totals. `Check` uses a saved handle for a read-only
 lookup of the original invocation. It checks the returned authority and omits retained
 outputs. A session keeps the client's correlations in memory only, confined to
 their originating window generation. An uncertain send needs a lookup. An unread
@@ -182,13 +223,11 @@ cargo tree --locked --offline --edges normal
 
 Run the UI checks separately with Node 26.13.1 and npm 11.20.0. Keep npm
 settings, cache and browser data in isolated scratch. On a clean checkout,
-allow `npm ci` to fetch missing archives from the npm registry using
-[the lockfile](ui/package-lock.json). Include the development tools and
-the optional esbuild binary for this platform. Once that cache is populated,
-the same install can run with `--offline`. The checks themselves run offline.
+use a populated offline cache for [the lockfile](ui/package-lock.json), including
+the development tools and the optional esbuild binary for this platform.
 
 ```sh
-npm --prefix ui ci --include=dev --include=optional --ignore-scripts --no-audit --no-fund
+npm --prefix ui ci --offline --ignore-scripts --no-audit --no-fund
 npm --offline --prefix ui run typecheck
 npm --offline --prefix ui run contrast
 npm --offline --prefix ui test

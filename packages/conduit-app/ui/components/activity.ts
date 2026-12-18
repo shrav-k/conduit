@@ -6,12 +6,6 @@ import {tokens} from './tokens.ts'
 export function activity(ui:Elements) {
   const {el, button, identity, mark, status} = ui
 
-  function counts(waiting:number, checking:number, range:string) {
-    return el('div','counts',{},
-      el('h1','heading',{tabindex:'-1'},'Waiting on you ',el('span','waiting',{},String(waiting))),
-      el('div','check-count',{},status('Needs checking '+checking,'unknown'),el('small','',{},range)))
-  }
-
   function withheld(id:string, label:string, message:string, basis:string) {
     const description=id+'-why'
     return el('div','withheld',{'data-state':'withheld'},
@@ -20,11 +14,11 @@ export function activity(ui:Elements) {
         el('span','basis mono',{},basis)))
   }
 
-  function queue(item:Action, actor:Identity, shape:'card'|'row', select:(source:HTMLButtonElement)=>void) {
-    const pick=el('button','pick',{type:'button'},
-      el('span','item-kind label',{},'Eligible action · Interface'),
+  function queue(item:Action, actor:Identity, shape:'card'|'row', select:(source:HTMLButtonElement)=>void,reason='Eligible action · Interface') {
+    const pick=el('button','pick',{type:'button','data-stable':'action-'+item.id},
+      el('span','item-kind label',{},reason),
       el('span','item-title',{},item.id),el('span','deadline',{},'Inspect current status'))
-    pick.addEventListener('click',()=>select(pick))
+    ui.onClick(pick,()=>select(pick))
     return el('article','queue '+shape,{},el('div','item-body',{},mark('ember','small'),pick),
       el('div','item-bottom',{},identity(actor)))
   }
@@ -54,7 +48,7 @@ export function activity(ui:Elements) {
 
   function receipt(actor:Identity, message:string, invocation:string, open?:()=>void) {
     const view=button('View record')
-    if(open) view.addEventListener('click',open)
+    if(open) ui.onClick(view,open)
     const receipt=el('div','receipt',{role:'status','aria-live':'polite','aria-atomic':'true'},
       el('div','receipt-body',{},identity(actor),el('strong','',{},message),el('code','',{},invocation)),
       open ? view : undefined)
@@ -73,5 +67,5 @@ export function activity(ui:Elements) {
     const timer=setTimeout(expire,tokens.motion.receiptMinimum+1)
     return {node:receipt,expired:()=>expired,cancel:()=>clearTimeout(timer)}
   }
-  return {counts,withheld,queue,delay,facts,record,receipt}
+  return {withheld,queue,delay,facts,record,receipt}
 }

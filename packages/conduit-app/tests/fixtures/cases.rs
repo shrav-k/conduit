@@ -389,10 +389,9 @@ fn filtered_records() {
         s.prepare(&records, 9, Command::Inbox),
         Err(Local::Binding)
     ));
-    assert!(matches!(
-        s.prepare(&records, 9, Command::Records),
-        Ok((_, Query::Records(None)))
-    ));
+    let (ticket, Query::Records(None)) = s.prepare(&records, 9, Command::Records).unwrap() else {
+        panic!("the first page must start without a continuation")
+    };
     let mut p = Partition::new(WindowKind::Records, Handle::fresh().unwrap());
     let mut data = exchanges()[9]["result"].clone();
     let row = &mut data["records"][0];
@@ -400,8 +399,26 @@ fn filtered_records() {
     row["data"]["requestState"] = json!("PRIVATE");
     row["review"] = json!("PRIVATE");
     let page: Page = serde_json::from_value(data).unwrap();
-    let projected = serde_json::to_value(p.records(&page, Some(Handle::fresh().unwrap()))).unwrap();
-    assert_eq!(projected["data"]["records"][0]["requester"], "client");
+    let projected = success(
+        &s,
+        &records,
+        ticket,
+        Body::Records(client::Filtered::Fixture(page, true)),
+    );
+    let next: Handle = serde_json::from_value(projected["data"]["next"].clone()).unwrap();
+    assert!(matches!(
+        s.prepare(&records, 9, Command::Next(next.clone())),
+        Ok((_, Query::Records(Some(_))))
+    ));
+    assert!(matches!(
+        s.prepare(&records, 9, Command::Next(next)),
+        Err(Local::Stale)
+    ));
+    let first = &projected["data"]["records"][0];
+    assert_eq!(first["requester"], "client");
+    assert_eq!(first["effect"], "client-removed");
+    assert_eq!(first["subjects"], json!(["interface-0001", "target-a"]));
+    assert_eq!(first["attempt"], "1");
     for hidden in [
         "PRIVATE",
         "test-next-page",
@@ -1052,5 +1069,24 @@ fn decimal_controls_round_trip_before_preparation() {
                 .prepare("reports", &serde_json::to_vec(&args).unwrap())
                 .is_ok()
         );
+    }
+}
+
+#[test]
+fn filtered_record_effect_matches_the_declared_operation() {
+    let mut data = exchanges()[9]["result"].clone();
+    let effect = "Ends this admission and any separately authorized revocation together.";
+    let project = |data: &Value| {
+        let page: Page = serde_json::from_value(data.clone()).unwrap();
+        let mut partition = Partition::new(WindowKind::Records, Handle::fresh().unwrap());
+        serde_json::to_value(partition.records(&page, None)).unwrap()["data"]["records"][0].clone()
+    };
+    data["records"][0]["data"]["effect"] = json!(effect);
+    assert_eq!(project(&data)["effect"], effect);
+    data["records"][0]["data"]["operation"] = json!(Read::List.operation());
+    assert_ne!(project(&data)["effect"], effect);
+    for private in ["PRIVATE extension.", "private-extension", "<b>PRIVATE</b>"] {
+        data["records"][0]["data"]["effect"] = json!(private);
+        assert!(!project(&data).to_string().contains(private));
     }
 }

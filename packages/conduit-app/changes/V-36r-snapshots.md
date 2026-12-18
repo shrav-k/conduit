@@ -1,0 +1,3 @@
+- Added: Dashboard filters, scoped activity and Records inspectors, local command search and connected client status for the root reader (D-45, D-74).
+- Fixed: Refresh keeps authorized inbox entries and Fleet reading positions, uses current Machine observations and shows verified operation effects in Records (D-45, D-74).
+- Security: The installed reader checks the selected program and admission and replaces read handles on refresh (D-46, D-74).

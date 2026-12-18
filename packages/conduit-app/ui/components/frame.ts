@@ -4,38 +4,49 @@ import {groupIndex,regionAfter,type Region} from './keyboard.ts'
 
 export type Place = ObjectRow & {selection:string}
 export function frame(ui:Elements, actor:Identity, content:HTMLElement, options:{
-  client:string, waiting?:number, fleets?:Place[], selected?:Place, forms?:boolean,
+  client:string, waiting?:number, objects?:ObjectRow[], selected?:Place, forms?:boolean,
+  state?:(row:ObjectRow)=>string, clients?:()=>void, settings?:boolean, command?:()=>void,
   dashboard?:()=>void, reads?:()=>void, select?:(place:Place)=>void, refresh?:()=>void, records?:()=>void
 }) {
   const {el,button,mark,identity}=ui
-  const binding=el('button','binding',{type:'button','data-region':'identity','aria-expanded':'false'},
-    el('span','person',{'aria-hidden':'true'}),identity(actor))
-  const client=el('span','client mono',{},'Client · '+options.client)
-  binding.addEventListener('click',()=>{
-    if(client.parentNode) binding.removeChild(client)
-    else binding.appendChild(client)
-    binding.setAttribute('aria-expanded',String(!!client.parentNode))
-  })
+  const binding=el('div','binding',{tabindex:'0','data-region':'identity'},
+    identity(actor),el('span','client mono',{},'Client · '+options.client))
   const rail=el('nav','rail',{'aria-label':'Places','data-region':'places'})
   const tools=el('div','tools')
   if (options.dashboard) {
-    const dashboard=el('button','place',{type:'button','aria-current':!options.selected&&!options.forms?'page':undefined},
+    const dashboard=el('button','place',{type:'button','aria-current':!options.selected&&!options.forms&&!options.settings?'page':undefined},
       el('span','grid-icon',{'aria-hidden':'true'},'⊞'),el('span','place-label',{},'Dashboard'),
       options.waiting ? el('span','count total',{},String(options.waiting),el('span','sr-only',{},' waiting')) : undefined)
-    dashboard.addEventListener('click',options.dashboard)
+    ui.onClick(dashboard,options.dashboard)
     rail.appendChild(dashboard)
-    const group=el('div','rail-group',{},el('h2','label',{},'Fleets'))
-    for (const place of options.fleets ?? []) {
-      const pick=el('button','place',{type:'button','aria-current':options.selected?.id===place.id?'page':undefined},
-        mark('cobalt','small'),el('span','place-label',{},place.name))
-      pick.addEventListener('click',()=>options.select?.(place))
-      group.appendChild(pick)
+    const objects=options.objects?.filter(o=>!o.template)??[]
+    function item(row:ObjectRow,nested=false){
+      const text=options.state?.(row)??'Unknown'
+      const pick=el('button','place'+(nested?' child':''),{type:'button','aria-current':options.selected?.id===row.id?'page':undefined,
+        'aria-disabled':row.selection?undefined:'true'},
+        mark('cobalt','small'),el('span','place-label',{},row.name,el('small','row-state',{},text)))
+      if(row.selection) ui.onClick(pick,()=>options.select?.(row as Place))
+      return pick
     }
-    if (options.fleets?.length) rail.appendChild(group)
+    for(const kind of ['Fleet','Pool','Conduit','Machine','Interface']){
+      const entries=objects.filter(row=>row.kind===kind)
+      if(!entries.length)continue
+      const group=el('div','rail-group',{},el('h2','label',{},kind+'s'))
+      for(const row of entries) {
+        group.appendChild(item(row))
+        for(const child of objects.filter(o=>o.owner===row.id && (o.kind==='Agent'||o.kind==='Resource'))) group.appendChild(item(child,true))
+      }
+      rail.appendChild(group)
+    }
+    if(options.clients){
+      const clients=button('Settings · Connected clients','plain',{'aria-current':options.settings?'page':undefined})
+      ui.onClick(clients,options.clients)
+      rail.appendChild(clients)
+    }
     const segments=el('div','segments',{role:'group','aria-label':'View','data-region':'views'})
     for(const [name,active,go] of [['Interact',!options.forms,options.dashboard],['Read forms',!!options.forms,options.reads]] as const) {
       const tab=el('button','segment',{type:'button','aria-pressed':String(active)},name)
-      if(go) tab.addEventListener('click',go)
+      if(go) ui.onClick(tab,go)
       segments.appendChild(tab)
     }
     tools.appendChild(segments)
@@ -43,10 +54,10 @@ export function frame(ui:Elements, actor:Identity, content:HTMLElement, options:
     rail.appendChild(el('h2','label',{},options.refresh?'Dashboard':'Records'))
   }
   const actions=el('div','inline',{'data-region':'command'})
-  for(const [name,go] of [['Refresh',options.refresh],['Records',options.records]] as const) {
+  for(const [name,go] of [['Command',options.command],['Refresh',options.refresh],['Records',options.records]] as const) {
     if (!go) continue
     const action=button(name)
-    action.addEventListener('click',go)
+    ui.onClick(action,go)
     actions.appendChild(action)
   }
   tools.appendChild(actions)

@@ -24,3 +24,25 @@ export function recordsPage(records=[row],next=null,gaps=[]) {
   return {page:'records',generation:'records-generation',invocation:'read-id',
     report:observation('records',{records,next,gaps,complete:!next&&!gaps.length})}
 }
+
+export function live(){
+  const agent={...fleet,kind:'Agent',name:'work',owner:fleet.id,id:'worker',selection:'a',running:'True'}
+  const machine={...fleet,kind:'Machine',id:'machine',name:'work',selection:'m',available:false,reachable:'unknown'}
+  const outside={id:'outside',handle:'outside-ref'}
+  const page=dashboard([action,action,outside])
+  const list=reply('objects',{objects:[fleet,agent,machine],delays:objects.report.outcome.result.data.delays,
+    pending:[{id:action.id,kind:'request',subjects:[agent.id],state:'pending'}]})
+  const inspect=reply('inspection',{...inspected.report.outcome.result.data,unresolved:['unknown'],facts:[],relations:[]})
+  const report=reply('records',{records:[
+    {...row,invocation:'turn',subjects:[fleet.id],id:'1',outcome:'failed'},
+    {...row,invocation:'turn',id:'2',outcome:'failed'},
+    {...row,invocation:'unknown',id:'3'},
+    {...row,invocation:'child',serving:'turn',id:'4',outcome:'succeeded'}],gaps:[],complete:true,next:null})
+  const clients=reply('clients',[{name:'app',id:'reader',device:'device-p256',state:'active',last_use:null}])
+  page.snapshot={reports:[list,inspect,clients,report,{...detail,report:{...detail.report,outcome:{state:'succeeded',
+    result:{view:'detail',data:{...detail.report.outcome.result.data,id:'outside'}}}}}].map(r=>r.report),
+    reference:'filtered',inspected:true,instances:[
+      {id:'earlier',object:agent.id,state:'ended',cause:'lease-ended'},
+      {id:'later',object:agent.id,state:'running'},{id:'loss',object:agent.id,state:'lost'}]}
+  return page
+}

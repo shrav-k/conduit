@@ -55,6 +55,7 @@ pub(crate) struct Definition {
 
 pub(crate) struct Catalog {
     pub reads: BTreeMap<Read, Definition>,
+    pub effects: BTreeMap<String, String>,
     pub management: Vec<String>,
     pub tracker_digest: String,
 }
@@ -171,6 +172,13 @@ impl Catalog {
             .ok_or(Local::Schema)?;
         Ok(Self {
             reads,
+            effects: documents_by_id
+                .iter()
+                .filter(|(_, doc)| doc["kind"] == "Operation")
+                .filter_map(|(key, doc)| {
+                    Some((key.clone(), doc["spec"]["effect"].as_str()?.to_owned()))
+                })
+                .collect(),
             management: serde_json::from_value(template["spec"]["operations"].clone())
                 .map_err(|_| Local::Schema)?,
             tracker_digest: format!("sha256:{:x}", Sha256::digest(CONTRACTS)),

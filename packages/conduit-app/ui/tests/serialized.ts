@@ -47,6 +47,11 @@ export const samples = [
       "result": {
         "view": "inspection",
         "data": {
+          "facts": [],
+          "relations": [],
+          "inventory": false,
+          "unresolved": [],
+          "pending": [],
           "id": "9007199254740993",
           "revision": "r1",
           "state": null,

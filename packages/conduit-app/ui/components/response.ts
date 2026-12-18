@@ -22,6 +22,7 @@ export function response(ui:Elements, state:keyof typeof responses, text:string,
 }
 
 export function local(ui:Elements, reason:Local) {
+  if(reason.kind==='action-unavailable')return response(ui,'refused',reason.detail,reason.rule)
   if(reason.kind==='unread'||reason.kind==='replaced') return response(ui,reason.kind,reason.detail,reason.rule)
   const state = reason.kind === 'uncertain' ? 'uncertain' : reason.kind === 'local-unavailable' ? 'offline'
     : reason.rule === 'LIF-031' ? 'stale' : reason.rule === 'IFC-062' ? 'superseded' : 'withheld'

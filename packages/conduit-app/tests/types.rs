@@ -4,6 +4,10 @@ use std::collections::BTreeMap;
 use syn::{Attribute, Fields, GenericArgument, Item, LitStr, PathArguments, Type};
 
 const SOURCES: &[(&str, &[&str])] = &[
+    (
+        include_str!("../src/snapshot.rs"),
+        &["Snapshot", "Instance"],
+    ),
     (include_str!("../src/identity.rs"), &["Identity", "Handle"]),
     (include_str!("../src/catalog.rs"), &["Read"]),
     (
@@ -17,6 +21,8 @@ const SOURCES: &[(&str, &[&str])] = &[
             "Action",
             "ObjectRow",
             "Delay",
+            "Fact",
+            "Relation",
             "Issue",
             "ClientRow",
             "Record",
@@ -294,6 +300,11 @@ fn samples() -> String {
             revision: "r1".into(),
             state: None,
             delays: vec![],
+            pending: vec![],
+            facts: vec![],
+            relations: vec![],
+            inventory: false,
+            unresolved: Some(vec![]),
         }),
     ]
     .map(|outcome| Report {

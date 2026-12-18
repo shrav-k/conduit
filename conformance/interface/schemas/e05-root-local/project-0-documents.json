@@ -1,0 +1,112 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "path.v1"
+    },
+    "spec": {
+      "$defs": {
+        "part": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "$ref": "#/$defs/part"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "test.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "$defs": {
+          "own": {
+            "type": "string"
+          }
+        },
+        "properties": {
+          "a": {
+            "$ref": "#/$defs/own"
+          },
+          "b": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$defs": {
+          "own": {
+            "type": "string"
+          }
+        },
+        "properties": {
+          "a": {
+            "$ref": "#/$defs/own"
+          },
+          "b": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ]
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "use.v1"
+    },
+    "spec": {
+      "operations": [
+        "#test.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "subject.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64"
+        ]
+      },
+      "protocols": {
+        "mcp": {}
+      },
+      "schema": {
+        "type": "object"
+      },
+      "implementation": {
+        "#test.v1": "#server"
+      },
+      "offers": [
+        "#use.v1"
+      ]
+    }
+  }
+]

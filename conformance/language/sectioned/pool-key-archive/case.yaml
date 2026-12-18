@@ -8,10 +8,6 @@
     "SCT-017"
   ],
   "title": "An archive cannot declare a file Pool",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "pool.json": "pool.json",
     "sectioned-pool.tar.gz": "sectioned-pool.tar.gz"
@@ -28,30 +24,37 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-011",
               "level": "error",
-              "properties": {
-                "file": "sections.yaml",
-                "document": 1
-              },
+              "ruleId": "MAN-011",
               "locations": [
                 {
                   "logicalLocations": [
                     {
                       "fullyQualifiedName": "/pool"
                     }
-                  ]
+                  ],
+                  "physicalLocation": {
+                    "artifactLocation": {
+                      "uri": "sections.yaml"
+                    },
+                    "region": {
+                      "startColumn": 7,
+                      "startLine": 1
+                    }
+                  }
                 }
-              ]
+              ],
+              "properties": {
+                "file": "sections.yaml",
+                "document": 1
+              }
             }
           ]
         },
-        "stateUnchanged": true,
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "MAN-011",
-          "PKG-023"
+        "records": [],
+        "absent": [
+          "/reply/package"
         ]
       }
     }

@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-18, through #739).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-18, through #740).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -558,6 +558,8 @@ V-18e merged (#721).
 - V-35g merged (#739). The Codex usage guard requires confirmed included usage and room
   for the role in every window. A crossing holds until a known reset passes and fresh
   evidence confirms a later epoch.
+- V-03b merged (#740). All 242 retained cases use V-03's format. V-03b Mac parity
+  steps 1 and 2 still own the CLI diagnostic location for `sections-located-existing` (item 803).
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -695,7 +697,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-02b | The spec in its v0 format, a switch input ("YAML, reading view at switch", owner, 2026-12-13): the spec README, the ID rule, the reworded preservation test 9, `definitions.md`; a `title` on every promise; one area per file; the generated index and the Markdown reading view; the cross-reader test. Restore LIF-037's promise text, under a fresh ID if D-50's check refuses it (item 313). It lands at the switch on today's names ("V-02b at switch, V-02c after V-29", owner, 2026-12-16). Its scope, and whether it stays one order, are set at the promise audit with the owner, held by 12-22 (item 489) | Codex | L (1.5) [estimate] | V-08b, V-08t, V-08p, V-08f, V-08i, V-08a, V-07, V-06, V-04b, V-03t and the owner audit (items 118, 119, 252 and 489) | not started; brief ready (item 491) |
 | V-03a | The 450 core-tier cases retired after their harvest list; files that unit tests read, moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | merged (#677) |
 | V-03 | Run indexed conformance cases from checked scenes. Preserve cited verdicts and name unexpected or missing records in projection errors (items 514, 553 and 558) | Codex | L | V-03a | merged (#726) |
-| V-03b | The 242 language-tier cases on the new format. **May slip** | Codex | M | V-03, V-04 | conversion started on #730 in a spare slot and is frozen until the owner resumes the PC (see **PC paused** above). Yields to switch inputs (items 759 and 765) |
+| V-03b | The 242 language-tier cases on the new format. **May slip** | Codex | M | V-03, V-04 | merged (#740) |
 | V-03t | The register's names checks in `tools/set_names.py --check`: retired IDs since the tag, undefined citations in added lines, order names, the ratchet, rewrites under a kept ID; the rules that describe them | Codex | M (1.0) [estimate] | V-03a | merged (#678) |
 | V-04 | Spec, the language base: `machine:`, `protocols:`, `isolation`, "placed" and "runs", a Type "offers"; the casing rule (kinds PascalCase, keys camelCase, values lowercase with hyphens); the breaking-change rule binding from the switch | Claude | L (1.5) | V-02 | merged (#675) |
 | V-04b | Spec: what the purge's deletions of Pool entries, `remote` items and plan and apply's own rules leave behind, and the retired words V-04 does not reach (V-04's brief, Appendix C) | Claude | M | V-04 | merged (#682) |

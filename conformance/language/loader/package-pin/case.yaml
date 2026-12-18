@@ -7,10 +7,6 @@
     "MAN-010"
   ],
   "title": "Review 1-18: accept illustrative artifact hash and unpinned command; no execution claim",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "conduit.yaml": "../../../../spec/schemas/examples/valid/files-package/conduit.yaml"
   },

@@ -9,10 +9,6 @@
     "SCH-013"
   ],
   "title": "A JSON array holds framed and sectioned documents in one set",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

@@ -7,10 +7,6 @@
     "MAN-017"
   ],
   "title": "binding-optional-parent; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -26,26 +22,33 @@
         "file": "fixture"
       },
       "expect": {
+        "absent": [
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/contexts",
+          "/reply/references"
+        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-017"
+              "level": "error",
+              "ruleId": "MAN-017",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-017"
-        ],
-        "absent": [
-          "/reply/environment",
-          "/reply/digest",
-          "/reply/contexts"
-        ]
+        "records": []
       }
     }
   ]

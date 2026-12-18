@@ -7,10 +7,6 @@
     "NAM-008"
   ],
   "title": "unused-pin; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -27,22 +23,74 @@
       },
       "expect": {
         "reply": {
-          "accepted": true,
           "digest": "sha256:531696419af200d266fbd3ebd96b38c0ad52981063df3351f8b9e1f9978d2308",
-          "diagnostics": [
+          "source": "preinstalled-snapshot",
+          "references": [
             {
-              "ruleId": "NAM-008",
-              "level": "note"
+              "kind": "Type",
+              "name": "interface.v1",
+              "reference": "@core#interface.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Schema",
+              "name": "private.v1",
+              "reference": "#private.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "snapshot-0",
+              "target_scope": "snapshot-0"
             }
           ],
-          "source": "preinstalled-snapshot"
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/project",
+              "digest": "sha256:531696419af200d266fbd3ebd96b38c0ad52981063df3351f8b9e1f9978d2308",
+              "relative_programs": []
+            },
+            "snapshot-0": {
+              "address": "example.org/test/p",
+              "version": "1.0.0",
+              "digest": "sha256:905be174e98be657e8147a64942582bb271286d4736b698b6a85f854e6bb215c",
+              "source": "preinstalled-snapshot",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": [
+            {
+              "level": "note",
+              "ruleId": "NAM-008"
+            }
+          ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "NAM-008"
-        ]
+        "records": []
       }
     }
   ]

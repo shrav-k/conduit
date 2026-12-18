@@ -12,10 +12,6 @@
     "SUB-010"
   ],
   "title": "Archive installation: manifest-file-parent",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/manifest-file-parent.tar.gz"
@@ -32,22 +28,20 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "SUB-010"
             },
             {
+              "level": "error",
               "ruleId": "MAN-013"
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-022",
-          "PKG-023",
-          "MAN-013",
-          "SUB-010"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

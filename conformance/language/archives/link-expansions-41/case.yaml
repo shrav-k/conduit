@@ -11,10 +11,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: link-expansions-41",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/link-expansions-41.tar.gz"
@@ -31,17 +27,16 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "PKG-022"
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-022",
-          "PKG-023"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

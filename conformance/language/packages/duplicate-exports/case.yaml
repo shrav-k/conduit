@@ -8,10 +8,6 @@
     "SUB-005"
   ],
   "title": "Duplicate export names fail at the strict loader before context resolution",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "conduit.json": "../exact/snapshot-0/conduit.json",
     "conduit.yaml": "duplicate-conduit.json",

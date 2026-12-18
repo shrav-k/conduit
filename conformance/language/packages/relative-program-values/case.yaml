@@ -7,10 +7,6 @@
     "MAN-010"
   ],
   "title": "relative-program-values; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -26,26 +22,24 @@
         "file": "fixture"
       },
       "expect": {
+        "absent": [
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/contexts",
+          "/reply/references"
+        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "MAN-010"
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-010"
-        ],
-        "absent": [
-          "/reply/environment",
-          "/reply/digest",
-          "/reply/contexts"
-        ]
+        "records": []
       }
     }
   ]

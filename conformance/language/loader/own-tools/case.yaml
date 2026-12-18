@@ -8,10 +8,6 @@
     "SUB-005"
   ],
   "title": "Sign-in declarations have closed shapes and required hooks",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "sign-in.yaml": "sign-in.yaml",
     "missing-hook.yaml": "missing-hook.yaml"
@@ -49,9 +45,23 @@
                   {
                     "fullyQualifiedName": "/spec/requires"
                   }
-                ]
+                ],
+                "physicalLocation": {
+                  "artifactLocation": {
+                    "uri": "missing-hook.yaml"
+                  },
+                  "region": {
+                    "startColumn": 17,
+                    "startLine": 36
+                  }
+                }
               }
-            ]
+            ],
+            "level": "error",
+            "properties": {
+              "document": 1,
+              "file": "missing-hook.yaml"
+            }
           }
         ]
       }

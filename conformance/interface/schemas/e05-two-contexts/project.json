@@ -1,0 +1,70 @@
+{
+  "snapshots": [
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/e05/main",
+      "version": "1.0.0",
+      "digest": "sha256:805c91c71f8cc7306d64742437b1ee5daf92e66cc86ea5bb37cb78521461f68a",
+      "project": {
+        "files": {
+          "documents.json": "project-0-documents",
+          "conduit.json": "project-0-manifest"
+        }
+      }
+    },
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/e05/left",
+      "version": "1.0.0",
+      "digest": "sha256:5ad4d593ce63a5f5acf22ab662208fbbdfdcd6c8618a0bd43ae7452cce0c18e4",
+      "project": {
+        "files": {
+          "documents.json": "project-1-documents",
+          "conduit.json": "project-1-manifest"
+        }
+      }
+    },
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/e05/right",
+      "version": "1.0.0",
+      "digest": "sha256:253b6af0e81b698dc5dabb3a159570b498124a2d5a68f84c99466dbb9338e97d",
+      "project": {
+        "files": {
+          "documents.json": "project-2-documents",
+          "conduit.json": "project-2-manifest"
+        }
+      }
+    },
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/e05/common",
+      "version": "1.0.0",
+      "digest": "sha256:84626b3664612cb6f84a01d37e951694f06851d94d7c55b8fcf93e4217df09e4",
+      "project": {
+        "files": {
+          "documents.json": "project-3-documents",
+          "conduit.json": "project-3-manifest"
+        }
+      }
+    },
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/e05/common",
+      "version": "2.0.0",
+      "digest": "sha256:020bf53e9b33ec93422da2ca787c120688e560a5cc5d93eab6af9aabe016e72b",
+      "project": {
+        "files": {
+          "documents.json": "project-4-documents",
+          "conduit.json": "project-4-manifest"
+        }
+      }
+    }
+  ],
+  "project": {
+    "files": {
+      "documents.json": "project-documents",
+      "conduit.json": "project-manifest"
+    }
+  }
+}

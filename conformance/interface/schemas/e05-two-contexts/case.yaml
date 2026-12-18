@@ -11,44 +11,453 @@
     "SCH-015"
   ],
   "title": "e05-two-contexts; preinstalled snapshots, no installation or registration claimed",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
-    "fixture": "fixture.json"
+    "project-0-documents": "project-0-documents.json",
+    "project-0-manifest": "project-0-manifest.json",
+    "project-1-documents": "project-1-documents.json",
+    "project-1-manifest": "project-1-manifest.json",
+    "project-2-documents": "project-2-documents.json",
+    "project-2-manifest": "project-2-manifest.json",
+    "project-3-documents": "project-3-documents.json",
+    "project-3-manifest": "project-3-manifest.json",
+    "project-4-documents": "project-4-documents.json",
+    "project-4-manifest": "project-4-manifest.json",
+    "project-documents": "project-documents.json",
+    "project-manifest": "project-manifest.json",
+    "project": "project.json"
   },
   "steps": [
     {
       "input": {
-        "kind": "schema-case",
-        "file": "fixture"
+        "kind": "resolve-project",
+        "file": "project"
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
-          "tool": {
-            "inputSchema": {
-              "$defs": {
-                "example.org/e05/common@1.0.0#path.v1": {
-                  "$defs": {
-                    "part": {
-                      "type": "string"
+          "accepted": true,
+          "diagnostics": [],
+          "contexts": {
+            "snapshot-0": {
+              "address": "example.org/e05/main",
+              "version": "1.0.0",
+              "digest": "sha256:805c91c71f8cc7306d64742437b1ee5daf92e66cc86ea5bb37cb78521461f68a",
+              "source": "preinstalled-snapshot"
+            },
+            "snapshot-1": {
+              "address": "example.org/e05/left",
+              "version": "1.0.0",
+              "digest": "sha256:5ad4d593ce63a5f5acf22ab662208fbbdfdcd6c8618a0bd43ae7452cce0c18e4",
+              "source": "preinstalled-snapshot"
+            },
+            "snapshot-2": {
+              "address": "example.org/e05/right",
+              "version": "1.0.0",
+              "digest": "sha256:253b6af0e81b698dc5dabb3a159570b498124a2d5a68f84c99466dbb9338e97d",
+              "source": "preinstalled-snapshot"
+            },
+            "snapshot-3": {
+              "address": "example.org/e05/common",
+              "version": "1.0.0",
+              "digest": "sha256:84626b3664612cb6f84a01d37e951694f06851d94d7c55b8fcf93e4217df09e4",
+              "source": "preinstalled-snapshot"
+            },
+            "snapshot-4": {
+              "address": "example.org/e05/common",
+              "version": "2.0.0",
+              "digest": "sha256:020bf53e9b33ec93422da2ca787c120688e560a5cc5d93eab6af9aabe016e72b",
+              "source": "preinstalled-snapshot"
+            }
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "project",
+        "request": {
+          "sender": "$root",
+          "caller": "$root",
+          "conduit": "$managementRoute",
+          "target": "$management",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ],
+        "external_intents": [],
+        "reply": {
+          "accepted": true,
+          "diagnostics": [],
+          "objects": [
+            {
+              "name": "tools",
+              "kind": "Conduit"
+            },
+            {
+              "name": "subject",
+              "kind": "Resource"
+            },
+            {
+              "name": "use",
+              "kind": "Conduit"
+            },
+            {
+              "name": "target",
+              "kind": "Resource"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "access.open.v1",
+          "arguments": {
+            "conduit": "use"
+          }
+        }
+      },
+      "expect": {
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#open.v1",
+              "tool": "access.open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "opened",
+              "state": "ready",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          }
+        ],
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "list-tools",
+        "identity": {
+          "kind": "object",
+          "id": "$root"
+        }
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "reply": {
+          "cacheScope": "private",
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            }
+          },
+          "tools": [
+            {
+              "name": "access.close.v1"
+            },
+            {
+              "name": "access.lift.v1"
+            },
+            {
+              "name": "access.open.v1"
+            },
+            {
+              "name": "access.reconcile.v1"
+            },
+            {
+              "name": "core.answer.v1"
+            },
+            {
+              "name": "core.inspect.v1"
+            },
+            {
+              "name": "core.list.v1"
+            },
+            {
+              "name": "core.reconcile.v1"
+            },
+            {
+              "name": "core.register-replacement.v1"
+            },
+            {
+              "name": "core.register.v1"
+            },
+            {
+              "name": "core.retire.v1"
+            },
+            {
+              "name": "core.set-up.v1"
+            },
+            {
+              "name": "core.sign-in.v1"
+            },
+            {
+              "name": "local.inspect.v1"
+            },
+            {
+              "name": "local.list.v1"
+            },
+            {
+              "name": "management.admit-client.v1"
+            },
+            {
+              "name": "management.answer.v1"
+            },
+            {
+              "name": "management.declare-lost.v1"
+            },
+            {
+              "name": "management.inspect.v1"
+            },
+            {
+              "name": "management.install.v1"
+            },
+            {
+              "name": "management.list.v1"
+            },
+            {
+              "name": "management.purge.v1"
+            },
+            {
+              "name": "management.reconcile.v1"
+            },
+            {
+              "name": "management.register-replacement.v1"
+            },
+            {
+              "name": "management.register.v1"
+            },
+            {
+              "name": "management.remove-client.v1"
+            },
+            {
+              "name": "management.replace.v1"
+            },
+            {
+              "name": "management.retire.v1"
+            },
+            {
+              "name": "management.set-up.v1"
+            },
+            {
+              "name": "management.unregister.v1"
+            },
+            {
+              "name": "use.test.v1",
+              "inputSchema": {
+                "$defs": {
+                  "example.org/e05/common@1.0.0#path.v1": {
+                    "$defs": {
+                      "part": {
+                        "type": "string"
+                      }
                     }
-                  }
-                },
-                "example.org/e05/common@2.0.0#path.v1": {
-                  "$defs": {
-                    "part": {
-                      "type": "integer"
+                  },
+                  "example.org/e05/common@2.0.0#path.v1": {
+                    "$defs": {
+                      "part": {
+                        "type": "integer"
+                      }
                     }
                   }
                 }
               }
             }
-          }
+          ]
         },
-        "stateUnchanged": true
+        "schema_samples": [
+          {
+            "tool": "use.test.v1",
+            "operation": "example.org/e05/main#test.v1",
+            "inputSchema": [
+              {
+                "value": {
+                  "left": "x",
+                  "right": 4
+                },
+                "valid": true
+              },
+              {
+                "value": {
+                  "left": 4,
+                  "right": "x"
+                },
+                "valid": false
+              }
+            ],
+            "outputSchema": [
+              {
+                "value": {
+                  "left": "x",
+                  "right": 4
+                },
+                "valid": true
+              },
+              {
+                "value": {
+                  "left": 4,
+                  "right": "x"
+                },
+                "valid": false
+              }
+            ],
+            "copy_count": 4,
+            "scope": "snapshot-0"
+          }
+        ]
       }
     }
-  ]
+  ],
+  "from": "first-start"
 }

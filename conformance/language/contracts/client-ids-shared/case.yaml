@@ -1,877 +1,3700 @@
-id: contracts-client-ids-shared
-title: Client IDs shared across held package and submission addresses
-profile: first-build
-layers:
-- language
-- convention
-- interface
-promises:
-- ACC-056
-- LGN-001
-- LGN-012
-- OPS-005
-initial:
-  recipe: empty
-files: {}
-steps:
-- input:
-    kind: first-start
-    evidence:
-      time: '2026-11-22T12:00:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000001
-      - 00000000-0000-4000-8000-000000000002
-      - 00000000-0000-4000-8000-000000000003
-      - 00000000-0000-4000-8000-000000000004
-      - 00000000-0000-4000-8000-000000000005
-      - 00000000-0000-4000-8000-000000000006
-      - 00000000-0000-4000-8000-000000000007
-      - 00000000-0000-4000-8000-000000000008
-      - 00000000-0000-4000-8000-000000000009
-      - 00000000-0000-4000-8000-000000000010
-      - 00000000-0000-4000-8000-000000000011
-      - 00000000-0000-4000-8000-000000000012
-      - 00000000-0000-4000-8000-000000000013
-      - 00000000-0000-4000-8000-000000000014
-      - 00000000-0000-4000-8000-000000000015
-      - 00000000-0000-4000-8000-000000000016
-      - 00000000-0000-4000-8000-000000000017
-      - 00000000-0000-4000-8000-000000000018
-      - 00000000-0000-4000-8000-000000000019
-      - 00000000-0000-4000-8000-000000000020
-      - 00000000-0000-4000-8000-000000000021
-      - 00000000-0000-4000-8000-000000000022
-      - 00000000-0000-4000-8000-000000000023
-      - 00000000-0000-4000-8000-000000000024
-      - 00000000-0000-4000-8000-000000000025
-      - 00000000-0000-4000-8000-000000000026
-      - 00000000-0000-4000-8000-000000000027
-      - 00000000-0000-4000-8000-000000000028
-      - 00000000-0000-4000-8000-000000000029
-      - 00000000-0000-4000-8000-000000000030
-      revisions:
-      - initial-0
-      - initial-1
-      - initial-2
-      - initial-3
-      - initial-4
-      - initial-5
-      - initial-6
-      - initial-7
-      - initial-8
-      - initial-9
-      suffixes:
-      - abc01
-      - abc02
-      - abc03
-      - abc04
-    machine:
-      hostname: sample.example
-      state: reachable
-      labels:
-        kubernetes.io/hostname: sample.example
-        kubernetes.io/os: linux
-        kubernetes.io/arch: arm64
-    trustDomain: vectors-266.example
-  expect:
-    reply:
-      started: true
-    external_intents: []
-    required_promises:
-    - FST-001
-    state:
-      started: true
-    record_facts:
-    - type: object-change
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:01:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000100
-      - 00000000-0000-4000-8000-000000000101
-      - 00000000-0000-4000-8000-000000000102
-      - 00000000-0000-4000-8000-000000000103
-      - 00000000-0000-4000-8000-000000000104
-      - 00000000-0000-4000-8000-000000000105
-      - 00000000-0000-4000-8000-000000000106
-      - 00000000-0000-4000-8000-000000000107
-      - 00000000-0000-4000-8000-000000000108
-      - 00000000-0000-4000-8000-000000000109
-      - 00000000-0000-4000-8000-000000000110
-      - 00000000-0000-4000-8000-000000000111
-      - 00000000-0000-4000-8000-000000000112
-      - 00000000-0000-4000-8000-000000000113
-      - 00000000-0000-4000-8000-000000000114
-      - 00000000-0000-4000-8000-000000000115
-      - 00000000-0000-4000-8000-000000000116
-      - 00000000-0000-4000-8000-000000000117
-      - 00000000-0000-4000-8000-000000000118
-      - 00000000-0000-4000-8000-000000000119
-      - 00000000-0000-4000-8000-000000000120
-      - 00000000-0000-4000-8000-000000000121
-      - 00000000-0000-4000-8000-000000000122
-      - 00000000-0000-4000-8000-000000000123
-      - 00000000-0000-4000-8000-000000000124
-      - 00000000-0000-4000-8000-000000000125
-      - 00000000-0000-4000-8000-000000000126
-      - 00000000-0000-4000-8000-000000000127
-      revisions:
-      - registration-1-0
-      - registration-1-1
-      - registration-1-2
-      - registration-1-3
-      - registration-1-4
-      - registration-1-5
-      - registration-1-6
-      - registration-1-7
-      - registration-1-8
-      - registration-1-9
-      - registration-1-10
-      - registration-1-11
-      suffixes:
-      - a1000
-      - a1001
-      - a1002
-      - a1003
-      - a1004
-      - a1005
-      - a1006
-      - a1007
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.register.v1
-      arguments:
-        manifest:
-          apiVersion: github.com/shrav-k/conduit/v0
-          address: example.org/conformance/client-ids
-          implementations:
-            hooks:
-              implements:
-              - github.com/shrav-k/conduit/core#sign-in-hook.v1
-              - github.com/shrav-k/conduit/core#model-account-hook.v1
-              - github.com/shrav-k/conduit/core#sign-out-hook.v1
-              command:
-              - test-hooks
-        documents:
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Type
-          metadata:
-            name: signed.v1
-          spec:
-            family: Agent
-            machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-            requires:
-            - github.com/shrav-k/conduit/core#sign-in-hook.v1
-            - github.com/shrav-k/conduit/core#model-account-hook.v1
-            - github.com/shrav-k/conduit/core#sign-out-hook.v1
-            schema:
-              type: object
-              properties:
-                account:
-                  type:
-                  - string
-                  - 'null'
-              required:
-              - account
-            signIn:
-              modelAccount: /account
-              logins:
-              - name: login-1
-                return: device
-                authorization: https://example.org/device-1
-                clientId: placeholder-shared
-              - name: login-2
-                return: device
-                authorization: https://example.org/device-2
-                clientId: placeholder-one-address
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Agent
-          metadata:
-            name: held-agent
-          spec:
-            type: '#signed.v1'
-            config:
-              account: null
-            implementation:
-              github.com/shrav-k/conduit/core#sign-in-hook.v1: '#hooks'
-              github.com/shrav-k/conduit/core#model-account-hook.v1: '#hooks'
-              github.com/shrav-k/conduit/core#sign-out-hook.v1: '#hooks'
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Conduit
-          metadata:
-            name: install-link
-          spec:
-            protocol: mcp
-            operations:
-            - github.com/shrav-k/conduit/core#install.v1
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Interface
-          metadata:
-            name: guest-template
-          spec:
-            type: github.com/shrav-k/conduit/core#interface.v1
-            conduits:
-              install:
-                from: install-link
-                target:
-                  kind: Resource
-                  name: management
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Interface
-          metadata:
-            name: guest
-          from: guest-template
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/outcome: succeeded
-    external_intents: []
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:02:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000200
-      - 00000000-0000-4000-8000-000000000201
-      - 00000000-0000-4000-8000-000000000202
-      - 00000000-0000-4000-8000-000000000203
-      - 00000000-0000-4000-8000-000000000204
-      - 00000000-0000-4000-8000-000000000205
-      - 00000000-0000-4000-8000-000000000206
-      - 00000000-0000-4000-8000-000000000207
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.install.v1
-      arguments:
-        address: example.org/conformance/client-id-package
-        version: 0.1.0
-        digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-        fetch: file:///fixture/client-id-package.tar.gz
-    archive:
-      address: example.org/conformance/client-id-package
-      version: 0.1.0
-      digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-      name: client-id-package.tar.gz
-      completion:
-        status: complete
-        bytes: [31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 237, 148, 189, 110, 219, 48, 16, 128, 53, 247, 41, 10, 118,
-          181, 36, 170, 49, 28, 192, 91, 198, 236, 69, 151, 192, 195, 133, 188, 72, 140, 41, 82,
-          37, 41, 161, 105, 160, 119, 239, 81, 130, 157, 182, 67, 147, 37, 133, 129, 222, 183,
-          80, 34, 239, 159, 188, 83, 222, 233, 209, 164, 234, 49, 122, 87, 188, 19, 146, 216,
-          109, 183, 203, 74, 252, 185, 202, 102, 183, 59, 127, 47, 251, 141, 188, 106, 100, 241,
-          81, 22, 255, 128, 49, 38, 8, 228, 190, 248, 63, 121, 22, 48, 152, 175, 24, 162, 241,
-          78, 236, 69, 107, 82, 55, 222, 87, 202, 247, 117, 236, 2, 76, 229, 177, 86, 235, 11,
-          169, 39, 41, 54, 2, 180, 14, 24, 35, 73, 226, 119, 232, 7, 139, 149, 15, 109, 22, 121,
-          240, 161, 7, 167, 176, 86, 214, 160, 75, 165, 209, 229, 0, 234, 8, 45, 146, 214, 116,
-          182, 47, 171, 166, 146, 98, 46, 152, 11, 33, 61, 13, 248, 174, 205, 255, 122, 255, 55,
-          242, 122, 251, 123, 255, 203, 235, 221, 231, 43, 238, 255, 11, 236, 255, 163, 113,
-          154, 196, 190, 208, 171, 161, 191, 30, 19, 104, 72, 32, 246, 207, 194, 65, 143, 116,
-          18, 77, 235, 80, 87, 83, 35, 230, 141, 136, 3, 170, 124, 246, 0, 189, 177, 79, 116,
-          122, 211, 210, 108, 200, 138, 160, 58, 227, 178, 188, 243, 46, 91, 10, 248, 109, 52,
-          52, 89, 196, 254, 238, 111, 49, 40, 31, 240, 83, 118, 81, 26, 87, 118, 222, 31, 179,
-          163, 205, 171, 26, 189, 215, 104, 75, 80, 202, 143, 52, 154, 222, 174, 183, 120, 242,
-          227, 139, 202, 129, 114, 82, 29, 246, 75, 198, 185, 117, 40, 3, 127, 255, 136, 42, 39,
-          53, 4, 63, 96, 72, 38, 103, 65, 101, 93, 189, 189, 8, 222, 137, 152, 130, 113, 45, 73,
-          186, 209, 90, 113, 152, 231, 115, 222, 58, 31, 159, 52, 14, 185, 114, 228, 249, 214,
-          101, 229, 37, 246, 155, 147, 49, 81, 159, 164, 54, 194, 250, 214, 184, 92, 177, 115,
-          241, 151, 157, 178, 89, 234, 153, 198, 144, 47, 84, 227, 100, 84, 174, 48, 140, 169,
-          243, 193, 252, 128, 180, 222, 116, 151, 210, 16, 247, 117, 253, 235, 28, 95, 133, 23,
-          3, 235, 24, 191, 205, 151, 61, 88, 80, 216, 121, 171, 49, 148, 177, 131, 28, 237, 76,
-          193, 207, 31, 120, 122, 50, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12,
-          195, 48, 12, 195, 48, 12, 195, 48, 204, 101, 240, 19, 241, 92, 132, 24, 0, 40, 0, 0]
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/reason: conflict
-      structuredContent:
-        diagnostics:
-        - ruleId: LGN-012
-          level: error
-          message:
-            text: Client ID placeholder-shared is stated by Type example.org/conformance/client-id-package#signed.v1
-              in this package and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held
-              by a template or object, at another address; root may confirm the sharing by sending install.v1
-              for this package with confirmClientIds listing placeholder-shared.
-    external_intents: []
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:03:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000300
-      - 00000000-0000-4000-8000-000000000301
-      - 00000000-0000-4000-8000-000000000302
-      - 00000000-0000-4000-8000-000000000303
-      - 00000000-0000-4000-8000-000000000304
-      - 00000000-0000-4000-8000-000000000305
-      - 00000000-0000-4000-8000-000000000306
-      - 00000000-0000-4000-8000-000000000307
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.list.v1
-      arguments: {}
-  expect:
-    reply:
-      structuredContent:
-        packages: []
-    external_intents: []
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:04:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000400
-      - 00000000-0000-4000-8000-000000000401
-      - 00000000-0000-4000-8000-000000000402
-      - 00000000-0000-4000-8000-000000000403
-      - 00000000-0000-4000-8000-000000000404
-      - 00000000-0000-4000-8000-000000000405
-      - 00000000-0000-4000-8000-000000000406
-      - 00000000-0000-4000-8000-000000000407
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.install.v1
-      arguments:
-        address: example.org/conformance/client-id-package
-        version: 0.1.0
-        digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-        fetch: file:///fixture/client-id-package.tar.gz
-        confirmClientIds:
-        - placeholder-shared
-        - placeholder-unshared
-    archive:
-      address: example.org/conformance/client-id-package
-      version: 0.1.0
-      digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-      name: client-id-package.tar.gz
-      completion:
-        status: complete
-        bytes: [31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 237, 148, 189, 110, 219, 48, 16, 128, 53, 247, 41, 10, 118,
-          181, 36, 170, 49, 28, 192, 91, 198, 236, 69, 151, 192, 195, 133, 188, 72, 140, 41, 82,
-          37, 41, 161, 105, 160, 119, 239, 81, 130, 157, 182, 67, 147, 37, 133, 129, 222, 183,
-          80, 34, 239, 159, 188, 83, 222, 233, 209, 164, 234, 49, 122, 87, 188, 19, 146, 216,
-          109, 183, 203, 74, 252, 185, 202, 102, 183, 59, 127, 47, 251, 141, 188, 106, 100, 241,
-          81, 22, 255, 128, 49, 38, 8, 228, 190, 248, 63, 121, 22, 48, 152, 175, 24, 162, 241,
-          78, 236, 69, 107, 82, 55, 222, 87, 202, 247, 117, 236, 2, 76, 229, 177, 86, 235, 11,
-          169, 39, 41, 54, 2, 180, 14, 24, 35, 73, 226, 119, 232, 7, 139, 149, 15, 109, 22, 121,
-          240, 161, 7, 167, 176, 86, 214, 160, 75, 165, 209, 229, 0, 234, 8, 45, 146, 214, 116,
-          182, 47, 171, 166, 146, 98, 46, 152, 11, 33, 61, 13, 248, 174, 205, 255, 122, 255, 55,
-          242, 122, 251, 123, 255, 203, 235, 221, 231, 43, 238, 255, 11, 236, 255, 163, 113,
-          154, 196, 190, 208, 171, 161, 191, 30, 19, 104, 72, 32, 246, 207, 194, 65, 143, 116,
-          18, 77, 235, 80, 87, 83, 35, 230, 141, 136, 3, 170, 124, 246, 0, 189, 177, 79, 116,
-          122, 211, 210, 108, 200, 138, 160, 58, 227, 178, 188, 243, 46, 91, 10, 248, 109, 52,
-          52, 89, 196, 254, 238, 111, 49, 40, 31, 240, 83, 118, 81, 26, 87, 118, 222, 31, 179,
-          163, 205, 171, 26, 189, 215, 104, 75, 80, 202, 143, 52, 154, 222, 174, 183, 120, 242,
-          227, 139, 202, 129, 114, 82, 29, 246, 75, 198, 185, 117, 40, 3, 127, 255, 136, 42, 39,
-          53, 4, 63, 96, 72, 38, 103, 65, 101, 93, 189, 189, 8, 222, 137, 152, 130, 113, 45, 73,
-          186, 209, 90, 113, 152, 231, 115, 222, 58, 31, 159, 52, 14, 185, 114, 228, 249, 214,
-          101, 229, 37, 246, 155, 147, 49, 81, 159, 164, 54, 194, 250, 214, 184, 92, 177, 115,
-          241, 151, 157, 178, 89, 234, 153, 198, 144, 47, 84, 227, 100, 84, 174, 48, 140, 169,
-          243, 193, 252, 128, 180, 222, 116, 151, 210, 16, 247, 117, 253, 235, 28, 95, 133, 23,
-          3, 235, 24, 191, 205, 151, 61, 88, 80, 216, 121, 171, 49, 148, 177, 131, 28, 237, 76,
-          193, 207, 31, 120, 122, 50, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12,
-          195, 48, 12, 195, 48, 12, 195, 48, 204, 101, 240, 19, 241, 92, 132, 24, 0, 40, 0, 0]
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/reason: invalid
-      structuredContent:
-        diagnostics:
-        - ruleId: LGN-012
-          level: error
-          message:
-            text: confirmClientIds lists placeholder-unshared, which no Type of this package shares with a Type
-              at another address; list only shared client IDs.
-    external_intents: []
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:05:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000500
-      - 00000000-0000-4000-8000-000000000501
-      - 00000000-0000-4000-8000-000000000502
-      - 00000000-0000-4000-8000-000000000503
-      - 00000000-0000-4000-8000-000000000504
-      - 00000000-0000-4000-8000-000000000505
-      - 00000000-0000-4000-8000-000000000506
-      - 00000000-0000-4000-8000-000000000507
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.install.v1
-      arguments:
-        address: example.org/conformance/client-id-package
-        version: 0.1.0
-        digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-        fetch: file:///fixture/client-id-package.tar.gz
-        confirmClientIds:
-        - placeholder-shared
-    archive:
-      address: example.org/conformance/client-id-package
-      version: 0.1.0
-      digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-      name: client-id-package.tar.gz
-      completion:
-        status: complete
-        bytes: [31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 237, 148, 189, 110, 219, 48, 16, 128, 53, 247, 41, 10, 118,
-          181, 36, 170, 49, 28, 192, 91, 198, 236, 69, 151, 192, 195, 133, 188, 72, 140, 41, 82,
-          37, 41, 161, 105, 160, 119, 239, 81, 130, 157, 182, 67, 147, 37, 133, 129, 222, 183,
-          80, 34, 239, 159, 188, 83, 222, 233, 209, 164, 234, 49, 122, 87, 188, 19, 146, 216,
-          109, 183, 203, 74, 252, 185, 202, 102, 183, 59, 127, 47, 251, 141, 188, 106, 100, 241,
-          81, 22, 255, 128, 49, 38, 8, 228, 190, 248, 63, 121, 22, 48, 152, 175, 24, 162, 241,
-          78, 236, 69, 107, 82, 55, 222, 87, 202, 247, 117, 236, 2, 76, 229, 177, 86, 235, 11,
-          169, 39, 41, 54, 2, 180, 14, 24, 35, 73, 226, 119, 232, 7, 139, 149, 15, 109, 22, 121,
-          240, 161, 7, 167, 176, 86, 214, 160, 75, 165, 209, 229, 0, 234, 8, 45, 146, 214, 116,
-          182, 47, 171, 166, 146, 98, 46, 152, 11, 33, 61, 13, 248, 174, 205, 255, 122, 255, 55,
-          242, 122, 251, 123, 255, 203, 235, 221, 231, 43, 238, 255, 11, 236, 255, 163, 113,
-          154, 196, 190, 208, 171, 161, 191, 30, 19, 104, 72, 32, 246, 207, 194, 65, 143, 116,
-          18, 77, 235, 80, 87, 83, 35, 230, 141, 136, 3, 170, 124, 246, 0, 189, 177, 79, 116,
-          122, 211, 210, 108, 200, 138, 160, 58, 227, 178, 188, 243, 46, 91, 10, 248, 109, 52,
-          52, 89, 196, 254, 238, 111, 49, 40, 31, 240, 83, 118, 81, 26, 87, 118, 222, 31, 179,
-          163, 205, 171, 26, 189, 215, 104, 75, 80, 202, 143, 52, 154, 222, 174, 183, 120, 242,
-          227, 139, 202, 129, 114, 82, 29, 246, 75, 198, 185, 117, 40, 3, 127, 255, 136, 42, 39,
-          53, 4, 63, 96, 72, 38, 103, 65, 101, 93, 189, 189, 8, 222, 137, 152, 130, 113, 45, 73,
-          186, 209, 90, 113, 152, 231, 115, 222, 58, 31, 159, 52, 14, 185, 114, 228, 249, 214,
-          101, 229, 37, 246, 155, 147, 49, 81, 159, 164, 54, 194, 250, 214, 184, 92, 177, 115,
-          241, 151, 157, 178, 89, 234, 153, 198, 144, 47, 84, 227, 100, 84, 174, 48, 140, 169,
-          243, 193, 252, 128, 180, 222, 116, 151, 210, 16, 247, 117, 253, 235, 28, 95, 133, 23,
-          3, 235, 24, 191, 205, 151, 61, 88, 80, 216, 121, 171, 49, 148, 177, 131, 28, 237, 76,
-          193, 207, 31, 120, 122, 50, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12,
-          195, 48, 12, 195, 48, 12, 195, 48, 204, 101, 240, 19, 241, 92, 132, 24, 0, 40, 0, 0]
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/outcome: succeeded
-    external_intents: []
-    record_facts:
-    - type: access-decision
-      data:
-        operation: github.com/shrav-k/conduit/core#install.v1
-        inputs:
-          confirmClientIds:
-          - placeholder-shared
-    - type: invocation-dispatched
-      data:
-        operation: github.com/shrav-k/conduit/core#install.v1
-        inputs:
-          confirmClientIds:
-          - placeholder-shared
-    - type: object-change
-      data:
-        operation: github.com/shrav-k/conduit/core#install.v1
-        inputs:
-          confirmClientIds:
-          - placeholder-shared
-    - type: invocation-ended
-      data:
-        operation: github.com/shrav-k/conduit/core#install.v1
-        inputs:
-          confirmClientIds:
-          - placeholder-shared
-    - type: request-ended
-      data:
-        operation: github.com/shrav-k/conduit/core#install.v1
-        inputs:
-          confirmClientIds:
-          - placeholder-shared
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:06:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000600
-      - 00000000-0000-4000-8000-000000000601
-      - 00000000-0000-4000-8000-000000000602
-      - 00000000-0000-4000-8000-000000000603
-      - 00000000-0000-4000-8000-000000000604
-      - 00000000-0000-4000-8000-000000000605
-      - 00000000-0000-4000-8000-000000000606
-      - 00000000-0000-4000-8000-000000000607
-      - 00000000-0000-4000-8000-000000000608
-      - 00000000-0000-4000-8000-000000000609
-      - 00000000-0000-4000-8000-000000000610
-      - 00000000-0000-4000-8000-000000000611
-      - 00000000-0000-4000-8000-000000000612
-      - 00000000-0000-4000-8000-000000000613
-      - 00000000-0000-4000-8000-000000000614
-      - 00000000-0000-4000-8000-000000000615
-      - 00000000-0000-4000-8000-000000000616
-      - 00000000-0000-4000-8000-000000000617
-      - 00000000-0000-4000-8000-000000000618
-      - 00000000-0000-4000-8000-000000000619
-      - 00000000-0000-4000-8000-000000000620
-      - 00000000-0000-4000-8000-000000000621
-      - 00000000-0000-4000-8000-000000000622
-      - 00000000-0000-4000-8000-000000000623
-      - 00000000-0000-4000-8000-000000000624
-      - 00000000-0000-4000-8000-000000000625
-      - 00000000-0000-4000-8000-000000000626
-      - 00000000-0000-4000-8000-000000000627
-      revisions:
-      - registration-6-0
-      - registration-6-1
-      - registration-6-2
-      - registration-6-3
-      - registration-6-4
-      - registration-6-5
-      - registration-6-6
-      - registration-6-7
-      - registration-6-8
-      - registration-6-9
-      - registration-6-10
-      - registration-6-11
-      suffixes:
-      - a6000
-      - a6001
-      - a6002
-      - a6003
-      - a6004
-      - a6005
-      - a6006
-      - a6007
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.register.v1
-      arguments:
-        manifest:
-          apiVersion: github.com/shrav-k/conduit/v0
-          address: example.org/conformance/client-ids-other
-          implementations:
-            hooks:
-              implements:
-              - github.com/shrav-k/conduit/core#sign-in-hook.v1
-              - github.com/shrav-k/conduit/core#model-account-hook.v1
-              - github.com/shrav-k/conduit/core#sign-out-hook.v1
-              command:
-              - test-hooks
-        documents:
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Type
-          metadata:
-            name: signed.v1
-          spec:
-            family: Agent
-            machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-            requires:
-            - github.com/shrav-k/conduit/core#sign-in-hook.v1
-            - github.com/shrav-k/conduit/core#model-account-hook.v1
-            - github.com/shrav-k/conduit/core#sign-out-hook.v1
-            schema:
-              type: object
-              properties:
-                account:
-                  type:
-                  - string
-                  - 'null'
-              required:
-              - account
-            signIn:
-              modelAccount: /account
-              logins:
-              - name: login-1
-                return: device
-                authorization: https://example.org/device-1
-                clientId: placeholder-shared
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Agent
-          metadata:
-            name: rejected-agent
-          spec:
-            type: '#signed.v1'
-            config:
-              account: null
-            implementation:
-              github.com/shrav-k/conduit/core#sign-in-hook.v1: '#hooks'
-              github.com/shrav-k/conduit/core#model-account-hook.v1: '#hooks'
-              github.com/shrav-k/conduit/core#sign-out-hook.v1: '#hooks'
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/reason: conflict
-      structuredContent:
-        diagnostics:
-        - ruleId: LGN-012
-          level: error
-          message:
-            text: 'Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1
-              in this project and by Type example.org/conformance/client-id-package#signed.v1 in installed package
-              example.org/conformance/client-id-package 0.1.0, at another address; a submission accepts no confirmation:
-              give the Type another client ID, or have root install the project as a package with confirmClientIds
-              listing placeholder-shared.'
-        - ruleId: LGN-012
-          level: error
-          message:
-            text: 'Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1
-              in this project and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held
-              by a template or object, at another address; a submission accepts no confirmation: give the Type
-              another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared.'
-    external_intents: []
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:07:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000700
-      - 00000000-0000-4000-8000-000000000701
-      - 00000000-0000-4000-8000-000000000702
-      - 00000000-0000-4000-8000-000000000703
-      - 00000000-0000-4000-8000-000000000704
-      - 00000000-0000-4000-8000-000000000705
-      - 00000000-0000-4000-8000-000000000706
-      - 00000000-0000-4000-8000-000000000707
-      - 00000000-0000-4000-8000-000000000708
-      - 00000000-0000-4000-8000-000000000709
-      - 00000000-0000-4000-8000-000000000710
-      - 00000000-0000-4000-8000-000000000711
-      - 00000000-0000-4000-8000-000000000712
-      - 00000000-0000-4000-8000-000000000713
-      - 00000000-0000-4000-8000-000000000714
-      - 00000000-0000-4000-8000-000000000715
-      - 00000000-0000-4000-8000-000000000716
-      - 00000000-0000-4000-8000-000000000717
-      - 00000000-0000-4000-8000-000000000718
-      - 00000000-0000-4000-8000-000000000719
-      - 00000000-0000-4000-8000-000000000720
-      - 00000000-0000-4000-8000-000000000721
-      - 00000000-0000-4000-8000-000000000722
-      - 00000000-0000-4000-8000-000000000723
-      - 00000000-0000-4000-8000-000000000724
-      - 00000000-0000-4000-8000-000000000725
-      - 00000000-0000-4000-8000-000000000726
-      - 00000000-0000-4000-8000-000000000727
-      revisions:
-      - registration-7-0
-      - registration-7-1
-      - registration-7-2
-      - registration-7-3
-      - registration-7-4
-      - registration-7-5
-      - registration-7-6
-      - registration-7-7
-      - registration-7-8
-      - registration-7-9
-      - registration-7-10
-      - registration-7-11
-      suffixes:
-      - a7000
-      - a7001
-      - a7002
-      - a7003
-      - a7004
-      - a7005
-      - a7006
-      - a7007
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.register.v1
-      arguments:
-        manifest:
-          apiVersion: github.com/shrav-k/conduit/v0
-          address: example.org/conformance/client-ids
-          implementations:
-            hooks:
-              implements:
-              - github.com/shrav-k/conduit/core#sign-in-hook.v1
-              - github.com/shrav-k/conduit/core#model-account-hook.v1
-              - github.com/shrav-k/conduit/core#sign-out-hook.v1
-              command:
-              - test-hooks
-        documents:
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Type
-          metadata:
-            name: signed.v1
-          spec:
-            family: Agent
-            machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-            requires:
-            - github.com/shrav-k/conduit/core#sign-in-hook.v1
-            - github.com/shrav-k/conduit/core#model-account-hook.v1
-            - github.com/shrav-k/conduit/core#sign-out-hook.v1
-            schema:
-              type: object
-              properties:
-                account:
-                  type:
-                  - string
-                  - 'null'
-              required:
-              - account
-            signIn:
-              modelAccount: /account
-              logins:
-              - name: login-1
-                return: device
-                authorization: https://example.org/device-1
-                clientId: placeholder-one-address
-        - apiVersion: github.com/shrav-k/conduit/v0
-          kind: Agent
-          metadata:
-            name: same-address-agent
-          spec:
-            type: '#signed.v1'
-            config:
-              account: null
-            implementation:
-              github.com/shrav-k/conduit/core#sign-in-hook.v1: '#hooks'
-              github.com/shrav-k/conduit/core#model-account-hook.v1: '#hooks'
-              github.com/shrav-k/conduit/core#sign-out-hook.v1: '#hooks'
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/outcome: succeeded
-    external_intents: []
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:08:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000800
-      - 00000000-0000-4000-8000-000000000801
-      - 00000000-0000-4000-8000-000000000802
-      - 00000000-0000-4000-8000-000000000803
-      - 00000000-0000-4000-8000-000000000804
-      - 00000000-0000-4000-8000-000000000805
-      - 00000000-0000-4000-8000-000000000806
-      - 00000000-0000-4000-8000-000000000807
-      - 00000000-0000-4000-8000-000000000808
-      - 00000000-0000-4000-8000-000000000809
-      - 00000000-0000-4000-8000-000000000810
-      - 00000000-0000-4000-8000-000000000811
-      - 00000000-0000-4000-8000-000000000812
-      - 00000000-0000-4000-8000-000000000813
-      - 00000000-0000-4000-8000-000000000814
-      - 00000000-0000-4000-8000-000000000815
-      - 00000000-0000-4000-8000-000000000816
-      - 00000000-0000-4000-8000-000000000817
-      - 00000000-0000-4000-8000-000000000818
-      - 00000000-0000-4000-8000-000000000819
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.set-up.v1
-      arguments:
-        object:
-          kind: Interface
-          name: guest
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/outcome: succeeded
-    external_intents: []
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:09:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000000900
-      - 00000000-0000-4000-8000-000000000901
-      - 00000000-0000-4000-8000-000000000902
-      - 00000000-0000-4000-8000-000000000903
-      - 00000000-0000-4000-8000-000000000904
-      - 00000000-0000-4000-8000-000000000905
-      - 00000000-0000-4000-8000-000000000906
-      - 00000000-0000-4000-8000-000000000907
-    request:
-      identity:
-        kind: object
-        id: 00000000-0000-4000-8000-000000000005
-      tool: management.inspect.v1
-      arguments:
-        object:
-          kind: Interface
-          name: guest
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/outcome: succeeded
-    external_intents: []
-  capture:
-    guest: /reply/structuredContent/id
-- input:
-    kind: invoke
-    evidence:
-      time: '2026-11-22T12:10:00Z'
-      ids:
-      - 00000000-0000-4000-8000-000000001000
-      - 00000000-0000-4000-8000-000000001001
-      - 00000000-0000-4000-8000-000000001002
-      - 00000000-0000-4000-8000-000000001003
-      - 00000000-0000-4000-8000-000000001004
-      - 00000000-0000-4000-8000-000000001005
-      - 00000000-0000-4000-8000-000000001006
-      - 00000000-0000-4000-8000-000000001007
-    request:
-      identity:
-        kind: object
-        id: $guest
-      tool: install.install.v1
-      arguments:
-        address: example.org/conformance/client-id-package
-        version: 0.1.0
-        digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-        fetch: file:///fixture/client-id-package.tar.gz
-        confirmClientIds: []
-    archive:
-      address: example.org/conformance/client-id-package
-      version: 0.1.0
-      digest: sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b
-      name: client-id-package.tar.gz
-      completion:
-        status: complete
-        bytes: [31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 237, 148, 189, 110, 219, 48, 16, 128, 53, 247, 41, 10, 118,
-          181, 36, 170, 49, 28, 192, 91, 198, 236, 69, 151, 192, 195, 133, 188, 72, 140, 41, 82,
-          37, 41, 161, 105, 160, 119, 239, 81, 130, 157, 182, 67, 147, 37, 133, 129, 222, 183,
-          80, 34, 239, 159, 188, 83, 222, 233, 209, 164, 234, 49, 122, 87, 188, 19, 146, 216,
-          109, 183, 203, 74, 252, 185, 202, 102, 183, 59, 127, 47, 251, 141, 188, 106, 100, 241,
-          81, 22, 255, 128, 49, 38, 8, 228, 190, 248, 63, 121, 22, 48, 152, 175, 24, 162, 241,
-          78, 236, 69, 107, 82, 55, 222, 87, 202, 247, 117, 236, 2, 76, 229, 177, 86, 235, 11,
-          169, 39, 41, 54, 2, 180, 14, 24, 35, 73, 226, 119, 232, 7, 139, 149, 15, 109, 22, 121,
-          240, 161, 7, 167, 176, 86, 214, 160, 75, 165, 209, 229, 0, 234, 8, 45, 146, 214, 116,
-          182, 47, 171, 166, 146, 98, 46, 152, 11, 33, 61, 13, 248, 174, 205, 255, 122, 255, 55,
-          242, 122, 251, 123, 255, 203, 235, 221, 231, 43, 238, 255, 11, 236, 255, 163, 113,
-          154, 196, 190, 208, 171, 161, 191, 30, 19, 104, 72, 32, 246, 207, 194, 65, 143, 116,
-          18, 77, 235, 80, 87, 83, 35, 230, 141, 136, 3, 170, 124, 246, 0, 189, 177, 79, 116,
-          122, 211, 210, 108, 200, 138, 160, 58, 227, 178, 188, 243, 46, 91, 10, 248, 109, 52,
-          52, 89, 196, 254, 238, 111, 49, 40, 31, 240, 83, 118, 81, 26, 87, 118, 222, 31, 179,
-          163, 205, 171, 26, 189, 215, 104, 75, 80, 202, 143, 52, 154, 222, 174, 183, 120, 242,
-          227, 139, 202, 129, 114, 82, 29, 246, 75, 198, 185, 117, 40, 3, 127, 255, 136, 42, 39,
-          53, 4, 63, 96, 72, 38, 103, 65, 101, 93, 189, 189, 8, 222, 137, 152, 130, 113, 45, 73,
-          186, 209, 90, 113, 152, 231, 115, 222, 58, 31, 159, 52, 14, 185, 114, 228, 249, 214,
-          101, 229, 37, 246, 155, 147, 49, 81, 159, 164, 54, 194, 250, 214, 184, 92, 177, 115,
-          241, 151, 157, 178, 89, 234, 153, 198, 144, 47, 84, 227, 100, 84, 174, 48, 140, 169,
-          243, 193, 252, 128, 180, 222, 116, 151, 210, 16, 247, 117, 253, 235, 28, 95, 133, 23,
-          3, 235, 24, 191, 205, 151, 61, 88, 80, 216, 121, 171, 49, 148, 177, 131, 28, 237, 76,
-          193, 207, 31, 120, 122, 50, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12, 195, 48, 12,
-          195, 48, 12, 195, 48, 12, 195, 48, 204, 101, 240, 19, 241, 92, 132, 24, 0, 40, 0, 0]
-  expect:
-    reply:
-      _meta:
-        io.github.shrav-k.conduit/reason: refused
-      structuredContent:
-        diagnostics:
-        - ruleId: LGN-012
-          level: error
-          properties:
-            refusal:
-              tier: 1
-              cause: Only root may confirm a shared client ID in install.v1's confirmClientIds.
-    absent: [/reply/_meta/io.github.shrav-k.conduit~1outcome]
-    record_facts: [{type: request-ended, data: {reason: refused, ruleId: LGN-012, refusalTier: 1}}]
-    external_intents: []
+{
+  "id": "contracts-client-ids-shared",
+  "title": "Client IDs shared across held package and submission addresses",
+  "layers": [
+    "language",
+    "convention",
+    "interface"
+  ],
+  "promises": [
+    "ACC-056",
+    "LGN-001",
+    "LGN-012",
+    "OPS-005"
+  ],
+  "files": {},
+  "steps": [
+    {
+      "input": {
+        "kind": "first-start",
+        "evidence": {
+          "time": "2026-11-22T12:00:00Z",
+          "suffixes": [
+            "abc01",
+            "abc02",
+            "abc03",
+            "abc04"
+          ]
+        },
+        "machine": {
+          "hostname": "sample.example",
+          "state": "reachable",
+          "labels": {
+            "kubernetes.io/hostname": "sample.example",
+            "kubernetes.io/os": "linux",
+            "kubernetes.io/arch": "arm64"
+          }
+        },
+        "trustDomain": "vectors-266.example"
+      },
+      "expect": {
+        "reply": {
+          "started": true
+        },
+        "records": [
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready",
+              "check": "first-start"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "cause": "default"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready",
+              "cause": "default"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          }
+        ],
+        "external_intents": []
+      },
+      "capture": {
+        "local": "/records/2/data/target",
+        "management": "/records/4/data/target",
+        "root": "/records/8/data/target",
+        "managementRoute": "/records/10/data/target"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:01:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "manifest": {
+              "apiVersion": "@apiVersion",
+              "address": "example.org/conformance/client-ids",
+              "implementations": {
+                "hooks": {
+                  "implements": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "command": [
+                    "test-hooks"
+                  ]
+                }
+              }
+            },
+            "documents": [
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Type",
+                "metadata": {
+                  "name": "signed.v1"
+                },
+                "spec": {
+                  "family": "Agent",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ],
+                    "platforms": [
+                      "darwin/arm64",
+                      "linux/amd64",
+                      "linux/arm64"
+                    ]
+                  },
+                  "requires": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "account": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "account"
+                    ]
+                  },
+                  "signIn": {
+                    "modelAccount": "/account",
+                    "logins": [
+                      {
+                        "name": "login-1",
+                        "return": "device",
+                        "authorization": "https://example.org/device-1",
+                        "clientId": "placeholder-shared"
+                      },
+                      {
+                        "name": "login-2",
+                        "return": "device",
+                        "authorization": "https://example.org/device-2",
+                        "clientId": "placeholder-one-address"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Agent",
+                "metadata": {
+                  "name": "held-agent"
+                },
+                "spec": {
+                  "type": "#signed.v1",
+                  "config": {
+                    "account": null
+                  },
+                  "implementation": {
+                    "@core#sign-in-hook.v1": "#hooks",
+                    "@core#model-account-hook.v1": "#hooks",
+                    "@core#sign-out-hook.v1": "#hooks"
+                  }
+                }
+              },
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Conduit",
+                "metadata": {
+                  "name": "install-link"
+                },
+                "spec": {
+                  "protocol": "mcp",
+                  "operations": [
+                    "@core#install.v1"
+                  ]
+                }
+              },
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Interface",
+                "metadata": {
+                  "name": "guest-template"
+                },
+                "spec": {
+                  "type": "@core#interface.v1",
+                  "conduits": {
+                    "install": {
+                      "from": "install-link",
+                      "target": {
+                        "kind": "Resource",
+                        "name": "management"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Interface",
+                "metadata": {
+                  "name": "guest"
+                },
+                "from": "guest-template"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "diagnostics": []
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "tool": "management.register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:02:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.install.v1",
+          "arguments": {
+            "address": "example.org/conformance/client-id-package",
+            "version": "0.1.0",
+            "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+            "fetch": "file:///fixture/client-id-package.tar.gz"
+          }
+        },
+        "archive": {
+          "address": "example.org/conformance/client-id-package",
+          "version": "0.1.0",
+          "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+          "name": "client-id-package.tar.gz",
+          "completion": {
+            "status": "complete",
+            "bytes": [
+              31,
+              139,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              255,
+              237,
+              148,
+              189,
+              110,
+              219,
+              48,
+              16,
+              128,
+              53,
+              247,
+              41,
+              10,
+              118,
+              181,
+              36,
+              170,
+              49,
+              28,
+              192,
+              91,
+              198,
+              236,
+              69,
+              151,
+              192,
+              195,
+              133,
+              188,
+              72,
+              140,
+              41,
+              82,
+              37,
+              41,
+              161,
+              105,
+              160,
+              119,
+              239,
+              81,
+              130,
+              157,
+              182,
+              67,
+              147,
+              37,
+              133,
+              129,
+              222,
+              183,
+              80,
+              34,
+              239,
+              159,
+              188,
+              83,
+              222,
+              233,
+              209,
+              164,
+              234,
+              49,
+              122,
+              87,
+              188,
+              19,
+              146,
+              216,
+              109,
+              183,
+              203,
+              74,
+              252,
+              185,
+              202,
+              102,
+              183,
+              59,
+              127,
+              47,
+              251,
+              141,
+              188,
+              106,
+              100,
+              241,
+              81,
+              22,
+              255,
+              128,
+              49,
+              38,
+              8,
+              228,
+              190,
+              248,
+              63,
+              121,
+              22,
+              48,
+              152,
+              175,
+              24,
+              162,
+              241,
+              78,
+              236,
+              69,
+              107,
+              82,
+              55,
+              222,
+              87,
+              202,
+              247,
+              117,
+              236,
+              2,
+              76,
+              229,
+              177,
+              86,
+              235,
+              11,
+              169,
+              39,
+              41,
+              54,
+              2,
+              180,
+              14,
+              24,
+              35,
+              73,
+              226,
+              119,
+              232,
+              7,
+              139,
+              149,
+              15,
+              109,
+              22,
+              121,
+              240,
+              161,
+              7,
+              167,
+              176,
+              86,
+              214,
+              160,
+              75,
+              165,
+              209,
+              229,
+              0,
+              234,
+              8,
+              45,
+              146,
+              214,
+              116,
+              182,
+              47,
+              171,
+              166,
+              146,
+              98,
+              46,
+              152,
+              11,
+              33,
+              61,
+              13,
+              248,
+              174,
+              205,
+              255,
+              122,
+              255,
+              55,
+              242,
+              122,
+              251,
+              123,
+              255,
+              203,
+              235,
+              221,
+              231,
+              43,
+              238,
+              255,
+              11,
+              236,
+              255,
+              163,
+              113,
+              154,
+              196,
+              190,
+              208,
+              171,
+              161,
+              191,
+              30,
+              19,
+              104,
+              72,
+              32,
+              246,
+              207,
+              194,
+              65,
+              143,
+              116,
+              18,
+              77,
+              235,
+              80,
+              87,
+              83,
+              35,
+              230,
+              141,
+              136,
+              3,
+              170,
+              124,
+              246,
+              0,
+              189,
+              177,
+              79,
+              116,
+              122,
+              211,
+              210,
+              108,
+              200,
+              138,
+              160,
+              58,
+              227,
+              178,
+              188,
+              243,
+              46,
+              91,
+              10,
+              248,
+              109,
+              52,
+              52,
+              89,
+              196,
+              254,
+              238,
+              111,
+              49,
+              40,
+              31,
+              240,
+              83,
+              118,
+              81,
+              26,
+              87,
+              118,
+              222,
+              31,
+              179,
+              163,
+              205,
+              171,
+              26,
+              189,
+              215,
+              104,
+              75,
+              80,
+              202,
+              143,
+              52,
+              154,
+              222,
+              174,
+              183,
+              120,
+              242,
+              227,
+              139,
+              202,
+              129,
+              114,
+              82,
+              29,
+              246,
+              75,
+              198,
+              185,
+              117,
+              40,
+              3,
+              127,
+              255,
+              136,
+              42,
+              39,
+              53,
+              4,
+              63,
+              96,
+              72,
+              38,
+              103,
+              65,
+              101,
+              93,
+              189,
+              189,
+              8,
+              222,
+              137,
+              152,
+              130,
+              113,
+              45,
+              73,
+              186,
+              209,
+              90,
+              113,
+              152,
+              231,
+              115,
+              222,
+              58,
+              31,
+              159,
+              52,
+              14,
+              185,
+              114,
+              228,
+              249,
+              214,
+              101,
+              229,
+              37,
+              246,
+              155,
+              147,
+              49,
+              81,
+              159,
+              164,
+              54,
+              194,
+              250,
+              214,
+              184,
+              92,
+              177,
+              115,
+              241,
+              151,
+              157,
+              178,
+              89,
+              234,
+              153,
+              198,
+              144,
+              47,
+              84,
+              227,
+              100,
+              84,
+              174,
+              48,
+              140,
+              169,
+              243,
+              193,
+              252,
+              128,
+              180,
+              222,
+              116,
+              151,
+              210,
+              16,
+              247,
+              117,
+              253,
+              235,
+              28,
+              95,
+              133,
+              23,
+              3,
+              235,
+              24,
+              191,
+              205,
+              151,
+              61,
+              88,
+              80,
+              216,
+              121,
+              171,
+              49,
+              148,
+              177,
+              131,
+              28,
+              237,
+              76,
+              193,
+              207,
+              31,
+              120,
+              122,
+              50,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              204,
+              101,
+              240,
+              19,
+              241,
+              92,
+              132,
+              24,
+              0,
+              40,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "conflict"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "LGN-012",
+                "message": {
+                  "text": "Client ID placeholder-shared is stated by Type example.org/conformance/client-id-package#signed.v1 in this package and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held by a template or object, at another address; root may confirm the sharing by sending install.v1 for this package with confirmClientIds listing placeholder-shared."
+                }
+              }
+            ]
+          },
+          "content": [
+            {
+              "text": "conflict: Client ID placeholder-shared is stated by Type example.org/conformance/client-id-package#signed.v1 in this package and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held by a template or object, at another address; root may confirm the sharing by sending install.v1 for this package with confirmClientIds listing placeholder-shared.",
+              "type": "text"
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#install.v1",
+              "tool": "management.install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "conflict",
+              "ruleId": "LGN-012",
+              "operation": "@core#install.v1",
+              "tool": "management.install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:03:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.list.v1",
+          "arguments": {}
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "packages": []
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#list.v1",
+              "tool": "management.list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#list.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:04:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.install.v1",
+          "arguments": {
+            "address": "example.org/conformance/client-id-package",
+            "version": "0.1.0",
+            "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+            "fetch": "file:///fixture/client-id-package.tar.gz",
+            "confirmClientIds": [
+              "placeholder-shared",
+              "placeholder-unshared"
+            ]
+          }
+        },
+        "archive": {
+          "address": "example.org/conformance/client-id-package",
+          "version": "0.1.0",
+          "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+          "name": "client-id-package.tar.gz",
+          "completion": {
+            "status": "complete",
+            "bytes": [
+              31,
+              139,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              255,
+              237,
+              148,
+              189,
+              110,
+              219,
+              48,
+              16,
+              128,
+              53,
+              247,
+              41,
+              10,
+              118,
+              181,
+              36,
+              170,
+              49,
+              28,
+              192,
+              91,
+              198,
+              236,
+              69,
+              151,
+              192,
+              195,
+              133,
+              188,
+              72,
+              140,
+              41,
+              82,
+              37,
+              41,
+              161,
+              105,
+              160,
+              119,
+              239,
+              81,
+              130,
+              157,
+              182,
+              67,
+              147,
+              37,
+              133,
+              129,
+              222,
+              183,
+              80,
+              34,
+              239,
+              159,
+              188,
+              83,
+              222,
+              233,
+              209,
+              164,
+              234,
+              49,
+              122,
+              87,
+              188,
+              19,
+              146,
+              216,
+              109,
+              183,
+              203,
+              74,
+              252,
+              185,
+              202,
+              102,
+              183,
+              59,
+              127,
+              47,
+              251,
+              141,
+              188,
+              106,
+              100,
+              241,
+              81,
+              22,
+              255,
+              128,
+              49,
+              38,
+              8,
+              228,
+              190,
+              248,
+              63,
+              121,
+              22,
+              48,
+              152,
+              175,
+              24,
+              162,
+              241,
+              78,
+              236,
+              69,
+              107,
+              82,
+              55,
+              222,
+              87,
+              202,
+              247,
+              117,
+              236,
+              2,
+              76,
+              229,
+              177,
+              86,
+              235,
+              11,
+              169,
+              39,
+              41,
+              54,
+              2,
+              180,
+              14,
+              24,
+              35,
+              73,
+              226,
+              119,
+              232,
+              7,
+              139,
+              149,
+              15,
+              109,
+              22,
+              121,
+              240,
+              161,
+              7,
+              167,
+              176,
+              86,
+              214,
+              160,
+              75,
+              165,
+              209,
+              229,
+              0,
+              234,
+              8,
+              45,
+              146,
+              214,
+              116,
+              182,
+              47,
+              171,
+              166,
+              146,
+              98,
+              46,
+              152,
+              11,
+              33,
+              61,
+              13,
+              248,
+              174,
+              205,
+              255,
+              122,
+              255,
+              55,
+              242,
+              122,
+              251,
+              123,
+              255,
+              203,
+              235,
+              221,
+              231,
+              43,
+              238,
+              255,
+              11,
+              236,
+              255,
+              163,
+              113,
+              154,
+              196,
+              190,
+              208,
+              171,
+              161,
+              191,
+              30,
+              19,
+              104,
+              72,
+              32,
+              246,
+              207,
+              194,
+              65,
+              143,
+              116,
+              18,
+              77,
+              235,
+              80,
+              87,
+              83,
+              35,
+              230,
+              141,
+              136,
+              3,
+              170,
+              124,
+              246,
+              0,
+              189,
+              177,
+              79,
+              116,
+              122,
+              211,
+              210,
+              108,
+              200,
+              138,
+              160,
+              58,
+              227,
+              178,
+              188,
+              243,
+              46,
+              91,
+              10,
+              248,
+              109,
+              52,
+              52,
+              89,
+              196,
+              254,
+              238,
+              111,
+              49,
+              40,
+              31,
+              240,
+              83,
+              118,
+              81,
+              26,
+              87,
+              118,
+              222,
+              31,
+              179,
+              163,
+              205,
+              171,
+              26,
+              189,
+              215,
+              104,
+              75,
+              80,
+              202,
+              143,
+              52,
+              154,
+              222,
+              174,
+              183,
+              120,
+              242,
+              227,
+              139,
+              202,
+              129,
+              114,
+              82,
+              29,
+              246,
+              75,
+              198,
+              185,
+              117,
+              40,
+              3,
+              127,
+              255,
+              136,
+              42,
+              39,
+              53,
+              4,
+              63,
+              96,
+              72,
+              38,
+              103,
+              65,
+              101,
+              93,
+              189,
+              189,
+              8,
+              222,
+              137,
+              152,
+              130,
+              113,
+              45,
+              73,
+              186,
+              209,
+              90,
+              113,
+              152,
+              231,
+              115,
+              222,
+              58,
+              31,
+              159,
+              52,
+              14,
+              185,
+              114,
+              228,
+              249,
+              214,
+              101,
+              229,
+              37,
+              246,
+              155,
+              147,
+              49,
+              81,
+              159,
+              164,
+              54,
+              194,
+              250,
+              214,
+              184,
+              92,
+              177,
+              115,
+              241,
+              151,
+              157,
+              178,
+              89,
+              234,
+              153,
+              198,
+              144,
+              47,
+              84,
+              227,
+              100,
+              84,
+              174,
+              48,
+              140,
+              169,
+              243,
+              193,
+              252,
+              128,
+              180,
+              222,
+              116,
+              151,
+              210,
+              16,
+              247,
+              117,
+              253,
+              235,
+              28,
+              95,
+              133,
+              23,
+              3,
+              235,
+              24,
+              191,
+              205,
+              151,
+              61,
+              88,
+              80,
+              216,
+              121,
+              171,
+              49,
+              148,
+              177,
+              131,
+              28,
+              237,
+              76,
+              193,
+              207,
+              31,
+              120,
+              122,
+              50,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              204,
+              101,
+              240,
+              19,
+              241,
+              92,
+              132,
+              24,
+              0,
+              40,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "LGN-012",
+                "message": {
+                  "text": "confirmClientIds lists placeholder-unshared, which no Type of this package shares with a Type at another address; list only shared client IDs."
+                }
+              }
+            ]
+          },
+          "content": [
+            {
+              "text": "invalid: confirmClientIds lists placeholder-unshared, which no Type of this package shares with a Type at another address; list only shared client IDs.",
+              "type": "text"
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#install.v1",
+              "tool": "management.install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "LGN-012",
+              "operation": "@core#install.v1",
+              "tool": "management.install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:05:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.install.v1",
+          "arguments": {
+            "address": "example.org/conformance/client-id-package",
+            "version": "0.1.0",
+            "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+            "fetch": "file:///fixture/client-id-package.tar.gz",
+            "confirmClientIds": [
+              "placeholder-shared"
+            ]
+          }
+        },
+        "archive": {
+          "address": "example.org/conformance/client-id-package",
+          "version": "0.1.0",
+          "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+          "name": "client-id-package.tar.gz",
+          "completion": {
+            "status": "complete",
+            "bytes": [
+              31,
+              139,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              255,
+              237,
+              148,
+              189,
+              110,
+              219,
+              48,
+              16,
+              128,
+              53,
+              247,
+              41,
+              10,
+              118,
+              181,
+              36,
+              170,
+              49,
+              28,
+              192,
+              91,
+              198,
+              236,
+              69,
+              151,
+              192,
+              195,
+              133,
+              188,
+              72,
+              140,
+              41,
+              82,
+              37,
+              41,
+              161,
+              105,
+              160,
+              119,
+              239,
+              81,
+              130,
+              157,
+              182,
+              67,
+              147,
+              37,
+              133,
+              129,
+              222,
+              183,
+              80,
+              34,
+              239,
+              159,
+              188,
+              83,
+              222,
+              233,
+              209,
+              164,
+              234,
+              49,
+              122,
+              87,
+              188,
+              19,
+              146,
+              216,
+              109,
+              183,
+              203,
+              74,
+              252,
+              185,
+              202,
+              102,
+              183,
+              59,
+              127,
+              47,
+              251,
+              141,
+              188,
+              106,
+              100,
+              241,
+              81,
+              22,
+              255,
+              128,
+              49,
+              38,
+              8,
+              228,
+              190,
+              248,
+              63,
+              121,
+              22,
+              48,
+              152,
+              175,
+              24,
+              162,
+              241,
+              78,
+              236,
+              69,
+              107,
+              82,
+              55,
+              222,
+              87,
+              202,
+              247,
+              117,
+              236,
+              2,
+              76,
+              229,
+              177,
+              86,
+              235,
+              11,
+              169,
+              39,
+              41,
+              54,
+              2,
+              180,
+              14,
+              24,
+              35,
+              73,
+              226,
+              119,
+              232,
+              7,
+              139,
+              149,
+              15,
+              109,
+              22,
+              121,
+              240,
+              161,
+              7,
+              167,
+              176,
+              86,
+              214,
+              160,
+              75,
+              165,
+              209,
+              229,
+              0,
+              234,
+              8,
+              45,
+              146,
+              214,
+              116,
+              182,
+              47,
+              171,
+              166,
+              146,
+              98,
+              46,
+              152,
+              11,
+              33,
+              61,
+              13,
+              248,
+              174,
+              205,
+              255,
+              122,
+              255,
+              55,
+              242,
+              122,
+              251,
+              123,
+              255,
+              203,
+              235,
+              221,
+              231,
+              43,
+              238,
+              255,
+              11,
+              236,
+              255,
+              163,
+              113,
+              154,
+              196,
+              190,
+              208,
+              171,
+              161,
+              191,
+              30,
+              19,
+              104,
+              72,
+              32,
+              246,
+              207,
+              194,
+              65,
+              143,
+              116,
+              18,
+              77,
+              235,
+              80,
+              87,
+              83,
+              35,
+              230,
+              141,
+              136,
+              3,
+              170,
+              124,
+              246,
+              0,
+              189,
+              177,
+              79,
+              116,
+              122,
+              211,
+              210,
+              108,
+              200,
+              138,
+              160,
+              58,
+              227,
+              178,
+              188,
+              243,
+              46,
+              91,
+              10,
+              248,
+              109,
+              52,
+              52,
+              89,
+              196,
+              254,
+              238,
+              111,
+              49,
+              40,
+              31,
+              240,
+              83,
+              118,
+              81,
+              26,
+              87,
+              118,
+              222,
+              31,
+              179,
+              163,
+              205,
+              171,
+              26,
+              189,
+              215,
+              104,
+              75,
+              80,
+              202,
+              143,
+              52,
+              154,
+              222,
+              174,
+              183,
+              120,
+              242,
+              227,
+              139,
+              202,
+              129,
+              114,
+              82,
+              29,
+              246,
+              75,
+              198,
+              185,
+              117,
+              40,
+              3,
+              127,
+              255,
+              136,
+              42,
+              39,
+              53,
+              4,
+              63,
+              96,
+              72,
+              38,
+              103,
+              65,
+              101,
+              93,
+              189,
+              189,
+              8,
+              222,
+              137,
+              152,
+              130,
+              113,
+              45,
+              73,
+              186,
+              209,
+              90,
+              113,
+              152,
+              231,
+              115,
+              222,
+              58,
+              31,
+              159,
+              52,
+              14,
+              185,
+              114,
+              228,
+              249,
+              214,
+              101,
+              229,
+              37,
+              246,
+              155,
+              147,
+              49,
+              81,
+              159,
+              164,
+              54,
+              194,
+              250,
+              214,
+              184,
+              92,
+              177,
+              115,
+              241,
+              151,
+              157,
+              178,
+              89,
+              234,
+              153,
+              198,
+              144,
+              47,
+              84,
+              227,
+              100,
+              84,
+              174,
+              48,
+              140,
+              169,
+              243,
+              193,
+              252,
+              128,
+              180,
+              222,
+              116,
+              151,
+              210,
+              16,
+              247,
+              117,
+              253,
+              235,
+              28,
+              95,
+              133,
+              23,
+              3,
+              235,
+              24,
+              191,
+              205,
+              151,
+              61,
+              88,
+              80,
+              216,
+              121,
+              171,
+              49,
+              148,
+              177,
+              131,
+              28,
+              237,
+              76,
+              193,
+              207,
+              31,
+              120,
+              122,
+              50,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              204,
+              101,
+              240,
+              19,
+              241,
+              92,
+              132,
+              24,
+              0,
+              40,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "diagnostics": []
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#install.v1",
+              "tool": "management.install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "inputs": {
+                "confirmClientIds": [
+                  "placeholder-shared"
+                ]
+              }
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "inputs": {
+                "confirmClientIds": [
+                  "placeholder-shared"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "package-installed",
+              "operation": "@core#install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "inputs": {
+                "confirmClientIds": [
+                  "placeholder-shared"
+                ]
+              }
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "inputs": {
+                "confirmClientIds": [
+                  "placeholder-shared"
+                ]
+              }
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#install.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "inputs": {
+                "confirmClientIds": [
+                  "placeholder-shared"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:06:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "manifest": {
+              "apiVersion": "@apiVersion",
+              "address": "example.org/conformance/client-ids-other",
+              "implementations": {
+                "hooks": {
+                  "implements": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "command": [
+                    "test-hooks"
+                  ]
+                }
+              }
+            },
+            "documents": [
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Type",
+                "metadata": {
+                  "name": "signed.v1"
+                },
+                "spec": {
+                  "family": "Agent",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ],
+                    "platforms": [
+                      "darwin/arm64",
+                      "linux/amd64",
+                      "linux/arm64"
+                    ]
+                  },
+                  "requires": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "account": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "account"
+                    ]
+                  },
+                  "signIn": {
+                    "modelAccount": "/account",
+                    "logins": [
+                      {
+                        "name": "login-1",
+                        "return": "device",
+                        "authorization": "https://example.org/device-1",
+                        "clientId": "placeholder-shared"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Agent",
+                "metadata": {
+                  "name": "rejected-agent"
+                },
+                "spec": {
+                  "type": "#signed.v1",
+                  "config": {
+                    "account": null
+                  },
+                  "implementation": {
+                    "@core#sign-in-hook.v1": "#hooks",
+                    "@core#model-account-hook.v1": "#hooks",
+                    "@core#sign-out-hook.v1": "#hooks"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "conflict"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "LGN-012",
+                "message": {
+                  "text": "Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-id-package#signed.v1 in installed package example.org/conformance/client-id-package 0.1.0, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared."
+                }
+              },
+              {
+                "level": "error",
+                "ruleId": "LGN-012",
+                "message": {
+                  "text": "Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held by a template or object, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared."
+                }
+              }
+            ]
+          },
+          "content": [
+            {
+              "text": "conflict: Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-id-package#signed.v1 in installed package example.org/conformance/client-id-package 0.1.0, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared. Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held by a template or object, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared.",
+              "type": "text"
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "tool": "management.register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "conflict",
+              "ruleId": "LGN-012",
+              "operation": "@core#register.v1",
+              "tool": "management.register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:07:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "manifest": {
+              "apiVersion": "@apiVersion",
+              "address": "example.org/conformance/client-ids",
+              "implementations": {
+                "hooks": {
+                  "implements": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "command": [
+                    "test-hooks"
+                  ]
+                }
+              }
+            },
+            "documents": [
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Type",
+                "metadata": {
+                  "name": "signed.v1"
+                },
+                "spec": {
+                  "family": "Agent",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ],
+                    "platforms": [
+                      "darwin/arm64",
+                      "linux/amd64",
+                      "linux/arm64"
+                    ]
+                  },
+                  "requires": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "account": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "account"
+                    ]
+                  },
+                  "signIn": {
+                    "modelAccount": "/account",
+                    "logins": [
+                      {
+                        "name": "login-1",
+                        "return": "device",
+                        "authorization": "https://example.org/device-1",
+                        "clientId": "placeholder-one-address"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Agent",
+                "metadata": {
+                  "name": "same-address-agent"
+                },
+                "spec": {
+                  "type": "#signed.v1",
+                  "config": {
+                    "account": null
+                  },
+                  "implementation": {
+                    "@core#sign-in-hook.v1": "#hooks",
+                    "@core#model-account-hook.v1": "#hooks",
+                    "@core#sign-out-hook.v1": "#hooks"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "diagnostics": []
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "tool": "management.register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:08:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Interface",
+              "name": "guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "tool": "management.set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#open.v1",
+              "tool": "access.open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "opened",
+              "state": "ready",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-ended",
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:09:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Interface",
+              "name": "guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#inspect.v1",
+              "tool": "management.inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#inspect.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      },
+      "capture": {
+        "guest": "/reply/structuredContent/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:10:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$guest"
+          },
+          "tool": "install.install.v1",
+          "arguments": {
+            "address": "example.org/conformance/client-id-package",
+            "version": "0.1.0",
+            "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+            "fetch": "file:///fixture/client-id-package.tar.gz",
+            "confirmClientIds": []
+          }
+        },
+        "archive": {
+          "address": "example.org/conformance/client-id-package",
+          "version": "0.1.0",
+          "digest": "sha256:d7a1646e2801f87f5cceb9fb435bd020f4d55e2c45779fe1a9e26f487d1d711b",
+          "name": "client-id-package.tar.gz",
+          "completion": {
+            "status": "complete",
+            "bytes": [
+              31,
+              139,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              255,
+              237,
+              148,
+              189,
+              110,
+              219,
+              48,
+              16,
+              128,
+              53,
+              247,
+              41,
+              10,
+              118,
+              181,
+              36,
+              170,
+              49,
+              28,
+              192,
+              91,
+              198,
+              236,
+              69,
+              151,
+              192,
+              195,
+              133,
+              188,
+              72,
+              140,
+              41,
+              82,
+              37,
+              41,
+              161,
+              105,
+              160,
+              119,
+              239,
+              81,
+              130,
+              157,
+              182,
+              67,
+              147,
+              37,
+              133,
+              129,
+              222,
+              183,
+              80,
+              34,
+              239,
+              159,
+              188,
+              83,
+              222,
+              233,
+              209,
+              164,
+              234,
+              49,
+              122,
+              87,
+              188,
+              19,
+              146,
+              216,
+              109,
+              183,
+              203,
+              74,
+              252,
+              185,
+              202,
+              102,
+              183,
+              59,
+              127,
+              47,
+              251,
+              141,
+              188,
+              106,
+              100,
+              241,
+              81,
+              22,
+              255,
+              128,
+              49,
+              38,
+              8,
+              228,
+              190,
+              248,
+              63,
+              121,
+              22,
+              48,
+              152,
+              175,
+              24,
+              162,
+              241,
+              78,
+              236,
+              69,
+              107,
+              82,
+              55,
+              222,
+              87,
+              202,
+              247,
+              117,
+              236,
+              2,
+              76,
+              229,
+              177,
+              86,
+              235,
+              11,
+              169,
+              39,
+              41,
+              54,
+              2,
+              180,
+              14,
+              24,
+              35,
+              73,
+              226,
+              119,
+              232,
+              7,
+              139,
+              149,
+              15,
+              109,
+              22,
+              121,
+              240,
+              161,
+              7,
+              167,
+              176,
+              86,
+              214,
+              160,
+              75,
+              165,
+              209,
+              229,
+              0,
+              234,
+              8,
+              45,
+              146,
+              214,
+              116,
+              182,
+              47,
+              171,
+              166,
+              146,
+              98,
+              46,
+              152,
+              11,
+              33,
+              61,
+              13,
+              248,
+              174,
+              205,
+              255,
+              122,
+              255,
+              55,
+              242,
+              122,
+              251,
+              123,
+              255,
+              203,
+              235,
+              221,
+              231,
+              43,
+              238,
+              255,
+              11,
+              236,
+              255,
+              163,
+              113,
+              154,
+              196,
+              190,
+              208,
+              171,
+              161,
+              191,
+              30,
+              19,
+              104,
+              72,
+              32,
+              246,
+              207,
+              194,
+              65,
+              143,
+              116,
+              18,
+              77,
+              235,
+              80,
+              87,
+              83,
+              35,
+              230,
+              141,
+              136,
+              3,
+              170,
+              124,
+              246,
+              0,
+              189,
+              177,
+              79,
+              116,
+              122,
+              211,
+              210,
+              108,
+              200,
+              138,
+              160,
+              58,
+              227,
+              178,
+              188,
+              243,
+              46,
+              91,
+              10,
+              248,
+              109,
+              52,
+              52,
+              89,
+              196,
+              254,
+              238,
+              111,
+              49,
+              40,
+              31,
+              240,
+              83,
+              118,
+              81,
+              26,
+              87,
+              118,
+              222,
+              31,
+              179,
+              163,
+              205,
+              171,
+              26,
+              189,
+              215,
+              104,
+              75,
+              80,
+              202,
+              143,
+              52,
+              154,
+              222,
+              174,
+              183,
+              120,
+              242,
+              227,
+              139,
+              202,
+              129,
+              114,
+              82,
+              29,
+              246,
+              75,
+              198,
+              185,
+              117,
+              40,
+              3,
+              127,
+              255,
+              136,
+              42,
+              39,
+              53,
+              4,
+              63,
+              96,
+              72,
+              38,
+              103,
+              65,
+              101,
+              93,
+              189,
+              189,
+              8,
+              222,
+              137,
+              152,
+              130,
+              113,
+              45,
+              73,
+              186,
+              209,
+              90,
+              113,
+              152,
+              231,
+              115,
+              222,
+              58,
+              31,
+              159,
+              52,
+              14,
+              185,
+              114,
+              228,
+              249,
+              214,
+              101,
+              229,
+              37,
+              246,
+              155,
+              147,
+              49,
+              81,
+              159,
+              164,
+              54,
+              194,
+              250,
+              214,
+              184,
+              92,
+              177,
+              115,
+              241,
+              151,
+              157,
+              178,
+              89,
+              234,
+              153,
+              198,
+              144,
+              47,
+              84,
+              227,
+              100,
+              84,
+              174,
+              48,
+              140,
+              169,
+              243,
+              193,
+              252,
+              128,
+              180,
+              222,
+              116,
+              151,
+              210,
+              16,
+              247,
+              117,
+              253,
+              235,
+              28,
+              95,
+              133,
+              23,
+              3,
+              235,
+              24,
+              191,
+              205,
+              151,
+              61,
+              88,
+              80,
+              216,
+              121,
+              171,
+              49,
+              148,
+              177,
+              131,
+              28,
+              237,
+              76,
+              193,
+              207,
+              31,
+              120,
+              122,
+              50,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              12,
+              195,
+              48,
+              204,
+              101,
+              240,
+              19,
+              241,
+              92,
+              132,
+              24,
+              0,
+              40,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "expect": {
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome"
+        ],
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "LGN-012",
+                "properties": {
+                  "refusal": {
+                    "tier": 1,
+                    "operation": "@core#install.v1",
+                    "cause": "Only root may confirm a shared client ID in install.v1's confirmClientIds.",
+                    "named": {
+                      "conduit": "install",
+                      "tool": "install.install.v1"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "content": [
+            {
+              "text": "refused: install.install.v1 is refused under LGN-012: Only root may confirm a shared client ID in install.v1's confirmClientIds.",
+              "type": "text"
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "refused",
+              "refusalTier": 1,
+              "dispatched": false,
+              "ruleId": "LGN-012",
+              "operation": "@core#install.v1",
+              "tool": "install.install.v1",
+              "caller": "$guest",
+              "target": "$management",
+              "consumer": "$guest"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "refusalTier": 1,
+              "ruleId": "LGN-012",
+              "operation": "@core#install.v1",
+              "tool": "install.install.v1",
+              "caller": "$guest",
+              "target": "$management",
+              "consumer": "$guest"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:11:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "manifest": {
+              "apiVersion": "@apiVersion",
+              "address": "example.org/conformance/client-ids-other",
+              "implementations": {
+                "hooks": {
+                  "implements": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "command": [
+                    "test-hooks"
+                  ]
+                }
+              }
+            },
+            "documents": [
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Type",
+                "metadata": {
+                  "name": "signed.v1"
+                },
+                "spec": {
+                  "family": "Agent",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ],
+                    "platforms": [
+                      "darwin/arm64",
+                      "linux/amd64",
+                      "linux/arm64"
+                    ]
+                  },
+                  "requires": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "account": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "account"
+                    ]
+                  },
+                  "signIn": {
+                    "modelAccount": "/account",
+                    "logins": [
+                      {
+                        "name": "login-1",
+                        "return": "device",
+                        "authorization": "https://example.org/device-1",
+                        "clientId": "placeholder-unused"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Agent",
+                "metadata": {
+                  "name": "replaceable"
+                },
+                "spec": {
+                  "type": "#signed.v1",
+                  "config": {
+                    "account": null
+                  },
+                  "implementation": {
+                    "@core#sign-in-hook.v1": "#hooks",
+                    "@core#model-account-hook.v1": "#hooks",
+                    "@core#sign-out-hook.v1": "#hooks"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "diagnostics": []
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "tool": "management.register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      },
+      "capture": {
+        "replaceableRevision": "/reply/structuredContent/objects/0/revision"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-22T12:12:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "management.replace.v1",
+          "arguments": {
+            "manifest": {
+              "apiVersion": "@apiVersion",
+              "address": "example.org/conformance/client-ids-other",
+              "implementations": {
+                "hooks": {
+                  "implements": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "command": [
+                    "test-hooks"
+                  ]
+                }
+              }
+            },
+            "template": {
+              "apiVersion": "@apiVersion",
+              "kind": "Agent",
+              "metadata": {
+                "name": "replaceable"
+              },
+              "spec": {
+                "type": "#signed.v1",
+                "config": {
+                  "account": null
+                },
+                "implementation": {
+                  "@core#sign-in-hook.v1": "#hooks",
+                  "@core#model-account-hook.v1": "#hooks",
+                  "@core#sign-out-hook.v1": "#hooks"
+                }
+              }
+            },
+            "contracts": [
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Type",
+                "metadata": {
+                  "name": "signed.v1"
+                },
+                "spec": {
+                  "family": "Agent",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ],
+                    "platforms": [
+                      "darwin/arm64",
+                      "linux/amd64",
+                      "linux/arm64"
+                    ]
+                  },
+                  "requires": [
+                    "@core#sign-in-hook.v1",
+                    "@core#model-account-hook.v1",
+                    "@core#sign-out-hook.v1"
+                  ],
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "account": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "account"
+                    ]
+                  },
+                  "signIn": {
+                    "modelAccount": "/account",
+                    "logins": [
+                      {
+                        "name": "login-1",
+                        "return": "device",
+                        "authorization": "https://example.org/device-1",
+                        "clientId": "placeholder-shared"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "revision": "$replaceableRevision"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "conflict"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "LGN-012",
+                "message": {
+                  "text": "Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-id-package#signed.v1 in installed package example.org/conformance/client-id-package 0.1.0, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared."
+                }
+              },
+              {
+                "level": "error",
+                "ruleId": "LGN-012",
+                "message": {
+                  "text": "Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held by a template or object, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared."
+                }
+              }
+            ]
+          },
+          "content": [
+            {
+              "text": "conflict: Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-id-package#signed.v1 in installed package example.org/conformance/client-id-package 0.1.0, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared. Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1 in this project and by Type example.org/conformance/client-ids#signed.v1 in a submitted project held by a template or object, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing placeholder-shared.",
+              "type": "text"
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#replace.v1",
+              "tool": "management.replace.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "conflict",
+              "ruleId": "LGN-012",
+              "operation": "@core#replace.v1",
+              "tool": "management.replace.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

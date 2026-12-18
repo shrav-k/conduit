@@ -8,10 +8,6 @@
     "SCT-004"
   ],
   "title": "Two files sharing a Fleet make it once and accept an explicit matching owner",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "a.json": "a.json",
     "b.json": "b.json",

@@ -1,0 +1,21 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "nested.v1"
+    },
+    "spec": {
+      "properties": {
+        "nested": {
+          "$defs": {
+            "example.org/acme/files#path.v1": true
+          }
+        }
+      },
+      "$defs": {
+        "example.org/acme/files@invalid#path.v1": true
+      }
+    }
+  }
+]

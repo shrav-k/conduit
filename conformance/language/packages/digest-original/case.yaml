@@ -7,10 +7,6 @@
     "SUB-008"
   ],
   "title": "digest-original; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "project-documents": "project/documents.json",
     "project-manifest": "project/conduit.json",
@@ -24,17 +20,26 @@
       },
       "expect": {
         "reply": {
-          "accepted": true,
           "digest": "sha256:1d2375f3220b96f5c672e9aee16b281d4c12900180dea30307b7fb466caea869",
-          "diagnostics": [],
-          "source": "preinstalled-snapshot"
+          "source": "preinstalled-snapshot",
+          "references": [],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/project",
+              "digest": "sha256:1d2375f3220b96f5c672e9aee16b281d4c12900180dea30307b7fb466caea869",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "SUB-008"
-        ]
+        "records": []
       }
     }
   ]

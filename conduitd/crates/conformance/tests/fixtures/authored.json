@@ -1,0 +1,116 @@
+{
+  "agents-v2-defaults": [
+    {"kind": "schema-evaluation", "file": "claude-code.v2-values.json", "expect": {"reply": {"samples": [{"valid": true, "value": {"accountServices": false, "model": "", "peerMessaging": false, "account": "agent@example.org", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": false, "value": {"accountServices": false, "model": "", "apiKey": {"kind": "Resource", "name": "api-key"}, "peerMessaging": false, "account": null, "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": false, "value": {"accountServices": false, "model": "", "peerMessaging": false, "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": true, "value": {"accountServices": false, "model": "", "peerMessaging": false, "account": null, "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": false, "value": {"accountServices": false, "model": "", "apiKey": {"kind": "Resource", "name": "api-key"}, "peerMessaging": false, "account": "agent@example.org", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": true, "value": {"accountServices": true, "model": "chosen", "peerMessaging": false, "account": "agent@example.org", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": true, "value": {"accountServices": false, "model": "", "peerMessaging": true, "account": "agent@example.org", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}]}, "required_promises": ["SCH-009"]}},
+    {"kind": "schema-evaluation", "file": "codex.v2-values.json", "expect": {"reply": {"samples": [{"valid": true, "value": {"accountServices": false, "model": "", "account": "agent@example.org", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": false, "value": {"accountServices": false, "model": "", "apiKey": {"kind": "Resource", "name": "api-key"}, "account": null, "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": false, "value": {"accountServices": false, "model": "", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": true, "value": {"accountServices": false, "model": "", "account": null, "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": false, "value": {"accountServices": false, "model": "", "apiKey": {"kind": "Resource", "name": "api-key"}, "account": "agent@example.org", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": true, "value": {"accountServices": true, "model": "chosen", "account": "agent@example.org", "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}, {"valid": false, "value": {"accountServices": false, "model": "", "account": "agent@example.org", "peerMessaging": true, "directory": null, "turnDeadlineSeconds": 180, "effort": ""}}]}, "required_promises": ["SCH-009"]}}
+  ],
+  "e05-closed": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": null, "reason": "refused"}}}
+  ],
+  "e05-control": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.test.v1", "inputSchema": {"required": ["revision"], "properties": {"limit": {"allOf": [{"type": "integer", "maximum": 100}, {"maximum": 50}]}}}}}}}
+  ],
+  "e05-control-absent-template": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": null, "reason": "invalid", "verdicts": {}}, "required_promises": ["TPL-013"]}}
+  ],
+  "e05-control-absent-type": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": null, "reason": "invalid", "verdicts": {}}, "required_promises": ["TPL-013"]}}
+  ],
+  "e05-control-local-targets": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"inputSchema": {"properties": {"mirror": {"$ref": "#/properties/limit/allOf/0"}}}}}}}
+  ],
+  "e05-core-register": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.register.v1"}}}},
+    {"kind": "schema-evaluation", "file": "eligible.json", "expect": {"reply": {"samples": [{"valid": true}, {"valid": true}, {"valid": false}, {"valid": false}, {"valid": false}, {"valid": false}]}}},
+    {"kind": "schema-evaluation", "file": "inspection.json", "expect": {"reply": {"samples": [{"valid": true}, {"valid": true}, {"valid": false}, {"valid": false}, {"valid": false}]}}}
+  ],
+  "e05-core-replace": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.replace.v1"}}}},
+    {"kind": "schema-case", "file": "purge.json", "expect": {"reply": {"tool": {"name": "management.purge.v1"}}}},
+    {"kind": "schema-case", "file": "loss.json", "expect": {"reply": {"tool": {"name": "management.declare-lost.v1"}}}},
+    {"kind": "schema-case", "file": "inspection.json", "expect": {"reply": {"tool": {"name": "management.inspect.v1"}}}}
+  ],
+  "e05-escaping": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"inputSchema": {"properties": {"value": {"$ref": "#/$defs/example.org~1acme~1files@1.0.0%23escaped.v1"}}}}}}}
+  ],
+  "e05-handle": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.test.v1", "inputSchema": {"properties": {"watchId": {"type": "string"}}}, "outputSchema": {"properties": {"watchId": {"type": "string"}}}}}}}
+  ],
+  "e05-local": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.test.v1", "description": "Local path tool\n\nTarget: Resource target, of Type github.com/shrav-k/conduit/core#interface.v1.\n\nThe basic Interface type. It has no settings and offers nothing.", "annotations": {"readOnlyHint": true, "idempotentHint": false, "destructiveHint": false, "openWorldHint": false}}}}}
+  ],
+  "e05-missing-contract": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": null, "reason": "refused"}}}
+  ],
+  "e05-recursive": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.test.v1"}}, "required_promises": ["IFC-033"]}}
+  ],
+  "e05-root-key": [
+    {"kind": "schema-admission", "file": "fixture.json", "expect": {"reply": {"accepted": false, "diagnostics": [{"ruleId": "IFC-033", "locations": [{"logicalLocations": [{"fullyQualifiedName": "/spec/inputSchema/$defs/example.org~1acme~1files@0.3.0#path.v1"}]}]}, {"ruleId": "IFC-033"}, {"ruleId": "IFC-033"}, {"ruleId": "IFC-033"}]}}}
+  ],
+  "e05-root-local": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"inputSchema": {"$defs": {"own": {"type": "string"}, "example.org/e05/main@1.0.0#path.v1": {"$defs": {"part": {"type": "string"}}}}}}}}}
+  ],
+  "e05-secret-omitted": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": null, "reason": "refused"}}},
+    {"kind": "schema-case", "file": "write.json", "expect": {"reply": {"tool": null, "reason": "refused"}}}
+  ],
+  "e05-siblings": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.test.v1", "inputSchema": {"properties": {"path": {"$ref": "#/$defs/example.org~1e05~1main@1.0.0%23path.v1", "minLength": 2}}}, "outputSchema": {"properties": {"path": {"$ref": "#/$defs/example.org~1e05~1main@1.0.0%23path.v1", "minLength": 2}}}}}, "required_promises": ["IFC-033"]}}
+  ],
+  "e05-target-version": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"inputSchema": {"$defs": {"example.org/e05/main@1.0.0#path.v1": {"$defs": {"part": {"type": "string"}}}}}}}}}
+  ],
+  "e05-two-contexts": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"inputSchema": {"$defs": {"example.org/e05/common@1.0.0#path.v1": {"$defs": {"part": {"type": "string"}}}, "example.org/e05/common@2.0.0#path.v1": {"$defs": {"part": {"type": "integer"}}}}}}}}}
+  ],
+  "schema-applicator-defaults": [
+    {"kind": "schema-admission", "file": "admission.json", "expect": {"reply": {"accepted": true, "diagnostics": []}}},
+    {"kind": "schema-evaluation", "file": "fixture.json", "expect": {"reply": {"samples": [{"valid": true, "value": {"a": {"n": 1, "additionalOnly": 7}, "😀": {"n": 1, "m": 2}, "fixed": {"n": 1}}}, {"valid": false, "value": {"a": {}, "😀": {}, "fixed": {}}}]}}}
+  ],
+  "schema-array-defaults": [
+    {"kind": "schema-evaluation", "file": "fixture.json", "expect": {"reply": {"samples": [{"valid": true, "value": [{"a": 1}, {"b": 2}]}]}}}
+  ],
+  "schema-conditional-default": [
+    {"kind": "schema-evaluation", "file": "fixture.json", "expect": {"reply": {"samples": [{"valid": false, "value": {}}]}}}
+  ],
+  "schema-conflicting-defaults": [
+    {"kind": "schema-admission", "file": "fixture.json", "expect": {"reply": {"accepted": false, "diagnostics": [{"ruleId": "SCH-009", "locations": [{"logicalLocations": [{"fullyQualifiedName": "/spec/schema/properties/x"}]}], "message": {"text": "conflicting unconditional defaults at /spec/schema/properties/x: 1 and 2"}}]}}},
+    {"kind": "schema-admission", "file": "allof.json", "expect": {"reply": {"accepted": false, "diagnostics": [{"ruleId": "SCH-009", "locations": [{"logicalLocations": [{"fullyQualifiedName": "/spec/schema/properties/x"}]}], "message": {"text": "conflicting unconditional defaults at /spec/schema/properties/x: 1 and 2"}}]}}},
+    {"kind": "schema-admission", "file": "nested.json", "expect": {"reply": {"accepted": false, "diagnostics": [{"ruleId": "SCH-009", "locations": [{"logicalLocations": [{"fullyQualifiedName": "/spec/schema/additionalProperties/properties/n"}]}], "message": {"text": "conflicting unconditional defaults at /spec/schema/additionalProperties/properties/n: 1 and 2"}}, {"ruleId": "SCH-009", "locations": [{"logicalLocations": [{"fullyQualifiedName": "/spec/schema/patternProperties/^x$/properties/n"}]}], "message": {"text": "conflicting unconditional defaults at /spec/schema/patternProperties/^x$/properties/n: 1 and 2"}}, {"ruleId": "SCH-009", "locations": [{"logicalLocations": [{"fullyQualifiedName": "/spec/schema/items/properties/n"}]}], "message": {"text": "conflicting unconditional defaults at /spec/schema/items/properties/n: 1 and 2"}}, {"ruleId": "SCH-009", "locations": [{"logicalLocations": [{"fullyQualifiedName": "/spec/schema/prefixItems/0/properties/n"}]}], "message": {"text": "conflicting unconditional defaults at /spec/schema/prefixItems/0/properties/n: 1 and 2"}}]}}}
+  ],
+  "schema-defaults": [
+    {"kind": "schema-evaluation", "file": "fixture.json", "expect": {"reply": {"samples": [{"valid": true, "value": {"nest": {"count": 2}, "items": [{"count": 3}]}}, {"valid": false, "value": {"nest": {}, "items": [{}]}}, {"valid": false, "value": {"nest": null, "items": []}}]}}}
+  ],
+  "schema-equal-defaults": [
+    {"kind": "schema-admission", "file": "fixture.json", "expect": {"reply": {"accepted": true, "diagnostics": []}}},
+    {"kind": "schema-evaluation", "file": "evaluation.json", "expect": {"reply": {"samples": [{"valid": true, "value": {"x": 1}}]}}},
+    {"kind": "schema-admission", "file": "allof.json", "expect": {"reply": {"accepted": true, "diagnostics": []}}}
+  ],
+  "schema-formats": [
+    {"kind": "schema-evaluation", "file": "fixture.json", "expect": {"reply": {"samples": [{"valid": true}, {"valid": false}, {"valid": false}]}}}
+  ],
+  "schema-invalid-default": [
+    {"kind": "schema-admission", "file": "fixture.json", "expect": {"reply": {"accepted": false, "diagnostics": [{"ruleId": "SCH-019"}]}}}
+  ],
+  "schema-literal-data": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.test.v1"}}, "required_promises": ["IFC-033"]}}
+  ],
+  "schema-map-default": [
+    {"kind": "schema-admission", "file": "fixture.json", "expect": {"reply": {"accepted": true, "diagnostics": []}}}
+  ],
+  "schema-nested-key-allowed": [
+    {"kind": "schema-admission", "file": "fixture.json", "expect": {"reply": {"accepted": true, "diagnostics": []}}}
+  ],
+  "schema-pattern-properties": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"name": "use.test.v1"}}, "required_promises": ["IFC-033"]}}
+  ],
+  "schema-pattern-property-ref": [
+    {"kind": "schema-case", "file": "fixture.json", "expect": {"reply": {"tool": {"inputSchema": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"$ref": "#/properties/x"}}, "patternProperties": {"^x$": {"minimum": 2}}, "additionalProperties": false}}}}}
+  ],
+  "schema-reference-kind": [
+    {"kind": "schema-admission", "file": "fixture.json", "expect": {"reply": {"accepted": false, "diagnostics": [{"ruleId": "SCH-015"}]}}}
+  ],
+  "schema-root-ref-default": [
+    {"kind": "schema-evaluation", "file": "fixture.json", "expect": {"reply": {"samples": [{"valid": false, "value": {}}, {"valid": true, "value": {"x": 1}}]}}}
+  ]
+}

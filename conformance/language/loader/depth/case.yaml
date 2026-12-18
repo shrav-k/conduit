@@ -7,10 +7,6 @@
     "SUB-011"
   ],
   "title": "Settlements 1-11 and 1-16: floor and exact depth limit in both syntaxes",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "depth-63.yaml": "bytes/depth-63.yaml",
     "depth-64.yaml": "bytes/depth-64.yaml",
@@ -82,7 +78,27 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-011"
+            "ruleId": "SUB-011",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0"
+                  }
+                ],
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 129,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": 1,
+              "file": null
+            }
           }
         ],
         "diagnostic_facts": [
@@ -153,7 +169,27 @@
         "accepted": false,
         "diagnostics": [
           {
-            "ruleId": "SUB-011"
+            "ruleId": "SUB-011",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a"
+                  }
+                ],
+                "physicalLocation": {
+                  "region": {
+                    "startColumn": 641,
+                    "startLine": 1
+                  }
+                }
+              }
+            ],
+            "level": "error",
+            "properties": {
+              "document": 1,
+              "file": null
+            }
           }
         ],
         "diagnostic_facts": [

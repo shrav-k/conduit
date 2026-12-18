@@ -5,6 +5,8 @@ use super::*;
 pub(super) struct Controls {
     case: jsonschema::Validator,
     scene: jsonschema::Validator,
+    reference: jsonschema::Validator,
+    contract_name: jsonschema::Validator,
 }
 
 #[derive(Deserialize)]
@@ -59,7 +61,7 @@ fn validate(validator: &jsonschema::Validator, value: &Value, file: &str) -> Che
 }
 
 impl Controls {
-    pub(super) fn new(mut schema: Value) -> Result<Self> {
+    pub(super) fn new(mut schema: Value, spec: &Specification) -> Result<Self> {
         let compile = |s: &Value| {
             jsonschema::validator_for(s)
                 .map_err(|_| sanitize("/case-schema", Fault::Schema).to_string())
@@ -70,9 +72,15 @@ impl Controls {
             .ok_or("missing case properties")?
             .retain(|k, _| matches!(k.as_str(), "from" | "files" | "steps"));
         schema["required"] = json!(["files", "steps"]);
+        let contract = |name| {
+            spec.contract_validator(name)
+                .map_err(|_| sanitize("/contracts", Fault::Schema).to_string())
+        };
         Ok(Self {
             case,
             scene: compile(&schema)?,
+            reference: contract("qualified-reference.v1")?,
+            contract_name: contract("contract-name.v1")?,
         })
     }
 
@@ -81,6 +89,7 @@ impl Controls {
         directory: &Path,
         path: &Path,
         spec: &Specification,
+        context: &Context,
     ) -> Checked<Case> {
         let relative = path
             .strip_prefix(directory)
@@ -99,21 +108,6 @@ impl Controls {
                 .canonicalize()
                 .map_err(|e| sanitize("/files", Fault::Io(e.kind())).at(source(&label, 0)))?,
         );
-        if matches!(case.initial, Initial::Snapshot { .. })
-            && !matches!(
-                case.id.as_str(),
-                "archives-no-project-holder"
-                    | "archives-object-contract-holder"
-                    | "archives-object-implementation-holder"
-                    | "archives-package-holder"
-                    | "archives-project-unheld"
-                    | "archives-registered-project-holder"
-                    | "archives-template-contract-holder"
-                    | "archives-template-implementation-holder"
-            )
-        {
-            return Err(problem("initial","/initial","initial snapshot is restricted to retained archive cases; start empty or use a scene").at(source(&label,0)));
-        }
         let mut blocks = vec![(
             path.to_owned(),
             Scene {
@@ -212,11 +206,44 @@ impl Controls {
             }
             for (n, step) in block.steps.into_iter().enumerate() {
                 let at = |d: Diagnostic| d.at(source(&label, n + 1));
-                for key in ["input", "expect"] {
-                    expand(&step[key], &symbols, spec)
-                        .map_err(|d| at(d.field(&format!("/{key}"))))?;
-                }
                 let input = &step["input"];
+                expand(input, &symbols, spec).map_err(|d| at(d.field("/input")))?;
+                let expect =
+                    expand(&step["expect"], &symbols, spec).map_err(|d| at(d.field("/expect")))?;
+                // @core is expanded here. Earlier captures are still null placeholders.
+                for (i, group) in expect["schema_samples"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                {
+                    if let Some(operation) = group["operation"].as_str()
+                        && !(self.reference.is_valid(&group["operation"])
+                            && operation
+                                .split_once('#')
+                                .is_some_and(|(_, name)| self.contract_name.is_valid(&json!(name))))
+                    {
+                        return Err(at(problem(
+                            "schema-samples",
+                            &format!("/expect/schema_samples/{i}/operation"),
+                            "select an operation by qualified package address and contract name",
+                        )));
+                    }
+                    // Check literal built-ins before selection. Captures and project
+                    // operations need the resolution available during replay.
+                    if group.get("scope").is_none()
+                        && let Some(op) =
+                            schemas::operation(&context.core_environment, "core", group)
+                    {
+                        schemas::tool_samples(
+                            op,
+                            group,
+                            "outputSchema",
+                            &format!("/expect/schema_samples/{i}/outputSchema"),
+                        )
+                        .map_err(at)?;
+                    }
+                }
                 for alias in [
                     input.get("file"),
                     input.get("equivalent"),
@@ -244,6 +271,13 @@ impl Controls {
                     supply(&mut supplied, case.steps.len()).map_err(at)?;
                 }
                 steps::validate(&supplied).map_err(at)?;
+                if supplied["kind"] == "restore-state"
+                    && let Some(evidence) = supplied.get("evidence")
+                {
+                    checks::Checks::new(spec)?
+                        .check_evidence(evidence, true)
+                        .map_err(at)?;
+                }
                 if let Some(captures) = step["capture"].as_object() {
                     for name in captures.keys() {
                         if name.is_empty() || symbols.insert(name.clone(), Value::Null).is_some() {
@@ -261,9 +295,7 @@ impl Controls {
                 case.steps.push(step);
             }
         }
-        if case.profile.is_none() {
-            portable::Controls::default().check_case(&case)?;
-        }
+        portable::check_case(&case)?;
         Ok(case)
     }
 }
@@ -367,7 +399,6 @@ fn machine_report_traces_match_inline_and_from_first_start() {
             &suite.spec,
             &suite.context,
             &suite.known_promises,
-            &portable::Controls::default(),
         )
         .map(|r| r.trace)
         .map_err(Failure::message)
@@ -480,22 +511,14 @@ fn first_start_registers_the_holder_before_install_conflicts() {
         .into_iter()
         .map(|(path, c)| (c.id.clone(), (path, c)))
         .collect();
-    let (path, mut case) = cases.remove("archives-registered-project-holder").unwrap();
-    let (_, example) = cases.remove("machines-observation-replay").unwrap();
-    let mut start = example.steps[0].clone();
-    supply(&mut start["input"], 0).unwrap();
-    case.files.remove("initial");
-    case.initial = Initial::Empty;
-    first_start_ids(&mut case.steps[0]["expect"]["state"]["objects"]);
-    case.steps[0]["input"]["request"] = example.steps[1]["input"]["request"].clone();
-    case.steps.insert(0, start);
+    let (path, case) = cases.remove("archives-registered-project-holder").unwrap();
+    assert_eq!(case.setup_steps, 1);
     let run = run_case_steps(
         &path,
         &case,
         &suite.spec,
         &suite.context,
         &suite.known_promises,
-        &suite.portable,
     )
     .unwrap();
     assert_eq!(
@@ -504,8 +527,10 @@ fn first_start_registers_the_holder_before_install_conflicts() {
     );
     assert_eq!(run.state.objects[7]["local_name"], "core");
     assert_eq!(run.trace[1][0]["accepted"], true);
-    assert_eq!(run.trace[2][0]["reason"], "conflict");
-    assert_eq!(run.trace[2][2], json!([]));
+    assert_eq!(run.trace[5][0]["reason"], "conflict");
+    assert_eq!(run.trace[5][2], json!([]));
+    assert_eq!(run.trace[10][0]["changed"], true);
+    assert_eq!(run.trace[12][0]["diagnostics"][0]["ruleId"], "MAN-016");
 }
 
 #[test]
@@ -523,7 +548,6 @@ fn interrupted_setup_recovers_only_reached_state_without_redispatch() {
             &suite.spec,
             &suite.context,
             &suite.known_promises,
-            &suite.portable,
         )
     };
     let pending = run(&case).unwrap();

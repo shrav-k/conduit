@@ -11,10 +11,6 @@
     "PKG-023"
   ],
   "title": "Archive installation: manifest-directory-parent",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/manifest-directory-parent.tar.gz"
@@ -28,35 +24,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:31d0d19a8bdbb08d6b71ece17852da895bde61a0602d3aaca0ea41ec9f3b012f"
           }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-022",
-          "MAN-013",
-          "MAN-011",
-          "PKG-023"
-        ],
-        "state": {
-          "objects": [],
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

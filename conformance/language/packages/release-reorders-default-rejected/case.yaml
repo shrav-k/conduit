@@ -11,10 +11,6 @@
     "SCH-009",
     "SCH-015"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "base": "base.json",
     "base-archive": "../../../fixtures/install-archives/release-defaults-base.tar.gz",
@@ -30,30 +26,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
-          "diagnostics": []
+          "outcome": "succeeded",
+          "diagnostics": [],
+          "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/filesystem",
+            "version": "0.1.1",
+            "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"
+          }
         },
-        "required_promises": [
-          "NAM-024",
-          "PKG-023",
-          "SCH-007",
-          "SCH-009",
-          "SCH-015"
-        ],
-        "records": [],
         "external_intents": [],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.1",
-                "digest": "sha256:074462ba0e1c6edd0e5acf88f5bbec9818eda699ec292f25145ce2d6098dc345"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     },
     {
@@ -67,6 +51,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "NAM-024",
               "message": {
                 "text": "contract local-directory.v1: changed default at /spec/schema/properties/values/default"
@@ -74,16 +59,11 @@
             }
           ]
         },
-        "required_promises": [
-          "NAM-024",
-          "PKG-023",
-          "SCH-007",
-          "SCH-009",
-          "SCH-015"
-        ],
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/package"
+        ]
       }
     }
   ]

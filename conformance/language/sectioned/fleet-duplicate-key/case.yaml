@@ -8,10 +8,6 @@
     "SCT-014"
   ],
   "title": "A second Fleet declaration in one file cites both declarations",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json"
   },

@@ -8,10 +8,6 @@
     "TPL-004"
   ],
   "title": "Reserved state and identity variables, including secret bindings and Type defaults",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "exact-manifest": "exact/conduit.json",
     "exact-documents": "exact/documents.json",
@@ -59,15 +55,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -82,15 +90,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -105,15 +125,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -128,15 +160,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -151,15 +195,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -174,15 +230,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -193,14 +261,49 @@
       },
       "expect": {
         "reply": {
-          "accepted": true
+          "digest": "sha256:3b0aded42d4c65f8889ebd83034d32ed2bdfbefab6ce8a4e1203f83edec99b84",
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Schema",
+              "name": "private.v1",
+              "reference": "#private.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "type.v1",
+              "reference": "#type.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "project",
+              "target_scope": "project"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/p",
+              "version": "1.0.0",
+              "digest": "sha256:3b0aded42d4c65f8889ebd83034d32ed2bdfbefab6ce8a4e1203f83edec99b84",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
-        ]
+        "records": []
       }
     },
     {
@@ -210,14 +313,63 @@
       },
       "expect": {
         "reply": {
-          "accepted": true
+          "digest": "sha256:a88f6c712166bf693768a337445fe8607efd28b024cdc9b87d4cc10e4fb27eb2",
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Schema",
+              "name": "private.v1",
+              "reference": "#private.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "type.v1",
+              "reference": "#type.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "project",
+              "target_scope": "project"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/p",
+              "version": "1.0.0",
+              "digest": "sha256:a88f6c712166bf693768a337445fe8607efd28b024cdc9b87d4cc10e4fb27eb2",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
-        ]
+        "records": []
       }
     },
     {
@@ -227,15 +379,63 @@
       },
       "expect": {
         "reply": {
-          "accepted": true
+          "digest": "sha256:c2de1f5cef81d8095da91c89831461a53e93ddd98011afae9fb517a519e8debd",
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Schema",
+              "name": "private.v1",
+              "reference": "#private.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "server",
+              "reference": "#server",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "type.v1",
+              "reference": "#type.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "op.v1",
+              "reference": "#op.v1",
+              "scope": "project",
+              "target_scope": "project"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/p",
+              "version": "1.0.0",
+              "digest": "sha256:c2de1f5cef81d8095da91c89831461a53e93ddd98011afae9fb517a519e8debd",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018",
-          "TPL-004"
-        ]
+        "records": []
       }
     },
     {
@@ -249,15 +449,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     },
@@ -272,15 +484,27 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MAN-018"
+              "level": "error",
+              "ruleId": "MAN-018",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/directory"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "MAN-018"
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
         ]
       }
     }

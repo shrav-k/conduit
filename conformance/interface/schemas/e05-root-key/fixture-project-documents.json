@@ -1,0 +1,62 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "reserved.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "$defs": {
+          "example.org/acme/files@0.3.0#path.v1": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "output.v1"
+    },
+    "spec": {
+      "outputSchema": {
+        "type": "object",
+        "$defs": {
+          "example.org/acme/files#path.v1": true
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "schema.v1"
+    },
+    "spec": {
+      "$defs": {
+        "example.org/acme/files#path.v1": true
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "type.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": "none",
+      "schema": {
+        "$defs": {
+          "example.org/acme/files#path.v1": true
+        }
+      }
+    }
+  }
+]

@@ -8,10 +8,6 @@
     "SCT-014"
   ],
   "title": "Reserved management and unbounded access consumes point to the offending item",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "management.json": "management.json",
     "no-bound.json": "no-bound.json",

@@ -12,10 +12,6 @@
     "MAN-011"
   ],
   "title": "Archive installation: symlink",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/symlink.tar.gz"
@@ -29,36 +25,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:c8d9bcd09f3f309f245a322b9f7ddf55f009b279daaa1c6d3b58c210deb47ccf"
           }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-004",
-          "PKG-022",
-          "PKG-026",
-          "PKG-017",
-          "MAN-011"
-        ],
-        "state": {
-          "objects": [],
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

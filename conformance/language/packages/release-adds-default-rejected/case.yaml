@@ -11,10 +11,6 @@
     "NAM-018",
     "NAM-022"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "base": "base.json",
     "base-archive": "../../../fixtures/install-archives/filesystem-0.1.1.tar.gz",
@@ -32,27 +28,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
-          "diagnostics": []
+          "outcome": "succeeded",
+          "diagnostics": [],
+          "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/filesystem",
+            "version": "0.1.1",
+            "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
+          }
         },
-        "required_promises": [
-          "NAM-024",
-          "PKG-023"
-        ],
-        "records": [],
         "external_intents": [],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.1",
-                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     },
     {
@@ -66,6 +53,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "NAM-024",
               "message": {
                 "text": "contract local-directory.v1: added default at /spec/schema/properties/depth/default"
@@ -73,13 +61,11 @@
             }
           ]
         },
-        "stateUnchanged": true,
-        "required_promises": [
-          "NAM-024",
-          "PKG-023"
-        ],
+        "external_intents": [],
         "records": [],
-        "external_intents": []
+        "absent": [
+          "/reply/package"
+        ]
       }
     },
     {
@@ -90,8 +76,14 @@
       "expect": {
         "reply": {
           "accepted": true,
+          "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/filesystem",
+            "version": "0.2.1",
+            "digest": "sha256:76e0f45e4a328838b83f624aa1c2b6a47b1ce4bb6ba6b1df3d65260b5b6c10be",
             "project": {
               "documents": [
                 {
@@ -155,31 +147,8 @@
             }
           }
         },
-        "required_promises": [
-          "NAM-024",
-          "NAM-018",
-          "NAM-022"
-        ],
-        "records": [],
         "external_intents": [],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.1",
-                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
-              }
-            },
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.2.1",
-                "digest": "sha256:76e0f45e4a328838b83f624aa1c2b6a47b1ce4bb6ba6b1df3d65260b5b6c10be"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

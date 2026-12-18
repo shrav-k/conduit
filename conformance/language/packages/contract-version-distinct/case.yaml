@@ -7,10 +7,6 @@
     "NAM-028"
   ],
   "title": "contract-version-distinct; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "m0": "snapshot-0/conduit.json",
     "d0": "snapshot-0/documents.json",
@@ -26,26 +22,33 @@
         "file": "fixture"
       },
       "expect": {
+        "absent": [
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/contexts",
+          "/reply/references"
+        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "NAM-028"
+              "level": "error",
+              "ruleId": "NAM-028",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/use.v1"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "NAM-028"
-        ],
-        "absent": [
-          "/reply/environment",
-          "/reply/digest",
-          "/reply/contexts"
-        ]
+        "records": []
       }
     }
   ]

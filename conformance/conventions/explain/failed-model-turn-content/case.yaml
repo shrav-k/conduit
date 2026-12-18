@@ -8,10 +8,6 @@
     "IFC-025",
     "IFC-010"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "fixture": "fixture.json",
     "manifest": "conduit.json",
@@ -23,50 +19,6 @@
         "kind": "first-start",
         "evidence": {
           "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000001",
-            "00000000-0000-4000-8000-000000000002",
-            "00000000-0000-4000-8000-000000000003",
-            "00000000-0000-4000-8000-000000000004",
-            "00000000-0000-4000-8000-000000000005",
-            "00000000-0000-4000-8000-000000000006",
-            "00000000-0000-4000-8000-000000000007",
-            "00000000-0000-4000-8000-000000000008",
-            "00000000-0000-4000-8000-000000000009",
-            "00000000-0000-4000-8000-000000000010",
-            "00000000-0000-4000-8000-000000000011",
-            "00000000-0000-4000-8000-000000000012",
-            "00000000-0000-4000-8000-000000000013",
-            "00000000-0000-4000-8000-000000000014",
-            "00000000-0000-4000-8000-000000000015",
-            "00000000-0000-4000-8000-000000000016",
-            "00000000-0000-4000-8000-000000000017",
-            "00000000-0000-4000-8000-000000000018",
-            "00000000-0000-4000-8000-000000000019",
-            "00000000-0000-4000-8000-000000000020",
-            "00000000-0000-4000-8000-000000000021",
-            "00000000-0000-4000-8000-000000000022",
-            "00000000-0000-4000-8000-000000000023",
-            "00000000-0000-4000-8000-000000000024",
-            "00000000-0000-4000-8000-000000000025",
-            "00000000-0000-4000-8000-000000000026",
-            "00000000-0000-4000-8000-000000000027",
-            "00000000-0000-4000-8000-000000000028",
-            "00000000-0000-4000-8000-000000000029",
-            "00000000-0000-4000-8000-000000000030"
-          ],
-          "revisions": [
-            "rev-1-0",
-            "rev-1-1",
-            "rev-1-2",
-            "rev-1-3",
-            "rev-1-4",
-            "rev-1-5",
-            "rev-1-6",
-            "rev-1-7",
-            "rev-1-8",
-            "rev-1-9"
-          ],
           "suffixes": [
             "00001",
             "00002",
@@ -89,14 +41,138 @@
         "reply": {
           "started": true
         },
-        "external_intents": [],
-        "required_promises": [
-          "FST-001"
+        "records": [
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready",
+              "check": "first-start"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "cause": "default"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready",
+              "cause": "default"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "state": "ready"
+            }
+          }
         ],
-        "state": {
-          "started": true
-        },
-        "record_facts": []
+        "external_intents": []
+      },
+      "capture": {
+        "local": "/records/2/data/target",
+        "management": "/records/4/data/target",
+        "root": "/records/8/data/target",
+        "managementRoute": "/records/10/data/target"
       }
     },
     {
@@ -105,68 +181,6 @@
         "file": "fixture",
         "evidence": {
           "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000100",
-            "00000000-0000-4000-8000-000000000101",
-            "00000000-0000-4000-8000-000000000102",
-            "00000000-0000-4000-8000-000000000103",
-            "00000000-0000-4000-8000-000000000104",
-            "00000000-0000-4000-8000-000000000105",
-            "00000000-0000-4000-8000-000000000106",
-            "00000000-0000-4000-8000-000000000107",
-            "00000000-0000-4000-8000-000000000108",
-            "00000000-0000-4000-8000-000000000109",
-            "00000000-0000-4000-8000-000000000110",
-            "00000000-0000-4000-8000-000000000111",
-            "00000000-0000-4000-8000-000000000112",
-            "00000000-0000-4000-8000-000000000113",
-            "00000000-0000-4000-8000-000000000114",
-            "00000000-0000-4000-8000-000000000115",
-            "00000000-0000-4000-8000-000000000116",
-            "00000000-0000-4000-8000-000000000117",
-            "00000000-0000-4000-8000-000000000118",
-            "00000000-0000-4000-8000-000000000119",
-            "00000000-0000-4000-8035-000000000100",
-            "00000000-0000-4000-8035-000000000101",
-            "00000000-0000-4000-8035-000000000102",
-            "00000000-0000-4000-8035-000000000103",
-            "00000000-0000-4000-8035-000000000104",
-            "00000000-0000-4000-8035-000000000105",
-            "00000000-0000-4000-8035-000000000106",
-            "00000000-0000-4000-8035-000000000107",
-            "00000000-0000-4000-8035-000000000108",
-            "00000000-0000-4000-8035-000000000109",
-            "00000000-0000-4000-8035-000000000110",
-            "00000000-0000-4000-8035-000000000111",
-            "00000000-0000-4000-8035-000000000112",
-            "00000000-0000-4000-8035-000000000113",
-            "00000000-0000-4000-8035-000000000114",
-            "00000000-0000-4000-8035-000000000115",
-            "00000000-0000-4000-8035-000000000116",
-            "00000000-0000-4000-8035-000000000117"
-          ],
-          "revisions": [
-            "rev-100-0",
-            "rev-100-1",
-            "rev-100-2",
-            "rev-100-3",
-            "rev-100-4",
-            "rev-100-5",
-            "rev-100-6",
-            "rev-100-7",
-            "rev-100-8",
-            "rev-100-9",
-            "guard-rev-1-0",
-            "guard-rev-1-1",
-            "guard-rev-1-2",
-            "guard-rev-1-3",
-            "guard-rev-1-4",
-            "guard-rev-1-5",
-            "guard-rev-1-6",
-            "guard-rev-1-7",
-            "guard-rev-1-8",
-            "guard-rev-1-9"
-          ],
           "suffixes": [
             "00064",
             "00065",
@@ -175,68 +189,296 @@
           ]
         },
         "request": {
-          "sender": "00000000-0000-4000-8000-000000000005",
-          "caller": "00000000-0000-4000-8000-000000000005",
-          "conduit": "00000000-0000-4000-8000-000000000006",
-          "target": "00000000-0000-4000-8000-000000000003",
+          "sender": "$root",
+          "caller": "$root",
+          "conduit": "$managementRoute",
+          "target": "$management",
           "operation": "@core#register.v1"
         }
       },
       "expect": {
         "reply": {
           "accepted": true,
-          "diagnostics": []
+          "diagnostics": [],
+          "objects": [
+            {
+              "name": "agent-template",
+              "kind": "Agent"
+            },
+            {
+              "name": "turn",
+              "kind": "Conduit"
+            },
+            {
+              "name": "login-pool",
+              "kind": "Pool"
+            },
+            {
+              "name": "login-holder",
+              "kind": "Resource"
+            },
+            {
+              "name": "agent",
+              "kind": "Agent"
+            },
+            {
+              "name": "root-turn",
+              "kind": "Conduit"
+            },
+            {
+              "name": "fleet",
+              "kind": "Fleet"
+            },
+            {
+              "name": "logins",
+              "kind": "Pool"
+            },
+            {
+              "name": "login",
+              "kind": "Resource"
+            },
+            {
+              "name": "root-fleet-00064",
+              "kind": "Conduit"
+            },
+            {
+              "name": "root-pool-00065",
+              "kind": "Conduit"
+            }
+          ]
         },
         "external_intents": [],
-        "required_promises": [],
-        "record_facts": [],
-        "state": {
-          "started": true
-        }
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "cause": "default",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "lifecycle-changed",
+              "state": "ready",
+              "cause": "default",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "cause": "default",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "lifecycle-changed",
+              "state": "ready",
+              "cause": "default",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ]
+      },
+      "capture": {
+        "id-agent": "/reply/objects/4/id",
+        "id-root-turn": "/reply/objects/5/id",
+        "id-fleet": "/reply/objects/6/id",
+        "id-login": "/reply/objects/8/id",
+        "id-root-fleet-00064": "/reply/objects/9/id"
       }
     },
     {
       "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000200",
-            "00000000-0000-4000-8000-000000000201",
-            "00000000-0000-4000-8000-000000000202",
-            "00000000-0000-4000-8000-000000000203",
-            "00000000-0000-4000-8000-000000000204",
-            "00000000-0000-4000-8000-000000000205",
-            "00000000-0000-4000-8000-000000000206",
-            "00000000-0000-4000-8000-000000000207",
-            "00000000-0000-4000-8000-000000000208",
-            "00000000-0000-4000-8000-000000000209",
-            "00000000-0000-4000-8000-000000000210",
-            "00000000-0000-4000-8000-000000000211"
-          ],
-          "revisions": [
-            "rev-200-0",
-            "rev-200-1",
-            "rev-200-2",
-            "rev-200-3",
-            "rev-200-4",
-            "rev-200-5",
-            "rev-200-6",
-            "rev-200-7",
-            "rev-200-8",
-            "rev-200-9"
-          ],
-          "suffixes": [
-            "000c8",
-            "000c9",
-            "000ca",
-            "000cb"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "access.open.v1",
           "arguments": {
@@ -253,51 +495,74 @@
           "_meta": {
             "io.github.shrav-k.conduit/outcome": "succeeded"
           }
-        }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#open.v1",
+              "tool": "access.open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "opened",
+              "state": "ready",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "target": "$id-root-turn",
+              "consumer": "$root",
+              "object": "$id-root-turn"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "object": "$id-root-turn"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "object": "$id-root-turn"
+            }
+          }
+        ],
+        "external_intents": []
       }
     },
     {
       "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000300",
-            "00000000-0000-4000-8000-000000000301",
-            "00000000-0000-4000-8000-000000000302",
-            "00000000-0000-4000-8000-000000000303",
-            "00000000-0000-4000-8000-000000000304",
-            "00000000-0000-4000-8000-000000000305",
-            "00000000-0000-4000-8000-000000000306",
-            "00000000-0000-4000-8000-000000000307",
-            "00000000-0000-4000-8000-000000000308",
-            "00000000-0000-4000-8000-000000000309",
-            "00000000-0000-4000-8000-000000000310",
-            "00000000-0000-4000-8000-000000000311"
-          ],
-          "revisions": [
-            "rev-300-0",
-            "rev-300-1",
-            "rev-300-2",
-            "rev-300-3",
-            "rev-300-4",
-            "rev-300-5",
-            "rev-300-6",
-            "rev-300-7",
-            "rev-300-8",
-            "rev-300-9"
-          ],
-          "suffixes": [
-            "0012c",
-            "0012d",
-            "0012e",
-            "0012f"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "management.set-up.v1",
           "arguments": {
@@ -314,51 +579,83 @@
           "_meta": {
             "io.github.shrav-k.conduit/outcome": "succeeded"
           }
-        }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "tool": "management.set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-ended",
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "target": "$id-fleet",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "object": "$id-fleet"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "object": "$id-fleet"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute",
+              "object": "$id-fleet"
+            }
+          }
+        ],
+        "external_intents": []
       }
     },
     {
       "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000400",
-            "00000000-0000-4000-8000-000000000401",
-            "00000000-0000-4000-8000-000000000402",
-            "00000000-0000-4000-8000-000000000403",
-            "00000000-0000-4000-8000-000000000404",
-            "00000000-0000-4000-8000-000000000405",
-            "00000000-0000-4000-8000-000000000406",
-            "00000000-0000-4000-8000-000000000407",
-            "00000000-0000-4000-8000-000000000408",
-            "00000000-0000-4000-8000-000000000409",
-            "00000000-0000-4000-8000-000000000410",
-            "00000000-0000-4000-8000-000000000411"
-          ],
-          "revisions": [
-            "rev-400-0",
-            "rev-400-1",
-            "rev-400-2",
-            "rev-400-3",
-            "rev-400-4",
-            "rev-400-5",
-            "rev-400-6",
-            "rev-400-7",
-            "rev-400-8",
-            "rev-400-9"
-          ],
-          "suffixes": [
-            "00190",
-            "00191",
-            "00192",
-            "00193"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "fleet.set-up.v1",
           "arguments": {
@@ -373,7 +670,40 @@
       "expect": {
         "reply": {
           "pending": true
-        }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "tool": "fleet.set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$id-fleet",
+              "consumer": "$root",
+              "conduit": "$id-root-fleet-00064"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$id-fleet",
+              "consumer": "$root",
+              "conduit": "$id-root-fleet-00064"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "builtin-runner",
+            "operation": "@core#inspect-run.v1"
+          }
+        ]
       },
       "capture": {
         "agent-setup": "/reply/invocation"
@@ -383,57 +713,7 @@
       "input": {
         "kind": "setup-report",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000081000",
-            "00000000-0000-4000-8000-000000081001",
-            "00000000-0000-4000-8000-000000081002",
-            "00000000-0000-4000-8000-000000081003",
-            "00000000-0000-4000-8000-000000081004",
-            "00000000-0000-4000-8000-000000081005",
-            "00000000-0000-4000-8000-000000081006",
-            "00000000-0000-4000-8000-000000081007",
-            "00000000-0000-4000-8000-000000081008",
-            "00000000-0000-4000-8000-000000081009",
-            "00000000-0000-4000-8000-000000081010",
-            "00000000-0000-4000-8000-000000081011",
-            "00000000-0000-4000-8000-000000081012",
-            "00000000-0000-4000-8000-000000081013",
-            "00000000-0000-4000-8000-000000081014",
-            "00000000-0000-4000-8000-000000081015",
-            "00000000-0000-4000-8000-000000081016",
-            "00000000-0000-4000-8000-000000081017",
-            "00000000-0000-4000-8000-000000081018",
-            "00000000-0000-4000-8000-000000081019"
-          ],
-          "revisions": [
-            "rev-setup-0-0",
-            "rev-setup-0-1",
-            "rev-setup-0-2",
-            "rev-setup-0-3",
-            "rev-setup-0-4",
-            "rev-setup-0-5",
-            "rev-setup-0-6",
-            "rev-setup-0-7",
-            "rev-setup-0-8",
-            "rev-setup-0-9",
-            "rev-setup-0-10",
-            "rev-setup-0-11",
-            "rev-setup-0-12",
-            "rev-setup-0-13",
-            "rev-setup-0-14",
-            "rev-setup-0-15",
-            "rev-setup-0-16",
-            "rev-setup-0-17",
-            "rev-setup-0-18",
-            "rev-setup-0-19"
-          ],
-          "suffixes": [
-            "00190",
-            "00191",
-            "00192",
-            "00193"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "invocation": "$agent-setup",
         "report": {
@@ -444,64 +724,49 @@
       "expect": {
         "reply": {
           "pending": true
-        }
+        },
+        "records": [
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-part-reported",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$id-agent",
+              "consumer": "$root",
+              "conduit": "$id-root-fleet-00064",
+              "object": "$id-agent",
+              "invocation": "$agent-setup"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root",
+              "object": "$id-agent",
+              "invocation": "$agent-setup"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "builtin-runner",
+            "operation": "@core#run.v1"
+          }
+        ]
       }
     },
     {
       "input": {
         "kind": "setup-report",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000081100",
-            "00000000-0000-4000-8000-000000081101",
-            "00000000-0000-4000-8000-000000081102",
-            "00000000-0000-4000-8000-000000081103",
-            "00000000-0000-4000-8000-000000081104",
-            "00000000-0000-4000-8000-000000081105",
-            "00000000-0000-4000-8000-000000081106",
-            "00000000-0000-4000-8000-000000081107",
-            "00000000-0000-4000-8000-000000081108",
-            "00000000-0000-4000-8000-000000081109",
-            "00000000-0000-4000-8000-000000081110",
-            "00000000-0000-4000-8000-000000081111",
-            "00000000-0000-4000-8000-000000081112",
-            "00000000-0000-4000-8000-000000081113",
-            "00000000-0000-4000-8000-000000081114",
-            "00000000-0000-4000-8000-000000081115",
-            "00000000-0000-4000-8000-000000081116",
-            "00000000-0000-4000-8000-000000081117",
-            "00000000-0000-4000-8000-000000081118",
-            "00000000-0000-4000-8000-000000081119"
-          ],
-          "revisions": [
-            "rev-setup-1-0",
-            "rev-setup-1-1",
-            "rev-setup-1-2",
-            "rev-setup-1-3",
-            "rev-setup-1-4",
-            "rev-setup-1-5",
-            "rev-setup-1-6",
-            "rev-setup-1-7",
-            "rev-setup-1-8",
-            "rev-setup-1-9",
-            "rev-setup-1-10",
-            "rev-setup-1-11",
-            "rev-setup-1-12",
-            "rev-setup-1-13",
-            "rev-setup-1-14",
-            "rev-setup-1-15",
-            "rev-setup-1-16",
-            "rev-setup-1-17",
-            "rev-setup-1-18",
-            "rev-setup-1-19"
-          ],
-          "suffixes": [
-            "00190",
-            "00191",
-            "00192",
-            "00193"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "invocation": "$agent-setup",
         "report": {
@@ -515,79 +780,81 @@
           "_meta": {
             "io.github.shrav-k.conduit/outcome": "succeeded"
           }
-        }
+        },
+        "records": [
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-part-reported",
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$id-agent",
+              "consumer": "$root",
+              "conduit": "$id-root-fleet-00064",
+              "object": "$id-agent",
+              "invocation": "$agent-setup"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-ended",
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$id-agent",
+              "consumer": "$root",
+              "conduit": "$id-root-fleet-00064",
+              "object": "$id-agent",
+              "invocation": "$agent-setup"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$id-fleet",
+              "consumer": "$root",
+              "conduit": "$id-root-fleet-00064",
+              "object": "$id-agent",
+              "invocation": "$agent-setup"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-agent",
+              "caller": "$root",
+              "target": "$id-fleet",
+              "consumer": "$root",
+              "conduit": "$id-root-fleet-00064",
+              "object": "$id-agent",
+              "invocation": "$agent-setup"
+            }
+          }
+        ],
+        "external_intents": []
       }
     },
     {
       "input": {
         "kind": "invoke",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000500",
-            "00000000-0000-4000-8000-000000000501",
-            "00000000-0000-4000-8000-000000000502",
-            "00000000-0000-4000-8000-000000000503",
-            "00000000-0000-4000-8000-000000000504",
-            "00000000-0000-4000-8000-000000000505",
-            "00000000-0000-4000-8000-000000000506",
-            "00000000-0000-4000-8000-000000000507",
-            "00000000-0000-4000-8000-000000000508",
-            "00000000-0000-4000-8000-000000000509",
-            "00000000-0000-4000-8000-000000000510",
-            "00000000-0000-4000-8000-000000000511",
-            "00000000-0000-4000-8035-000000000700",
-            "00000000-0000-4000-8035-000000000701",
-            "00000000-0000-4000-8035-000000000702",
-            "00000000-0000-4000-8035-000000000703",
-            "00000000-0000-4000-8035-000000000704",
-            "00000000-0000-4000-8035-000000000705",
-            "00000000-0000-4000-8035-000000000706",
-            "00000000-0000-4000-8035-000000000707",
-            "00000000-0000-4000-8035-000000000708",
-            "00000000-0000-4000-8035-000000000709",
-            "00000000-0000-4000-8035-000000000710",
-            "00000000-0000-4000-8035-000000000711",
-            "00000000-0000-4000-8035-000000000712",
-            "00000000-0000-4000-8035-000000000713",
-            "00000000-0000-4000-8035-000000000714",
-            "00000000-0000-4000-8035-000000000715",
-            "00000000-0000-4000-8035-000000000716",
-            "00000000-0000-4000-8035-000000000717"
-          ],
-          "revisions": [
-            "rev-500-0",
-            "rev-500-1",
-            "rev-500-2",
-            "rev-500-3",
-            "rev-500-4",
-            "rev-500-5",
-            "rev-500-6",
-            "rev-500-7",
-            "rev-500-8",
-            "rev-500-9",
-            "guard-rev-7-0",
-            "guard-rev-7-1",
-            "guard-rev-7-2",
-            "guard-rev-7-3",
-            "guard-rev-7-4",
-            "guard-rev-7-5",
-            "guard-rev-7-6",
-            "guard-rev-7-7",
-            "guard-rev-7-8",
-            "guard-rev-7-9"
-          ],
-          "suffixes": [
-            "001f4",
-            "001f5",
-            "001f6",
-            "001f7"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "request": {
           "identity": {
             "kind": "object",
-            "id": "00000000-0000-4000-8000-000000000005"
+            "id": "$root"
           },
           "tool": "root-turn.turn.v1",
           "arguments": {
@@ -598,7 +865,31 @@
       "expect": {
         "reply": {
           "pending": true
-        }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/conformance/failed-turn#turn.v1",
+              "tool": "root-turn.turn.v1",
+              "caller": "$root",
+              "target": "$id-agent",
+              "consumer": "$root",
+              "conduit": "$id-root-turn"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$id-login",
+            "call": {
+              "method": "server/discover"
+            }
+          }
+        ]
       },
       "capture": {
         "turnCall": "/reply/invocation",
@@ -609,31 +900,7 @@
       "input": {
         "kind": "complete",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000102001",
-            "00000000-0000-4000-8000-000000102002",
-            "00000000-0000-4000-8000-000000102003",
-            "00000000-0000-4000-8000-000000102004",
-            "00000000-0000-4000-8000-000000102005",
-            "00000000-0000-4000-8000-000000102006",
-            "00000000-0000-4000-8000-000000102007",
-            "00000000-0000-4000-8000-000000102008",
-            "00000000-0000-4000-8000-000000102009",
-            "00000000-0000-4000-8000-000000102010",
-            "00000000-0000-4000-8000-000000102011",
-            "00000000-0000-4000-8000-000000102012"
-          ],
-          "revisions": [
-            "guard-102-0",
-            "guard-102-1",
-            "guard-102-2"
-          ],
-          "suffixes": [
-            "10200",
-            "10201",
-            "10202"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "invocation": "$guard1",
         "attempt": 1,
@@ -651,12 +918,32 @@
         }
       },
       "expect": {
+        "reply": {
+          "pending": true,
+          "invocation": "$guard1"
+        },
+        "records": [
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#guard-hook.v1",
+              "caller": "$root",
+              "target": "$id-login",
+              "invocation": "$guard1",
+              "causedBy": "$turnCall"
+            }
+          }
+        ],
         "external_intents": [
           {
             "kind": "dispatch",
             "call": {
               "method": "tools/call"
-            }
+            },
+            "attempt": 1,
+            "target": "$id-login",
+            "invocation": "$guard1"
           }
         ]
       }
@@ -665,31 +952,7 @@
       "input": {
         "kind": "complete",
         "evidence": {
-          "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000103001",
-            "00000000-0000-4000-8000-000000103002",
-            "00000000-0000-4000-8000-000000103003",
-            "00000000-0000-4000-8000-000000103004",
-            "00000000-0000-4000-8000-000000103005",
-            "00000000-0000-4000-8000-000000103006",
-            "00000000-0000-4000-8000-000000103007",
-            "00000000-0000-4000-8000-000000103008",
-            "00000000-0000-4000-8000-000000103009",
-            "00000000-0000-4000-8000-000000103010",
-            "00000000-0000-4000-8000-000000103011",
-            "00000000-0000-4000-8000-000000103012"
-          ],
-          "revisions": [
-            "guard-103-0",
-            "guard-103-1",
-            "guard-103-2"
-          ],
-          "suffixes": [
-            "10300",
-            "10301",
-            "10302"
-          ]
+          "time": "2026-11-19T12:00:00Z"
         },
         "invocation": "$guard1",
         "attempt": 1,
@@ -726,13 +989,62 @@
         }
       },
       "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded",
+            "io.github.shrav-k.conduit/invocation": "$guard1"
+          }
+        },
+        "records": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#guard-hook.v1",
+              "caller": "$root",
+              "target": "$id-login",
+              "invocation": "$guard1",
+              "causedBy": "$turnCall",
+              "guard": {
+                "allow": true
+              }
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#guard-hook.v1",
+              "caller": "$root",
+              "target": "$id-login",
+              "invocation": "$guard1",
+              "causedBy": "$turnCall"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/conformance/failed-turn#turn.v1",
+              "caller": "$root",
+              "target": "$id-agent",
+              "consumer": "$root",
+              "conduit": "$id-root-turn",
+              "invocation": "$turnCall"
+            }
+          }
+        ],
         "external_intents": [
           {
             "kind": "dispatch",
             "call": {
               "method": "tools/call"
             },
-            "invocation": "$turnCall"
+            "invocation": "$turnCall",
+            "attempt": 1,
+            "target": "$id-agent"
           }
         ]
       }
@@ -744,17 +1056,6 @@
         "attempt": 1,
         "evidence": {
           "time": "2026-11-19T12:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000000600",
-            "00000000-0000-4000-8000-000000000601",
-            "00000000-0000-4000-8000-000000000602",
-            "00000000-0000-4000-8000-000000000603",
-            "00000000-0000-4000-8000-000000000604",
-            "00000000-0000-4000-8000-000000000605"
-          ],
-          "revisions": [
-            "rev-600-0"
-          ],
           "suffixes": []
         },
         "completion": {
@@ -775,42 +1076,70 @@
         }
       },
       "expect": {
+        "absent": [
+          "/reply/structuredContent/text",
+          "/reply/structuredContent/clientTools"
+        ],
         "reply": {
           "isError": true,
           "_meta": {
             "io.github.shrav-k.conduit/outcome": "unknown",
             "io.github.shrav-k.conduit/invocation": "$turnCall"
           },
-          "content": [
-            {
-              "type": "text",
-              "text": "unknown: example.org/conformance/failed-turn#turn.v1 for tool root-turn.turn.v1 ended unknown under IFC-010: The plain implementation's answer does not establish whether the operation acted."
-            },
-            {
-              "type": "text",
-              "text": "client turn 2 failed: client failure: usage-limit; session cannot restart implicitly"
-            },
-            {
-              "type": "text",
-              "text": "{\"failedTurn\":{\"turn\":2,\"cause\":\"client-failure\",\"class\":\"usage-limit\",\"clientStarted\":true,\"survivors\":[],\"stopConfirmed\":true}}"
-            }
-          ],
           "structuredContent": {
             "diagnostics": [
               {
                 "level": "error",
+                "ruleId": "IFC-010",
                 "message": {
                   "text": "example.org/conformance/failed-turn#turn.v1 for tool root-turn.turn.v1 ended unknown under IFC-010: The plain implementation's answer does not establish whether the operation acted."
-                },
-                "ruleId": "IFC-010"
+                }
               }
             ]
-          }
+          },
+          "content": [
+            {
+              "text": "unknown: example.org/conformance/failed-turn#turn.v1 for tool root-turn.turn.v1 ended unknown under IFC-010: The plain implementation's answer does not establish whether the operation acted.",
+              "type": "text"
+            },
+            {
+              "text": "client turn 2 failed: client failure: usage-limit; session cannot restart implicitly",
+              "type": "text"
+            },
+            {
+              "text": "{\"failedTurn\":{\"turn\":2,\"cause\":\"client-failure\",\"class\":\"usage-limit\",\"clientStarted\":true,\"survivors\":[],\"stopConfirmed\":true}}",
+              "type": "text"
+            }
+          ]
         },
-        "absent": [
-          "/reply/structuredContent/text",
-          "/reply/structuredContent/clientTools"
-        ]
+        "records": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "unknown",
+              "attempt": 1,
+              "operation": "example.org/conformance/failed-turn#turn.v1",
+              "caller": "$root",
+              "target": "$id-agent",
+              "consumer": "$root",
+              "conduit": "$id-root-turn",
+              "invocation": "$turnCall"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "unknown",
+              "operation": "example.org/conformance/failed-turn#turn.v1",
+              "caller": "$root",
+              "target": "$id-agent",
+              "consumer": "$root",
+              "conduit": "$id-root-turn",
+              "invocation": "$turnCall"
+            }
+          }
+        ],
+        "external_intents": []
       }
     }
   ]

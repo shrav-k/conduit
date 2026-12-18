@@ -1,0 +1,507 @@
+{
+  "from": "first-start",
+  "files": {
+    "contracts": "../fixtures/schema-probes/contracts.json",
+    "package": "../fixtures/schema-probes/package.json",
+    "objects": "../fixtures/schema-probes/objects.json",
+    "consumer": "../fixtures/schema-probes/consumer.json",
+    "probes": "../fixtures/schema-probes/probes.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "probes",
+        "request": {
+          "sender": "$root",
+          "caller": "$root",
+          "conduit": "$managementRoute",
+          "target": "$management",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": [],
+          "objects": [
+            {
+              "name": "tools",
+              "kind": "Conduit"
+            },
+            {
+              "name": "subject",
+              "kind": "Resource"
+            },
+            {
+              "name": "use",
+              "kind": "Conduit"
+            },
+            {
+              "name": "target",
+              "kind": "Resource"
+            }
+          ]
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#register.v1",
+              "conduitRevision": "r9",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root",
+              "conduit": "$placementRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          }
+        ],
+        "external_intents": [],
+        "record_ids": [
+          [
+            "/reply/objects/0/id",
+            "/records/2/data/target"
+          ],
+          [
+            "/reply/objects/1/id",
+            "/records/3/data/target"
+          ],
+          [
+            "/reply/objects/2/id",
+            "/records/4/data/target"
+          ],
+          [
+            "/reply/objects/3/id",
+            "/records/5/data/target",
+            "/records/6/data/object"
+          ],
+          [
+            "/records/0/data/invocation",
+            "/records/1/data/invocation",
+            "/records/2/data/invocation",
+            "/records/3/data/invocation",
+            "/records/4/data/invocation",
+            "/records/5/data/invocation",
+            "/records/6/data/invocation",
+            "/records/7/data/invocation",
+            "/records/8/data/invocation"
+          ],
+          [
+            "/records/6/id",
+            "/records/6/data/placement"
+          ]
+        ]
+      },
+      "capture": {
+        "probeTarget": "/reply/objects/3/id",
+        "probeRoute": "/reply/objects/2/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "access.open.v1",
+          "arguments": {
+            "conduit": "use"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "content": [],
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#open.v1",
+              "tool": "access.open.v1",
+              "caller": "$root",
+              "target": "$accessTarget",
+              "consumer": "$root",
+              "conduit": "$accessRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "target": "$accessTarget",
+              "consumer": "$root",
+              "conduit": "$accessRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "opened",
+              "state": "ready",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "target": "$probeRoute",
+              "consumer": "$root",
+              "conduit": "$accessRoute",
+              "object": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "target": "$accessTarget",
+              "consumer": "$root",
+              "conduit": "$accessRoute",
+              "object": "$probeRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "target": "$accessTarget",
+              "consumer": "$root",
+              "conduit": "$accessRoute",
+              "object": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [],
+        "record_ids": [
+          [
+            "/reply/_meta/io.github.shrav-k.conduit~1invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation",
+            "/records/2/data/invocation",
+            "/records/3/data/invocation",
+            "/records/4/data/invocation"
+          ]
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "target"
+            }
+          }
+        },
+        "key": "prepare-sample"
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "tool": "core.set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "caller": "$root",
+              "target": "$corePool",
+              "consumer": "$root",
+              "conduit": "$coreRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "caller": "$root",
+              "target": "$corePool",
+              "consumer": "$root",
+              "conduit": "$coreRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "builtin-runner",
+            "operation": "@core#inspect-run.v1",
+            "caller": "$root",
+            "subject": "$probeTarget"
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
+        ]
+      },
+      "capture": {
+        "setup": "/reply/invocation"
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$setup",
+        "report": {
+          "kind": "inspect-run",
+          "state": "stopped"
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true,
+          "invocation": "$setup"
+        },
+        "records": [
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-part-reported",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "partOperation": "@core#inspect-run.v1",
+              "runState": "stopped",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$coreRoute",
+              "object": "$probeTarget",
+              "invocation": "$setup"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "conduitRevision": "r9",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root",
+              "conduit": "$placementRoute",
+              "object": "$probeTarget",
+              "invocation": "$setup",
+              "setup": "$setup"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "builtin-runner",
+            "operation": "@core#run.v1",
+            "caller": "$root",
+            "subject": "$probeTarget",
+            "invocation": "$setup"
+          }
+        ],
+        "record_ids": [
+          [
+            "/records/1/id",
+            "/records/1/data/placement"
+          ]
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$setup",
+        "report": {
+          "kind": "run",
+          "outcome": "succeeded"
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "content": [],
+          "_meta": {
+            "io.github.shrav-k.conduit/invocation": "$setup",
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          },
+          "structuredContent": {
+            "objects": []
+          }
+        },
+        "records": [
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-part-reported",
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "partOperation": "@core#run.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$coreRoute",
+              "object": "$probeTarget",
+              "invocation": "$setup"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "setup-ended",
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$coreRoute",
+              "object": "$probeTarget",
+              "invocation": "$setup"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "caller": "$root",
+              "target": "$corePool",
+              "consumer": "$root",
+              "conduit": "$coreRoute",
+              "object": "$probeTarget",
+              "invocation": "$setup"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "prepare-sample",
+              "caller": "$root",
+              "target": "$corePool",
+              "consumer": "$root",
+              "conduit": "$coreRoute",
+              "object": "$probeTarget",
+              "invocation": "$setup"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    }
+  ]
+}

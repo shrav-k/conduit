@@ -8,10 +8,6 @@
     "SUB-003"
   ],
   "title": "One bad document rejects a submitted set that contains a valid document",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "valid.json": "valid.json",
     "invalid.json": "invalid.json"

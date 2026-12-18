@@ -7,10 +7,6 @@
     "CTR-006"
   ],
   "title": "Reject a listed control without revision",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "project-manifest": "project/conduit.json",
     "project-documents": "project/documents.json",
@@ -23,26 +19,33 @@
         "file": "fixture"
       },
       "expect": {
+        "absent": [
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/contexts",
+          "/reply/references"
+        ],
         "reply": {
           "accepted": false,
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-006"
+              "level": "error",
+              "ruleId": "CTR-006",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/limited.v1"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "CTR-006"
-        ],
-        "absent": [
-          "/reply/environment",
-          "/reply/digest",
-          "/reply/contexts"
-        ]
+        "records": []
       }
     }
   ]

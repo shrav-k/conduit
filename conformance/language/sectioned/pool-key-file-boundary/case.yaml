@@ -8,10 +8,6 @@
     "SUB-005"
   ],
   "title": "A Pool supplies no owner to Resources in another file",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "pool.json": "pool.json",
     "other.json": "other.json"

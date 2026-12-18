@@ -7,29 +7,44 @@
     "SCH-015"
   ],
   "title": "A schema reference must resolve to a Schema contract",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
-    "fixture": "fixture.json"
+    "fixture-project-documents": "fixture-project-documents.json",
+    "fixture-project-manifest": "fixture-project-manifest.json",
+    "fixture-project": "fixture-project.json"
   },
   "steps": [
     {
       "input": {
-        "kind": "schema-admission",
-        "file": "fixture"
+        "kind": "resolve-project",
+        "file": "fixture-project"
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
           "accepted": false,
+          "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "SCH-015"
+              "level": "error",
+              "ruleId": "SCH-015",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/check.v1"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "stateUnchanged": true
+        "absent": [
+          "/reply/contexts",
+          "/reply/digest",
+          "/reply/environment"
+        ]
       }
     }
   ]

@@ -9,10 +9,6 @@
     "SUB-005"
   ],
   "title": "A manifest with a section is rejected by the manifest schema",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "conduit.json": "conduit.json"
   },

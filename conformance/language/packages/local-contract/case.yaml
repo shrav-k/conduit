@@ -8,10 +8,6 @@
     "SUB-008"
   ],
   "title": "local-contract; preinstalled snapshots, no installation",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "project-documents": "project/documents.json",
     "project-manifest": "project/conduit.json",
@@ -25,18 +21,34 @@
       },
       "expect": {
         "reply": {
-          "accepted": true,
           "digest": "sha256:b08fd45ba0ea955d103a16b128a5ede855e8e280756798e53128f1afd780a306",
-          "diagnostics": [],
-          "source": "preinstalled-snapshot"
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Schema",
+              "name": "public.v1",
+              "reference": "#public.v1",
+              "scope": "project",
+              "target_scope": "project"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/test/project",
+              "digest": "sha256:b08fd45ba0ea955d103a16b128a5ede855e8e280756798e53128f1afd780a306",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "stateUnchanged": true,
-        "required_promises": [
-          "NAM-022",
-          "SUB-008"
-        ]
+        "records": []
       }
     }
   ]

@@ -10,10 +10,6 @@
     "SUB-005"
   ],
   "title": "An unknown version has schema attribution at apiVersion",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "independent-faults.json": "independent-faults.json"

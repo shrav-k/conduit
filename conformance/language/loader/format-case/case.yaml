@@ -7,10 +7,6 @@
     "SCH-004"
   ],
   "title": "Settlement 1-13: validate actual duration and UUID schema values",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "duration.json": "duration.json",
     "uuid.json": "uuid.json"
@@ -18,41 +14,766 @@
   "steps": [
     {
       "input": {
-        "kind": "validate-values",
+        "kind": "read",
         "file": "duration.json",
-        "schema": {
-          "type": "string",
-          "format": "duration"
-        }
+        "syntax": "json"
       },
       "expect": {
-        "valid": [
-          true,
-          true,
-          true,
-          false,
-          false,
-          false
+        "accepted": true,
+        "diagnostics": [],
+        "documents": [
+          "p1d",
+          "PT1h",
+          "p1Dt2H",
+          "P1x",
+          "P",
+          "PT1"
+        ],
+        "document_count": 6,
+        "schema_samples": [
+          {
+            "format": "duration",
+            "valid": [
+              true,
+              true,
+              true,
+              false,
+              false,
+              false
+            ]
+          }
         ]
       }
     },
     {
       "input": {
-        "kind": "validate-values",
+        "kind": "read",
         "file": "uuid.json",
-        "schema": {
-          "type": "string",
-          "format": "uuid"
+        "syntax": "json"
+      },
+      "expect": {
+        "accepted": true,
+        "diagnostics": [],
+        "documents": [
+          "550e8400-E29B-41d4-A716-446655440000",
+          "00000000-0000-0000-0000-000000000000",
+          "550e8400-e29b-41d4-a716-44665544000g",
+          "550e8400e29b41d4a716446655440000"
+        ],
+        "document_count": 4,
+        "schema_samples": [
+          {
+            "format": "uuid",
+            "valid": [
+              true,
+              true,
+              false,
+              false
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-duration.v1",
+          "arguments": {
+            "sample": "p1d"
+          }
         }
       },
       "expect": {
-        "valid": [
-          true,
-          true,
-          false,
-          false
+        "reply": {
+          "pending": true,
+          "attempt": 1
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/samples#check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$probeTarget",
+            "call": {
+              "method": "tools/call",
+              "params": {
+                "arguments": {
+                  "sample": "p1d"
+                },
+                "name": "check-duration.v1"
+              }
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
         ]
       }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-duration.v1",
+          "arguments": {
+            "sample": "PT1h"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true,
+          "attempt": 1
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/samples#check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$probeTarget",
+            "call": {
+              "method": "tools/call",
+              "params": {
+                "arguments": {
+                  "sample": "PT1h"
+                },
+                "name": "check-duration.v1"
+              }
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-duration.v1",
+          "arguments": {
+            "sample": "p1Dt2H"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true,
+          "attempt": 1
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/samples#check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$probeTarget",
+            "call": {
+              "method": "tools/call",
+              "params": {
+                "arguments": {
+                  "sample": "p1Dt2H"
+                },
+                "name": "check-duration.v1"
+              }
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-duration.v1",
+          "arguments": {
+            "sample": "P1x"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "content": [
+            {
+              "text": "invalid: use.check-duration.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract.",
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "use.check-duration.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract."
+                },
+                "ruleId": "OPS-033"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "invalid",
+              "dispatched": false,
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-duration.v1",
+          "arguments": {
+            "sample": "P"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "content": [
+            {
+              "text": "invalid: use.check-duration.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract.",
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "use.check-duration.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract."
+                },
+                "ruleId": "OPS-033"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "invalid",
+              "dispatched": false,
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-duration.v1",
+          "arguments": {
+            "sample": "PT1"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "content": [
+            {
+              "text": "invalid: use.check-duration.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract.",
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "use.check-duration.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract."
+                },
+                "ruleId": "OPS-033"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "invalid",
+              "dispatched": false,
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-duration.v1",
+              "tool": "use.check-duration.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-uuid.v1",
+          "arguments": {
+            "sample": "550e8400-E29B-41d4-A716-446655440000"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true,
+          "attempt": 1
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/samples#check-uuid.v1",
+              "tool": "use.check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/samples#check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$probeTarget",
+            "call": {
+              "method": "tools/call",
+              "params": {
+                "arguments": {
+                  "sample": "550e8400-E29B-41d4-A716-446655440000"
+                },
+                "name": "check-uuid.v1"
+              }
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-uuid.v1",
+          "arguments": {
+            "sample": "00000000-0000-0000-0000-000000000000"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true,
+          "attempt": 1
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "example.org/samples#check-uuid.v1",
+              "tool": "use.check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "example.org/samples#check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "target": "$probeTarget",
+            "call": {
+              "method": "tools/call",
+              "params": {
+                "arguments": {
+                  "sample": "00000000-0000-0000-0000-000000000000"
+                },
+                "name": "check-uuid.v1"
+              }
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
+          ]
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-uuid.v1",
+          "arguments": {
+            "sample": "550e8400-e29b-41d4-a716-44665544000g"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "content": [
+            {
+              "text": "invalid: use.check-uuid.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract.",
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "use.check-uuid.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract."
+                },
+                "ruleId": "OPS-033"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "invalid",
+              "dispatched": false,
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-uuid.v1",
+              "tool": "use.check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-uuid.v1",
+              "tool": "use.check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "use.check-uuid.v1",
+          "arguments": {
+            "sample": "550e8400e29b41d4a716446655440000"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "content": [
+            {
+              "text": "invalid: use.check-uuid.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract.",
+              "type": "text"
+            }
+          ],
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "use.check-uuid.v1 reports invalid under OPS-033: Request arguments must conform to the operation contract."
+                },
+                "ruleId": "OPS-033"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "reason": "invalid",
+              "dispatched": false,
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-uuid.v1",
+              "tool": "use.check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "OPS-033",
+              "operation": "example.org/samples#check-uuid.v1",
+              "tool": "use.check-uuid.v1",
+              "caller": "$root",
+              "target": "$probeTarget",
+              "consumer": "$root",
+              "conduit": "$probeRoute"
+            }
+          }
+        ],
+        "external_intents": []
+      }
     }
-  ]
+  ],
+  "from": "schema-probes"
 }

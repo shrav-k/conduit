@@ -1,0 +1,95 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "path.v1"
+    },
+    "spec": {
+      "$defs": {
+        "part": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "$ref": "#/$defs/part"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "other.v1",
+      "description": "Local path tool"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "use.v1"
+    },
+    "spec": {
+      "operations": [
+        "#other.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "subject.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64"
+        ]
+      },
+      "protocols": {
+        "mcp": {}
+      },
+      "schema": {
+        "type": "object"
+      },
+      "implementation": {
+        "#other.v1": "#server"
+      },
+      "offers": [
+        "#use.v1"
+      ]
+    }
+  }
+]

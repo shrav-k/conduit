@@ -1,0 +1,26 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "bad.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": "none",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 0
+          }
+        },
+        "required": [
+          "x"
+        ]
+      }
+    }
+  }
+]

@@ -7,10 +7,6 @@
   "promises": [
     "LGN-002"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "manifest": "conduit.json",
     "valid-documents": "valid-documents.json",
@@ -27,12 +23,328 @@
       },
       "expect": {
         "reply": {
-          "accepted": true
+          "digest": "sha256:fc7b5bae5103ea336a178ab5ea4ca9403098c6e8fc7ecbdfa5657b141bf96dc3",
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "pool.v1",
+              "reference": "@core#pool.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Fleet",
+              "name": "fleet",
+              "reference": "@core#fleet",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "model-account-hook.v1",
+              "reference": "@core#model-account-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-in-hook.v1",
+              "reference": "@core#sign-in-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-out-hook.v1",
+              "reference": "@core#sign-out-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "guard-hook.v1",
+              "reference": "@core#guard-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "set-guard.v1",
+              "reference": "#set-guard.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "set-guard.v1",
+              "reference": "#set-guard.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "guard-hook.v1",
+              "reference": "@core#guard-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "model-account-hook.v1",
+              "reference": "@core#model-account-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-in-hook.v1",
+              "reference": "@core#sign-in-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-out-hook.v1",
+              "reference": "@core#sign-out-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "login-holder.v1",
+              "reference": "#login-holder.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Capability",
+              "name": "turns.v1",
+              "reference": "#turns.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "plain-agent",
+              "reference": "#plain-agent",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "plain-agent",
+              "reference": "#plain-agent",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Schema",
+              "name": "resource-reference.v1",
+              "reference": "@core#resource-reference.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Type",
+              "name": "shared-agent.v1",
+              "reference": "#shared-agent.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "interface.v1",
+              "reference": "@core#interface.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Conduit",
+              "name": "fleet-manage",
+              "reference": "@core#fleet-manage",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Schema",
+              "name": "revision.v1",
+              "reference": "@core#revision.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "model-account-hook.v1",
+              "reference": "@core#model-account-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-in-hook.v1",
+              "reference": "@core#sign-in-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-out-hook.v1",
+              "reference": "@core#sign-out-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "guard-hook.v1",
+              "reference": "@core#guard-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "set-guard.v1",
+              "reference": "#set-guard.v1",
+              "scope": "project",
+              "target_scope": "project"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/conformance/shared-login",
+              "digest": "sha256:fc7b5bae5103ea336a178ab5ea4ca9403098c6e8fc7ecbdfa5657b141bf96dc3",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [],
-        "stateUnchanged": true
+        "records": []
       }
     },
     {
@@ -46,20 +358,31 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "LGN-002",
               "level": "error",
+              "ruleId": "LGN-002",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/shared-agent.v1"
+                    }
+                  ]
+                }
+              ],
               "message": {
                 "text": "example.org/conformance/shared-login: Type \"shared-agent.v1\": loginTypes Type #unguarded.v1 must state signIn and guard"
               }
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "LGN-002"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
+        ]
       }
     }
   ]

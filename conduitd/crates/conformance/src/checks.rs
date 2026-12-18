@@ -131,11 +131,18 @@ impl Checks {
 
     // Check every draw, even unused ones. A validator error can quote the evidence.
     pub(super) fn evidence(&self, evidence: &Value) -> Checked<()> {
+        self.check_evidence(evidence, false)
+    }
+
+    // During preparation the values of earlier public captures are not yet known.
+    // The execution check always validates their expansions.
+    pub(super) fn check_evidence(&self, evidence: &Value, allow_symbols: bool) -> Checked<()> {
+        let pending = |v: &Value| allow_symbols && v.as_str().is_some_and(|s| s.starts_with('$'));
         let ids = evidence["ids"]
             .as_array()
             .ok_or_else(|| problem("evidence-uuid", "/evidence/ids", "supply an array of UUIDs"))?;
         for (index, id) in ids.iter().enumerate() {
-            if !self.uuid.is_valid(id) {
+            if !pending(id) && !self.uuid.is_valid(id) {
                 return Err(problem(
                     "evidence-uuid",
                     &format!("/evidence/ids/{index}"),
@@ -143,7 +150,7 @@ impl Checks {
                 ));
             }
         }
-        if !self.date_time.is_valid(&evidence["time"]) {
+        if !pending(&evidence["time"]) && !self.date_time.is_valid(&evidence["time"]) {
             return Err(problem(
                 "evidence-time",
                 "/evidence/time",
@@ -655,14 +662,7 @@ mod tests {
         checks
             .reply(&json!({"kind":"complete"}), &actual, &c)
             .unwrap();
-        for kind in [
-            "schema-case",
-            "schema-admission",
-            "schema-evaluation",
-            "validate-values",
-            "load",
-            "read",
-        ] {
+        for kind in ["load", "read", "translate"] {
             checks
                 .reply(
                     &json!({"kind":kind}),

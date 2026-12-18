@@ -9,10 +9,6 @@
     "SUB-005"
   ],
   "title": "A foreign top-level key points to its authored member",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json"
   },

@@ -8,10 +8,6 @@
     "NAM-024",
     "PKG-023"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "base": "base.json",
     "base-archive": "../../../fixtures/install-archives/filesystem-0.1.1.tar.gz",
@@ -27,27 +23,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
-          "diagnostics": []
+          "outcome": "succeeded",
+          "diagnostics": [],
+          "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/filesystem",
+            "version": "0.1.1",
+            "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
+          }
         },
-        "required_promises": [
-          "NAM-024",
-          "PKG-023"
-        ],
-        "records": [],
         "external_intents": [],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.1",
-                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     },
     {
@@ -58,34 +45,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
-          "diagnostics": []
+          "outcome": "succeeded",
+          "diagnostics": [],
+          "package": {
+            "source": "installed-archive",
+            "address": "example.org/s1/filesystem",
+            "version": "0.1.2",
+            "digest": "sha256:0192518a03e86f530f47f018be2e460e42363b9e37f0252cb018ee2c7633f21d"
+          }
         },
-        "required_promises": [
-          "NAM-024",
-          "PKG-023"
-        ],
-        "records": [],
         "external_intents": [],
-        "state": {
-          "installed_packages": [
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.1",
-                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
-              }
-            },
-            {
-              "package": {
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.2",
-                "digest": "sha256:0192518a03e86f530f47f018be2e460e42363b9e37f0252cb018ee2c7633f21d"
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

@@ -1,0 +1,4 @@
+- Changed: retained conformance cases start empty and check public replies, ordered records and external intents. Archive holders use registration, inspection and removal through the management route (D-04, PKG-029, MAN-016).
+- Added: cases can check samples against returned contracts, installed Types and published tool schemas in their original scopes. For operations without outputs, an empty output sample list checks that the tool omits `outputSchema` (IFC-033, SCH-009).
+- Added: cases compare IDs across public records and replies in one step and reject reuse of object IDs across registrations, including first start. Tool calls and Agent inspections check format rejection and filled values (REC-002, SCH-004, SCH-009, OPS-033).
+- Removed: controller state dumps and exemptions from the portable input checks. Private projections and injected schema environments remain crate regressions (D-58).

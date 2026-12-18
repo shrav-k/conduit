@@ -9,10 +9,6 @@
     "SUB-005"
   ],
   "title": "A schema fault cannot hide a duplicate authored Fleet declaration",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json"
   },

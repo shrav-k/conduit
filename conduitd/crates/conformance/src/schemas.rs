@@ -67,393 +67,269 @@ pub(super) fn environment(
     Ok(env)
 }
 
-fn fields(value: &Value, allowed: &[&str], required: &[&str]) -> Checked<()> {
-    let map = value
-        .as_object()
-        .ok_or("schema fixture metadata must be a map")?;
-    if let Some(key) = map.keys().find(|key| !allowed.contains(&key.as_str())) {
-        return Err(problem(
-            "schema-fixture",
-            &format!("/{}", token(key)),
-            "unknown schema fixture field",
-        ));
-    }
-    if let Some(key) = required.iter().find(|key| !map.contains_key(**key)) {
-        return Err(problem(
-            "schema-fixture",
-            &format!("/{key}"),
-            "missing schema fixture field",
-        ));
+#[cfg(test)]
+#[path = "schema_fixtures.rs"]
+mod fixtures;
+
+// Check only documents, contracts and tools returned by the case. The original
+// scope of a published operation comes from resolution, never from stored objects.
+pub(super) fn samples(
+    kind: &str,
+    context: &Context,
+    resolution: Option<&Value>,
+    actual: &Value,
+    assertions: &Value,
+) -> Checked<()> {
+    let groups = assertions.as_array().ok_or_else(|| {
+        problem(
+            "schema-samples",
+            "/schema_samples",
+            "supply sample assertions as an array",
+        )
+    })?;
+    let reply = &actual["reply"];
+    for (i, group) in groups.iter().enumerate() {
+        let at = format!("/schema_samples/{i}");
+        let missing = || {
+            problem(
+                "schema-samples",
+                &at,
+                "expected schema source was not returned",
+            )
+        };
+        match kind {
+            "read" => {
+                let validator =
+                    conduit_loader::compile(&json!({"type":"string","format":group["format"]}))
+                        .map_err(|_| missing())?;
+                let valid = actual["documents"]
+                    .as_array()
+                    .ok_or_else(missing)?
+                    .iter()
+                    .map(|doc| validator.is_valid(doc))
+                    .collect::<Vec<_>>();
+                if group["valid"] != json!(valid) {
+                    return Err(problem(
+                        "SCH-004",
+                        &format!("{at}/valid"),
+                        "format verdicts differ from the expected sequence",
+                    ));
+                }
+            }
+            "resolve-project" => {
+                let env: Environment =
+                    serde_json::from_value(reply["environment"].clone()).map_err(|_| missing())?;
+                let contract = env
+                    .scopes
+                    .get("project")
+                    .and_then(|s| s.contracts.get(group["contract"].as_str()?))
+                    .filter(|doc| doc["kind"] == "Schema")
+                    .ok_or_else(missing)?;
+                values(
+                    &env,
+                    "project",
+                    &contract["spec"],
+                    group,
+                    &at,
+                    &context.core_package,
+                )?;
+            }
+            "install-archive" => {
+                let schema = reply["package"]["project"]["documents"]
+                    .as_array()
+                    .ok_or_else(missing)?
+                    .iter()
+                    .find(|doc| doc["kind"] == "Type" && doc["metadata"]["name"] == group["type"])
+                    .and_then(|doc| doc.pointer("/spec/schema"))
+                    .ok_or_else(missing)?;
+                values(
+                    &context.core_environment,
+                    "core",
+                    schema,
+                    group,
+                    &at,
+                    &context.core_package,
+                )?;
+            }
+            "list-tools" => {
+                let tool = reply["tools"]
+                    .as_array()
+                    .ok_or_else(missing)?
+                    .iter()
+                    .find(|tool| tool["name"] == group["tool"])
+                    .ok_or_else(missing)?;
+                let resolved;
+                let (env, scope) = if let Some(scope) = group["scope"].as_str() {
+                    resolved = serde_json::from_value(resolution.ok_or_else(missing)?.clone())
+                        .map_err(|_| missing())?;
+                    (&resolved, scope)
+                } else {
+                    (&context.core_environment, "core")
+                };
+                let op = operation(env, scope, group).ok_or_else(missing)?;
+                publication(env, scope, op, tool, group, &at, &context.core_package)?;
+            }
+            _ => return Err(missing()),
+        }
     }
     Ok(())
 }
 
-pub(super) fn run(
-    repository: &Path,
-    fixture: &Value,
-    kind: &str,
-    spec: &Specification,
-    context: &Context,
-) -> Checked<Value> {
-    run_with_step(
-        repository,
-        fixture,
-        kind,
-        spec,
-        context,
-        &mut conduit_controller::step,
-    )
+fn values(
+    env: &Environment,
+    scope: &str,
+    schema: &Value,
+    group: &Value,
+    at: &str,
+    core: &str,
+) -> Checked<()> {
+    for (i, sample) in group["samples"]
+        .as_array()
+        .ok_or("missing schema samples")?
+        .iter()
+        .enumerate()
+    {
+        let field = format!("{at}/samples/{i}");
+        let invalid = |_| sanitize(&field, Fault::Schema);
+        let value = &sample["value"];
+        let filled = if sample["mode"] == "output" {
+            value.clone()
+        } else {
+            env.fill(
+                scope,
+                schema,
+                value,
+                sample["mode"] == "operation-inputs",
+                core,
+            )
+            .map_err(invalid)?
+        };
+        if sample
+            .get("filled")
+            .is_some_and(|expected| expected != &filled)
+        {
+            return Err(problem(
+                "SCH-009",
+                &format!("{field}/filled"),
+                "filled value differs from the expected value",
+            ));
+        }
+        if sample["valid"] != env.valid(scope, schema, &filled, core).map_err(invalid)? {
+            return Err(problem(
+                "schema-samples",
+                &format!("{field}/valid"),
+                "returned schema gives a different verdict",
+            ));
+        }
+    }
+    Ok(())
 }
 
-fn run_with_step(
-    repository: &Path,
-    fixture: &Value,
-    kind: &str,
-    spec: &Specification,
-    context: &Context,
-    step: &mut impl FnMut(&State, Input, &Context) -> Result<conduit_controller::Transition>,
-) -> Checked<Value> {
-    // These schema operations are read-only. Compare each actual returned state to the
-    // exact snapshot used by that call, not the outer runner's unrelated state.
-    let mut checked_step = |state: &State,
-                            input: Input,
-                            context: &Context|
-     -> Checked<conduit_controller::Transition> {
-        let transition = step(state, input, context).map_err(controller)?;
-        if transition.state.objects != state.objects {
-            return Err("stateUnchanged: schema transition changed objects".into());
-        }
-        Ok(transition)
-    };
-    let required: &[&str] = match kind {
-        "schema-case" => &[
-            "environment",
-            "state",
-            "target",
-            "consumer",
-            "conduit",
-            "operation",
-            "authored_scope",
-            "samples",
-        ],
-        "schema-admission" => &["environment", "scope", "documents"],
-        "schema-evaluation" => &["environment", "scope", "schema", "samples"],
-        _ => return Err("unknown schema fixture kind".into()),
-    };
-    let mut allowed = required.to_vec();
-    if kind == "schema-case" {
-        allowed.extend(["copy_count", "narrowings", "template_scope"]);
+pub(super) fn operation<'a>(env: &'a Environment, scope: &str, group: &Value) -> Option<&'a Value> {
+    let (address, name) = group["operation"].as_str()?.split_once('#')?;
+    let scope = env.scopes.get(scope).filter(|s| s.address == address)?;
+    let doc = scope
+        .contracts
+        .get(name)
+        .filter(|c| c["kind"] == "Operation")?;
+    doc.get("spec")
+}
+
+pub(super) fn tool_samples<'a>(
+    operation: &Value,
+    group: &'a Value,
+    key: &str,
+    field: &str,
+) -> Checked<&'a [Value]> {
+    let samples = group[key]
+        .as_array()
+        .ok_or_else(|| problem("schema-samples", field, "supply an array of tool samples"))?;
+    let required = key == "inputSchema" || operation.get(key).is_some();
+    match (required, samples.is_empty()) {
+        (true, true) => Err(problem(
+            "schema-samples",
+            field,
+            "supply at least one sample for this required tool schema",
+        )),
+        (false, false) => Err(problem(
+            "schema-samples",
+            field,
+            "the operation declares no outputs, so supply an empty array",
+        )),
+        _ => Ok(samples),
     }
-    fields(fixture, &allowed, required)?;
-    if kind == "schema-case" {
-        fields(
-            &fixture["samples"],
-            &["inputSchema", "outputSchema"],
-            &["inputSchema", "outputSchema"],
-        )?;
-        for key in ["inputSchema", "outputSchema"] {
-            for sample in fixture["samples"][key]
-                .as_array()
-                .ok_or("samples must be an array")?
-            {
-                fields(sample, &["value", "valid"], &["value", "valid"])?;
-            }
-        }
-    } else if kind == "schema-evaluation" {
-        for sample in fixture["samples"]
-            .as_array()
-            .ok_or("samples must be an array")?
-        {
-            fields(sample, &["value", "mode"], &["value", "mode"])?;
-        }
-    }
-    let env = environment(repository, fixture, spec)?;
-    if kind == "schema-admission" {
-        // Document syntax/profile checks still belong to the loader; this is the following
-        // semantic check, common to installation and submission. No archive is installed.
-        for (i, document) in fixture["documents"]
-            .as_array()
-            .ok_or("missing documents")?
-            .iter()
-            .enumerate()
-        {
-            let bytes = serde_json::to_vec(document)
-                .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?;
-            let docs = read_bytes(Syntax::Json, &bytes)
-                .map_err(|_| sanitize("/documents", Fault::Document))?;
-            let document = conduit_loader::Document {
-                root: docs[0].clone(),
-                file: "authored.json".into(),
-                index: i + 1,
-            };
-            spec.check(&document, conduit_loader::Role::Document)
-                .map_err(|_| sanitize("/documents", Fault::Schema))?;
-        }
-        let input = json!({"kind":"check-authored","environment":env,"scope":fixture["scope"],"documents":fixture["documents"]});
-        return serde_json::to_value(checked_step(
-            &State::default(),
-            serde_json::from_value(input)
-                .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?,
-            context,
-        )?)
-        .map_err(|e| sanitize("/schema", Fault::Json(e.classify())));
-    }
-    if kind == "schema-evaluation" {
-        let mut replies = vec![];
-        let mut decisions = vec![];
-        for sample in fixture["samples"].as_array().ok_or("missing samples")? {
-            let input = json!({"kind":"evaluate-schema","environment":env,"scope":fixture["scope"],"schema":fixture["schema"],"value":sample["value"],"mode":sample["mode"]});
-            let t = checked_step(
-                &State::default(),
-                serde_json::from_value(input)
-                    .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?,
-                context,
-            )?;
-            replies.push(t.reply);
-            decisions.extend(t.decisions);
-        }
-        return Ok(json!({"reply":{"samples":replies},"decisions":decisions,"records":[]}));
-    }
-    let mut state: State = serde_json::from_value(fixture["state"].clone())
-        .map_err(|e| sanitize("/state", Fault::Json(e.classify())))?;
-    let target = state
-        .objects
-        .iter_mut()
-        .find(|o| o["id"] == fixture["target"])
-        .ok_or("missing fixture target")?;
-    target["schema_environment"] =
-        serde_json::to_value(&env).map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?;
-    // Schema-only fixtures omit unrelated object metadata. Supply a complete
-    // target for IFC-033's description without weakening the publisher's boundary.
-    for (key, default) in [
-        ("kind", json!("Resource")),
-        ("name", fixture["target"].clone()),
-        (
-            "type",
-            json!(format!("{}#interface.v1", context.core_package)),
-        ),
-    ] {
-        if target.get(key).is_none() {
-            target[key] = default;
-        }
-    }
-    let input = json!({"kind":"tool-definition","consumer":fixture["consumer"],"conduit":fixture["conduit"],"operation":fixture["operation"]});
-    let mut t = checked_step(
-        &state,
-        serde_json::from_value(input)
-            .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?,
-        context,
-    )?;
-    let mut verdicts = json!({});
-    if !t.reply["tool"].is_null() {
-        let scope = fixture["authored_scope"]
-            .as_str()
-            .ok_or("missing authored scope")?;
-        let name = fixture["operation"]
-            .as_str()
-            .ok_or("missing operation")?
-            .split_once('#')
-            .ok_or("invalid operation")?
-            .1;
-        let operation = &env.scopes[scope].contracts[name];
-        for key in ["inputSchema", "outputSchema"] {
-            if let Some(expected) = fixture["copy_count"].as_u64() {
-                let count = t.reply["tool"][key]["$defs"]
-                    .as_object()
-                    .map_or(0, |m| m.keys().filter(|k| k.contains('#')).count());
-                if count as u64 != expected {
-                    return Err(problem(
-                        "schema-fixture",
-                        "/copy_count",
-                        "number of copies differs from expectation",
-                    ));
-                }
-            }
-            let Some(samples) = fixture["samples"][key].as_array() else {
+}
+
+fn publication(
+    env: &Environment,
+    scope: &str,
+    operation: &Value,
+    tool: &Value,
+    group: &Value,
+    at: &str,
+    core: &str,
+) -> Checked<()> {
+    for key in ["inputSchema", "outputSchema"] {
+        let field = format!("{at}/{key}");
+        let samples = tool_samples(operation, group, key, &field)?;
+        if samples.is_empty() {
+            if tool.get(key).is_some() {
                 return Err(problem(
-                    "schema-fixture",
-                    &format!("/samples/{key}"),
-                    "missing samples",
+                    "IFC-033",
+                    &field,
+                    "the tool publishes outputSchema but the operation declares no outputs",
                 ));
-            };
-            let schema = operation["spec"].get(key).cloned().unwrap_or_else(|| {
-                if key == "inputSchema" {
-                    json!({"type":"object"})
-                } else {
-                    json!({"type":"object","additionalProperties":false})
-                }
-            });
-            let mut results = vec![];
-            for (index, sample) in samples.iter().enumerate() {
-                let mut authored_schema = schema.clone();
-                if operation["spec"].get("changes").is_some() && key == "inputSchema" {
-                    authored_schema["required"] = json!(["revision"]);
-                }
-                let mut authored = env
-                    .valid(
-                        scope,
-                        &authored_schema,
-                        &sample["value"],
-                        &context.core_package,
-                    )
-                    .map_err(|_| sanitize("/samples", Fault::Schema))?;
-                if key == "inputSchema"
-                    && let Some(narrowings) = fixture.get("narrowings").and_then(Value::as_object)
-                {
-                    for (name, narrowing) in narrowings {
-                        if let Some(value) = sample["value"].get(name) {
-                            authored &= env
-                                .valid(
-                                    fixture["template_scope"]
-                                        .as_str()
-                                        .ok_or("missing template scope")?,
-                                    narrowing,
-                                    value,
-                                    &context.core_package,
-                                )
-                                .map_err(|_| sanitize("/samples", Fault::Schema))?;
-                        }
-                    }
-                }
-                let published = conduit_controller::schemas::standalone_valid(
-                    &t.reply["tool"][key],
-                    &sample["value"],
-                )
-                .map_err(|_| sanitize("/samples", Fault::Schema))?;
-                if authored != published || sample["valid"] != authored {
-                    return Err(problem(
-                        "schema-fixture",
-                        &format!("/samples/{key}/{index}"),
-                        "authored, published and expected verdicts must agree",
-                    ));
-                }
-                results.push(json!({"authored":authored,"published":published}));
             }
-            verdicts[key] = json!(results);
+            continue;
         }
-    }
-    t.reply["verdicts"] = verdicts;
-    serde_json::to_value(t).map_err(|e| sanitize("/schema", Fault::Json(e.classify())))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn schema_state_unchanged_checks_each_actual_core_snapshot() {
-        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let spec = Specification::read(&repository.join("spec")).unwrap();
-        let context = Context {
-            builtin: None,
-            core_package: spec.names().core_package.clone(),
-            meta_prefix: read_file(&repository.join("spec/names.yaml")).unwrap()[0]
-                .root
-                .to_json()["metaPrefix"]
-                .as_str()
-                .unwrap()
-                .into(),
-            templates: BTreeMap::new(),
-            record_source: "urn:test".into(),
-            core_environment: Environment {
-                scopes: BTreeMap::new(),
-            },
-        };
-        for (case, kind) in [
-            ("schema-invalid-default", "schema-admission"),
-            ("schema-defaults", "schema-evaluation"),
-            ("e05-control-absent-template", "schema-case"),
-        ] {
-            let fixture = read_value(
-                &repository.join(format!("conformance/interface/schemas/{case}/fixture.json")),
-            )
-            .unwrap();
-            let fixture = expand(&fixture, &BTreeMap::new(), &spec).unwrap();
-            run_with_step(
-                &repository,
-                &fixture,
-                kind,
-                &spec,
-                &context,
-                &mut conduit_controller::step,
-            )
-            .unwrap();
-            let error = run_with_step(
-                &repository,
-                &fixture,
-                kind,
-                &spec,
-                &context,
-                &mut |state, input, context| {
-                    let mut transition = conduit_controller::step(state, input, context)?;
-                    transition.state.objects.push(json!({"id":"unexpected"}));
-                    Ok(transition)
-                },
-            )
-            .unwrap_err();
-            assert!(
-                error.to_string().contains("stateUnchanged"),
-                "{kind}: {error}"
-            );
+        let published = tool
+            .get(key)
+            .ok_or_else(|| problem("IFC-033", &field, "tool schema missing"))?;
+        if let Some(expected) = group["copy_count"].as_u64() {
+            let count = published["$defs"]
+                .as_object()
+                .map_or(0, |defs| defs.keys().filter(|k| k.contains('#')).count());
+            if count as u64 != expected {
+                return Err(problem(
+                    "IFC-033",
+                    &format!("{at}/copy_count"),
+                    "contract copy count differs from the expectation",
+                ));
+            }
         }
-    }
-}
-
-#[cfg(test)]
-mod regression_vectors {
-    use super::*;
-    fn check(name: &str) {
-        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let spec = Specification::read(&repository.join("spec")).unwrap();
-        let context = Context {
-            builtin: None,
-            core_package: spec.names().core_package.clone(),
-            meta_prefix: read_file(&repository.join("spec/names.yaml")).unwrap()[0]
-                .root
-                .to_json()["metaPrefix"]
-                .as_str()
-                .unwrap()
-                .into(),
-            templates: BTreeMap::new(),
-            record_source: "urn:test".into(),
-            core_environment: Environment {
-                scopes: BTreeMap::new(),
-            },
-        };
-        let path = repository.join(format!("conformance/interface/schemas/{name}/case.yaml"));
-        let case: Case = serde_json::from_value(read_value(&path).unwrap()).unwrap();
-        let mut known = BTreeSet::new();
-        for directory in ["promises", "conventions", "interface"] {
-            for entry in std::fs::read_dir(repository.join("spec").join(directory)).unwrap() {
-                let path = entry.unwrap().path();
-                if path.extension().is_some_and(|e| e == "yaml") {
-                    let value = read_value(&path).unwrap();
-                    for promise in value.as_array().unwrap() {
-                        known.insert(promise["id"].as_str().unwrap().to_owned());
+        let mut schema = operation
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| json!({"type":"object"}));
+        if key == "inputSchema" && operation.get("changes").is_some() {
+            schema["required"] = json!(["revision"]);
+        }
+        for (i, sample) in samples.iter().enumerate() {
+            let path = format!("{field}/{i}");
+            let invalid = |_| sanitize(&path, Fault::Schema);
+            let value = &sample["value"];
+            let mut authored = env.valid(scope, &schema, value, core).map_err(invalid)?;
+            if key == "inputSchema"
+                && let Some(controls) = group["narrowings"].as_object()
+            {
+                for (name, narrowing) in controls {
+                    if let Some(arg) = value.get(name) {
+                        authored &= env
+                            .valid("project", narrowing, arg, core)
+                            .map_err(invalid)?;
                     }
                 }
             }
+            let standalone =
+                conduit_controller::schemas::standalone_valid(published, value).map_err(invalid)?;
+            if authored != standalone || sample["valid"] != authored {
+                return Err(problem(
+                    "IFC-033",
+                    &path,
+                    "authored, published and expected verdicts must agree",
+                ));
+            }
         }
-        run_case(&path, &case, &spec, &context, &known).unwrap();
     }
-    #[test]
-    fn control_local_targets() {
-        check("e05-control-local-targets");
-    }
-    #[test]
-    fn pattern_property_reference() {
-        check("schema-pattern-property-ref");
-    }
-    #[test]
-    fn applicator_defaults() {
-        check("schema-applicator-defaults");
-    }
-    #[test]
-    fn conflicting_defaults() {
-        check("schema-conflicting-defaults");
-    }
-    #[test]
-    fn equal_defaults() {
-        check("schema-equal-defaults");
-    }
+    Ok(())
 }

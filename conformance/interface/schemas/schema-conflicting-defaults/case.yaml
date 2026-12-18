@@ -9,26 +9,32 @@
     "SCH-015"
   ],
   "title": "schema-conflicting-defaults; preinstalled snapshots, no installation or registration claimed",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
-    "fixture": "fixture.json",
-    "allof": "allof.json",
-    "nested": "nested.json"
+    "fixture-project-documents": "fixture-project-documents.json",
+    "fixture-project-manifest": "fixture-project-manifest.json",
+    "fixture-project": "fixture-project.json",
+    "allof-project-documents": "allof-project-documents.json",
+    "allof-project-manifest": "allof-project-manifest.json",
+    "allof-project": "allof-project.json",
+    "nested-project-documents": "nested-project-documents.json",
+    "nested-project-manifest": "nested-project-manifest.json",
+    "nested-project": "nested-project.json"
   },
   "steps": [
     {
       "input": {
-        "kind": "schema-admission",
-        "file": "fixture"
+        "kind": "resolve-project",
+        "file": "fixture-project"
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
           "accepted": false,
+          "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "SCH-009",
               "locations": [
                 {
@@ -45,19 +51,27 @@
             }
           ]
         },
-        "stateUnchanged": true
+        "absent": [
+          "/reply/contexts",
+          "/reply/digest",
+          "/reply/environment"
+        ]
       }
     },
     {
       "input": {
-        "kind": "schema-admission",
-        "file": "allof"
+        "kind": "resolve-project",
+        "file": "allof-project"
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
           "accepted": false,
+          "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "SCH-009",
               "locations": [
                 {
@@ -74,19 +88,27 @@
             }
           ]
         },
-        "stateUnchanged": true
+        "absent": [
+          "/reply/contexts",
+          "/reply/digest",
+          "/reply/environment"
+        ]
       }
     },
     {
       "input": {
-        "kind": "schema-admission",
-        "file": "nested"
+        "kind": "resolve-project",
+        "file": "nested-project"
       },
       "expect": {
+        "records": [],
+        "external_intents": [],
         "reply": {
           "accepted": false,
+          "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "SCH-009",
               "locations": [
                 {
@@ -102,6 +124,7 @@
               }
             },
             {
+              "level": "error",
               "ruleId": "SCH-009",
               "locations": [
                 {
@@ -117,6 +140,7 @@
               }
             },
             {
+              "level": "error",
               "ruleId": "SCH-009",
               "locations": [
                 {
@@ -132,6 +156,7 @@
               }
             },
             {
+              "level": "error",
               "ruleId": "SCH-009",
               "locations": [
                 {
@@ -148,7 +173,11 @@
             }
           ]
         },
-        "stateUnchanged": true
+        "absent": [
+          "/reply/contexts",
+          "/reply/digest",
+          "/reply/environment"
+        ]
       }
     }
   ]

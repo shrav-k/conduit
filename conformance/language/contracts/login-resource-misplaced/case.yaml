@@ -7,10 +7,6 @@
   "promises": [
     "LGN-001"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "optional-fixture": "optional-fixture.json",
     "optional-manifest": "optional-conduit.json",
@@ -37,17 +33,28 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "LGN-001",
-              "level": "error"
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/shared-agent.v1"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "LGN-001"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
+        ]
       }
     },
     {
@@ -61,17 +68,28 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "LGN-001",
-              "level": "error"
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/shared-agent.v1"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "LGN-001"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
+        ]
       }
     },
     {
@@ -85,17 +103,28 @@
           "reason": "invalid",
           "diagnostics": [
             {
+              "level": "error",
               "ruleId": "LGN-001",
-              "level": "error"
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/shared-agent.v1"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "LGN-001"
-        ],
-        "stateUnchanged": true
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
+        ]
       }
     },
     {
@@ -105,12 +134,34 @@
       },
       "expect": {
         "reply": {
-          "accepted": true
+          "digest": "sha256:e2a119e761a70f1fd8ca087e18ed28b1b220745dd699bb8d4ed76bfe21290813",
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Schema",
+              "name": "resource-reference.v1",
+              "reference": "@core#resource-reference.v1",
+              "scope": "project",
+              "target_scope": "core"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/conformance/shared-login",
+              "digest": "sha256:e2a119e761a70f1fd8ca087e18ed28b1b220745dd699bb8d4ed76bfe21290813",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [],
-        "stateUnchanged": true
+        "records": []
       }
     }
   ]

@@ -12,10 +12,6 @@
     "MAN-011"
   ],
   "title": "Archive installation: program",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/program.tar.gz"
@@ -29,87 +25,18 @@
       "expect": {
         "reply": {
           "accepted": true,
-          "outcome": "succeeded",
           "changed": true,
+          "outcome": "succeeded",
           "diagnostics": [],
           "package": {
             "source": "installed-archive",
             "address": "example.org/s1/filesystem",
-            "version": "0.1.0"
+            "version": "0.1.0",
+            "digest": "sha256:31f2712f66ee1f45c3b0a352dc5c07205b575c5798086ee404a3939805dd890a"
           }
         },
-        "records": [],
         "external_intents": [],
-        "required_promises": [
-          "PKG-004",
-          "PKG-022",
-          "PKG-026",
-          "PKG-017",
-          "MAN-011"
-        ],
-        "state": {
-          "objects": [],
-          "installed_packages": [
-            {
-              "package": {
-                "source": "installed-archive",
-                "address": "example.org/s1/filesystem",
-                "version": "0.1.0"
-              },
-              "files": {
-                "bin": {
-                  "kind": "directory"
-                },
-                "bin/server": {
-                  "kind": "file",
-                  "mode": 420,
-                  "bytes": [
-                    114,
-                    101,
-                    112,
-                    111,
-                    115,
-                    105,
-                    116,
-                    111,
-                    114,
-                    121,
-                    45,
-                    97,
-                    117,
-                    116,
-                    104,
-                    111,
-                    114,
-                    101,
-                    100,
-                    32,
-                    105,
-                    110,
-                    101,
-                    114,
-                    116,
-                    32,
-                    112,
-                    114,
-                    111,
-                    103,
-                    114,
-                    97,
-                    109,
-                    32,
-                    98,
-                    121,
-                    116,
-                    101,
-                    115,
-                    10
-                  ]
-                }
-              }
-            }
-          ]
-        }
+        "records": []
       }
     }
   ]

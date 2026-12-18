@@ -1,0 +1,93 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Schema",
+    "metadata": {
+      "name": "escaped.v1"
+    },
+    "spec": {
+      "$defs": {
+        "a/~# %雪": {
+          "type": "string"
+        }
+      },
+      "$ref": "#/$defs/a~1~0%23%20%25%E9%9B%AA"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "test.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#escaped.v1"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#escaped.v1"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "idempotentHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "use.v1"
+    },
+    "spec": {
+      "operations": [
+        "#test.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "subject.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64"
+        ]
+      },
+      "protocols": {
+        "mcp": {}
+      },
+      "schema": {
+        "type": "object"
+      },
+      "implementation": {
+        "#test.v1": "#server"
+      },
+      "offers": [
+        "#use.v1"
+      ]
+    }
+  }
+]

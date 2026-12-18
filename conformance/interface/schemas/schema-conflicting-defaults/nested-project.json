@@ -1,0 +1,9 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "documents.json": "nested-project-documents",
+      "conduit.json": "nested-project-manifest"
+    }
+  }
+}

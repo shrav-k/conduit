@@ -153,7 +153,7 @@ fn identity_positions_are_closed_in_preparation_and_dispatch() {
             state: &State::default(),
             context: &suite.context,
             spec: &suite.spec,
-            symbols: &BTreeMap::new(),
+            resolution: None,
         })
     };
     let mut failures = Vec::new();
@@ -309,7 +309,6 @@ fn evidence_is_withheld_across_assertions_and_capture_reuse() {
             &suite.spec,
             &suite.context,
             &suite.known_promises,
-            &suite.portable,
         )
         .map(|r| r.trace)
         .map_err(Failure::message)
@@ -379,6 +378,8 @@ fn evidence_is_withheld_across_assertions_and_capture_reuse() {
             "diagnostic_facts" => "diagnostic-facts",
             "required_promises" => "required-promises",
             "stateUnchanged" => "state-unchanged",
+            "schema_samples" => "schema-samples",
+            "record_ids" => "record-ids",
             _ => "projection",
         };
         if markers.iter().any(|(_, m)| error.contains(m))
@@ -439,4 +440,443 @@ fn evidence_is_withheld_across_assertions_and_capture_reuse() {
         failures.is_empty(),
         "unsafe or incomplete refusals: {failures:?}"
     );
+}
+
+// Include the old removed-template and retired object shapes here only. They
+// cannot be prerequisites for an independent implementation's installation.
+#[test]
+fn synthetic_holder_shapes_keep_their_install_verdicts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let suite = prepare_cases(&root).unwrap();
+    let mut holders: BTreeMap<String, Vec<Value>> =
+        serde_json::from_str(include_str!("../tests/fixtures/holders.json")).unwrap();
+    for (path, case) in suite.prepared {
+        let Some(objects) = holders.remove(&case.id) else {
+            continue;
+        };
+        let state = State {
+            started: true,
+            objects,
+            ..State::default()
+        };
+        let input = case
+            .steps
+            .iter()
+            .find(|s| s["input"]["kind"] == "install-archive")
+            .unwrap();
+        let result = packages::install(
+            path.parent().unwrap(),
+            &input["input"],
+            &case.files,
+            &state,
+            &suite.spec,
+            &suite.context,
+        )
+        .unwrap();
+        assert_eq!(result.state.objects, state.objects, "{}", case.id);
+        if matches!(
+            case.id.as_str(),
+            "archives-package-holder" | "archives-no-project-holder" | "archives-project-unheld"
+        ) {
+            assert_eq!(result.reply["accepted"], true, "{}", case.id);
+            assert_eq!(result.state.installed_packages.len(), 1);
+        } else {
+            assert_eq!(result.reply["reason"], "conflict", "{}", case.id);
+            assert_eq!(result.reply["diagnostics"][0]["ruleId"], "PKG-029");
+            assert!(result.state == state);
+        }
+    }
+    assert!(holders.is_empty(), "synthetic holder lost its case");
+}
+
+// Overlay projections only in this test, after public controls have been checked.
+// Rows are keyed by surviving ID. Step positions include the scene, so a change
+// to a prerequisite cannot silently move an assertion to a different operation.
+#[test]
+fn retained_private_projections() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let suite = prepare_cases(&root).unwrap();
+    let mut checks: BTreeMap<String, Vec<Value>> =
+        serde_json::from_str(include_str!("../tests/fixtures/retained.json")).unwrap();
+    for (path, mut case) in suite.prepared {
+        let Some(rows) = checks.remove(&case.id) else {
+            continue;
+        };
+        for row in rows {
+            let index = row["step"].as_u64().unwrap() as usize - 1;
+            let step = &mut case.steps[index];
+            assert_eq!(
+                row["kind"],
+                step["input"]["kind"],
+                "{} step {}",
+                case.id,
+                index + 1
+            );
+            step["expect"]
+                .as_object_mut()
+                .unwrap()
+                .extend(row["expect"].as_object().unwrap().clone());
+        }
+        run_case_steps(
+            &path,
+            &case,
+            &suite.spec,
+            &suite.context,
+            &suite.known_promises,
+        )
+        .unwrap_or_else(|e| panic!("{}: {}", case.id, e.message()));
+    }
+    assert!(checks.is_empty(), "private assertion lost its case");
+}
+
+#[test]
+fn secret_marker_scans_cover_keys_values_and_missing_scopes() {
+    let checks: Value =
+        serde_json::from_str(include_str!("../tests/fixtures/retained.json")).unwrap();
+    for id in [
+        "sections-secret-framed",
+        "sections-secret-long-chain",
+        "sections-secret-sectioned",
+        "sections-secret-unresolved-duplicate",
+    ] {
+        let rows = checks[id].as_array().unwrap();
+        for row in &rows[1..] {
+            let mut expected = row["expect"].clone();
+            let marker = "synthetic-value-for-redaction";
+            for state in [
+                json!({"nested":[{(marker):false}]}),
+                json!({"nested":[marker]}),
+            ] {
+                let error =
+                    expect::absence_mismatch(&mut expected.clone(), &json!({"state":state}))
+                        .unwrap()
+                        .unwrap()
+                        .to_string();
+                assert!(
+                    error.contains("/state") && !error.contains(marker),
+                    "{id}: {error}"
+                );
+            }
+            expected["absent"][0]["under"][0] = json!("/records");
+            let wrong = expect::absence_mismatch(&mut expected, &json!({"state":{}}))
+                .unwrap_err()
+                .to_string();
+            assert!(
+                wrong.contains("absence scope missing") && wrong.contains("/under/0"),
+                "{id}: {wrong}"
+            );
+        }
+    }
+}
+
+// Each perturbation should fail only at the asserted public observation.
+fn break_sample(id: &str, group: usize, change: &str, replacement: Value, error: &str) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut suite = prepare(&root, Some(id)).unwrap();
+    let (path, mut case) = suite.prepared.pop().unwrap();
+    suite.execute(&path, &case).unwrap();
+    let step = case
+        .steps
+        .iter_mut()
+        .find(|s| s["expect"].get("schema_samples").is_some())
+        .unwrap();
+    let sample = &mut step["expect"]["schema_samples"][group];
+    *sample.pointer_mut(change).unwrap() = replacement;
+    let message = suite.execute(&path, &case).unwrap_err().message();
+    assert!(
+        message.contains("case.yaml step")
+            && message.contains(&format!("/schema_samples/{group}{error}")),
+        "{message}"
+    );
+    assert!(!message.contains("synthetic-marker"));
+}
+
+#[test]
+fn read_format_verdict_is_checked() {
+    break_sample(
+        "loader-format-letter-case",
+        0,
+        "/valid/0",
+        json!(false),
+        "/valid",
+    );
+}
+#[test]
+fn installed_type_filling_is_checked() {
+    break_sample(
+        "agents-v2-defaults",
+        1,
+        "/samples/0/filled/model",
+        json!("synthetic-marker"),
+        "/samples/0/filled",
+    );
+}
+#[test]
+fn resolved_contract_verdict_is_checked() {
+    break_sample(
+        "schema-formats",
+        0,
+        "/samples/1/valid",
+        json!(true),
+        "/samples/1/valid",
+    );
+}
+#[test]
+fn published_copy_count_is_checked() {
+    break_sample(
+        "e05-two-contexts",
+        0,
+        "/copy_count",
+        json!(3),
+        "/copy_count",
+    );
+}
+#[test]
+fn published_verdict_is_checked() {
+    break_sample(
+        "e05-recursive",
+        0,
+        "/outputSchema/0/valid",
+        json!(false),
+        "/outputSchema/0",
+    );
+}
+
+#[test]
+fn tool_without_outputs_must_omit_output_schema() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let suite = prepare(&root, Some("e05-core-replace")).unwrap();
+    let (path, case) = &suite.prepared[0];
+    let run = run_case_steps(
+        path,
+        case,
+        &suite.spec,
+        &suite.context,
+        &suite.known_promises,
+    )
+    .unwrap();
+    let index = case.setup_steps;
+    let groups = expand(
+        &case.steps[index]["expect"]["schema_samples"],
+        &BTreeMap::new(),
+        &suite.spec,
+    )
+    .unwrap();
+    let check =
+        |actual: &Value| schemas::samples("list-tools", &suite.context, None, actual, &groups);
+    let mut actual = json!({"reply":run.trace[index][0]});
+    check(&actual).unwrap();
+    let purge = actual["reply"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|tool| tool["name"] == "management.purge.v1")
+        .unwrap();
+    for unexpected in [json!({"type":"object"}), Value::Null] {
+        actual["reply"]["tools"][purge]["outputSchema"] = unexpected;
+        let error = check(&actual).unwrap_err().to_string();
+        assert!(
+            error.contains("/schema_samples/1/outputSchema") && error.contains("[rule=IFC-033]"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn declared_outputs_require_samples() {
+    break_sample(
+        "e05-core-replace",
+        0,
+        "/outputSchema",
+        json!([]),
+        "/outputSchema",
+    );
+}
+
+#[test]
+fn tool_without_outputs_rejects_output_samples() {
+    break_sample(
+        "e05-core-replace",
+        1,
+        "/outputSchema",
+        json!([{"value": {}, "valid": true}]),
+        "/outputSchema",
+    );
+}
+
+#[test]
+fn tool_without_outputs_still_requires_input_samples() {
+    break_sample(
+        "e05-core-replace",
+        1,
+        "/inputSchema",
+        json!([]),
+        "/inputSchema",
+    );
+}
+
+#[test]
+fn original_control_intersection_is_checked() {
+    break_sample(
+        "e05-control",
+        0,
+        "/narrowings/limit/maximum",
+        json!(100),
+        "/inputSchema/1",
+    );
+}
+
+#[test]
+fn standalone_publication_is_checked() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let suite = prepare(&root, Some("e05-recursive")).unwrap();
+    let (path, case) = &suite.prepared[0];
+    let run = run_case_steps(
+        path,
+        case,
+        &suite.spec,
+        &suite.context,
+        &suite.known_promises,
+    )
+    .unwrap();
+    let index = case.setup_steps + 3;
+    let group = &case.steps[index]["expect"]["schema_samples"];
+    let mut actual = json!({"reply":run.trace[index][0]});
+    let check = |actual: &Value| {
+        schemas::samples(
+            "list-tools",
+            &suite.context,
+            Some(&run.trace[case.setup_steps][0]["environment"]),
+            actual,
+            group,
+        )
+    };
+    check(&actual).unwrap();
+    let tool = actual["reply"]["tools"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|tool| tool["name"] == "use.test.v1")
+        .unwrap();
+    tool["outputSchema"]["not"] = json!({});
+    let error = check(&actual).unwrap_err().to_string();
+    assert!(
+        error.contains("/schema_samples/0/outputSchema/0") && error.contains("[rule=IFC-033]"),
+        "{error}"
+    );
+}
+
+#[test]
+fn record_ids_are_checked_within_and_between_groups() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut suite = prepare(&root, Some("e05-core-register")).unwrap();
+    let (path, mut case) = suite.prepared.pop().unwrap();
+    suite.execute(&path, &case).unwrap();
+    let original = case.steps[0]["expect"]["record_ids"].clone();
+    for (group, member, replacement, cause) in [
+        (0, 1, "/records/3/data/target", "ID differs"),
+        (1, 0, "/records/0/data/target", "distinct IDs"),
+        (0, 1, "/records/1/data/placement", "expected a returned ID"),
+    ] {
+        case.steps[0]["expect"]["record_ids"] = original.clone();
+        case.steps[0]["expect"]["record_ids"][group][member] = json!(replacement);
+        let message = suite.execute(&path, &case).unwrap_err().message();
+        assert!(
+            message.contains("[rule=record-ids]")
+                && message.contains(replacement)
+                && message.contains(cause),
+            "{message}"
+        );
+    }
+}
+
+// Stop at the altered observation so a failure in a later step cannot mask
+// an accepted result. Keep emitted and retained records in sync (REC-003).
+fn altered_result(id: &str, kind: &str, alter: impl Fn(&mut Value)) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let mut suite = prepare(&root, Some(id)).unwrap();
+    let (path, mut case) = suite.prepared.pop().unwrap();
+    let index = case
+        .steps
+        .iter()
+        .position(|s| s["input"]["kind"] == kind)
+        .unwrap();
+    case.steps.truncate(index + 1);
+    let mut current = 0;
+    let result = run_steps(
+        &path,
+        &case,
+        &suite.spec,
+        &suite.context,
+        &suite.known_promises,
+        &mut current,
+        |step| {
+            let (mut actual, mut next) = steps::run(step)?;
+            if step.kind == kind {
+                alter(&mut actual);
+                next.records[step.state.records.len()..]
+                    .clone_from_slice(actual["records"].as_array().unwrap());
+            }
+            Ok((actual, next))
+        },
+    );
+    assert_eq!(current, index);
+    match result {
+        Err(Failure::Product(error)) => error.to_string(),
+        Err(error) => panic!("{id}: {}", error.message()),
+        Ok(_) => panic!("{id} accepted the altered {kind} result"),
+    }
+}
+
+#[test]
+fn registration_rejects_reuse_of_founding_ids() {
+    for id in ["explain-agent-results", "explain-outcome-causes"] {
+        for (source, object, first, last) in [("conduit", 21, 24, 25), ("caller", 0, 2, 2)] {
+            let error = altered_result(id, "register-project", |actual| {
+                let prior = actual["records"][0]["data"][source].clone();
+                let returned = &mut actual["reply"]["objects"][object]["id"];
+                assert_ne!(*returned, prior);
+                *returned = prior.clone();
+                for index in first..=last {
+                    actual["records"][index]["data"]["target"] = prior.clone();
+                }
+            });
+            assert!(
+                error.contains(&format!("/records/{first}/data/target"))
+                    && error.contains("[rule=record-ids]"),
+                "{id}: {error}"
+            );
+        }
+    }
+}
+
+fn check_tool_description(id: &str, change: impl Fn(&str) -> String) {
+    let error = altered_result(id, "list-tools", |actual| {
+        let tool = actual["reply"]["tools"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|tool| tool["name"] == "use.test.v1")
+            .unwrap();
+        let text = tool["description"].as_str().unwrap();
+        tool["description"] = json!(change(text));
+    });
+    assert!(
+        error.contains("/description") && error.contains("[rule=projection]"),
+        "{error}"
+    );
+}
+
+#[test]
+fn local_tool_requires_the_type_description() {
+    check_tool_description("e05-local", |text| {
+        text.split("\n\n").take(2).collect::<Vec<_>>().join("\n\n")
+    });
+}
+
+#[test]
+fn tool_skips_an_absent_type_description() {
+    check_tool_description("e05-target-version", |text| {
+        format!("{text}\n\nExtra text.")
+    });
 }

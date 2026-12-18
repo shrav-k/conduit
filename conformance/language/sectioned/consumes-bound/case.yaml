@@ -8,10 +8,6 @@
     "SCT-007"
   ],
   "title": "An explicitly written core bound permits inline consumes to access",
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json"

@@ -8,10 +8,6 @@
     "SCT-011",
     "SCT-014"
   ],
-  "profile": "first-build",
-  "initial": {
-    "recipe": "empty"
-  },
   "files": {
     "owners.yaml": "owners.yaml",
     "framed.json": "framed.json"

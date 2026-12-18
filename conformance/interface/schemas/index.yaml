@@ -56,7 +56,10 @@
       "promises": [
         "IFC-033",
         "SUB-005",
-        "SCH-015"
+        "SCH-015",
+        "PND-004",
+        "MCH-022",
+        "PND-019"
       ],
       "safety_rows": []
     },
@@ -66,7 +69,14 @@
       "promises": [
         "IFC-033",
         "SUB-005",
-        "SCH-015"
+        "SCH-015",
+        "LIF-031",
+        "LIF-035",
+        "REC-004",
+        "MCH-007",
+        "INST-013",
+        "INST-014",
+        "INST-016"
       ],
       "safety_rows": []
     },

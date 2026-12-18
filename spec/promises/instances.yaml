@@ -11,25 +11,32 @@
   layer: convention
   level: must
   when: >-
-    A setup of an object that runs reaches the part that starts its program (LIF-044), or a
-    retirement needs its program to serve its retire hook (LIF-046).
+    Setup reaches the Instance part (LIF-044), an eligible retire hook needs the program
+    (LIF-046) or a Resource gets its one restart attempt (INST-007).
   then: >-
-    Where the sender of the setup or retirement holds no open Conduit to the object's Machine
-    listing `set-up.v1` (CON-036), no start is asked for. Where the Machine's provider reports
-    an Instance of the object starting or running, nothing is started and the part counts as
-    succeeded; where it reports `unknown`, nothing is started, the part reports unavailable, and
-    no operation settles an Instance's state by itself. Otherwise the controller asks the
-    provider with `start-instance.v1`, giving the new Instance's ID (INST-012), the object's ID,
-    the program, and the arguments and environment that the program's item takes from the
-    object's configuration. The program is the item's one program or, in the per-platform form,
+    Apply the first matching rule. (1) While a stop of this object's Instance can still
+    take effect (INST-005), neither reuse nor start an Instance, even on a fresh `running`
+    report. Report the part unavailable, naming INST-001 and explaining that the stop must
+    settle first. Once all such stops settle, apply the remaining rules as for no stop.
+    (2) Reuse the current `starting` or `running` Instance. The part succeeds without a
+    start call. (3) If the state is `unknown` or `stopping`, or an earlier Instance may
+    otherwise still be live, start nothing and report unavailable under INST-001. No
+    operation alone establishes state (INST-013).
+    (4) Otherwise start a new Instance. Require the placer's open Conduit to the object's
+    Machine listing `set-up.v1` (CON-036) and successful launch reads where needed (SEC-010
+    through SEC-012). Only then ask the provider with `start-instance.v1`, giving the new
+    Instance's ID (INST-012), the object's ID, the Machine's ID (INST-008), the program and
+    the arguments and environment that the program's item takes from the object's
+    configuration. The program is the item's one program or, in the per-platform form,
     the one for the Machine's platform (MAN-013). One at a relative path is started only on the
     controller's Machine, unless the item comes from an installed package's archive, and
     elsewhere the part ends failed, naming the item. Secrets and identity reach the Instance
     only by its launch message (SEC-025, IFC-057).
   observable: >-
     Each value goes as a string: a string as it is, a number in RFC 8785's form, a boolean as
-    `true` or `false`; a place that holds null gives no variable and no argument. A provider
-    result that names no Instance ends the part unknown. Each call is a provider call (IFC-055).
+    `true` or `false`. A place that holds null gives no variable and no argument. A reported
+    success that names no Instance ends the part unknown (OPS-007). Each call is a provider
+    call (IFC-055).
 
 - id: INST-002
   layer: convention
@@ -37,13 +44,17 @@
   when: >-
     A retirement of an object that has an Instance comes to its stop (LIF-043).
   then: >-
-    The controller asks the Machine's provider with `stop-instance.v1`, naming the Instance and
-    its Machine (INST-008). Stopping an Instance that has ended succeeds. An Instance this stop
-    ends has the end cause `retired`. Where the provider cannot tell whether the Instance ended,
-    the stop ends unknown, and so does the retirement. Where the provider is not ready, the stop
-    is not dispatched and reports unavailable. A further retirement asks for the stop again.
+    Unless absence is proven, request `stop-instance.v1` for the Instance, object and Machine
+    IDs (INST-008, LIF-043). An unready provider receives no call. A further retirement
+    requests the applicable stop again. When settling the stop part, count proven absence
+    or an established end as success regardless of the provider's reply. Otherwise report
+    unavailable if the provider was not ready, or use the dispatched call's outcome,
+    including unknown for an uncertain effect. Keep the first end and its cause (INST-013,
+    INST-014). Use `retired` only if this stop ends the Instance.
   observable: >-
-    The call is a provider call (IFC-055).
+    Record the provider call and its actual result separately (IFC-055, REC-002). Keep any
+    unresolved stop under INST-005 even after an end. OPS-022 counts the stop part with the
+    other required parts. A late reply cannot revise a settled outcome (OPS-013).
 
 - id: INST-003
   layer: convention
@@ -65,11 +76,14 @@
   when: >-
     A Machine's provider is asked with `start-instance.v1` to start an Instance of an object.
   then: >-
-    Where an Instance of the object that it started may still be starting or running, it starts
-    no other: where that one is running the call succeeds and names it, and where it cannot
-    tell, the call ends unknown. Otherwise it starts the program on the Machine named in the
-    call and on no other, and where it cannot, the call ends failed and nothing runs, and the
-    Instance made for it ends, cause `start-failed`. Secrets and identity in a call that starts
+    Reject unsupported forms under INST-003. For a supported call, if the provider finds an
+    unresolved stop for that object, start nothing and end the call unknown. Otherwise a
+    running Instance satisfies the call with its own ID. If an Instance may still be live
+    but is not known to be running, start nothing and end the call unknown. Only in the
+    absence of an incumbent may the provider start the program, subject to INST-005, on the
+    Machine named in the call and no other. If that fresh start fails, nothing runs and the
+    call ends failed. The Instance made for that failed start ends with cause
+    `start-failed`. Secrets and identity in a call that starts
     nothing reach nothing and are kept nowhere. Before each unpacking of a package's archive on
     that Machine, it checks the archive's size and then its digest, and runs nothing where
     either differs.
@@ -81,18 +95,25 @@
   layer: convention
   level: must
   when: >-
-    A Machine's provider is asked to stop an Instance that it cannot stop now, as where it
-    cannot reach the Machine's runtime.
+    A stop is requested for an Instance.
   then: >-
-    The stop is owed. The provider keeps it where neither a restart of the controller nor its
-    own restart loses it, and carries it out once it reaches the runtime again, whether or not
-    the object still exists by then; carried out, it ends whatever Instance of that ID runs
-    then. Its contract states where it keeps owed stops. The controller asks no other provider
-    for it. A contract may promise to carry out every owed stop on a Machine before starting any
-    Instance there; under it, a start that finds one owed fails, naming it, and may be asked
-    again once it is carried out.
+    The controller treats each unresolved stop as debt for that Instance ID, even if delivery
+    or recording is uncertain. Keep the block on reuse and new starts for that object across
+    restarts (INST-001). Settle each stop only on positive evidence that the unit is absent
+    with no start pending (INST-010), or that the stop had no effect and can no longer take
+    effect. A running report, a terminal state or a retirement outcome alone proves neither.
+    Once all stops for the object settle, lift the block. Settlement alone changes no
+    invocation outcome (OPS-013, OPS-014).
+    A provider that receives a stop it cannot complete now owes it. Keep it durably across
+    controller and provider restarts and carry it out on regaining access, even after the
+    object's removal. Stop only that Instance ID. The contract states where the provider
+    keeps owed stops. The controller never switches providers for a stop.
   observable: >-
-    The stop ends unknown (INST-002).
+    An owed stop gives an unknown provider outcome (INST-002, INST-018). An unknown outcome
+    alone does not establish receipt. In addition to INST-004, a provider may promise to
+    settle every owed stop on a Machine before a fresh start there. Under that contract a
+    fresh start blocked by another object's owed stop fails naming it. It may be requested
+    again after settlement.
 
 - id: INST-006
   layer: convention
@@ -128,15 +149,15 @@
     on its own Machine and on each Machine whose provider that role runs. A provider that finds
     a process or container of one still there stops it, and no Instance is made for it. Unasked,
     the controller then makes one attempt to start a new Instance of each Resource that is not
-    retired and whose Instance it so ended, reading again each secret it needs, for the caller
-    of the setup that last started it. The open Conduit of the object that sent that setup is
-    checked as at any start (CON-036). Where the attempt, or a check or read it needs, does
-    not succeed, the Resource keeps its lifecycle state and nothing is retried by itself. An
-    Agent gets no new Instance this way: it waits for root to start it
-    (`conduit instance start`, a setup).
+    retired and whose Instance it so ended. An unresolved stop blocks that attempt under
+    INST-001 even after this end. For a permitted start recheck the open Conduit of the
+    sender of the setup that last started it (CON-036) and read each needed secret anew for
+    that setup's caller. If the attempt, a check or a read fails or is inconclusive, keep
+    the Resource's lifecycle state and retry nothing automatically. An Agent gets no new
+    Instance this way. It waits for root to start it (`conduit instance start`, a setup).
   observable: >-
     Inspecting each Instance so ended shows `ended` and `endCause: controller-restarted`, never
-    `lost` (INST-014, INST-015), and each attempt is a provider call (IFC-055).
+    `lost` (INST-014, INST-015). Each dispatched start is a provider call (IFC-055).
 
 - id: INST-008
   layer: convention
@@ -160,9 +181,9 @@
     on a computer, empty before the first Instance. Every later Instance of the object gets the
     same `CONDUIT_HOME`, even after controller restart. Its name or path includes the object's
     ID and is never reused for another object. The controller never reads, records or passes on
-    its contents. An Agent's home holds temporary working files and no model login. Retirement
-    removes it (LIF-035). Track anything that must persist in a Resource. A login Resource's
-    home is its login volume (LGN-013).
+    its contents. An Agent's home holds temporary working files and no model login.
+    FLEET-016 governs retirement. Removal deletes the home (LIF-035). Keep durable work in
+    a Resource. A login Resource's home is its login volume (LGN-013).
   observable: >-
     An Agent reaches its login only through its login Conduit (LGN-013). An Agent's retire or
     sign-out hook never logs out its login Resource's login; only that Resource's own hooks
@@ -195,28 +216,28 @@
     Instance; and `shared` where it is `container` or `vm` and a neighbor or a socket holder is
     listed (MCH-027), or its Machine's provider mounted into it a file of another Machine
     outside every Conduit (PROTO-003). A `shared` result names each neighbor and socket holder,
-    and each such file with its Machine and whether the mount is read-only. The restrictions on
-    a native Instance's Conduits read only recorded. The record of an Instance's start names
+    and each such file with its Machine and whether the mount is read-only. Apply ACC-038
+    even to a native Instance's Conduits. The record of an Instance's start names
     each mount of another Machine's file (REC-001).
   observable: >-
-    The inspection of each of its Conduits says which of its restrictions are enforced and which
-    only recorded (ACC-038).
+    Inspection classifies each restriction as `enforced`, `conditional` or `advisory` and
+    identifies possible bypasses (ACC-038, LIF-013).
 
 - id: INST-012
   layer: convention
   level: must
   when: >-
-    A setup of an object that runs has opened the object's declared Conduits and reaches the
-    part that starts its program.
+    Setup or an eligible retire hook reaches the start part, or INST-007 calls for a restart
+    attempt.
   then: >-
-    Where the setup's sender lacks the open Conduit to the object's Machine that CON-036
-    requires, no Instance is made. Otherwise the controller makes one Instance of the object on
-    that Machine before it asks the provider to start it (INST-001). The Instance has its own
-    ID, opaque, sorted by the time it was made and never reused, which names it in every
-    provider call, record and status, and a label of the form `<object>@<Machine>`, such as
-    `worker-7@lab-containers`, which names the object's current Instance and is the same for a
-    later Instance of the object. An object whose Type states `machine: none`, or whose Type has
-    no program, never has an Instance.
+    Apply INST-001 before allocating an ID. An unresolved stop blocks both reuse and a new
+    start. Otherwise reuse an eligible starting or running Instance with its existing ID.
+    Never make another while one may be live. For a new start require CON-036's grant. The
+    controller makes one Instance on that Machine before asking the provider to start it. Its
+    own ID is opaque, sorted by creation time and never reused. Use it in every provider call,
+    record and status (INST-008). The label `<object>@<Machine>`, such as
+    `worker-7@lab-containers`, names the object's current Instance and is the same for a later
+    one. An object whose Type states `machine: none` or has no program never has an Instance.
   observable: >-
     Inspecting the object shows its current Instance's ID and label. How an ID is encoded is
     DL15.
@@ -232,8 +253,9 @@
     never changes because its Instance's state does. `ended` and `lost` are final: an Instance
     in either never changes state again.
   observable: >-
-    `unknown` means the controller cannot tell, and reads so until the provider reports again
-    (OBS-003).
+    `unknown` means the controller cannot tell (OBS-003). Keep the last successful observation
+    time if any. Only evidence, including an end under INST-007 or loss under INST-015, can
+    settle it.
 
 - id: INST-014
   layer: convention
@@ -261,16 +283,19 @@
   layer: convention
   level: must
   when: >-
-    The controller finds that the program of an Instance its records hold as neither `ended`
-    nor `lost` is gone, with no end its provider reported, other than at a controller start
-    under INST-007; that its Machine's runtime identity changed; or that root declared its
-    Machine lost.
+    For a nonterminal Instance the controller establishes that its program is gone without a
+    reported end (except at restart under INST-007), observes a change of its Machine's runtime
+    identity (MCH-026), or receives root's signed declaration of loss of that Machine or a host
+    above it (MCH-007).
   then: >-
-    The Instance becomes `lost`, and its status names that evidence. No Instance becomes `lost`
-    because time passes. Evidence that makes an Instance `lost` retires no object and no
-    Machine.
+    Mark the Instance `lost` and show the evidence. Time, disconnection and a provider's report
+    that the Machine is gone do not establish program loss (OBS-003, MCH-011). Instance loss
+    alone retires nothing. A signed declaration independently retires the affected subtree and
+    closes its Conduits without a stop (LIF-023, CON-008).
   observable: >-
-    Inspecting the Instance shows `lost` and that evidence.
+    Inspection shows `lost` and why, separately from lifecycle and shutdown. For declared loss
+    preserve confirmed shutdown and show only unconfirmed shutdown as `unknown` (LIF-024).
+    Preserve any earlier terminal state and its facts (INST-013).
 
 - id: INST-016
   layer: convention
@@ -278,12 +303,16 @@
   when: >-
     An Instance ends or becomes `lost`.
   then: >-
-    Its object is not retired, and keeps its ID, its Conduits and its login. The object's next
-    setup makes a new Instance (INST-012). Nothing starts one by itself, except a Resource's
-    after a controller restart (INST-007).
+    An end or Instance loss alone leaves the object's ID, lifecycle, Conduits and login
+    unchanged. Show the effects of any independent retirement, closure or signed Machine loss
+    (LIF-015, CON-008, MCH-007). Only a permitted setup or eligible retire hook may start
+    another Instance when safe (LIF-044, LIF-046), apart from INST-007's one restart attempt for
+    an eligible Resource.
   observable: >-
-    Inspecting the object shows the lifecycle state it had, with its last Instance and that
-    Instance's `endCause` and `endMessage` (INST-014).
+    Inspecting the object shows its actual lifecycle and current or last Instance (LIF-013). For
+    `ended` show `endCause` and `endMessage` and any reported `exitCode` and `signal`
+    (INST-014). For `lost` show loss evidence instead. Omit all four end fields from status and
+    records unless the Instance ended (REC-002).
 
 - id: INST-017
   layer: convention
@@ -308,12 +337,14 @@
     Reserve the management stop to root acting for itself (ACC-032). It is distinct from the
     provider's `stop-instance.v1`, which no Conduit may list (CON-034). Resolve the ID before
     approval. Stopping an ended Instance succeeds without change. Otherwise require root's
-    admitted client and confirmation (CNF-001) before the distinct provider call (INST-008). End
-    the Instance as `stopped` and record the client and signer. Leave its object ready for a new
-    Instance at next setup. If the provider cannot tell whether the Instance ended, the stop
-    ends unknown.
+    admitted client and confirmation (CNF-001) before the distinct provider call (INST-008).
+    Record the client and signer. If the provider cannot tell whether the Instance ended, the
+    stop ends unknown. Never rewrite a terminal state (INST-013).
   observable: >-
-    Inspecting the Instance shows `endCause: stopped`, and its object `ready`.
+    Show `endCause: stopped` only where this stop ends the Instance. Preserve the object's
+    lifecycle (INST-016). A ready object stays ready for its next setup. A lost Instance still
+    shows loss evidence. Until the stop settles, INST-005 blocks reuse and a new start under
+    INST-001 even if the provider reports the Instance running.
 
 - id: INST-019
   layer: convention

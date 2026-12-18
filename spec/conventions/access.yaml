@@ -160,9 +160,8 @@
     under ACC-029 where the actor's Conduit to `access` carries a bound. To narrow access, the
     Conduit is
     closed and a narrower one, which lists fewer operations or applies further filters, is
-    opened. A Conduit whose consumer is retired is not closed by that: CON-008 closes it once
-    the consumer's shutdown is confirmed, or at once where the consumer is declared lost, and
-    ACC-039 says what it permits until it is closed.
+    opened. On consumer retirement close at confirmed shutdown or removal. Signed Machine
+    loss at either end closes the Conduit immediately (CON-008). Until closure apply ACC-039.
 
 - id: ACC-012
   layer: convention
@@ -323,11 +322,8 @@
     The controller dispatches a request on its behalf: one that names it in
     `io.github.shrav-k.conduit/serving`, or one that the controller makes itself because of work
     that the invocation's operation arranged,
-    other than the controller's placement request for the one restart attempt
-    under INST-007 (CON-036) or the read of a secret for a Resource's
-    run that INST-007 asks for again once the
-    controller has restarted, or the part of it that held that run has stopped, for the caller of
-    the setup that last asked for that run.
+    except the placement check and authorized launch reads for the one eligible Resource restart
+    attempt under INST-007, for the caller of the setup that last started it (CON-036, SEC-011).
   observable: >-
     A Hook firing is an independent request under HOOK-005. A recorded cause never
     authorizes serving it. Once an invocation has ended, a new request that names it in
@@ -343,13 +339,9 @@
     by an actor or a declared Hook through a then-open Conduit. Decide it when made under
     ACC-036 and record its actual caller (REC-001). Other senders need a live invocation
     to serve (IFC-021, IFC-028). A launch read under SEC-010 occurs within the
-    setup or retirement that asks for a run (SEC-011), and after it only where a
-    Resource's run on the controller's own runner ended with the controller, or with the part
-    of it that held the run: INST-007 then asks for the run anew, with reads for the caller of
-    the setup that last asked for it, each decided when it is made by the object's own Conduit
-    to the secret Resource and the filters on it, under SEC-011, so closing that Conduit stops
-    it. None is made when a runtime provider
-    restarts a run of its own accord, under PRV-010. An invocation that outlasts its call has
+    setup or retirement that needs the start (SEC-011), or for that INST-007 attempt. Recheck
+    the object's own Conduit to the secret Resource and its filters for each read. A provider
+    never restarts an ended Instance (PRV-010). An invocation that outlasts its call has
     not ended: IFC-016 says how its result is read, and until it ends its onward requests are
     decided under ACC-016 and ACC-017, like any other. A new attempt is dispatched only for a
     repeat that the caller makes, under IMP-007.
@@ -728,9 +720,9 @@
     that serves it, and so is the controller's read of a secret through the Conduit before the run
     that the retirement asks for, to serve that hook. This
     holds for a further retirement under LIF-026 as for the first. It ends when the Conduit is
-    closed: once the consumer's shutdown is confirmed, the consumer is declared lost or a
-    request to unregister it removes it, under CON-008 and LIF-017, or by a request of an actor
-    under ACC-012. Every other check of a request through the Conduit is made as for any
+    closed under CON-008, including at target retirement, consumer shutdown confirmation
+    or removal, signed Machine loss at either end or explicit close under ACC-012.
+    Every other check of a request through the Conduit is made as for any
     request. The same holds for an onward request that is made
     through another Conduit. Where a Resource serves an invocation that a request of an Agent
     began, and the Agent is retired while the invocation is in progress, an onward request of
@@ -879,9 +871,10 @@
     LIF-031 direct the caller to use an authorized subject on the required route.
     Disclose no lookup result at either tier. (5) The bound:
     ACC-029, ACC-030, ACC-053 and ACC-055, then ACC-061 on the grant term. (6) The
-    rules on the named subject: PRP-001 on direct creation, ACC-054, SEC-008, ACC-024
-    and LIF-034, then ACC-032, ACC-058, LGN-002, PND-009 and LGN-004 on a Conduit
-    to be opened, and ACC-032 on one to be registered, that lists an
+    rules on the named subject: PRP-001 on direct creation, ACC-054, SEC-008, ACC-024,
+    LIF-034, then LIF-035 on unregistration. Give the repair without disclosing hidden
+    data, location or amount. Next apply ACC-032, ACC-058, LGN-002, PND-009 and LGN-004
+    on a Conduit to be opened, and ACC-032 on one to be registered, that lists an
     operation they restrict, then ACC-064 on registering or opening an intervention
     grant. For that refusal name the eligible consumer kinds for the requested operation.
     Then apply CLT-009 on the management subject, MCH-015 on spent,
@@ -983,6 +976,7 @@
     | IFC-032 | No object was established. |
     | IMP-008 | An onward request may start model work only when the operation of the invocation it serves permits model work. |
     | LIF-034 | First-start objects are protected against retirement and unregistration. |
+    | LIF-035 | Have root erase Resource data with purge.v1 before unregistering. |
     | PND-009 | Only an Interface acting on its own behalf may answer an action raised there, with the required Conduit; other consumers may not open a Conduit listing answer. |
     | LGN-004 | Only an Interface acting on its own behalf may sign in with the required Conduit; a scoped Interface signs in only Agents of its scoped Fleets, and Resources remain root's; other consumers may not open a Conduit listing sign-in. |
     | SEC-007 | get-secret is never dispatched for an object request; the controller alone reads it. |

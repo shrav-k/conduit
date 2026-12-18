@@ -93,16 +93,16 @@ A verb has one contract across the capabilities that include it. ACC-033 gives t
 permitted targets for the operation and the object named in the request. A request through
 a Conduit to any other target reports refused.
 
-An object is set up by one invocation of `set-up.v1` and retired by one of `retire.v1`,
-requested of the target ACC-033 names, with the object as an input. The controller implements
-both, and neither is selected in an `implementation` map (LIF-042). Under
-LIF-044, the controller opens the object's declared Conduits (CON-004), asks for its run
-(INST-001) and dispatches the setup hook (LIF-045). A successful setup lists the declared Conduits in
-`objects` with their lifecycle states and revisions. Where the request's target holds
-a core release from before this change, its contract declares no outputs and the result gives
-no `objects` until that object is replaced onto a release whose contract declares them. What a
-retirement does is LIF-043: the retire hook (LIF-046), then the stop of the run (INST-002). A
-Conduit is set up by `open.v1` and retired by `close.v1`.
+One `set-up.v1` or `retire.v1` request names the object on the target in ACC-033. The
+controller implements both operations (LIF-042). Setup opens declared Conduits, starts or
+reuses an eligible Instance under INST-001, checks the model account where applicable and
+calls any eligible setup hook last (LIF-044, LGN-005). Success lists the nonretired declared
+Conduits in `objects` with state and revision. An earlier contract without outputs omits
+`objects` until the target is replaced. Retirement takes effect at dispatch. Without prior
+setup dispatch it confirms immediately. Otherwise try the eligible retire hook before the
+stop, even when the hook fails (LIF-025, LIF-043, LIF-046). For Conduits use `open.v1` and
+`close.v1`. Admission alone makes a Machine ready. Signed Machine loss retires the affected
+subtree and closes Conduits without requesting a stop (MCH-007, MCH-023, CON-008).
 
 ### The management verbs
 
@@ -128,20 +128,20 @@ an operation. The package exports the Machine admission contracts without a capa
 | --- | --- | --- | --- | --- | --- |
 | `register.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | yes | — | SUB-006, ACC-033, PKG-006, MAN-015, MAN-018, MCH-023 |
 | `replace.v1` | `object-management.v1` | required | yes | — | SUB-009, SUB-008, PKG-006, MAN-015, MAN-016 |
-| `unregister.v1` | `object-management.v1` | required | yes | — | LIF-012, LIF-017, LIF-036, LIF-037 |
+| `unregister.v1` | `object-management.v1` | required | yes | — | LIF-012, LIF-017, LIF-034, LIF-035, LIF-036 |
 | `inspect.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | — | — | LIF-013, MCH-023, ACC-033 |
 | `set-up.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | no | — | LIF-003, LIF-044, MCH-023 |
-| `retire.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | no | — | LIF-005, LIF-043, LIF-037 |
+| `retire.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | no | — | LIF-005, LIF-035, LIF-043 |
 | `reconcile.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `access-control.v1` | — | yes | — | OPS-014, ACC-033, LIF-028, REV-010 |
 | `register-replacement.v1` | `object-management.v1`, `pool-management.v1` | — | yes | — | OPS-029, LIF-031 |
 | `install.v1` | `object-management.v1` | — | yes | — | ACC-033, OPS-019, PRV-017 |
 | `declare-lost.v1` | `object-management.v1` | — | yes | yes | MCH-007, ACC-032 |
-| `purge.v1` | `object-management.v1` | — | yes | yes | REC-004 |
-| `retire-with-resources.v1` | `pool-management.v1` | — | no | — | LIF-021 |
+| `purge.v1` | `object-management.v1` | Resource only | yes | yes | REC-004, LIF-031, LIF-035, CNF-010 |
+| `retire-with-resources.v1` | `pool-management.v1` | — | no | — | LIF-020, LIF-035, REV-014 |
 | `open.v1` | `access-control.v1` | — | yes | — | ACC-006 |
 | `close.v1` | `access-control.v1` | — | yes | — | ACC-012 |
 | `list.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | — | — | OPS-036, ACC-033 |
-| `retire-with-agents.v1` | `fleet-management.v1` | — | no | — | LIF-021 |
+| `retire-with-agents.v1` | `fleet-management.v1` | — | no | — | FLEET-016 |
 | `lift.v1` | `access-control.v1` | — | yes | — | ACC-053 |
 | `request-access.v1` | `access-control.v1` | — | yes | — | ACC-058 |
 | `withdraw-access-request.v1` | `access-control.v1` | — | yes | — | ACC-058 |
@@ -221,6 +221,9 @@ no such Conduit. The read takes `{}` and returns only `stateBytes`, `warningAtBy
 | `run.v2` | No capability: required by a runtime provider's type | The controller, by a provider call | CTR-016, INST-001, INST-004 |
 | `stop.v1` | `runtime-provider.v1` | The controller, by a provider call | INST-002, INST-005, INST-008, LIF-036 |
 | `inspect-run.v1` | `runtime-provider.v1` | The controller, by a provider call | PRV-009, INST-008, IFC-060, IFC-017 |
+| `start-instance.v1` | `machine-provider.v1` | The controller, by a provider call | INST-001, INST-004, INST-008 |
+| `inspect-instance.v1` | `machine-provider.v1` | The controller, by a provider call | INST-008, OBS-003 |
+| `stop-instance.v1` | `machine-provider.v1` | The controller, by a provider call | INST-002, INST-005, INST-008, LIF-036 |
 | `list-machines.v1` | `machine-provider.v1` | The controller, by a provider call | MCH-021 |
 | `enroll.v1` | No capability | The controller, by provider call within root's enrollment | ENR-002, IFC-055 |
 | `accept-machine.v1` | No capability | The controller, by provider call within root's admission | MCH-018, IFC-055 |
@@ -237,8 +240,8 @@ decision is made for it, and it is recorded (IFC-055). So no Conduit lists an op
 list `get-secret.v1`, and only the root Interface opens one, for a Resource
 (SEC-008); no actor's request for it is dispatched and no tool is presented for it (SEC-007,
 IFC-012). None of the provider operations, nor `get-secret.v1`, states an `effect`, apart
-from run.v1, run.v2, stop.v1 and the three enrollment provider operations (ENR-002, MCH-018,
-ENR-008).
+from the start and stop operations of both provider interfaces and the three enrollment
+provider operations (ENR-002, MCH-018, ENR-008).
 
 ### How to read the columns
 
@@ -275,10 +278,10 @@ ENR-008).
   invocation is reconciled through `management`, and the reconciliation records the outcome
   and stores nothing (ACC-033). Recording that an unknown setup or open occurred records the
   outcome alone: a further setup makes the object ready, and `open.v1` sent again opens the
-  Conduit. Recording that a retirement or a close occurred confirms the shutdown, and the
-  object is removed (LIF-028, LIF-035). An actor tells whether a run is running from
-  the object's condition `running` (PRV-009). A control's stored configuration and
-  revision are unchanged, and its settings stay reported unknown (REV-009, REV-010).
+  Conduit. Recording a retirement or close confirms shutdown (LIF-028). LIF-035 governs
+  removal and keeps a Resource with retained data inspectable. Read Instance state separately
+  (INST-013). A control's stored configuration and revision are unchanged, and its settings
+  stay reported unknown (REV-009, REV-010).
   A request with `occurred: false` reports invalid (OPS-014). A request with
   `occurred: true` that names an invocation whose outcome is not unknown reports conflict
   (OPS-030). A consumer learns the ID that names the invocation from the
@@ -292,17 +295,19 @@ ENR-008).
 - **Defaults.** No input of an operation of the core package states a `default` (CTR-002, OPS-026). An input
   that may be left out is one that `required` does not list. Each input of the requirement
   `bound.v1` states `default: []`, and may be left out for that reason alone (OBJ-015).
-- **`deduplicates`.** Declared where the whole effect is a change to what the controller itself
-  stores, which the controller recognizes by the idempotency key, so a repeat after an unknown
-  outcome can be dispatched as a new attempt (OPS-012). Not declared where the controller dispatches
-  other work, as it does for `set-up.v1`, `retire.v1` and `retire-with-resources.v1`.
-  `inspect.v1` states no `effect`.
+- **`deduplicates`.** The mark promises at most one effect for the same invocation across
+  attempts and restarts (CTR-002, OPS-018). The controller usually recognizes its own change.
+  For Resource purge the original provider must also recognize the invocation, even on another
+  Machine. If its reply is lost, only an authorized matching repeat under OPS-012 can make a
+  new attempt. Recognize the same erasure by invocation, Resource ID and revision (LIF-035).
+  The final stop on unregister is outside its removal effect (LIF-036). Setup and retirement,
+  including cascades, lack the mark. `inspect.v1` states no `effect`.
 - **Reserved to `root`.** Written `reservedToRoot: true` in the contract (CTR-002). ACC-032
   says what the mark means. An Operation contract of any package or project may carry it
   (CTR-009), and only a capability of its own package or project may list it (CTR-003).
-- **How a request names things.** A request that an actor makes on its own behalf names an
-  object by a reference and never by an ID, and one that holds the resolved form in its place
-  reports invalid (LIF-031). A retired object's name still resolves until the object is
+- **How a request names things.** An actor acting for itself supplies references except for
+  the scalar IDs in LIF-031, including `resourceId` on `purge.v1`. A resolved map reports
+  invalid in either place. A retired object's name still resolves until the object is
   removed (LIF-007, LIF-035). An invocation is not an object: `reconcile.v1` names it by the ID
   the controller gave it. A request made through a Conduit that lists the operation, and that
   names an object or an invocation that does not exist, reports invalid (OPS-029). So does a
@@ -311,7 +316,7 @@ ENR-008).
   `expectedId`, the ID the actor expects the object it names to have, as Kubernetes's
   `preconditions.uid`: it names nothing and grants nothing, and where the reference resolves to
   an object with another ID, as after a name is given to another object (LIF-035), the request
-  reports conflict and changes nothing (LIF-037).
+  reports conflict and changes nothing.
   `register-replacement.v1` names the consumer in `object` and its declared Conduit in
   `nested`. A Pool holds no such declaration.
 - **The resolved form of a reference.** Where a value is a reference, the object stores
@@ -331,18 +336,25 @@ ENR-008).
   request to retire a Pool whose Resources are in the way names those Resources so (LIF-020),
   though `retire.v1` declares no output. A request that is not permitted carries ACC-056's refusal explanation. If its access decision cannot be made, it carries one ACC-037 diagnostic naming no object (OPS-023, IFC-050). A request to install that installs
   nothing reports invalid, unavailable or conflict as PKG-023 to PKG-025 and PKG-029 state.
-- **Retiring and removing.** A request to retire an object whose shutdown is not confirmed
-  is a further retirement (LIF-026). Once the shutdown of an object is confirmed it is
-  removed, with no request, and its records are kept (LIF-035, LIF-019): a request that names
-  it afterwards reports invalid (OPS-029). `unregister.v1` removes a template (LIF-012), or a
-  retired object (LIF-017), and for such an object asks once more for the stop of its run
-  (LIF-036). The Conduits of which a retired object is the target are closed at once. Those
-  of which it is the consumer are closed once its shutdown is confirmed or it is unregistered,
-  and until then permit only the requests of its retirement (CON-008, ACC-039).
-  `retire-with-resources.v1` retires the Resources in the reverse of the order of setup; where
-  one cannot be retired, only those that the order puts after it wait, every other one is
-  retired and the Pool is not, so a repeat finishes (LIF-021). It declares no output, because
-  a result whose outcome is failed holds none (IFC-025).
+- **Retiring and removing.** Only unconfirmed shutdown calls for a further retirement
+  (LIF-026). Confirmation normally removes the object. Keep a Resource with retained data
+  retired and inspectable, including after reconciliation (LIF-014, LIF-028, LIF-035).
+  `unregister.v1` removes a template (LIF-012) or a retired object (LIF-017). Apply
+  LIF-034 first. While Resource data remains, refuse under LIF-035 even with a signature.
+  On dispatch request one last applicable Instance stop (LIF-036). Removal preserves
+  records (LIF-019). A subsequent authorized request naming a missing object reports
+  invalid (OPS-029). Close Conduits targeting the object at retirement and its own at
+  confirmed shutdown or removal. Until closure permit only use for retirement. Close
+  both ends on declared loss (CON-008, ACC-039).
+  `retire-with-resources.v1` skips Resources with confirmed shutdown and retires the
+  others in reverse setup order. A blocker holds back only those ordered after it.
+  The Pool waits for confirmed shutdown of every member (LIF-020, REV-014).
+  The operation declares no output because a failed result holds none (IFC-025).
+- **Purging.** Root alone through `management` may request `purge.v1` with hardware
+  confirmation (ACC-032, CNF-010). Supply only `before` to remove earlier records except
+  purge records (REC-004), or only `resourceId` and the current `revision` to erase one
+  retired Resource's data (LIF-035). Either form leaves a tombstone and a record.
+  Unregister the retained Resource separately.
 - **Installing.** A package is installed only by `install.v1`. A registration installs none
   of the packages its manifest lists, and one whose manifest lists a package that is not
   installed at that version and digest is rejected (PKG-006); so is an installation whose
@@ -398,8 +410,10 @@ parameters, code -32602, whose `data` holds `io.github.shrav-k.conduit/reason` w
 refused, or invalid where the call names the tool that an open Conduit would give a control that its
 target does not have, where the target holds the control's contract (TPL-013). At a revision at
 which a tool result answers it, that result carries the reason as any other does (IFC-012, IFC-025).
-A request that the protocol has a server reject with an error of its own is answered with that error
-and no tool result (IFC-036).
+Under IFC-036 an unsupported MCP version gets only the version error, even with an
+established sender. Other IFC-036 rejections give only the protocol error or status when
+no sender is established. Neither gives a Conduit reason or record. Otherwise an IFC-036
+rejection reports and records invalid without a tool result (OPS-005, REC-001).
 
 A result's `_meta` holds `io.github.shrav-k.conduit/outcome` where the request has an outcome,
 and `io.github.shrav-k.conduit/reason` where it ended with a reason, with
@@ -414,8 +428,8 @@ Conduit's keys travel as Conduit's extension of the protocol,
 declares on each request to an implementation that carries them and on each provider call to a
 provider's implementation item, once the implementation's discovery result lists the extension:
 where it does not, the request or the call is not dispatched and reports unavailable (IFC-037).
-The controller's own server lists the extension in its discovery result, and a request to the controller
-that carries any of Conduit's keys and does not declare it reports invalid (IFC-036). Their
+The controller's server lists the extension in its discovery result. For a request carrying
+Conduit's keys without the required declaration apply IFC-036 as above. Their
 `_meta` keys are those of IFC-006: `object`, `operation`, `invocation`, `caller`,
 `filters`, `config`, which is the object's configuration, and `revision`, its revision,
 with `idempotencyKey` and `conduit` where they apply, each under the prefix
@@ -458,7 +472,9 @@ implementation that applies it, named by its qualified reference; for a requirem
 core package that is `github.com/shrav-k/conduit/core#controller` (ACC-038). The status holds
 the lifecycle state, the shutdown of a retired object (LIF-014, LIF-024) and `conditions`,
 each in the shape of Kubernetes `metav1.Condition`, `condition.v1` (LIF-011, OBS-002,
-OBS-003), among them the condition `running` of an object whose item is run (PRV-009), and
+OBS-003). Where present, `status.instance` identifies the current or last Instance. Preserve
+its terminal facts. Only `ended` has end fields. For `lost` give `evidence` (INST-013 through
+INST-016). A provider observation cannot replace this status. Inspection also includes
 `unreconciled`, the controller's ID for each invocation whose outcome is unknown and that was
 dispatched to the object or names it (LIF-013). `settings` holds each setting a control
 left unknown, by its JSON Pointer, with the control and the invocation, until a later
@@ -472,7 +488,8 @@ only the intervention. Look for `turnStatus` on the original end (REC-010).
 
 A provider is a Resource whose type offers one of the four provider capabilities, and no other
 of them (CTR-016): `runtime-provider.v1` runs an object's implementation item, stops it and
-reports its state. `machine-provider.v1` reports Machines, their labels and their states.
+reports its state on the earlier runtime interface. `machine-provider.v1` reports Machine
+facts and starts, inspects and stops Instances by ID (INST-008).
 `package-source.v1` fetches archives for the URL schemes it claims, and
 `secret.v1`, which the type of a secret Resource offers, reads or replaces the secret
 that the Resource's locator names. The user picks one by registering a
@@ -484,20 +501,12 @@ life, because its type lists no control whose `changes` reaches `/schemes` (PRV-
 provider that is to claim other schemes is a new object, which PRV-013 admits as it admits
 any. The controller's own runner, its own machine provider and its own `https:` and
 `file:` fetching serve where no provider of a kind does (MCH-020); they are part of the controller
-and are not selected as an implementation, so `controller` states none of them. A runtime provider
-runs an item on the machine that `run.v1` gives in `machine`, or ends the run failed, so the
-controller's own runner runs only objects placed on the controller's configured Machine
-(INST-004). A runtime provider asked
-for an ID whose run may still be running, including one being started or restarted, starts
-none: it succeeds with the running run's current `url`, or ends unknown where it cannot tell
-(INST-004). A call that starts no run delivers and keeps none of its `secrets` or `identity`;
-the existing run keeps the identity and certificate it received when it started (SEC-025,
-IFC-057, IFC-060). A stop succeeds only once no process of a run of the ID still runs in the
-unit by which the provider stops it and no run is being started, and prevents any start or
-restart until `run.v1` or `run.v2` next asks (INST-010). A provider's contract
-may promise to carry out every stop it still owes on a machine before starting any run there:
-a start that finds an owed stop fails, naming it, and may be retried once that stop is carried
-out (INST-004, INST-005). A Resource Type offering a provider capability states
+and are not selected as an implementation, so `controller` states none of them.
+
+Start an Instance only on its Machine. Do not duplicate a possibly live Instance. A call
+that starts nothing keeps and delivers no secrets or identity (INST-001, INST-004, SEC-025).
+A stop settles pending starts and the whole unit for that Instance ID (INST-010). A contract
+may require all owed stops on the Machine to complete before a new start (INST-005). A Resource Type offering a provider capability states
 `machine` under CTR-016. MCH-019 governs the Machine's own provider program, which is
 never placed by a document. The controller asks no runtime provider other than its own runner to run a `command` item
 whose program is a relative path, except for a package's relative command item, which
@@ -525,16 +534,20 @@ everything else on the run's machine from the server; the controller sends nothi
 `url`, or to the latest one that `inspect-run.v1` reported, until what answers there has proved
 by TLS, with the run's certificate, that it serves the object (IFC-059, IFC-060, IFC-017).
 The controller's own runner reaches its process over stdio, and no gate stands before it.
-`stop.v1` and `inspect-run.v1` are given the run's machine as `run.v1` is, so that a provider
-that keeps no state of its own finds the run (INST-008). What a runtime provider does with a
-stop that it cannot carry out now, such as carry it out once it can, its contract states, with
-where it keeps that stop meanwhile, which neither a restart of the controller nor the provider's
-own retirement loses (INST-005), and the controller asks for the stop once more when an actor
-unregisters a retired object (LIF-036). The servers of the runtime, machine and
-package-source providers run on the controller's own runner, so they end when the controller does, or
-the part of it that holds them; once it has restarted, or that part has stopped, the controller
-runs each again without waiting for a call, reading its secrets for the caller of the setup that
-last asked for its run, and so it does every other Resource that its own runner ran (INST-007). A
+
+The earlier `run.v1`, `run.v2`, `stop.v1` and `inspect-run.v1` interface uses object IDs.
+For an Instance use the Instance, object and Machine IDs (INST-008). A provider that receives
+a stop it cannot carry out owes it durably across restarts, retirement and removal. It must
+act only on the named Instance once able (INST-005). An unresolved stop blocks reuse and
+new starts for that object, even on a running report. Require proof of absence or that the
+stop had no effect and can no longer take effect. A last stop at unregistration can fail
+or never arrive. The controller requests none after removal (LIF-036).
+
+Only INST-007 permits a fresh attempt without a request. End affected nonterminal Instances
+before provider reports. Make one attempt per eligible nonretired Resource. Apply INST-001
+before a fresh start, checking the original sender's placement grant and making fresh
+reads for the original setup caller.
+Never restart an Agent or replay a request this way (IMP-007, SEC-011). A
 provider call declares Conduit's extension (IFC-055, IFC-037), so no plain implementation
 implements an operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`
 (PKG-020).
@@ -643,16 +656,16 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `secret.v1` | Capability | SEC-002, SEC-005, CTR-016 |
 | `register.v1` | Operation | OPS-019, ACC-033, SUB-006 |
 | `replace.v1` | Operation | SUB-009, SUB-007 |
-| `unregister.v1` | Operation | LIF-012, LIF-017, LIF-036, LIF-037 |
+| `unregister.v1` | Operation | LIF-012, LIF-017, LIF-034, LIF-035, LIF-036 |
 | `inspect.v1` | Operation | LIF-013, ACC-033 |
 | `set-up.v1` | Operation | OPS-019, ACC-033, LIF-003, LIF-044 |
-| `retire.v1` | Operation | OPS-019, ACC-033, LIF-005, LIF-043, LIF-037 |
+| `retire.v1` | Operation | OPS-019, ACC-033, LIF-005, LIF-035, LIF-043 |
 | `reconcile.v1` | Operation | OPS-014, REV-010 |
 | `register-replacement.v1` | Operation | OPS-029, LIF-031 |
 | `install.v1` | Operation | OPS-019, ACC-033 |
 | `declare-lost.v1` | Operation | MCH-007, ACC-032 |
-| `purge.v1` | Operation | REC-004 |
-| `retire-with-resources.v1` | Operation | LIF-021 |
+| `purge.v1` | Operation | REC-004, LIF-031, LIF-035, CNF-010 |
+| `retire-with-resources.v1` | Operation | LIF-020, LIF-035, REV-014 |
 | `open.v1` | Operation | ACC-006 |
 | `close.v1` | Operation | ACC-012 |
 | `setup-hook.v1` | Operation | LIF-045, TPL-003 |
@@ -762,19 +775,19 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `request-access.v1` | Operation | ACC-058 |
 | `withdraw-access-request.v1` | Operation | ACC-058 |
 | `access-request` | Conduit template | ACC-058 |
-| `retire-with-agents.v1` | Operation | LIF-020, LIF-021, REV-014 |
+| `retire-with-agents.v1` | Operation | LIF-020, FLEET-016, REV-014 |
 | `root-pool` | Conduit template | FLEET-005, ACC-024 |
 | `pool-manage` | Conduit template | LIF-013, ACC-033, ACC-055 |
 | `pool-view` | Conduit template | LIF-013, ACC-033 |
 | `fleet-manage` | Conduit template | LIF-013, ACC-033, ACC-055 |
 | `fleet-manage-own` | Conduit template | LIF-013, ACC-033, ACC-055 |
 | `fleet-view` | Conduit template | LIF-013, ACC-033 |
-| `retire-pool` | Conduit template | LIF-021 |
+| `retire-pool` | Conduit template | LIF-020, LIF-035, REV-014 |
 | `fleet.v1` | Type | FLEET-001, FLEET-004 |
 | `fleet` | Fleet template | FLEET-001 |
 | `pool` | Pool template | SCT-017 |
 | `root-fleet` | Conduit template | FLEET-005, ACC-024 |
-| `retire-fleet` | Conduit template | LIF-021 |
+| `retire-fleet` | Conduit template | FLEET-016 |
 | `fleet-reference.v1` | Schema, a reference schema | FLEET-002, OBJ-006, OBJ-021 |
 | `enroll-machine.v1` | Operation | MCH-013, IFC-049: open enrollment and return its two IDs |
 | `admit-machine.v1` | Operation | MCH-017, MCH-018: compare the fingerprint and admit |
@@ -801,12 +814,12 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 ## What this package does not settle
 
 - The full shape of an inspection result. `inspect.v1` fixes the names of its outputs, the
-  shape of `packages`, the lifecycle state that every status carries, the shutdown that the
+  shape of `packages`, the lifecycle state in object status, the shutdown that the
   status of a retired object carries, that its conditions are `condition.v1` and that its
   records are `record.v1`. That `declared` shows each reference as `{kind, id}`, and names under
   each requirement of a Conduit the implementation that applies it, is settled; the keys that
   hold them are not. Not fixed either: where the result of inspecting a Conduit states, for
-  each restriction, enforced or mediated (INST-011); how the
+  each restriction, `enforced`, `conditional` or `advisory` (ACC-038, INST-011), how the
   status names a setup and its outcome, what retired an object and which event closed a
   Conduit (LIF-004, LIF-005, CON-008, CON-011); where an object's `from` is reported
   (FST-005); and how a gap in the records is shown (REC-006). These are settled with the

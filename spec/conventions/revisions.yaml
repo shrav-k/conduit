@@ -1,7 +1,5 @@
-# Revisions: the shared convention on revision-checked change.
-# Standing: draft specification; see spec/README.md for status and coverage.
-#
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# Revision checks and concurrent changes.
+# Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: REV-001
   layer: convention
@@ -80,21 +78,15 @@
   when: >-
     A control succeeds.
   then: >-
-    It has applied exactly the values it was sent and, unless its object was retired while it
-    ran, exactly those values are stored, each at the pointer that the control's `changes` gives
-    for its input. It returns no `settings`, and an implementation never applies another value
-    in the place of one it was sent.
+    Apply exactly the values sent. Unless the object retired during the call, store each at the
+    pointer given by `changes` and change nothing else. Return no `settings`. Never substitute
+    another value.
   observable: >-
-    The stored configuration after the control equals the configuration before it with the
-    values it was sent applied at those pointers, and nothing else changed. A control whose
-    `changes` is `{limit: /readLimit}` and that was sent the value 20 for its input `limit`
-    stores 20 at `/readLimit`: an implementation that cannot apply 20 does not apply 15 in its
-    place, and the control does not succeed. A place of `changes` whose input was not supplied
-    is left as stored, under REV-006. A setting that is a reference is stored in the resolved
-    form of OBJ-009. Every control declares the input `revision` and no output `settings`, under
-    CTR-006. That the values, applied to the stored configuration, satisfy the type's schema is
-    checked before the control is dispatched, under REV-015. A control that succeeds after its
-    object was retired stores nothing and leaves the revision unchanged (REV-012).
+    Require the current `revision` (REV-002, REV-011, CTR-006) and check the resulting
+    configuration against the Type's schema before dispatch (REV-015). If the implementation
+    cannot apply a supplied value the control cannot succeed. Store supplied references in
+    resolved form (OBJ-009). Leave omitted settings as stored (REV-006). A late success after
+    retirement is recorded without storing values or advancing the revision (REV-012).
 
 - id: REV-009
   layer: convention
@@ -146,56 +138,34 @@
   then: >-
     Another setup, retirement or change of the same object is dispatched.
   observable: >-
-    Setups, retirements and changes of one object are applied one at a time, so the revision
-    that was current when a change was dispatched is still current when its result is stored.
-    Setting up and retiring an object, which for a Conduit are opening and closing it, name no
-    revision, change neither its definition nor its configuration, and do not advance its
-    revision. Of several requests to change one template or object that name the same revision, at most one
-    is stored: once it is, the revision has advanced under REV-003, and a request that still
-    names the earlier revision is not dispatched and reports conflict under REV-002. A request
-    to set up, to retire or to change an object that arrives while another of them has not
-    ended is REV-014. Retirements under MCH-007 and the closing of a Conduit at
-    once under CON-008 dispatch nothing to the object, so this rule does not hold them back:
-    each takes effect at once, whatever setup, retirement or change of the object is in
-    progress, and LIF-044 says what a setup in progress then does. A control in progress runs to
-    its end, under ACC-034, and its outcome is recorded, but nothing is stored in the retired
-    object, under REV-007, and one that ends unknown is reconciled with nothing stored, under
-    REV-010.
-
-
+    Serialize dispatch and storage per object. Of competing changes to one template or object at
+    the same revision at most one is stored. It advances the revision (REV-003). A stale change
+    reports conflict (REV-002). Setup and retirement, including opening and closing, request no
+    revision and change neither configuration, definition nor revision. MCH-007 loss and
+    automatic CON-008 closure dispatch no request to the object and take effect immediately.
+    Apply LIF-044 to setup in progress. Let a dispatched control finish (ACC-034) and record its
+    result. Store nothing in a retired object even on success or later reconciliation of an
+    unknown result (REV-007, REV-010).
 
 - id: REV-014
   layer: convention
   level: must
   when: >-
-    A request to set up, retire or change an object arrives while another setup, retirement or
-    change of it, the controller's own included, has been dispatched and has not ended, and the
-    request is not a repeat that is answered without a dispatch, under OPS-009, OPS-012, OPS-032
-    or OPS-034.
+    A setup, retirement or change is requested for an object with another such invocation in
+    progress, including one the controller dispatched. Exclude repeats answered without
+    dispatch.
   then: >-
     It is not dispatched, and reports conflict at once.
   observable: >-
-    The controller neither queues the request nor waits for the other to end: the result is returned
-    at once, the implementation receives no call, and the object and its revision are as they
-    were. The caller asks again once the other has ended. A control is a change. A reconciliation of a
-    setup or a retirement of the object, an open or a close among them, under LIF-028, counts
-    as a setup or a retirement of it. The setups and retirements that the controller dispatches
-    within an actor's invocation count as those that actors ask for. A request for
-    `retire-with-resources.v1` is a request to retire the Pool it is requested of, and holds
-    back every other setup, retirement or change of the Pool until it has ended; the invocation
-    of `retire.v1` that it dispatches for the Pool is part of it, and is not
-    held back by it. A retirement under MCH-007 dispatches nothing and is never in
-    progress, so it never holds a request back.
-    A repeat that dispatches nothing is answered by its own promise and
-    not by this one: OPS-009 gives the outputs, OPS-012 the state unknown, and OPS-032 or
-    OPS-034 conflict with the controller's ID for the invocation. A repeat that OPS-012 or OPS-024
-    would dispatch as a new attempt reports conflict under this promise while another setup,
-    retirement or change of the object has not ended. Where the actor is not permitted,
-    OPS-023 gives refused first, and a request that is also invalid reports invalid. This is how
-    setups, retirements and changes of one object are kept one at a time, under REV-012.
-    `retire-with-agents.v1` similarly retires its Fleet and holds back other setups, retirements
-    and changes of the Fleet until it ends; the Fleet retirement it dispatches is
-    part of it and is not held back by it.
+    Apply OPS-023 first. For conflict under REV-014 keep state and revision unchanged, call no
+    implementation and advise asking again after completion. Never queue or wait. Include
+    controls, setup and retirement reconciliation (including opens and closes, LIF-028), and
+    nested setup and retirement. A `retire-with-resources.v1` holds its Pool and
+    `retire-with-agents.v1` its Fleet until completion. Each includes its own final retirement
+    without blocking it. MCH-007 loss and automatic closure never wait or hold a place. A
+    non-dispatch repeat keeps its own answer, including retained outputs, unknown or conflict
+    with invocation ID (OPS-009, OPS-012, OPS-032, OPS-034). A new attempt under OPS-012 or
+    OPS-024 still conflicts immediately.
 
 - id: REV-015
   layer: convention

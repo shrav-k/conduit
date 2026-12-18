@@ -17,10 +17,10 @@
 #                         `reconcile.v1`)
 #   pool-management.v1    ACC-033 (what is authorized against a Pool, reconciling an
 #                         invocation of an operation of a Resource it owns among it),
-#                         ACC-028 (a Pool's own operations), LIF-021, LIF-009, CTR-004 (a
+#                         ACC-028 (a Pool's own operations), LIF-020, LIF-035, CTR-004 (a
 #                         Type of the family Pool that does not offer it is rejected, so
 #                         every Pool offers it)
-#   runtime-provider.v1   CTR-016, PRV-006 to INST-003 (run, stop and the state of a run),
+#   runtime-provider.v1   CTR-016, PRV-006, PRV-009 (earlier runtime operations),
 #                         IFC-059 (the gate in front of every run's server)
 #   machine-provider.v1   CTR-016, PRV-013 (Machines, labels and status)
 #   package-source.v1     CTR-016, PRV-013, PRV-016, PRV-017 (fetching an archive for the
@@ -148,7 +148,7 @@ kind: Capability
 metadata:
   name: runtime-provider.v1
   description: >-
-    What a runtime provider offers: running an object's implementation item, as a run named
+    Earlier runtime operations (PRV-006, PRV-009) run an object's item as a run named
     by the object's ID, stopping that run and reporting its state. An Agent or a Resource
     names the runtime provider that runs it by its standard argument `runtime`; with none, the
     controller's own runner runs it. The server of every run that a runtime provider makes stands
@@ -175,7 +175,8 @@ metadata:
     unreachable or gone. At most one machine provider, owned by `core`, is not retired.
     With none, the controller reports its own Machine. Only the controller invokes
     these operations. The provider starts, inspects and stops Instances by their IDs.
-    No Conduit lists a provider operation.
+    Reports alone never declare loss (MCH-007, MCH-011). Only the controller assigns an
+    end cause (INST-014). No Conduit lists a provider operation.
 spec:
   operations:
     - github.com/shrav-k/conduit/core#list-machines.v1

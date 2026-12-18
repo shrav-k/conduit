@@ -118,7 +118,7 @@
     {
       "id": "LIF-031",
       "kind": "ahead-of-build",
-      "reason": "machines-placed-objects covers ordinary references. Test a visible member ID accepted by id.v1 but outside agent-reference.v1. Exercise all listed scalar inputs for coordinator, role, grant, Machine, login, Hook event, action, retirement and proposal. Reject caller-supplied resolved maps including in nested reference arguments. Recheck membership and authority before commit."
+      "reason": "machines-placed-objects covers ordinary references. Test a visible member ID accepted by id.v1 but outside agent-reference.v1. Exercise all listed scalar inputs for coordinator, role, grant, Machine, login, Hook event, action, retirement and proposal. Reject caller-supplied resolved maps including in nested reference arguments. Recheck membership and authority before commit. V-16t checks authorization and lookup of the scalar resourceId in the Resource form of purge.v1. The publication case checks only input shape."
     },
     {
       "id": "PND-023",

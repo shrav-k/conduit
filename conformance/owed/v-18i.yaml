@@ -22,8 +22,8 @@
     },
     {
       "id": "LIF-035",
-      "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: change-retirement, fleets-retire-with-agents, s1-whole, setup-close. Recheck delayed Resource home deletion against the signed removal, and empty retirement without it, after V-16a implements the stop. Check removal of temporary Agent homes on individual and Fleet retirement without hardware confirmation. Idle retirement alone is unsigned. Verify persistent Resource data survives Agent removal and erasing it remains destructive."
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: change-retirement, fleets-retire-with-agents, s1-whole, setup-close. After V-16a implements the stop, compare automatic empty removal with a retained Resource home after confirmed retirement or reconciliation. V-16t checks refusal to unregister even with a signature, hardware-confirmed purge by ID and revision with a tombstone and record, then separate removal. Check removal of temporary Agent homes on individual and Fleet retirement without hardware confirmation. Idle retirement alone is unsigned. Verify persistent Resource data survives Agent removal and erasing it remains destructive. Compare signed termination of running work and signed retirement of an Interface with clients. The published inputs are cased. V-16t must reject stale revisions and non-retired subjects without erasure, prove the cutoff never erases Resource data and verify Resource purge preserves records and leaves the object retired until unregistration."
     }
   ]
 }

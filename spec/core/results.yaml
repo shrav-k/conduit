@@ -173,13 +173,15 @@ metadata:
     invocation that an onward request names; the idempotency key, where the caller supplied one
     or the controller gave one to a hook; and how the request ended, by its outcome or its
     reason. The change that makes the controller's Machine ready carries `check` set to
-    `first-start` (MCH-018). A record with no ID of its own, such as a provider call or change that
-    no request asked for itself, holds in `invocation` the invocation within which it happened,
-    and no `serving`. A record of `run.v1`, `stop.v1` or `inspect-run.v1` names in `subject` the
-    object whose run it is. The time of the record is the CloudEvent's `time`. Each field is
+    `first-start` (MCH-018). Use `invocation` for the enclosing invocation where applicable
+    (IFC-055). Identify the object in `subject` and give the Machine and Instance IDs for
+    Instance calls. Keep the original caller and `setup` on restart reads. Give `serving` only
+    for live service (IMP-007, SEC-015). Only an end has `endCause`, `endMessage` and any
+    reported `exitCode` and `signal`. Loss carries evidence instead (INST-016, REC-002). The
+    time of the record is the CloudEvent's `time`. Each field is
     present where it applies, and the inputs and outputs of the operation are present where the
-    type's `records` keeps them, apart from what the `secrets` and the `identity` of `run.v1`
-    hold, which no record holds. A controller names the event's `source` and `type`, and may add
+    Type's `records` keeps them. Omit launch secrets and identity (SEC-025). A controller
+    names the event's `source` and `type`, and may add
     members. A reason records ruleId; a refusal records refusalTier without its tier-2 list
     (ACC-056). pendingAction holds action IDs, and answer holds the recorded action and its full
     evidence (PND-012). Wire reads but the evidence read (PND-017) withhold code and fingerprint
@@ -1422,8 +1424,9 @@ metadata:
   description: An action waiting on a person (PND-001 to PND-004). Answer values and kind
     are extensible strings. Wire views remove code and fingerprint evidence, and disclose
     no omitted count; complete evidence is retained for the evidence read (PND-017) and
-    the answer. Enrollment machine evidence is withheld entirely from wire views, even at
-    root (MCH-022).
+    the answer. Eligible admission rows carry an empty evidence array even for root
+    (MCH-022, PND-004). PND-002 governs answerState. For inspection alone use
+    delay-status.v1 (PND-019).
 spec:
   type: object
   properties:

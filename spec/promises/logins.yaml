@@ -236,12 +236,12 @@
     never on an implementation notification. `guard-hook.v1` is the one exception (LGN-002): the
     controller invokes it as its own invocation of the login, with no filter, never as a part
     and never on an implementation notification (LGN-010), for the caller of the request whose
-    wait started it (LGN-006). Setup checks the model account after its declared Conduits open
-    and its Instance starts, and before its setup hook, in LIF-044's order; no model account or
-    a different model account raises the action under LGN-003, and a different model account is
-    undone by a `sign-out-hook.v1` part before setup proceeds. A setup check that failed or
-    ended unknown raises the action under LGN-003 as no model account does, undoes nothing, and
-    lets setup proceed to its setup hook (LIF-044).
+    wait started it (LGN-006). Setup checks the model account only after the required opens
+    and Instance part succeed, including by eligible reuse (INST-001), and before the setup
+    hook (LIF-044). No model account or a different model account raises the action under
+    LGN-003. Undo a mismatch with `sign-out-hook.v1` before proceeding. A failed or unknown
+    setup check raises the action under LGN-003 as no model account does, undoes nothing
+    and lets setup proceed to its eligible setup hook (LIF-044).
 
 - id: LGN-006
   layer: convention
@@ -581,7 +581,8 @@
     A retirement of a login Resource would be dispatched while an Agent whose login Conduit
     targets it exists, retired or not.
   then: >-
-    The retirement is not dispatched, and reports conflict.
+    The retirement is not dispatched and reports conflict. Signed Machine loss is a separate
+    act and retires affected placements without dispatch (MCH-007).
   observable: >-
     The login and its Agents are as they were, and a diagnostic names each such Agent (IFC-025).
 
@@ -620,10 +621,11 @@
     Resource. The login is placed on the Agent's own Machine (PROTO-003), so a model account
     used on two Machines has a login on each. Registering or replacing a login whose expected
     model account, compared ignoring ASCII case, is that of a login not retired on the same
-    Machine reports conflict, naming this promise and both logins. The login's login volume
-    is the login Resource's home (INST-009):
-    the login's own Instances find it under `CONDUIT_HOME`, the Agents' login Conduits mount it,
-    and removing or unregistering the login removes it with the model login in it (LIF-035).
+    Machine reports conflict, naming this promise and both logins. The login volume is the login
+    Resource's home (INST-009). Its Instances find it under `CONDUIT_HOME` and the Agents' login
+    Conduits mount it. Retirement and reconciliation preserve the volume and model login. Under
+    LIF-035 only root's hardware-confirmed `purge.v1` erases them. Until then the retired
+    Resource stays inspectable and unregistration is refused.
     Every Agent whose login Conduit targets one login shares that login and can overwrite it for
     the others, and inspection shows them as sharing a login (LIF-013). The Agent holds no other
     credential. The model account check, `sign-in.v1` and the sign-in action are the login's,
@@ -644,7 +646,8 @@
     Machine. Write the resulting login into its own login volume there (INST-009,
     LGN-013). Never import or copy a login back to the controller. Verify the expected
     model account before use (LGN-005). On an isolated or remote Machine keep the volume
-    signed in through active use until sign-out, revocation or retirement.
+    signed in through active use until sign-out, revocation or retirement. Ending use
+    never authorizes erasing the volume (LIF-035).
   observable: >-
     Show a device code only under PND-017. Validate a typed code under IFC-073 and
     relay it once to the waiting CLI on that Machine (LGN-015, LGN-016). Never keep

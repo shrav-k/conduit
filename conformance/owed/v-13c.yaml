@@ -1,14 +1,29 @@
 {
   "promises": [
     {
+      "id": "INST-015",
+      "kind": "ahead-of-build",
+      "reason": "Contrast silence and provider disappearance of a Machine with proven program loss, changed runtime identity and a signed loss affecting the host subtree. Check the evidence for each lost ID. Only signed Machine loss itself retires and closes. Keep restart ends distinct."
+    },
+    {
+      "id": "INST-016",
+      "kind": "ahead-of-build",
+      "reason": "The status schema checks evidence presence and end fields only. Inspect the same placement after Instance loss alone and after signed Machine loss. Show evidence without endCause, endMessage, exitCode or signal in either. Only the latter retires, closes and leaves unconfirmed shutdown unknown. Verify status and records, including prior confirmed shutdown and no start on a retired placement."
+    },
+    {
       "id": "MCH-007",
-      "kind": "unbuilt",
-      "reason": "Exercise signed loss and repetition, naming client and signer while retaining guest and placed-object loss without stops. Network checks renewal refusal."
+      "kind": "ahead-of-build",
+      "reason": "Exercise signed loss and repetition, naming client and signer while retaining guest and placed-object loss without stops. Network checks renewal refusal. Declare loss with both a confirmed retained Resource and an unconfirmed shutdown. Preserve confirmation, mark only the latter unknown and show the loss cause on both. V-16t checks the remaining removal blocker. The schema case checks the machine input only. Compare disconnection, proven Instance disappearance and signed loss of a host with a running guest placement and an open Conduit. Only the declaration retires the subtree and closes both ends without a stop. Inspect the same Instance ID, lost with evidence and no end fields. Keep prior terminal facts."
     },
     {
       "id": "MCH-012",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-13c owes its case."
+    },
+    {
+      "id": "PRV-013",
+      "kind": "ahead-of-build",
+      "reason": "The provider ownership case checks registration. Check omitted Machines and their placements after a provider change, blocked retirement with guests and signed loss. Preserve enrollment closure evidence."
     }
   ]
 }

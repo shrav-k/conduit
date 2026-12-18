@@ -2,20 +2,26 @@
   "id": "e05-core-register",
   "layers": [
     "language",
-    "interface"
+    "interface",
+    "convention"
   ],
   "promises": [
     "IFC-033",
     "SUB-005",
-    "SCH-015"
+    "SCH-015",
+    "PND-004",
+    "MCH-022",
+    "PND-019"
   ],
-  "title": "e05-core-register; preinstalled snapshots, no installation or registration claimed",
+  "title": "Core registration inputs and eligible versus inspection-only Machine admission rows",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
   },
   "files": {
-    "fixture": "fixture.json"
+    "fixture": "fixture.json",
+    "eligible": "eligible.json",
+    "inspection": "inspection.json"
   },
   "steps": [
     {
@@ -28,6 +34,65 @@
           "tool": {
             "name": "use.register.v1"
           }
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "schema-evaluation",
+        "file": "eligible"
+      },
+      "expect": {
+        "reply": {
+          "samples": [
+            {
+              "valid": true
+            },
+            {
+              "valid": true
+            },
+            {
+              "valid": false
+            },
+            {
+              "valid": false
+            },
+            {
+              "valid": false
+            },
+            {
+              "valid": false
+            }
+          ]
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "schema-evaluation",
+        "file": "inspection"
+      },
+      "expect": {
+        "reply": {
+          "samples": [
+            {
+              "valid": true
+            },
+            {
+              "valid": true
+            },
+            {
+              "valid": false
+            },
+            {
+              "valid": false
+            },
+            {
+              "valid": false
+            }
+          ]
         },
         "stateUnchanged": true
       }

@@ -33,7 +33,7 @@
     {
       "id": "SEC-011",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-provider-restart, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-setup-filter-isolation. Check launch parent and filters after restart. Contrast the independent private read at V-18a."
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-provider-restart, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-setup-filter-isolation. Check launch parent and filters after restart. Contrast the independent private read at V-18a. For a fresh restart read check the original caller and data.setup without serving. Closing the grant prevents the start."
     },
     {
       "id": "SEC-012",
@@ -48,7 +48,7 @@
     {
       "id": "SEC-015",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed, secret-reads-retire-run. Check failure redaction and ordinary launch attribution, then V-18a verifies distinct root, client and signing key on private reads."
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed, secret-reads-retire-run. Check failure redaction and ordinary launch attribution, then V-18a verifies distinct root, client and signing key on private reads. Compare data.serving on a live launch with data.setup and no serving on a restart read, including failure."
     },
     {
       "id": "SEC-016",

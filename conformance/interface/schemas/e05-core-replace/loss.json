@@ -1,0 +1,74 @@
+{
+  "environment": {
+    "scopes": {}
+  },
+  "state": {
+    "started": true,
+    "objects": [
+      {
+        "kind": "Resource",
+        "id": "target",
+        "contract_scope": "core"
+      },
+      {
+        "kind": "Conduit",
+        "id": "connection",
+        "consumer": "root",
+        "target": "target",
+        "local_name": "management",
+        "open": true,
+        "state": "ready",
+        "protocol": "mcp",
+        "operations": [
+          "@core#declare-lost.v1"
+        ]
+      }
+    ],
+    "records": [],
+    "allocated_ids": []
+  },
+  "target": "target",
+  "consumer": "root",
+  "conduit": "connection",
+  "operation": "@core#declare-lost.v1",
+  "authored_scope": "core",
+  "samples": {
+    "inputSchema": [
+      {
+        "value": {
+          "machine": "lab-guest"
+        },
+        "valid": true
+      },
+      {
+        "value": {
+          "machine": {
+            "kind": "Machine",
+            "name": "lab-guest"
+          }
+        },
+        "valid": true
+      },
+      {
+        "value": {
+          "node": "lab-guest"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "machine": {
+            "kind": "Resource",
+            "name": "lab-guest"
+          }
+        },
+        "valid": false
+      },
+      {
+        "value": {},
+        "valid": false
+      }
+    ],
+    "outputSchema": []
+  }
+}

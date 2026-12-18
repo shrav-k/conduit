@@ -1,13 +1,8 @@
-# Ownership and lifecycle: the one set of states every object has, what inspecting returns,
-# and how an object is retired and removed.
-# The states only move forward, as a Kubernetes Pod's phases do; a replacement is a new object.
-# Whether an object is running, paused or idle is a matter for its type contract. Retirement
-# takes effect at once and removal waits for shutdown to be confirmed, as a Kubernetes object is
-# marked for deletion at once and removed when its finalizers finish. Which Conduit permits each
-# of these operations is ACC-033.
-# Standing: draft specification; see spec/README.md for status and coverage.
-#
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# Object lifecycle, inspection, setup, retirement and removal.
+# Lifecycle states move only forward. A replacement is a new object.
+# Instance state, health, availability and shutdown are reported separately.
+# ACC-033 names the Conduits that authorize requests.
+# Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: LIF-001
   layer: convention
@@ -15,10 +10,12 @@
   when: >-
     An object of any family is inspected.
   then: >-
-    It reports exactly one lifecycle state: registered, ready or retired.
+    Report exactly one lifecycle state, `registered`, `ready` or `retired`.
   observable: >-
-    A Hook’s pause is separate (HOOK-006). No object, a Conduit included, has an unknown
-    or suspended state. Narrow access by closing and opening a narrower Conduit (ACC-011).
+    An Interface, Agent, Resource, Pool, Fleet, Conduit, Machine or Hook has one such state.
+    No object has an unknown or suspended lifecycle state. Observations may be unknown
+    (OBS-003). A Hook's pause is separate (HOOK-006). To narrow access close the Conduit and
+    open a narrower one (ACC-011). Templates have no state (LIF-012).
 
 - id: LIF-002
   layer: language
@@ -35,15 +32,16 @@
   layer: convention
   level: must
   when: >-
-    An object's setup succeeds: the invocation of `set-up.v1` that names it or, for a Conduit,
-    of `open.v1`, other than one whose outcome a reconciliation set under LIF-028.
+    An object's setup succeeds under `set-up.v1`, a Conduit opens under `open.v1` or a Machine
+    is admitted under MCH-018. Exclude outcomes set by reconciliation (LIF-028).
   then: >-
-    Its state is ready.
+    The object becomes ready unless already retired (LIF-006). Only admission makes a Machine
+    ready, including at first start (MCH-023).
   observable: >-
-    Inspecting the object after the setup reports the state ready. For a Conduit, setup is
-    being opened. A setup whose outcome was unknown and that is reconciled as having occurred
-    leaves the state as it was, under LIF-028: the object is ready once a further setup
-    succeeds.
+    Inspection reports `ready` independently of availability and Instance state. Recording by
+    reconciliation that setup or opening occurred changes neither lifecycle state nor access
+    (LIF-028). After such reconciliation a registered object still needs a successful setup or
+    opening. HOOK-006 makes a Hook ready at declaration.
 
 - id: LIF-004
   layer: convention
@@ -51,10 +49,11 @@
   when: >-
     An object's setup fails, or has an unknown outcome, or is not dispatched.
   then: >-
-    Its state is unchanged, and its status reports how that setup ended.
+    That setup does not change lifecycle state. Report how it ended. Preserve any independent
+    retirement, including signed Machine loss during setup (LIF-044).
   observable: >-
-    An object that was registered is still registered, and one that was ready is still ready.
-    The status names the setup and its outcome, or the reason it was not dispatched.
+    Absent another transition the object keeps its earlier state. Status names the setup and its
+    outcome or the reason for non-dispatch.
 
 - id: LIF-005
   layer: convention
@@ -65,8 +64,9 @@
     Its state is retired from that moment, whatever the outcome of the invocation of `retire.v1`
     or, for a Conduit, of `close.v1`. HOOK-006 also retires a Hook at its bound.
   observable: >-
-    Inspecting the object reports the state retired and what retired it, even while its
-    shutdown is not confirmed. For a Conduit, retiring is being closed.
+    While the object exists, inspection shows `retired` and what retired it, even before
+    shutdown is confirmed. Closure removes a Conduit immediately. After removal consult the
+    records (LIF-019, LIF-035).
 
 - id: LIF-006
   layer: convention
@@ -85,13 +85,12 @@
   when: >-
     An object is retired.
   then: >-
-    It still exists, in the state retired, until it is removed: under LIF-035 once its shutdown
-    is confirmed, or under LIF-017 by a request to unregister it.
+    Keep it retired until removal under LIF-035 or unregistration under LIF-017.
   observable: >-
-    The retired object can still be inspected, and its name cannot be given to another template or object
-    of its kind, until it is removed. A reference to the retired object by its name still
-    resolves until then, so a request can still name it; a request that names it afterwards
-    reports invalid under OPS-029. That a request names a template or object by a reference is LIF-031.
+    Until removal the name resolves, inspection remains possible and no other template or object
+    of that kind may take the name. This includes a Resource held for erasure after confirmed
+    shutdown. After removal an authorized request naming the missing object reports invalid
+    (LIF-031, OPS-029).
 
 - id: LIF-008
   layer: convention
@@ -99,43 +98,28 @@
   when: >-
     A Conduit made from a declared Conduit is retired.
   then: >-
-    Setup, or anything else that happens to the object it belongs to, makes another object in
-    its place.
+    The controller makes a replacement automatically, on setup or on any other change to the
+    declaring object.
   observable: >-
-    However often setup runs afterwards, the declared Conduit has no object that is not
-    retired until a replacement is registered. Until then the part of a setup for
-    it reports conflict, under CON-004, a diagnostic names the retired object, and
-    the consumer of a closed declared Conduit has no access through it.
-
-- id: LIF-010
-  layer: convention
-  level: must
-  when: >-
-    What an object is doing cannot be observed, for example because the machine provider
-    reports its machine unreachable, under MCH-011.
-  then: >-
-    Its lifecycle state is unchanged.
-  observable: >-
-    Inspection shows the same lifecycle state and the same placement as before, with what could
-    not be observed reported as unknown under OBS-003. Objects on other nodes report as
-    before. What a request to such an object reports is MCH-011.
+    Until a replacement is registered, each setup reports conflict for that part under CON-004.
+    Its diagnostic names the closed Conduit. Its consumer has no access through it. An optional
+    part still reports the conflict.
 
 - id: LIF-011
   layer: convention
   level: must
   when: >-
-    A type contract defines further conditions of its objects, such as running, paused or
-    idle.
+    A Type defines further conditions, or the controller reports a condition of an object.
   then: >-
-    They are reported in `conditions` in the object's status, beside its lifecycle state, each
-    in the shape of Kubernetes `metav1.Condition` (`type`, `status`, `reason`, `message`,
-    `lastTransitionTime`) with `lastHeartbeatTime` and `source`, which are Conduit's additions,
-    with the members the core schema `condition.v1` gives. A condition's `type`, `status` and
-    `reason` are values, written in lowercase words joined by hyphens (OBJ-019): `status` is
-    `true`, `false` or `unknown`. They never change the lifecycle state.
+    Show `conditions` in status beside the lifecycle state. Use `condition.v1`, following
+    Kubernetes `metav1.Condition` with `type`, `status`, `reason`, `message` and
+    `lastTransitionTime`, plus `lastHeartbeatTime` and `source` (OBS-002). Write `type`,
+    `status` and `reason` in lowercase words joined by hyphens (OBJ-019). The status is `true`,
+    `false` or `unknown`.
   observable: >-
-    An Agent whose type reports it paused, or whose run is reported stopped, under PRV-009, is
-    still ready. Only setup and retirement change the lifecycle state.
+    Conditions never change lifecycle state. A ready Agent stays ready when paused. An Instance
+    ending or becoming lost alone never changes its object's state (INST-013, INST-016). Report
+    Instance state separately. LIF-047 governs Resource health.
 
 - id: LIF-012
   layer: convention
@@ -154,35 +138,34 @@
   when: >-
     An object is inspected.
   then: >-
-    The result holds what was declared, the object's status and its records, and, for an
-    object other than a Conduit, its inventory.
+    Return the resolved definition and configuration (OBJ-009), status and records naming the
+    object. In `inspect.v1` show `declared`, `status` and `records` (a list of `record.v1`,
+    REC-002) beside `id`, `revision` and `packages` (NAM-009). Apply ACC-033 and ACC-038. Filter
+    records under REC-008 and pending items under PND-002, PND-004 and PND-019.
   observable: >-
-    The declared part is the resolved definition and configuration, in which a reference is
-    shown in the resolved form of OBJ-009. The status holds the lifecycle state and what has
-    been observed, with its conditions in `conditions`, under LIF-011. It also lists, in
-    `unreconciled`, the controller's ID for each invocation whose outcome is unknown, that was
-    dispatched to the object, its setup hook and its retire hook among them, or that names it
-    in an input or as its target, its setups and retirements among them. The list is read from
-    the state that OPS-008 keeps, so a purge under REC-004 does not shorten it, and an actor
-    finds there an invocation to reconcile under OPS-014 whose ID it never held or has lost. The
-    records are those that name the object. In the result of `inspect.v1` the three parts are
-    the outputs `declared`, `status` and `records`, `records` being a list in the form
-    `record.v1`, under REC-002, and they stand beside the object's `id`, its `revision` and
-    `packages`, the list of the packages it holds in the form NAM-009 gives. The output
-    `inventory`, in the form `inventory.v1`, holds the Conduits the object consumes and those
-    whose target it is, each in full: the Conduit as `object.v1`, consumer, target, local name,
-    protocol if any, operations, state and provenance (ACC-044). It also holds the tombstones of
-    Conduits at either end under LIF-040. Whoever may inspect the object under ACC-033 sees
-    this inventory in full, without separate authority to inspect its Conduits, with no count of
-    anything omitted. Templates and Conduits have no inventory. Inspecting an Interface also
-    shows its scope, computed from its open Conduits listing `inspect.v1` to Pools and Fleets
-    other than `core`, whatever template made them. For an Agent the scope includes its own
-    Fleet only. No separate scope is stored. Inspecting a Pool shows every administrator, the
-    consumers of open Conduits to that Pool listing operations that administer its Resources
-    (ACC-033), with their Conduits. An inspection of a Conduit shows its provenance (ACC-044).
-    Filter records under REC-008. In `status.pending` show eligible `pending-action.v1`
-    items under PND-002 and PND-004, otherwise only PND-019 delay status where permitted.
-
+    Status gives lifecycle state, observations and `conditions` (LIF-011). Show placement even
+    for an object that never runs. Where there is a current Instance or, failing that, a last
+    one, show its ID, label, Machine, state, isolation, sharing and mounts, login Resource and
+    observed facts as applicable (INST-011 through INST-017, LGN-013). Show end facts or
+    evidence of loss. Machine inspection distinguishes `available` from lifecycle state and
+    lists only independently inspectable placements and Instances. Apply MCH-021 to
+    `status.facts`. Before admission withhold reported values other than reachability. A
+    mismatch names only the declared platform then. For an open Conduit name the enforcer and
+    classify each restriction as `enforced`, `conditional` or `advisory`, identifying possible
+    bypasses under ACC-038. In `unreconciled` list the controller IDs of unknown invocations
+    dispatched to the object, including its hooks, or naming it as target or input, including
+    setups and retirements. Read these from OPS-008 state even after record purge (REC-004) so
+    an actor can find a lost ID for OPS-014. For every object except a Conduit return
+    `inventory` (`inventory.v1`). Include every Conduit it consumes or that targets it, in full
+    without separate inspection authority. Give each `object.v1` with consumer, target, local
+    name, protocol if any, operations, state and provenance (ACC-044). Include visible Conduit
+    tombstones at either end (LIF-040). Conduit inspection shows provenance. Templates have no
+    inventory. Derive an Interface's scope from all its open Conduits listing `inspect.v1` to
+    Pools and Fleets other than `core`, regardless of template. An Agent's scope is its own
+    Fleet alone. Store no separate scope. For a Pool show all administrators with their
+    Conduits, the consumers of open Conduits to it listing operations that administer its
+    Resources. In `status.pending` show eligible actions or only permitted delay status. Give no
+    hidden counts.
 
 # --- Retirement and unregistration.
 
@@ -194,9 +177,9 @@
   then: >-
     Its status reports its shutdown as exactly one of confirmed, pending or unknown.
   observable: >-
-    Inspecting a retired object shows pending or unknown against its shutdown, and never any
-    other value: a confirmed shutdown removes the object, under LIF-035, so confirmed is seen
-    only in the result and the record of what confirmed it. Which of them it is follows LIF-024.
+    Inspecting a retired object shows its shutdown under LIF-024. A confirmed shutdown normally
+    leaves only the confirming result and record because LIF-035 removes the object. A Resource
+    retained under LIF-035 also shows its confirmed shutdown on inspection.
 
 - id: LIF-015
   layer: convention
@@ -204,17 +187,15 @@
   when: >-
     A retired object is addressed by a request to set it up or to change it.
   then: >-
-    The request is not dispatched, and reports conflict.
+    Report conflict without dispatch or change, subject to OPS-023.
   observable: >-
-    The object is as it was. The only requests that address a retired object and can be
-    dispatched are to inspect it, to retire it again under LIF-026, to reconcile its setup or
-    its retirement under LIF-028, to reconcile any other invocation that was dispatched to it,
-    to unregister it under LIF-017, and to declare it lost under MCH-007 where it is a Machine.
-    A reconciliation of a control dispatched to it records the outcome alone under REV-010.
-    Requests through the Conduits of which it was the target are requests through closed
-    Conduits, which ACC-011 covers. The Conduits of which it is the consumer are closed once its
-    shutdown is confirmed, or once a request to unregister it removes it, under CON-008 and
-    LIF-017, and ACC-039 says what they permit until then.
+    Only inspection, a further retirement under LIF-026, reconciliation of its setup, retirement
+    or another invocation dispatched to it (LIF-028, OPS-014), unregistration (LIF-017), purge
+    of retained Resource data (LIF-035) and declaration of Machine loss (MCH-007) remain
+    possible. Reconciling a control records the outcome alone (REV-010). Close Conduits
+    targeting the object at retirement. Close its own Conduits at confirmed shutdown or removal,
+    and those at either end on loss (CON-008). Until closure ACC-039 permits only the
+    retirement's use. ACC-011 governs requests through closed Conduits.
 
 - id: LIF-016
   layer: convention
@@ -222,12 +203,14 @@
   when: >-
     An object is retired.
   then: >-
-    Anything is stopped or released other than what the object itself holds, as its type
-    contract defines, and its own run, which its retirement stops under INST-002.
+    Its retirement stops or releases anything beyond its own Instance and what its Type says it
+    holds, except for closures under CON-008, member retirements under FLEET-016 and
+    the signed Machine loss cascade under MCH-007.
   observable: >-
-    An external service, a shared Resource and every other object are as they were, apart from
-    the Conduits of which the retired object is an end. CON-008 closes those of which it is
-    the target at once, and those of which it is the consumer once its shutdown is confirmed.
+    Where applicable stop only that Instance under INST-002. Signed loss asks for no stop.
+    Outside the specified closures and cascades leave other objects and services intact.
+    Preserve shared logins and Resource data (LIF-035).
+    Retiring a Fleet preserves shared Interfaces. ACC-039 limits use until closure.
 
 - id: LIF-017
   layer: convention
@@ -235,39 +218,31 @@
   when: >-
     An actor asks to unregister an object.
   then: >-
-    The request is dispatched only where the object is retired, and it removes the object.
-    Otherwise it is not dispatched, and reports conflict.
+    Require the current revision and retirement. Apply LIF-034 and the retained data check under
+    LIF-035 before conflict (OPS-023). Otherwise report conflict without dispatch for a
+    registered or ready object or while retirement is in progress (REV-014). Unregistration
+    asserts that shutdown is settled another way. It never erases data.
   observable: >-
-    After a request to unregister a registered or ready object, the object still exists. A
-    retired object that still exists is one whose shutdown is pending or unknown, under
-    LIF-035. A retirement failed or ended unknown, or the object's Machine was declared lost
-    (MCH-007). The request asserts that shutdown is settled another way (MCH-012).
-    Before removal, the controller dispatches no retire hook and asks the runtime provider
-    once more to stop the run,
-    under LIF-036. Once it is removed, the Conduits of which it was the consumer are closed,
-    under CON-008. A request made while a retirement of the object has not ended reports
-    conflict, under REV-014. An object whose shutdown is confirmed has been removed already,
-    under LIF-035, so a request that names it reports invalid under OPS-029. Like any change,
-    the request names the object's current revision. A request for `unregister.v1` that names a
-    template is LIF-012.
+    A refusal or conflict leaves the object intact. On dispatch of `unregister.v1` ask once more
+    for any applicable stop under LIF-036, remove the retired object even if shutdown remains
+    uncertain and close its remaining Conduits (CON-008). Call no retire hook. After removal an
+    authorized request naming that object reports invalid (OPS-029). LIF-012 governs templates.
 
 - id: LIF-018
   layer: convention
   level: must
   when: >-
-    The shutdown of a retired object can never be confirmed by its implementation.
+    The implementation cannot confirm a retired object's shutdown.
   then: >-
-    It stays unknown until an actor reconciles, under OPS-014, the invocation of `retire.v1`
-    whose outcome is unknown, or a further retirement under LIF-026 succeeds. The reconciliation
-    is authorized against the target that authorized the retirement, as ACC-033 states.
+    Time never confirms shutdown. For an unknown retirement require a further successful
+    retirement under LIF-026 or reconciliation of that retirement with current authority and
+    evidence under OPS-014 and ACC-033.
   observable: >-
-    After a reconciliation that records the retirement as having occurred, the shutdown is
-    confirmed and the object is removed, under LIF-035, as LIF-028 states. Whether the run
-    was stopped, the actor can tell from the condition `running`, under PRV-009. Nothing
-    confirms the shutdown by the passing of time. An object whose node was declared lost may
-    have no such invocation to reconcile; it, like any retired object, may be removed by a
-    request to unregister it, under LIF-017, while its shutdown is still unknown. A Conduit's
-    shutdown is confirmed when it is closed, under LIF-024, and waits for no reconciliation.
+    A reconciled retirement confirms shutdown under LIF-028. Apply LIF-035 without changing the
+    Instance's reported state or inventing an end. Inspection distinguishes the Instance's
+    evidence from shutdown (INST-013 through INST-015). After declared Machine loss there may be
+    no invocation to reconcile. LIF-017 still permits unregistration subject to its checks.
+    Closing a Conduit confirms shutdown immediately (LIF-024).
 
 - id: LIF-019
   layer: convention
@@ -275,15 +250,15 @@
   when: >-
     A template or object is unregistered or removed.
   then: >-
-    Records, backing files or service data are erased, or any template or object that refers to it is
-    changed, retired or unregistered, apart from the Conduits of which the removed object was
-    an end, which CON-008 closes.
+    The controller erases records, backing files or service data, or changes, retires or
+    unregisters another template or object that refers to it. Exceptions are the temporary Agent
+    home cleanup under LIF-035 and closing Conduits at either end under CON-008.
   observable: >-
-    The records about the template or object can still be read. A request for `inspect.v1` no longer names
-    the template or object, under OPS-029, and returns those records only where it names another template or object that
-    they name, under LIF-013. How the records that name no template or object that still exists are read is
-    DL8 of the implementation-defined list. Templates or objects that referred to it hold the same ID as
-    before and report it as missing, except for those Conduits, which are closed and removed
+    The records about the template or object can still be read. A request for `inspect.v1` no
+    longer names the template or object under OPS-029. It returns those records only where it
+    names another template or object that they name (LIF-013). DL8 governs reading records that
+    name no remaining template or object. Templates and objects that referred to it hold the
+    same ID and report it as missing, except for those Conduits, which are closed and removed
     under CON-008, LIF-017 and LIF-035.
 
 - id: LIF-020
@@ -299,31 +274,21 @@
     in the way under IFC-025. A member that is registered or ready, or retired with shutdown
     pending or unknown, prevents retirement of its owning Pool or Fleet.
 
-- id: LIF-022
-  layer: convention
-  level: must not
-  when: >-
-    An actor asks to retire or unregister a first-start object (Pool `core`, controller Machine,
-    Resources `management`, `access` and `store`, Interface `root`) or to declare the
-    controller's Machine lost.
-  then: >-
-    The object is retired or unregistered.
-  observable: >-
-    The request reports refused under LIF-034, whoever makes it, and the object is as it was.
-    Closing one of root's declared first-start Conduits or a default under FLEET-005 is refused
-    under ACC-024. Root may close its default Conduit to a Machine on its own behalf (CON-036).
-
 - id: LIF-023
   layer: convention
   level: must not
   when: >-
-    No actor has asked for the object's retirement. Neither close under CON-008 nor
-    retirement under MCH-007 applies.
+    No actor has requested retirement and no closure, declared loss, Hook retirement or Fleet
+    retirement requires it (CON-008, MCH-007, HOOK-006, FLEET-016).
   then: >-
-    The object is retired.
+    The controller retires the object.
   observable: >-
-    Nothing is collected for being unused, unreferenced or old. Removal after confirmed
-    shutdown is governed by LIF-035.
+    Age, disuse, absence of references, silence and a provider's report of disappearance never
+    cause retirement or collection. Only root's signed declaration of Machine loss retires the
+    Machine, all its guests recursively and all objects placed on them (MCH-007). It takes
+    effect immediately, dispatches no stop and makes each affected nonterminal Instance `lost`.
+    Close Conduits at either end (CON-008). Repetition succeeds without change. Evidence of
+    Instance loss alone retires no object (INST-015).
 
 - id: LIF-024
   layer: convention
@@ -331,50 +296,34 @@
   when: >-
     The shutdown of a retired object is reported.
   then: >-
-    A Conduit's shutdown is confirmed when it is closed, however it was closed: it holds nothing
-    to shut down. The shutdown of any other object is confirmed once an invocation of
-    `retire.v1` for it has succeeded, and at once for an object for which no setup was ever
-    dispatched, under LIF-025. A shutdown that is not confirmed is unknown where the outcome of
-    the latest invocation of `retire.v1` for the object is unknown, and for an object for
-    which a setup was dispatched and whose Machine was declared lost (MCH-007).
-    It is pending otherwise.
+    Closure confirms a Conduit's shutdown immediately. For `retire.v1` confirm at once if no
+    setup was ever dispatched (LIF-025). Otherwise confirm when any retirement succeeds or is
+    reconciled as having occurred (LIF-028). HOOK-006 confirms Hook shutdown. Otherwise report
+    `unknown` if the latest retirement ended unknown or the Machine was declared lost. Report
+    `pending` otherwise, including during an ordinary retirement or after failure.
   observable: >-
-    The status reports pending while the latest invocation of `retire.v1` has not ended and
-    after it failed. An object may be retired more than once, under LIF-026, and it is the
-    latest invocation that counts for a shutdown that is not confirmed: any invocation of
-    `retire.v1` that succeeded, or that a reconciliation records as having occurred, under
-    LIF-028, confirms the shutdown, whatever a later one ended with. An object that was
-    retired by a request, with its shutdown pending or unknown, and whose node is then declared
-    lost reports unknown, as MCH-007 states for every object placed on the node. What an
-    invocation of `retire.v1` does is LIF-043: it stops the object's run, under INST-002,
-    whether or not the run is reported running, so one that succeeds leaves no process of the
-    object's run running in the unit by which its runtime provider stops the run, under
-    INST-010; a process that left that unit, as the provider's contract states, may still run.
-    The shutdown of a Conduit that CON-008 closed without a
-    request, and of
-    one whose `close.v1` ended with whatever outcome, is confirmed when it is closed, and the
-    Conduit is then removed, under LIF-035, so no inspection shows it. A Conduit whose consumer
-    is retired is closed by that once the consumer's shutdown is confirmed, at once where the
-    consumer is declared lost, or once a request to unregister the consumer removes it, under
-    CON-008 and LIF-017: until then it is not retired, so it reports no
-    shutdown, and from the moment it is closed its shutdown is confirmed. A confirmed shutdown
-    removes the object, under LIF-035. What a reconciliation of a setup or a retirement
-    changes is LIF-028.
+    An earlier confirmation stands regardless of a later attempt. Without confirmation,
+    declaring loss makes shutdown unknown. Report the cause even without a retirement invocation
+    (MCH-007). A subsequent retirement on that Machine follows MCH-012. A successful stop alone
+    cannot confirm a retirement with an unsuccessful required hook (OPS-022). Confirmation
+    alone never settles a provider's debt (INST-002, INST-005). A provider reporting a
+    successful stop must have stopped the whole unit (INST-010). Processes outside it may
+    still run.
+    Apply CON-008 to both ends even when LIF-035 retains a Resource. A consumer's Conduit that
+    remains open has no shutdown status. On closure it is removed at once.
 
 - id: LIF-025
   layer: convention
   level: must
   when: >-
-    An object for which no setup was ever dispatched is retired.
+    An invocation of `retire.v1` retires an object for which no `set-up.v1` was ever dispatched.
   then: >-
-    Its retire hook is not dispatched, no stop of a run is asked for, and its shutdown is
-    confirmed at once.
+    Confirm shutdown and succeed immediately. Dispatch no retire hook, launch read, start or
+    stop.
   observable: >-
-    No implementation receives a call because of the retirement, and no runtime provider is
-    asked to stop a run. The status reports the state retired and the shutdown confirmed, and
-    the object is then removed, under LIF-035. The condition is that no invocation of
-    `set-up.v1` for the object was ever dispatched, whatever its parts dispatched. A setup that
-    ended unknown was dispatched too.
+    No implementation or provider receives a call. Record the retirement and confirmed shutdown
+    and apply LIF-035. A setup counts as dispatched even if none of its parts ran or its outcome
+    was unknown.
 
 - id: LIF-026
   layer: convention
@@ -385,38 +334,26 @@
     The request is decided like any other request to retire the object. LIF-015 does not stop
     it.
   observable: >-
-    A request to retire an object whose shutdown is pending or unknown can be dispatched, as a
-    further invocation of `retire.v1`. Its retire hook is dispatched again only as OPS-021 and
-    OPS-028 allow, and the stop of its run is asked for again, which succeeds where nothing
-    runs, under INST-002; the status then reports the shutdown under LIF-024. It is the way from
-    a shutdown that is pending, after a retirement that failed, to one that is confirmed. The
-    Conduits of which the object is the consumer are not closed by its retirement while its
-    shutdown is not confirmed, under CON-008, so an onward request of the retire hook through
-    one of them is permitted as in the first, under ACC-039. Where the object was declared
-    lost, or an actor closed the Conduit, the Conduit is closed, and such a request reports
-    refused under ACC-001; where its node was declared lost, the retire hook is not
-    dispatched at all, and no run is asked for, under MCH-012. A request that names an object
-    whose shutdown is confirmed reports invalid under OPS-029, because that object has been
-    removed, under LIF-035.
-
-
+    A further retirement may settle pending or unknown shutdown. Respect OPS-021 and OPS-028 for
+    the hook and request the applicable stop again (INST-002). Report shutdown under LIF-024.
+    CON-008 and ACC-039 still permit the hook's onward requests until closure. After closure
+    they report refused under ACC-001. For a declared-lost Machine skip the hook, start and
+    reads but still request the stop (MCH-012). After removal an authorized request naming the
+    missing object reports invalid (OPS-029).
 
 - id: LIF-027
   layer: convention
   level: must not
   when: >-
-    An object's setup does not succeed: it fails, has an unknown outcome or is not dispatched.
+    An object's setup fails, ends unknown or is never dispatched.
   then: >-
-    A Conduit that the setup opened is closed, an object that it set up is retired, or a run
-    that it asked for is stopped, because of it.
+    The controller rolls back a completed part because setup did not succeed.
   observable: >-
-    After a setup that did not succeed, each declared Conduit it opened is still open, and a run
-    that it asked for is not stopped. The object's own state is unchanged under LIF-004. A later
-    setup leaves what is already open or running as it is, under CON-004 and INST-001. Meanwhile
-    the consumer may make the requests that its open Conduits permit, under ACC-003, and no
-    other.
-
-
+    Leave each opened Conduit open, each object set up and each Instance started by the setup in
+    place. LIF-004 preserves lifecycle state. A later setup reuses open Conduits (CON-004)
+    and checks Instance eligibility anew under INST-001. An unresolved stop blocks reuse.
+    Meanwhile the consumer may exercise only its open grants (ACC-003). The required undo
+    of a model account mismatch is a separate part (LGN-005).
 
 - id: LIF-028
   layer: convention
@@ -438,9 +375,9 @@
     `open.v1`, sent again or as a part of a further setup under CON-004, which makes every check
     that an open makes, LIF-041, ACC-032, ACC-054 and SEC-008 among them; one whose consumer was
     retired in the meantime stays registered, under CON-031, until CON-008 closes it. After one
-    that records a retirement as having
-    occurred, the shutdown is confirmed, and the object is removed under LIF-035. Once a reconciliation confirms the shutdown of an
-    object, the Conduits of which it is the consumer are closed, under CON-008, as they are
+    that records a retirement as having occurred, shutdown is confirmed. Apply LIF-035
+    without erasing Resource data. Once a reconciliation confirms shutdown, close the
+    Conduits of which the object is the consumer under CON-008, as they are
     when a retirement succeeds. Each of the four is a management verb, so the reconciliation is
     authorized against the target that authorized the request being reconciled, as ACC-033
     states. ACC-055 further limits reconciliation. A reconciliation of an open opens nothing, so
@@ -453,14 +390,14 @@
   when: >-
     An actor acting for itself addresses a template or object in an operation input.
   then: >-
-    Require a reference except for these scalar `id.v1` fields on Fleet operations
-    (FLEET-007). Only `agentId` and `previousAgentId` in FLEET-009,
-    `templateId`, `machineId`, `loginId` and grant `templateId` and `targetId` in FLEET-010,
-    `on.subjectId`, `do.templateId` and `do.targetId` in HOOK-002 and HOOK-003, `hookId`
-    in HOOK-006 and `proposal.targetId` in PND-023 (PND-024) address existing objects
-    or templates by ID. Apply ACC-033. Reject a resolved map `{kind: <Kind>, id: <ID>}`
-    in a scalar ID field or reference input, including in nested arguments, as invalid
-    without dispatch.
+    Require a reference except in the following scalar `id.v1` fields. For Resource erasure
+    `purge.v1` takes `resourceId` (LIF-035). On Fleet operations (FLEET-007) only `agentId` and
+    `previousAgentId` in FLEET-009, `templateId`, `machineId`, `loginId` and grant `templateId`
+    and `targetId` in FLEET-010, `on.subjectId`, `do.templateId` and `do.targetId` in HOOK-002
+    and HOOK-003, `hookId` in HOOK-006 and `proposal.targetId` in PND-023 (PND-024) address
+    existing objects or templates by ID. Apply ACC-033. Reject a resolved map `{kind: <Kind>,
+    id: <ID>}` in a scalar ID field or reference input, including in nested arguments, as
+    invalid without dispatch.
   observable: >-
     For a rejected map the implementation receives no call, whether or not a template
     or object of that kind has that ID.
@@ -480,111 +417,95 @@
   layer: convention
   level: must
   when: >-
-    An actor asks for `set-up.v1` or for `retire.v1`, and the request names a template or a
-    Conduit.
+    An actor asks to set up or retire a template or a Conduit, or to set up a Machine, with
+    `set-up.v1` or `retire.v1` as applicable.
   then: >-
     The request is not dispatched, and reports invalid.
   observable: >-
-    A template has no lifecycle state, under LIF-012, and is neither set up nor retired. A
-    Conduit is opened with `open.v1` and closed with `close.v1`, which are operations of
-    `access`. The thing that the request names exists and is not one the operation addresses, so
-    the reason is invalid, as OPS-029 gives it for a request that names nothing. Where the actor
-    is not permitted, OPS-023 gives refused first.
-
-
+    After the access check (OPS-023), name the inapplicable operation and its subject. Templates
+    have no lifecycle (LIF-012). Use `open.v1` and `close.v1` through `access` for Conduits.
+    Admit a Machine under MCH-023. Its retirement remains subject to MCH-006 and LIF-034.
+    Registration and Instance starts still require CON-036's placement checks.
 
 - id: LIF-034
   layer: convention
   level: must
   when: >-
-    An actor asks to retire or to unregister a first-start object, or to declare the
+    An actor asks to retire or unregister one of FST-001's objects, or to declare the
     controller's Machine lost.
   then: >-
-    The request is not dispatched, and reports refused.
+    Identify the Pool `core`, the controller's Machine, Resources `management`, `access` and
+    `store` and Interface `root` by their first-start IDs. Refuse under LIF-034 even for root
+    acting on its own behalf with the operation listed. Apply this protection also when a
+    request would retire the protected object as a member or container. Dispatch nothing and
+    change nothing.
   observable: >-
-    It reports refused whoever makes it, the root Interface included, although an open Conduit
-    of the actor lists the operation: refused means that the request is not permitted, whoever
-    asks. LIF-022 is why. It reports refused even where the object's state, or what it owns or
-    has placed on it, would make the request report conflict under LIF-017, LIF-020 or MCH-006,
-    as OPS-023 orders the reasons. A request to close one of root's declared first-start
-    Conduits or a default under FLEET-005 reports refused under ACC-024. Root may close its
-    own other Conduits on its own behalf, its default Conduit to a Machine among them (CON-036).
-
-
+    The result reports refused and names LIF-034 before any conflict over state, ownership,
+    guests or placement (OPS-023, LIF-017, LIF-020, MCH-006). ACC-024 separately protects root's
+    declared first-start Conduits and defaults under FLEET-005. Root may close its own other
+    Conduits on its own behalf, including its default to a Machine (CON-036).
 
 - id: LIF-035
   layer: convention
   level: must
   when: >-
-    The shutdown of a retired object is confirmed, under LIF-024.
+    An object retires, shutdown is confirmed, an actor asks to remove the object or an actor
+    requests `purge.v1`.
   then: >-
-    Remove the object and retain its records (LIF-019). A Conduit is removed on close.
-    Retirement stops an Agent and makes it ineligible for scheduling. On removal or
-    unregistration delete the Agent's temporary home and contents without a hardware-held key
-    (INST-009). Removing or unregistering a Resource deletes its home and contents. Erasing
-    Resource data is destructive. Require hardware confirmation under CNF-010 at the act
-    authorizing that deletion, including reconciliation (LIF-028). Automatic cleanup already
-    covered by the signed retirement needs no second prompt. Retirement voids a pending sign-in
-    (PND-003).
+    Unschedule a retiring Agent (FLEET-016). Ask for the applicable stop under LIF-043.
+    Signed Machine loss asks for no stop (MCH-007). On removal or unregistration delete its
+    temporary home and contents, even on a volume, without a hardware-held key. Preserve shared
+    logins and durable work in Resources (INST-009). Require signed confirmation for ending
+    running work or retiring an Interface with clients. Idle retirement alone is unsigned
+    (CNF-012). Retirement, including `retire-with-resources.v1`, reconciliation and
+    unregistration never authorize erasure. Refuse `unregister.v1` while Resource data remains.
+    Dispatch nothing and direct the authorized caller to erase it first with `purge.v1`.
   observable: >-
-    No request is needed to remove it, and its removal is not a retirement, under LIF-023. The
-    removal is recorded, under REC-001. Afterwards a request that names the object reports
-    invalid under OPS-029, its name can be given to another template or object of its kind only once no tombstone holds it
-    (OBJ-002, LIF-041),
-    and the templates or objects that held its ID report it missing, under LIF-019. An object whose
-    shutdown is pending or unknown is not removed: it stays, retired, until its shutdown is
-    confirmed or a request to unregister it removes it, under LIF-017.
-
-
+    On retirement void a pending sign-in (PND-003). Retain the object while shutdown is pending
+    or unknown unless unregistered (LIF-017). On confirmation automatically remove the object,
+    including a Conduit on close. As an exception keep a Resource with a home, volume or other
+    retained data retired and inspectable. Show confirmed shutdown and the removal blocker
+    separately. Even a signed request to unregister it reports refused under LIF-035. Only
+    root's `purge.v1` erases data. It is always destructive, requires confirmation with a
+    hardware-held key and leaves a tombstone and a record (ACC-032, CNF-010, REC-001). For
+    Resource erasure require one retired Resource's `resourceId` (LIF-031) and current
+    `revision` (REV-002). Erase only that Resource's data. The separate `before` form removes
+    only records (REC-004). Reject mixed or incomplete forms as invalid. Purge never lifts the
+    retirement tombstone (LIF-040) or unregisters the Resource. Once its data is gone the
+    retained Resource may be unregistered. Record removal separately and preserve records
+    and references (LIF-019). Apply either purge effect at most once per invocation (OPS-018).
+    For Resource erasure carry the invocation ID through cleanup to the original provider,
+    bound to that Resource ID and revision. Both sides must recognize it across restarts.
+    After a lost reply keep uncertainty visible. Only an authorized matching repeat (OPS-012)
+    may retry that invocation. Recover the prior result where known. Never repeat an erasure
+    or redirect it to a namesake.
+    Authorized requests for a removed object report invalid (OPS-029). Name reuse remains
+    subject to OBJ-002 and LIF-041.
 
 - id: LIF-036
   layer: convention
   level: must
   when: >-
-    A request to unregister an object is dispatched, under LIF-017, and an implementation item
-    that is run is selected for the object.
+    A request to unregister a retired object is dispatched (LIF-017).
   then: >-
-    Before it removes the object, the controller asks the object's runtime provider once more to
-    stop its run, with `stop.v1` naming the object's ID and giving, in `machine`, the machine
-    of the object's node as the node's status holds it, under INST-008, as INST-002 asks it in a
-    retirement.
+    Before removal request one last applicable `stop-instance.v1` from the original provider,
+    even for an unreachable, disconnected or declared-lost Machine. Use the retained object,
+    Machine and Instance IDs (INST-008), regardless of reported state. Never guess an ID from a
+    label or redirect the stop to a successor. Ask for no stop where the object never had an
+    Instance. Call no retire hook, start no Instance for it and read no secret for it.
   observable: >-
-    The stop is asked for whether or not the run is reported running, so a run left on a machine
-    that was cut off, and that has come back or may come back, is asked to stop.
-    The stop is a provider call, under IFC-055, made within the
-    invocation of `unregister.v1` and for its caller, and its record names the object in its
-    `subject`, under REC-002. Where the node was declared lost, it is retired, but its status
-    still holds the labels last reported for its machine, so the stop names the machine as
-    `run.v1` did, and a runtime provider that keeps no state of its runs can still find it. What
-    a runtime provider that cannot carry out the stop now, as where the machine is cut off, does
-    with it is what its contract states, such as carry it out once it can, under INST-005. The
-    object is removed once the stop has ended, or has not been dispatched because the runtime
-    provider is not ready or its result of `server/discover` lacks Conduit's extension, under
-    IFC-055, whatever came of it: the request to unregister asserts that the object's shutdown
-    is settled in another way, and the outcome of the request is that of the removal. The controller
-    asks for no further stop once the object is removed, and keeps no state of the run, so a
-    stop that the provider never received, as where its server was not running, is not asked for
-    again. A stop that ended unknown or failed, or was not dispatched, does not prevent removal.
-    The earlier run may go on until the provider carries out the stop, if it ever does, under
-    INST-005. Any later object may meanwhile be set up and run beside it, a replacement
-    included: nothing ties the later run to the earlier one. The same holds before
-    removal while the earlier object remains retired with shutdown pending or unknown. While
-    it exists, requests it makes through its Conduits other than its retire hook's are refused
-    under ACC-039; after removal its credential reaches nothing, since IFC-022 and IFC-057 check
-    on every request that the object it names still exists. The run keeps the values it was
-    given, secrets included, and can act outside Conduit with them. Unregistering asserts that
-    shutdown is settled in another way, under LIF-017, as force deletion of a Kubernetes
-    StatefulSet Pod does: it can break at-most-one semantics. A runtime provider that an
-    object names is not retired while the object exists,
-    under LGN-011, so the controller has one to ask, and a stop that the provider owes outlives the
-    controller's restart, on its machine or on another, and the provider's own retirement, kept
-    where its contract states, under INST-005. No retire hook is dispatched, no run of the
-    object is asked for and no secret is read for it, as under MCH-012; after the controller
-    restarts, the runtime provider may first be run again, with reads of its own, under INST-007.
-    An object with no item that is run has no run to stop, and nothing is asked for.
-
-# Names stay the only address; an expected ID is a precondition, as
-# Kubernetes's `preconditions.uid` is.
+    The provider call is part of `unregister.v1` for its caller. Its record names the object as
+    `subject` (IFC-055, REC-002). Await the stop's result or record why it could not be
+    dispatched, including an unready provider or missing extension in `server/discover`.
+    The supervising role starts the Machine provider under MCH-019. Unregistration triggers
+    no restart. Even failure, uncertainty or non-dispatch does not prevent removal. Report
+    the outcome of removal. Request no further stop after removal. A stop never received may
+    never happen. A provider that received a stop it cannot perform owes it across removal,
+    retirement and restarts. Act only on that ID once able (INST-005). Before removal
+    ACC-039 limits use.
+    After removal the old identity reaches nothing through Conduit (IFC-022, IFC-057). Report
+    residual exposure. An earlier Instance may still act outside Conduit with values it
+    received, including secrets, even alongside a replacement with another ID.
 
 - id: LIF-040
   layer: convention
@@ -592,25 +513,21 @@
   when: >-
     A Conduit is closed, by request or under CON-008, or another object is retired.
   then: >-
-    Unless the object was made by the controller, the controller makes a tombstone and keeps it as state
-    apart from records until lifted under ACC-053. It retains the object's kind, name and ID;
-    the time; the tombstone's own ID; the cause; `by`, who closed or retired it; its provenance;
-    and its owning Pool or Fleet by kind, name and ID at closing or retirement, where it had one. A Conduit's
-    tombstone also retains both ends by kind, name and ID, its local name, protocol if any and
-    operations. Optional `within` is absent in this version and means the controller.
+    Unless the controller made the object, keep one tombstone on retirement, separately from
+    records, until lifted under ACC-053. Retain the object's kind, name and ID, the time, the
+    tombstone ID, cause, `by` (who closed or retired it), provenance and any owning Pool or
+    Fleet by kind, name and ID at that instant. For a Conduit also retain both ends by kind,
+    name and ID, its local name, protocol if any and operations. Absent `within` means the
+    controller and is the only form in this version.
   observable: >-
-    The cause is the invocation that closed or retired the object. For a Conduit closed because
-    an end was retired it names that end's tombstone. A retirement makes only one tombstone.
-    Matching uses names, so
-    replacing either end under a stable name does not escape it (LIF-041); visibility and bound
-    coverage use the kept IDs (ACC-053). A retired object's tombstone is shown in full to
-    whoever may inspect through its kept owning Pool or Fleet, or through `management` where
-    that owner is retired or removed, or it had none. A Conduit's tombstone is shown in full to whoever may
-    inspect either end as it stood, or through `management`. This includes provenance and `by`.
-    Inventory and `list.v1` use this same visibility and give no hidden counts (LIF-013,
-    OPS-036). A tombstone is not a record and no purge removes it. Controller-made nodes, defaults
-    and first-start objects, including first-start Conduits, get none. Removal or unregistering
-    does not lift one.
+    Identify the causing invocation or, for closure on an end's retirement, that end's
+    tombstone. Match names (LIF-041) even after replacement. Use retained IDs for visibility and
+    bound coverage. Show a tombstone in full, including `by` and provenance, to those with
+    inspection through the retained owner, or through `management` for a retired, removed or
+    absent owner. For a Conduit allow inspection through either end as it stood or through
+    `management`. Inventory and `list.v1` follow the same rule and reveal no hidden totals.
+    Controller-made defaults and first-start objects, including Conduits, are exempt. Removal,
+    unregistration and purge never lift a tombstone.
 
 - id: LIF-041
   layer: convention
@@ -619,107 +536,82 @@
     A request would make an object, including a declared Conduit during registration, or open
     a Conduit by `open.v1` or a setup part under ACC-005, and a tombstone matches it.
   then: >-
-    After the access decision and every check giving invalid (OPS-023), the request is not
-    dispatched and reports conflict; nothing changes. A Conduit matches where the tombstone has
-    the same consumer and either the same local name or the same target and protocol. Two
-    secret reads match as having no protocol. Another
-    object matches the kind and name the tombstone holds. Names are compared controller-wide, as
-    `within` absent means the controller.
+    After access and invalidity checks (OPS-023), report conflict without dispatch or change.
+    For a Conduit require the same consumer and either the same local name or the same target
+    and protocol. Compare both ends by kind and name. Two secret reads match as having no
+    protocol. For other objects match kind and name. Compare names controller-wide (LIF-040).
   observable: >-
     An error diagnostic names LIF-041. To a caller permitted to see the tombstone under LIF-040
     it also names the tombstone's ID, what it holds and its cause, and says `lift.v1` removes
     it. Other callers learn no tombstone detail. A caller lacking access reports refused first
-    and learns nothing. Giving a Conduit another name or local name does not escape its
-    match on consumer, target and protocol. Opening an already open Conduit succeeds under ACC-006 and
-    is not blocked. Making or opening controller-made first-start and default Conduits is exempt.
-    Every client is subject to this check. ACC-056 states the disclosure tiers for the
-    diagnostic.
+    and learns nothing. Giving a Conduit another name or local name still matches the same
+    consumer, target and protocol. Opening an already open Conduit succeeds under ACC-006.
+    Making or opening controller-made first-start and default Conduits is exempt. Every client
+    is subject to this check. ACC-056 states the disclosure tiers for the diagnostic.
 
 - id: LIF-042
   layer: language
   level: must
   when: >-
-    An object is set up or retired.
+    An actor requests setup or retirement of an object.
   then: >-
-    Each setup of it is one invocation of `set-up.v1` that names it, and each retirement one
-    invocation of `retire.v1` that names it. The controller implements both operations, and neither
-    is selected in the `implementation` map.
+    Use one controller invocation per setup or retirement. For `set-up.v1` and `retire.v1` name
+    the object in `object` through ACC-033's target. The controller implements both operations.
+    Neither is selected in `implementation`. LIF-044 and LIF-043 govern their parts.
   observable: >-
-    The request names the object in the input `object` of `set-up.v1` or of `retire.v1`, and
-    is made of the target that ACC-033 names. What a setup does is LIF-044, and what a
-    retirement does is LIF-043. A Conduit is set up by an invocation of `open.v1` and retired by
-    one of `close.v1`, and a request for `set-up.v1` or `retire.v1` that names one is LIF-032.
+    Use `open.v1` and `close.v1` for Conduits (LIF-032). Machines become ready by admission
+    (MCH-023) and retire subject to MCH-006. A declared Hook follows HOOK-006. Its firing is a
+    fresh invocation under HOOK-005. A package setup or retire hook is a callback within its
+    parent's operation.
 
 - id: LIF-043
   layer: convention
   level: must
   when: >-
-    An object is retired by an invocation of `retire.v1`.
+    The controller dispatches `retire.v1` for an object.
   then: >-
-    Within that invocation, where a setup of the object was ever dispatched, the controller
-    dispatches its retire hook, where its template selects one, under LIF-046, and then asks its
-    runtime provider to stop its run, where an item that is run is selected for it, under
-    INST-002, whatever came of the hook: where it succeeded, failed or ended unknown, and where
-    it was not dispatched. Nothing else is done, apart from the run that LIF-046 asks for to
-    serve the hook, with the reads of secrets that it needs under SEC-010, and the closing of
-    its Conduits under CON-008. Where the invocation is
-    cancelled under OPS-027 before the hook is dispatched, the hook is not dispatched, and the
-    stop is asked for all the same.
+    Mark it retired at dispatch, whatever the outcome (LIF-005). Apply CON-008 and ACC-039
+    immediately. If setup was never dispatched, apply LIF-025. Otherwise attempt the eligible
+    retire hook first (LIF-046), including only necessary start and reads, then request the stop
+    under INST-002. Even if a read fails or the hook fails, is unavailable, ends unknown or is
+    canceled, never omit or cancel the stop (OPS-027). Skip an unstarted hook on cancellation.
   observable: >-
-    An object for which no setup was ever dispatched gets neither: nothing is dispatched, no
-    stop is asked for, and the invocation succeeds at once, as LIF-025 states. With no retire
-    hook and no item that is run, the invocation dispatches nothing and succeeds at once. The
-    hook, with the run that LIF-046 asks for to serve it, and the stop are the
-    parts of the retirement, and the invocation succeeds only if each of them that it has
-    succeeded, as OPS-022 counts them. The stop is asked for whether or not the run is reported
-    running, and stopping a run that is not running succeeds, so a run that a setup of unknown
-    outcome may have left running is stopped too. The stop does not wait on the hook, as
-    Kubernetes kills a container whose PreStop hook failed: a hook that did not succeed keeps
-    the shutdown from being confirmed, under OPS-022 and LIF-024, and a further retirement
-    dispatches it again as OPS-021 and OPS-028 allow, against a run asked for anew under
-    LIF-046, as Terraform runs a failed destroy-time provisioner again at the next apply.
-    When the Conduits of which the object is the consumer are closed, and what they permit
-    meanwhile, is CON-008 and ACC-039.
+    Use the exact Instance ID, including after uncertain setup and while starting. Stop the
+    whole unit and settle any pending start (INST-010). Stopping an ended Instance succeeds
+    without rewriting its end or clearing debt on that fact alone (INST-002, INST-005).
+    Proven absence needs no provider call. If incomplete history leaves the effect
+    uncertain, report unknown and never guess a stop target. With no parts the
+    invocation succeeds immediately. Otherwise require every mandatory part to succeed
+    (OPS-022). If the stop ends the Instance its cause is `retired` even when the hook failed.
+    A failed required hook leaves shutdown unconfirmed (LIF-024). A signed loss declaration
+    itself dispatches nothing. A later retirement still requests the applicable stop (MCH-012).
 
 - id: LIF-044
   layer: convention
   level: must
   when: >-
-    An object is set up by an invocation of `set-up.v1`.
+    The controller dispatches `set-up.v1` for an object.
   then: >-
-    The setup is these parts, in this order: first opening its declared Conduits, under CON-004;
-    then asking for its run, under INST-001; then, where its Type states signIn and the place
-    `signIn.modelAccount` names holds a string, checking the model account with
-    model-account-hook.v1 and undoing any different model account with sign-out-hook.v1, under
-    LGN-003 and LGN-005; then dispatching its setup hook, under LIF-045.
-    A part is begun only once
-    every part that comes before it in that order, and is not marked optional, has succeeded; a
-    model account check that failed or ended unknown counts here as one that succeeded with no
-    model account (LGN-005). No part is begun once the object is retired, or once the setup is
-    cancelled under OPS-027.
-    Nothing else is dispatched, apart from the reads of secrets that the run needs, under
-    SEC-010.
+    First open its declared Conduits (CON-004). For an object that runs, apply INST-001.
+    An unresolved stop makes the Instance part unavailable even if the Instance is running.
+    Name INST-001, make no launch read or start and dispatch no later part. Otherwise reuse
+    an eligible starting or running Instance or start one only when safe. At each new start
+    recheck the sender's placement grant, including for an onward setup (CON-036). Make only
+    the authorized launch reads under SEC-010 through SEC-012. On a failed check or read ask for
+    no start. Never duplicate a possibly live Instance. Next, if the Type declares `signIn`
+    and `signIn.modelAccount` points to a string, check it with `model-account-hook.v1`.
+    Undo a mismatch with `sign-out-hook.v1` before proceeding. Dispatch the selected setup
+    hook last (LIF-045). Dispatch no other parts.
   observable: >-
-    No record shows a part begun before every earlier part that is not marked optional has
-    succeeded: one that failed, ended unknown, was cancelled or was not dispatched leaves every
-    later part not begun, a model account check that failed or ended unknown apart, which counts
-    as one that succeeded with no model account, and the setup's outcome is as OPS-022 gives it.
-    The model account check waits for the run, any undo waits for the check, and the setup hook
-    waits for those parts. No model account, a different model account, or a model account check
-    that failed or ended unknown raises the sign-in action under LGN-003; setup does not wait
-    for the person to sign in, and OPS-022 counts such a check as succeeded. A run is asked
-    for only once the declared Conduits are open, so the reads it needs go through open
-    Conduits. If the object is retired during setup (MCH-007), dispatched parts finish and
-    OPS-022 determines the outcome. The object stays retired (LIF-006, LIF-028). Any run
-    those parts started is stopped by a further retirement (LIF-026) or by the stop that
-    LIF-036 requests on unregistration. An object whose selected implementations include
-    no item that is run, whose
-    template selects no setup hook, and for which no model account check applies under LGN-001,
-    dispatches nothing in its setup beyond the first part. A further setup leaves an open
-    Conduit and a running run as they are, under CON-004 and INST-001, and dispatches the hook
-    again only as OPS-021 and OPS-028 allow.
-
-
+    Begin each part only after all prior required parts succeed. Report optional opens that did
+    not succeed. A failed or unknown model account check alone counts as success with no model
+    account, without undo (LGN-005). Raise or retain the sign-in action on absence, mismatch or
+    such a check (LGN-003). Never wait for sign-in. Begin no later part after cancellation
+    (OPS-027) or retirement. Apart from LGN-005's exception, stop at any required part that
+    fails, ends unknown or cannot be dispatched. Earlier effects stand (LIF-027). If loss
+    retires the object, let dispatched parts finish and apply OPS-022 without reversing
+    retirement. A later retirement or unregistration requests any needed stop. Repeat a setup
+    hook only under OPS-021 and OPS-028.
 
 - id: LIF-045
   layer: convention
@@ -727,60 +619,53 @@
   when: >-
     An object is set up whose template selects an implementation for `setup-hook.v1`.
   then: >-
-    Within each invocation of `set-up.v1` for the object, as the last part of the setup under
-    LIF-044, the controller dispatches `setup-hook.v1` to that implementation, through no Conduit,
-    for the caller of the setup, with the idempotency key that OPS-028 gives it.
+    When setup reaches its final part (LIF-044), dispatch `setup-hook.v1` to the selected
+    implementation for the setup's caller, with the setup's filters (ACC-018) and the object's
+    hook key (OPS-028), through no Conduit. Omit `conduit`. Apply OPS-021 to a further setup.
   observable: >-
-    The hook is dispatched only once the declared Conduits are open and the run asked for, under
-    LIF-044, so the onward requests of a hook whose implementation is an item that is run, which
-    are onward requests under ACC-016, go through Conduits that are open. It carries the
-    filters of the invocation of `set-up.v1` that it belongs to, under ACC-018, and no
-    `conduit`. In a further setup the hook is dispatched again only as OPS-021 and OPS-028
-    allow. Its outcome counts in the setup's as OPS-022 states. A template selects the hook in
-    its `implementation` map or, where its type lists `setup-hook.v1` under `requires`, takes
-    the default that the type states, under TPL-004. No Operation contract states a default,
-    under CTR-002, so a type that requires the hook and states none makes every template of it
-    select one. A
-    type's default hook that is an item that is run counts with the template's other items under
-    TPL-019. `setup-hook.v1` carries no mark of model work, so the hook starts none, under
-    IMP-001, and neither does an onward request that serves it, under IMP-008.
+    Onward requests use open Conduits under ACC-016. Count the hook under OPS-022. For both
+    setup and retire hooks use the template's `implementation` selection or the Type's default
+    for a required hook (TPL-004). Operation contracts supply no default (CTR-002). Where the
+    Type gives no default each template must select an implementation for each required hook.
+    Count a default program with the other items under TPL-019. Neither hook is marked for model
+    work. Neither callback nor any onward request serving it starts model work (IMP-001,
+    IMP-008).
 
 - id: LIF-046
   layer: convention
   level: must
   when: >-
-    An object for which a setup was ever dispatched is retired by an invocation of
-    `retire.v1`, and its template selects an implementation for `retire-hook.v1`.
+    A retirement after dispatched setup selects `retire-hook.v1` (LIF-045).
   then: >-
-    Within that invocation, before the stop of LIF-043, the controller dispatches `retire-hook.v1`
-    to that implementation, through no Conduit, for the caller of the retirement, with the
-    idempotency key that OPS-028 gives it, where the hook is to be dispatched: where no
-    earlier invocation of it exists for the object, or where OPS-012 or OPS-024 would dispatch
-    a new attempt of the earlier one, under OPS-021 and OPS-028. Where the hook is to be
-    dispatched, its implementation is an item that is run and its runtime provider reports the
-    run `stopped`, the controller first asks for the run, under INST-001; where it reports the run's
-    state `unknown`, the hook is not dispatched and its part reports unavailable.
-    Where the hook is not to be dispatched, no run is asked for, and the
-    retirement goes on to the stop.
+    Before starting or reading anything for it check eligibility under OPS-021 and OPS-028.
+    Dispatch only a first invocation or a permitted new attempt under OPS-012 or OPS-024. Use
+    the retirement's caller and filters, no Conduit and the object's retire hook key. If the
+    hook needs a program apply INST-001. An unresolved stop blocks reuse, launch reads and
+    a new start even if the Instance is running. Otherwise reuse an eligible starting or
+    running Instance. Start one only if needed and safe, after checking the retirement
+    sender's authority (CON-036) and making authorized reads under SEC-011.
   observable: >-
-    A run asked for to serve the hook belongs to the retirement, and so
-    does a read of a secret for it, under SEC-011. A run is never asked for, and no secret
-    read, for a hook that is not dispatched again: one that succeeded, or one
-    whose outcome is unknown and that OPS-012 does not dispatch as a new attempt. A hook
-    dispatched again in a further retirement may run against a new run, asked for under INST-001
-    with reads of its own, since the earlier retirement asked for the stop whatever came of the
-    hook, under LIF-043: the hook must not depend on the state of a run that an earlier
-    retirement stopped. The hook's onward requests go through the Conduits of which the object
-    is the consumer, which stay open until its shutdown is confirmed, under CON-008, and which
-    permit them under ACC-039. Where the run cannot be had, as where a read
-    fails under SEC-012, the hook is not dispatched and reports unavailable, and the stop is
-    asked for all the same, under LIF-043. Where the object's node was declared lost, the hook
-    is not dispatched, and no run is asked for, under MCH-012. No
-    hook is dispatched for an object for which no setup was ever dispatched, under LIF-025. A
-    template selects the hook in its `implementation` map or, where its type lists
-    `retire-hook.v1` under `requires`, takes the default that the type states, under TPL-004. No
-    Operation contract states a default, under CTR-002, so a type that requires the hook and
-    states none makes every template of it select one. A type's default hook that is an item
-    that is run counts with the template's other items under TPL-019. `retire-hook.v1` carries
-    no mark of model work, so the hook starts none, under IMP-001, and neither does an onward
-    request that serves it, under IMP-008.
+    For a prior success or an unknown hook barred from retry make no start or read and keep that
+    outcome (OPS-022). A further permitted attempt may use a new Instance and cannot rely on
+    earlier Instance state. If INST-001 blocks the Instance part, report it unavailable
+    naming INST-001. In that case or if the program otherwise cannot be obtained, including
+    when a read fails (SEC-012), withhold the hook and report it unavailable. Preserve the
+    failed placement check's reason for the start part. After declared Machine loss skip hook,
+    start and reads and report the hook unavailable (MCH-012). Onward requests need
+    still-open Conduits under ACC-039. In every case proceed to the applicable stop (LIF-043).
+
+- id: LIF-047
+  layer: convention
+  level: must
+  when: >-
+    A Resource implementation reports a health condition in a result's `_meta`.
+  then: >-
+    Show only conditions its Type names, in `conditions` under LIF-011, with observation time
+    and source (OBS-002). Keep each until a new report replaces that condition or the reporting
+    Instance ends or becomes lost. Drop an undeclared condition and return a warning naming the
+    rule and the undeclared type. Include no secret in a message or warning.
+  observable: >-
+    Inspection shows the latest report for each declared condition, subject to OBS-003.
+    Replacing one leaves the others alone. A later Instance inherits none. The controller takes
+    no action on these reports. They change no access, lifecycle state or operation outcome and
+    trigger no repair or model work.

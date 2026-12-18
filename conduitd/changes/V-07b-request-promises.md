@@ -1,0 +1,4 @@
+- Changed: the CLI guide distinguishes this build's automatic removal from the required retention of Resource data until purge (owner, 2026-12-15).
+- Fixed: the cascade guide cites the current Pool and Fleet retirement rules (D-17).
+- Changed: the refusal fixture tracks the LIF-035 cause pending controller support (owner, 2026-12-15).
+- Fixed: the Machine report replay checks that an unreachable guest stays registered (D-16, D-17).

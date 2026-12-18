@@ -2,20 +2,31 @@
   "id": "e05-core-replace",
   "layers": [
     "language",
-    "interface"
+    "interface",
+    "convention"
   ],
   "promises": [
     "IFC-033",
     "SUB-005",
-    "SCH-015"
+    "SCH-015",
+    "LIF-031",
+    "LIF-035",
+    "REC-004",
+    "MCH-007",
+    "INST-013",
+    "INST-014",
+    "INST-016"
   ],
-  "title": "e05-core-replace; preinstalled snapshots, no installation or registration claimed",
+  "title": "Core replacement, purge and Machine loss inputs and Instance inspection",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
   },
   "files": {
-    "fixture": "fixture.json"
+    "fixture": "fixture.json",
+    "purge": "purge.json",
+    "loss": "loss.json",
+    "inspection": "inspection.json"
   },
   "steps": [
     {
@@ -27,6 +38,48 @@
         "reply": {
           "tool": {
             "name": "use.replace.v1"
+          }
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "schema-case",
+        "file": "purge"
+      },
+      "expect": {
+        "reply": {
+          "tool": {
+            "name": "management.purge.v1"
+          }
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "schema-case",
+        "file": "loss"
+      },
+      "expect": {
+        "reply": {
+          "tool": {
+            "name": "management.declare-lost.v1"
+          }
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "schema-case",
+        "file": "inspection"
+      },
+      "expect": {
+        "reply": {
+          "tool": {
+            "name": "management.inspect.v1"
           }
         },
         "stateUnchanged": true

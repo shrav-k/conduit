@@ -1,10 +1,5 @@
-# Declared against observed state: what is declared and what is seen are kept apart, and a
-# difference between them is reported, never repaired.
-# Reporting follows Kubernetes conditions, which keep the time of the last successful observation
-# beside an unknown status. Acting only on an explicit request follows Compose and Terraform.
-# Standing: draft specification; see spec/README.md for status and coverage.
-#
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# Observations, their sources and times, and the limits of what can be inferred.
+# Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: OBS-001
   layer: convention
@@ -24,35 +19,34 @@
   when: >-
     An observation is reported.
   then: >-
-    It carries the time it was made and its source, the context in which it was made.
+    Give each observation its own time and source, including every Machine fact (MCH-021) and
+    provider ID (INST-017). The source is a URI-reference identifying the reporting context
+    (REC-005). For Machine facts and other conditions use `lastHeartbeatTime` and `source` under
+    LIF-011. Keep the observation time distinct from any change of condition and from receipt.
   observable: >-
-    Every observation in an inspection result has both. An observation is reported as a
-    condition of LIF-011, its time in `lastHeartbeatTime` and its source in `source`, a
-    URI-reference that the controller names, as it names the `source` of a record under
-    REC-005. `limits`, under LGN-009, is the one observation not reported as a
-    condition: each window, and its newest report, carries its time in `observedAt` and
-    its source in `source`, with the object and invocation that reported it, and one
-    no longer current reads `unknown` there, in place of OBS-003's condition. Each usage
-    signal in `limits` carries its time and source in the same way and keeps its value,
-    never reading `unknown` under OBS-003: it is shown with that time, not as current,
-    and its reader judges whether it still holds.
+    Inspection shows both for each visible fact (MCH-021). For `limits` under LGN-009 use
+    `observedAt` and `source` on each window, newest report and usage signal, with reporting
+    object and invocation. Windows show their own state. A signal keeps the last value reported
+    for it with that time and source, without claiming it is current.
 
 - id: OBS-003
   layer: convention
   level: must
   when: >-
-    Something about an object cannot be observed now, for example because the machine
-    provider reports its machine unreachable, under MCH-011.
+    An observation is unavailable, including when a Machine is unreachable or `disconnected`.
   then: >-
-    It is reported as unknown. Except for `limits` under OBS-002, it is reported as a condition
-    whose `status` is `unknown`, with the time of the last successful observation of it in
-    `lastHeartbeatTime`.
+    Report `unknown` for each unobservable fact or condition and every affected nonterminal
+    Instance. Keep the source and time of the last successful observation of each, omitting the
+    time if never observed. Use `status: unknown` and `lastHeartbeatTime` for conditions.
+    Preserve lifecycle state and placement. Never present an old value as current.
   observable: >-
-    The earlier value is not shown as current. Where it was never observed, the inspection
-    result says unknown with no time. When a machine is reported unreachable, this holds for
-    every object placed on its node, and objects on other nodes report as before.
-    At or after its reset time, a window of `limits` reads `unknown` in the window itself,
-    with its last time in `observedAt`, and has no condition (LGN-009, OBS-002).
+    Under MCH-011 withhold dispatch to objects on the affected Machine and report unavailable,
+    except for stops under MCH-012 and LIF-036. Apply MCH-025 to all guests. Name the host
+    causing inherited unavailability. Leave unrelated Machines and terminal Instance facts
+    unchanged. Loss of contact alone neither establishes Instance loss (INST-015) nor retires
+    anything (MCH-007). For `limits` use LGN-009 instead. At or after reset a window reads
+    `unknown` in place, keeping its values and `observedAt`. Signals keep their values. Add no
+    condition for them.
 
 - id: OBS-004
   layer: convention
@@ -64,9 +58,9 @@
   observable: >-
     The difference appears in the object's status and stays until an actor asks for an
     operation that removes it. No setup, control, open or retire is dispatched because of it. A
-    provider never restarts an ended Instance (PRV-010). After the controller restarts or
-    its own runner stops under DL17, INST-007 governs the new Resource attempt. A spontaneous
-    end while the controller and its runner continue requires a further setup.
+    provider never restarts an ended Instance (PRV-010). Only INST-007 permits an unrequested
+    new Resource attempt, including the restart DL17 defines. Otherwise a new Instance needs
+    an explicit setup or an eligible retire hook (INST-016).
 
 - id: OBS-006
   layer: convention

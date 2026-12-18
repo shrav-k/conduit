@@ -624,13 +624,10 @@ it. Each point cites the promises that state its parts; the reasons are in the
   which any actor that may register that Resource writes (SEC-005).
 - An Instance's own secrets require private delivery at launch. Argument and variable
   names can identify bindings. They never carry the values (SEC-010, SEC-025).
-- A value rotated in its store reaches an object's implementation only in a later run, one
-  that a further setup, or a retirement that is to send the retire hook, asks for once the run
-  has ended, or one that INST-007 makes again for a Resource on the controller's own runner after the
-  controller restarts, or the part of it that held the run stops (SEC-014, INST-007, LIF-046).
-  No operation ends the run of an object that is ready, so through Conduit
-  alone a running object gets the new value only in another object made in its place once it
-  is retired (LIF-009), and retiring it closes the Conduits of which it is an end (CON-008).
+- A rotated value reaches an implementation only on a later Instance's authorized launch
+  reads. A setup, eligible retire hook or eligible Resource restart can need such a start
+  (SEC-014, INST-007, LIF-046). Rotation alone stops nothing. Root can stop an Instance
+  without retiring its object (INST-018). Closing the grant cannot recall a delivered value.
 - The controller's own runner passes a process it starts, of the controller's environment, only `HOME`,
   `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER`, or on an operating system such as Windows the
   variables that DL16 names in their place, each only where its value does not begin with `()`,
@@ -650,36 +647,25 @@ it. Each point cites the promises that state its parts; the reasons are in the
   Once the object is removed it
   establishes no object, since the controller checks on every request that the object it names
   still exists, which is the only revocation (IFC-022, IFC-032, DL13).
-- Once the controller has restarted, or the part that held a run of its own runner has
-  stopped, it reads the secrets of each Resource whose run there ended with it before running
-  that Resource again, without waiting for a request (INST-007).
+- INST-007 allows one fresh attempt for each eligible nonretired Resource after restart.
+  An unresolved stop still blocks the attempt (INST-001, INST-005). For a new start recheck
+  placement and read secrets anew for the original setup caller (SEC-011). A failed
+  attempt never triggers another. An Agent needs a new setup.
 - A gate keeps out everything on a run's machine but root and the operating-system user or
   group that the runtime provider uses there for its own means, which its contract names and
   as which, or in which, no run runs (IFC-059).
-- A run left on a machine whose node was declared lost, or that was reported gone, or whose
-  object was unregistered while the machine was cut off, keeps the values it was given,
-  secrets included, until something stops it, and can act outside Conduit with them. The
-  declaration of loss asks for no stop (MCH-007). The controller asks its runtime provider for
-  the stop in each later retirement of the object and once more when the object is
-  unregistered (INST-002, LIF-036), and what the
-  provider does with a stop that it cannot carry out then, such as carry it out once the
-  machine comes back, is what its contract states, with where it keeps that stop, in a place
-  that neither a restart of the controller nor the provider's own retirement loses (INST-005,
-  LGN-011): once the object is removed, the controller asks for nothing more. So a stop that the
-  provider never received, as where its server was not running, is lost. A stop that only the
-  provider's own server carries out waits while that server does not run, as after the controller
-  restarts until INST-007 runs that server again, and is never carried out once the provider is
-  retired; a contract that keeps its stops through both has something that runs without that
-  server carry them out, such as the provider's own part on the run's machine (INST-005).
-  Any later object may be set up and run beside the earlier run, a replacement under
-  LIF-009 included, both before removal while the earlier object is retired with shutdown
-  pending or unknown, and after an unregister whose stop ended unknown, failed or was not
-  dispatched (LIF-036). Nothing ties the two runs together. While the earlier object exists,
-  requests it makes through its Conduits other than its retire hook's are refused (ACC-039);
-  after removal its credential reaches nothing, since every request checks that its object
-  still exists (IFC-022, IFC-057). Unregistering asserts that shutdown is settled in another way
-  (LIF-017), as force deletion of a Kubernetes StatefulSet Pod does, with the same risk to
-  at-most-one semantics.
+- Lost contact or a provider's `gone` report alone never retires anything (MCH-011).
+  Root's signed Machine loss retires the subtree and closes Conduits at both ends without
+  requesting a stop (MCH-007, CON-008). An earlier Instance may still act outside Conduit
+  with values it received, including secrets. Later retirement skips the hook and still asks
+  for the applicable stop (MCH-012). Unregistration refuses while Resource data remains.
+  Only root's hardware-confirmed `purge.v1` erases it (LIF-035). On unregistration request
+  one final applicable stop by ID. Even non-dispatch cannot prevent removal (LIF-036).
+  A provider that received the stop owes it across restarts, retirement and removal,
+  exclusively for that ID (INST-005). A stop never received may never happen. The controller
+  asks for none after removal. A replacement may run beside the earlier Instance. ACC-039
+  limits access during retirement. After removal the old identity reaches nothing through
+  Conduit (IFC-022, IFC-057).
 - A process that a run started and that left the unit by which its provider stops the run, as a
   process that starts a session of its own leaves a process group, goes on after a stop that
   succeeded, with the values the run was given, secrets included, and can act outside Conduit

@@ -1,5 +1,6 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use console::{ConsoleChallenge, ConsoleDisplay, ConsoleKind, ConsoleTransaction};
 use custody::Directory;
 use p256::ecdsa::{
@@ -667,6 +668,7 @@ fn invalid_input_never_prompts() {
     assert_eq!(fake.calls.get(), 1);
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 const CONSOLE_CASES: [(ConsoleKind, &str); 3] = [
     (
         ConsoleKind::Founding,
@@ -692,6 +694,7 @@ fn signer_message_requires_a_known_purpose_and_object() {
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn console_refuses_invalid_terms_even_when_the_digest_matches() {
     use ConsoleKind::*;
@@ -813,6 +816,7 @@ fn console_refuses_invalid_terms_even_when_the_digest_matches() {
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn console_binds_the_provisional_key_and_review_before_signing() {
     let tmp = scratch();

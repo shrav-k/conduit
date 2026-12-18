@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "REC-004",
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: e4-tombstone-purge, records-input-reference, records-purge, records-purge-nonroot, records-purge-succeeded. The schema case separates forms. Check signed record cutoff boundaries, the tombstone and permanent purge records, retained repeat and reconciliation state, pending actions and provenance. V-16t verifies Resource erasure preserves records. V-18r §§5–6 own the signed cutoff and permanent purge evidence. Exercise a hardware-confirmed cutoff during package fetches in a public case. Check that it waits only for earlier releases, permits independent repair, retains the later completion after reopen, and allows settlement or recovery exactly once across the recorded gap."
+    },
+    {
       "id": "REC-007",
       "kind": "unbuilt",
       "reason": "Fail decision and dispatch writes. Require unavailable without dispatch or disclosure. Check that REC-007 alone takes precedence over refused but follows ACC-037, with SEC-016 alone for secret reads. If end recording fails after dispatch, preserve a validated no-effect reason or report unknown. On recovery require unavailable for proved non-dispatch and unknown for uncertain dispatch. Write missing records exactly once when recording resumes, without substituting a late reply."

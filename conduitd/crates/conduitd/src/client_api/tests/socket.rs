@@ -504,3 +504,271 @@ async fn private_pipe_rejects_admitted_client_material() {
     assert!(matches!(check("independent"), Read(_)));
     assert!(matches!(check("request"), ClientCredential));
 }
+
+// The synthetic executor serves the setup reserved by instances::running.
+fn running_source(shell: &crate::Shell) {
+    let mut locked = shell.writer.lock().unwrap();
+    Writer::new(&mut locked, Publisher::Shell(shell))
+        .update(|state| {
+            let provider = state.objects.iter_mut().find(|o| o["name"] == "source").unwrap();
+            provider["state"] = json!("ready");
+            let id = provider["id"].as_str().unwrap().to_owned();
+            let op = format!("{}#fetch-package.v1", shell.context.core_package);
+            state.invocations.push(json!({"id":"original-setup","object":id,
+                "state":"succeeded","secret_provider_run":"asked","lastLaunch":{"supersededBy":null},
+                "setup":{"item":provider["resolved_implementations"][op]}}));
+            conduit_controller::instances::running(state, &shell.context, &id);
+            Ok(())
+        }).unwrap();
+}
+
+#[tokio::test]
+async fn package_source_signed_install_uses_the_reviewed_provider_bytes() {
+    use conduit_controller::source::{Delivery, Plan, Route};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Source {
+        shell: std::sync::Weak<crate::Shell>,
+        bytes: Vec<u8>,
+        calls: AtomicUsize,
+    }
+    impl crate::Executor for Source {
+        fn fetch_package(&self, plan: &Plan) -> Delivery {
+            let shell = self.shell.upgrade().unwrap();
+            let state = shell.state().unwrap();
+            assert!(plan.current(&state, &shell.context));
+            assert!(matches!(
+                plan.route(),
+                Route::Provider {
+                    launch: Some(_),
+                    ..
+                }
+            ));
+            let mut release = self.bytes.clone();
+            if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                release[4] ^= 1;
+            }
+            Delivery::provider(
+                json!({"archive":base64::engine::general_purpose::STANDARD.encode(release)}),
+            )
+        }
+    }
+    let (_dir, shell, mut ids, _) = serving_fixture().await;
+    crate::tests::package_store_tests::claim_file(&shell, &json!(ROOT));
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../conformance/fixtures/install-archives/filesystem-0.1.1.tar.gz");
+    let bytes = std::fs::read(&file).unwrap();
+    let args = json!({"address":"example.org/s1/filesystem","version":"0.1.1",
+        "digest":conduit_controller::packages::bytes_digest(&bytes),
+        "fetch":url::Url::from_file_path(file).unwrap().as_str()});
+    let challenge = json!({"route":"management","operation":"install.v1","inputs":args});
+    ids["route"] = challenge["route"].clone();
+    let adapter = Arc::new(Source {
+        shell: Arc::downgrade(&shell),
+        bytes,
+        calls: AtomicUsize::new(0),
+    });
+    let listener = service::bind(&shell).unwrap().unwrap();
+    let path = listener.path().to_owned();
+    let stop = CancellationToken::new();
+    let executor = Arc::new(crate::server::ServingExecutor::new(adapter.clone()));
+    let server = tokio::spawn(service::serve(
+        listener,
+        shell.clone(),
+        executor,
+        stop.clone(),
+    ));
+    let ask = || signed_request(&path, &ids, "/client/challenge", challenge.clone(), None);
+    let (headers, refusal) = read(&mut ask().await).await;
+    assert!(headers.starts_with("HTTP/1.1 503"));
+    assert_eq!(refusal["diagnostic"]["ruleId"], "PKG-024");
+    assert_eq!(shell.direct_archive_reads(), 0);
+    assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
+
+    running_source(&shell);
+    let (headers, refusal) = read(&mut ask().await).await;
+    assert_eq!(refusal["diagnostic"]["ruleId"], "PKG-026");
+    assert!(headers.starts_with("HTTP/1.1 400"));
+    let (headers, issue) = read(&mut ask().await).await;
+    assert!(
+        headers.starts_with("HTTP/1.1 200"),
+        "{}",
+        issue["diagnostic"]
+    );
+    assert!(
+        issue["challenge"]["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("destructiveOperations")
+    );
+    let answer = signed_act::answer(&issue, ids["key"].as_str().unwrap(), "first", "approve");
+    let mut conn = signed_request(&path, &ids, "/client/answer", answer, None).await;
+    assert!(read(&mut conn).await.0.starts_with("HTTP/1.1 200"));
+    assert_eq!(shell.state().unwrap().installed_packages.len(), 1);
+    let mut conn = signed_request(
+        &path,
+        &ids,
+        "/operations/install.v1",
+        args,
+        signed_act::proof(&issue),
+    )
+    .await;
+    let (headers, result) = read(&mut conn).await;
+    assert!(
+        headers.starts_with("HTTP/1.1 200"),
+        "{}",
+        result["diagnostic"]
+    );
+    assert_eq!(result["destructiveOperations"], json!([]));
+    stop.cancel();
+    server.await.unwrap().unwrap();
+    let state = shell.state().unwrap();
+    assert_eq!(shell.direct_archive_reads(), 0);
+    assert_eq!(adapter.calls.load(Ordering::SeqCst), 2);
+    assert!(state.source_requests.is_empty());
+    assert_eq!(state.installed_packages.len(), 2);
+    let installed = state
+        .records
+        .iter()
+        .find(|r| {
+            r["type"] == "invocation-dispatched"
+                && r["data"]["operation"] == format!("{}#install.v1", shell.context.core_package)
+        })
+        .unwrap();
+    assert_eq!(
+        installed["data"]["approvalId"],
+        issue["challenge"]["challengeId"]
+    );
+    assert!(shell.writer.lock().unwrap().reservations.is_empty());
+}
+
+// REC-004 / CNF-010. A fetch that starts after the purge's wait snapshot
+// can have both its decision and provider start covered by the cutoff.
+#[tokio::test]
+async fn package_source_signed_purge_preserves_a_pending_fetch() {
+    use conduit_controller::{
+        source::{Delivery, Exchange},
+        step_with_source,
+    };
+
+    let (_dir, shell, ids, peer) = serving_fixture().await;
+    crate::tests::package_store_tests::claim_file(&shell, &json!(ROOT));
+    running_source(&shell);
+    let ctx = &shell.context;
+    let mut locked = shell.writer.lock().unwrap();
+    let mut w = Writer::new(&mut locked, Publisher::Shell(&shell));
+    let who = authenticated_at(&mut w, "request", peer).unwrap();
+    let install = |time| Input::Invoke {
+        request: serde_json::from_value(json!({
+            "identity":{"kind":"object","id":ROOT,"client":{"id":who.client(),"name":"request"}},
+            "tool":"management.install.v1",
+            "arguments":{"address":"example.org/s1/filesystem","version":"0.1.1",
+                "digest":format!("sha256:{}", "a".repeat(64)), "fetch":"lab+pkg:fixture"}
+        }))
+        .unwrap(),
+        key: None,
+        archive: None,
+        evidence: dispatch::evidence(time).unwrap(),
+    };
+    let mut decision = Exchange::Decide(None);
+    w.update_with_store(None, |trial, times, _| {
+        let start = step_with_source(
+            std::mem::take(&mut trial.state),
+            install(now()),
+            ctx,
+            &mut decision,
+        )?;
+        assert_eq!(start.records[1]["type"], "provider-call");
+        dispatch::stage(trial, times, start, now());
+        Ok(())
+    })
+    .unwrap();
+    let Exchange::Decide(Some(plan)) = decision else {
+        panic!("missing fetch")
+    };
+
+    let at = now() + Duration::seconds(1);
+    let cutoff = timestamp(at);
+    let purge = signed_act::operation("purge.v1", json!({"before":cutoff}));
+    let req = || Confirmation {
+        context: ctx,
+        who: &who,
+        operation: &purge,
+        key: None,
+    };
+    let issue = w.ask(req(), at).unwrap();
+    assert_eq!(issue["challenge"]["requiredKeyClass"], "hardware");
+    assert_eq!(issue["challenge"]["destroysData"], true);
+    let answer = signed_act::answer(&issue, ids["key"].as_str().unwrap(), "first", "approve");
+    w.answer(ctx, &who, answer, at).unwrap();
+    let reply = w
+        .invoke(req(), signed_act::proof(&issue), None, at, None)
+        .unwrap();
+    assert_eq!(dispatch::meta(&reply, ctx, "outcome"), "succeeded");
+    let restored = w.store.read().unwrap().state;
+    let invocation = restored.invocations.last().unwrap();
+    assert_eq!(invocation["approvalId"], issue["challenge"]["challengeId"]);
+    assert_eq!(invocation["approvalRecord"]["keyClass"], "hardware-claimed");
+    assert!(
+        restored
+            .records
+            .iter()
+            .all(|r| r["type"] != "provider-call")
+    );
+    let gap = restored.record_gaps.last().unwrap();
+    assert_eq!(gap["cause"], "purged");
+    assert_eq!(gap["before"], cutoff);
+    assert!(
+        restored
+            .records
+            .iter()
+            .any(|r| r["data"]["action"] == "records-purged"
+                && r["data"]["invocation"] == invocation["id"]
+                && r["data"]["purged"] == gap["records"])
+    );
+    assert_eq!(restored.source_requests.len(), 1);
+    assert!(plan.current(&restored, ctx));
+    let mut unrelated = restored.clone();
+    unrelated.record_gaps.last_mut().unwrap()["cause"] = json!("other");
+    assert!(!plan.current(&unrelated, ctx));
+    let access_id = restored.source_requests.keys().next().unwrap();
+    let mut incomplete = restored.clone();
+    incomplete.record_gaps.last_mut().unwrap()["records"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| r["id"] != access_id.as_str());
+    assert!(!plan.current(&incomplete, ctx));
+
+    let resume = |state| {
+        step_with_source(
+            state,
+            install(at),
+            ctx,
+            &mut Exchange::Resume(plan.clone(), Delivery::Failed, None),
+        )
+    };
+    let end = resume(restored.clone()).unwrap();
+    assert!(end.state.source_requests.is_empty());
+    assert_eq!(end.records[0]["data"]["outcome"], "failed");
+    assert_eq!(
+        end.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "PKG-024"
+    );
+    assert!(resume(end.state).is_err());
+    let mut state = restored;
+    for _ in 0..2 {
+        let evidence = dispatch::evidence(at).unwrap();
+        state = conduit_controller::step_owned(state, Input::Recover { evidence }, ctx)
+            .unwrap()
+            .state;
+        assert!(state.source_requests.is_empty());
+        assert_eq!(
+            state
+                .records
+                .iter()
+                .filter(|r| r["type"] == "provider-call" && r["data"]["outcome"] == "unknown")
+                .count(),
+            1
+        );
+        assert!(resume(state.clone()).is_err());
+    }
+}

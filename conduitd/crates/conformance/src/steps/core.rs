@@ -11,11 +11,76 @@ pub(super) fn field<T: serde::de::DeserializeOwned>(
 
 pub(super) fn run(step: &Step<'_>) -> Execution<(Value, State)> {
     let typed = adapt(step.input)?;
-    let t = conduit_controller::step(step.state, typed, step.context).map_err(controller)?;
+    let t = if let Some(source) = step.input.get("packageSource") {
+        from_provider(step, typed, source)?
+    } else {
+        conduit_controller::step(step.state, typed, step.context).map_err(controller)?
+    };
     Ok((
         serde_json::to_value(&t).map_err(|e| sanitize("/result", Fault::Json(e.classify())))?,
         t.state,
     ))
+}
+
+// The case supplies one attributed reply. The controller must independently
+// reach a ready claimant before the adapter can give it that evidence.
+fn from_provider(
+    step: &Step<'_>,
+    mut input: Input,
+    source: &Value,
+) -> Execution<conduit_controller::Transition> {
+    use conduit_controller::{
+        source::{Delivery, Exchange, Route},
+        step_with_source,
+    };
+    let mut decision = Exchange::Decide(None);
+    let first = step_with_source(
+        step.state.clone(),
+        input.clone(),
+        step.context,
+        &mut decision,
+    )
+    .map_err(controller)?;
+    let Exchange::Decide(Some(plan)) = decision else {
+        return Err(Failure::Product(problem(
+            "PRV-017",
+            "/packageSource",
+            "expected a package source decision",
+        )));
+    };
+    if !matches!(plan.route(),Route::Provider{call, launch:Some(_),..} if call["provider"] == source["provider"])
+    {
+        return Err(Failure::Product(problem(
+            "PRV-017",
+            "/packageSource/provider",
+            "the selected ready provider differs from the evidence",
+        )));
+    }
+    let delivery = match source["outcome"].as_str() {
+        Some("succeeded") => Delivery::Bytes(
+            step.file_bytes(source["file"].as_str().ok_or("missing archive alias")?)?
+                .1,
+        ),
+        Some("failed") => Delivery::Failed,
+        Some("unknown") => Delivery::Unknown,
+        _ => return Err("missing provider outcome".into()),
+    };
+    if let Input::Invoke { evidence, .. } = &mut input {
+        evidence
+            .ids
+            .retain(|id| !first.state.allocated_ids.contains(id));
+    }
+    let mut end = step_with_source(
+        first.state,
+        input,
+        step.context,
+        &mut Exchange::Resume(plan, delivery, None),
+    )
+    .map_err(controller)?;
+    end.records.splice(..0, first.records);
+    end.decisions.splice(..0, first.decisions);
+    end.feed.prepend(first.feed);
+    Ok(end)
 }
 
 // Preparation and dispatch reject the same malformed messages as harness errors.

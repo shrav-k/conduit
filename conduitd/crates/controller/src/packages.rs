@@ -1587,7 +1587,7 @@ pub(crate) fn recognized_platform(pair: &str) -> bool {
     )
 }
 
-fn expand_manifest(p: &Project, diagnostics: &mut Vec<Value>) -> Result<Value> {
+pub(crate) fn expand_manifest(p: &Project, diagnostics: &mut Vec<Value>) -> Result<Value> {
     let mut m = manifest(p);
     let base = p
         .directory

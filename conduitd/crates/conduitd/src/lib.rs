@@ -1,4 +1,5 @@
 //! Durable boundary for the pure core, with an optional owned stdio runner.
+mod archive_io;
 pub mod author;
 pub mod boundary;
 pub mod client_api;
@@ -21,7 +22,10 @@ mod store;
 pub mod user_config;
 pub mod value;
 use chrono::{DateTime, SecondsFormat, Utc};
-use conduit_controller::{Context, Input, RecordFault, State, Transition};
+use conduit_controller::{
+    Context, Input, RecordFault, State, Transition,
+    source::{Delivery as SourceDelivery, Exchange, Plan},
+};
 pub use identity::RunIdentity;
 pub use store::backend::StoreKind;
 /// For tests: the test store's selector and readers of either store (V-11s-b).
@@ -176,6 +180,9 @@ pub trait Executor: Send + Sync {
         _identity: Option<&RunIdentity>,
     ) -> Result<Execution> {
         Ok(Execution::Missing)
+    }
+    fn fetch_package(&self, _plan: &Plan) -> SourceDelivery {
+        SourceDelivery::NotSent
     }
     fn provider_call(&self, _intent: &Value, _identity: Option<&RunIdentity>) -> Result<Execution> {
         Ok(Execution::Missing)
@@ -398,6 +405,7 @@ pub struct Shell {
     directory: std::path::PathBuf,
     pub(crate) run_groups: Mutex<Vec<Arc<runner::ProcessGroup>>>,
     writer: Mutex<Writer>,
+    installs: archive_io::Installs,
     authority: identity::Authority,
     pub context: Context,
     pub config: Config,
@@ -525,6 +533,7 @@ impl Shell {
             directory: store.directory.clone(),
             git: Default::default(),
             run_groups: Mutex::new(Vec::new()),
+            installs: Default::default(),
             writer: Mutex::new(Writer::new(
                 store,
                 creation_fence,
@@ -632,7 +641,18 @@ impl Shell {
         if input["kind"] == "role-git" {
             return Err("Only the serving machine role may record a git request (REC-002).".into());
         }
-        let committed = self.commit_input(input, true)?;
+        if input["kind"] == "invoke" && input.get("archive").is_some() {
+            return Err("Only the selected source can supply an archive (PRV-017). Send the install arguments without evidence.".into());
+        }
+        let committed = if input["kind"] == "invoke"
+            && input["request"]["tool"]
+                .as_str()
+                .is_some_and(|s| s.ends_with(".install.v1"))
+        {
+            self.install(input, executor)?
+        } else {
+            self.commit_input(input, true)?
+        };
         self.drive_committed(
             committed.intents,
             committed.notifications,
@@ -794,10 +814,21 @@ impl Shell {
 
     fn transition_input(
         &self,
+        state: (State, conduit_controller::feed::Batch),
+        store: &Store,
+        input: Value,
+        held: &VecDeque<RecordFault>,
+    ) -> Result<(Transition, Value)> {
+        self.transition_with_source(state, store, input, held, &mut Exchange::Offline)
+    }
+
+    fn transition_with_source(
+        &self,
         (state, batch): (State, conduit_controller::feed::Batch),
         store: &Store,
         mut input: Value,
         held: &VecDeque<RecordFault>,
+        exchange: &mut Exchange,
     ) -> Result<(Transition, Value)> {
         if input["kind"] == "first-start" {
             let epoch = store.epoch();
@@ -897,44 +928,8 @@ impl Shell {
                 None => self.replay_held(store.read()?.state, held)?,
             };
             store.observe_resource_data(&mut state);
-            match conduit_controller::step_owned(state, parsed, &self.context) {
+            match conduit_controller::step_with_source(state, parsed, &self.context, exchange) {
                 Ok(mut t) => {
-                    if kind == "invoke"
-                        && input.get("archive").is_none()
-                        && t.decisions
-                            .iter()
-                            .any(|d| d.action == "archive-unavailable")
-                    {
-                        let args = &input["request"]["arguments"];
-                        let path = url::Url::parse(args["fetch"].as_str().ok_or("missing fetch")?)
-                            .map_err(|e| e.to_string())?
-                            .to_file_path()
-                            .map_err(|_| "invalid file URL")?;
-                        let completion = match std::fs::read(&path) {
-                            Ok(bytes) => json!({"status":"complete","bytes":bytes}),
-                            Err(_) => json!({"status":"unavailable"}),
-                        };
-                        let directory = url::Url::from_directory_path(
-                            self.directory.join("archive-catalog").join(
-                                args["digest"]
-                                    .as_str()
-                                    .unwrap_or("")
-                                    .trim_start_matches("sha256:"),
-                            ),
-                        )
-                        .map_err(|_| "invalid archive directory")?
-                        .to_string();
-                        input["archive"] = json!({"name":path.to_string_lossy(),"address":args["address"],"version":args["version"],"digest":args["digest"],"directory":directory,"completion":completion});
-                        let parsed = serde_json::from_value(input.clone())
-                            .map_err(|e| format!("embedding input: {e}"))?;
-                        // DL2/IMP-007: archive evidence retries the committed State, not the trial.
-                        drop(t);
-                        let (state, batch) = self.replay_held(store.read()?.state, held)?;
-                        let mut t = conduit_controller::step_owned(state, parsed, &self.context)
-                            .map_err(|e| format!("embedding error: {e}"))?;
-                        t.feed.prepend(batch);
-                        return Ok((t, input));
-                    }
                     t.feed.prepend(batch);
                     return Ok((t, input));
                 }
@@ -1211,8 +1206,19 @@ impl Shell {
     }
 
     fn commit_input(&self, input: Value, fail_closed: bool) -> Result<Committed> {
+        self.commit_source(input, fail_closed, &mut Exchange::Offline)
+    }
+
+    fn commit_source(
+        &self,
+        input: Value,
+        fail_closed: bool,
+        exchange: &mut Exchange,
+    ) -> Result<Committed> {
         // An unconditional commit has no permit to lose.
-        Ok(self.commit_if_live(input, fail_closed, None)?.unwrap())
+        Ok(self
+            .commit_with_exchange(input, fail_closed, None, exchange)?
+            .unwrap())
     }
 
     // Check a still-unclaimed delivery and commit its result under the
@@ -1223,9 +1229,28 @@ impl Shell {
         fail_closed: bool,
         held: Option<&Permit>,
     ) -> Result<Option<Committed>> {
+        self.commit_with_exchange(input, fail_closed, held, &mut Exchange::Offline)
+    }
+
+    fn commit_with_exchange(
+        &self,
+        input: Value,
+        fail_closed: bool,
+        held: Option<&Permit>,
+        exchange: &mut Exchange,
+    ) -> Result<Option<Committed>> {
         // A store's completion may carry a private value. Until it is moved out below,
         // every early return clears it.
         let mut input = Wiped::new(input);
+        if input["kind"] == "invoke"
+            && input["request"]["tool"]
+                .as_str()
+                .is_some_and(|tool| tool.ends_with(".purge.v1"))
+        {
+            // REC-004 / PKG-032. Wait outside the writer. Later fetches can
+            // settle across a purge using source_requests and the purge gap.
+            self.installs.wait_for_pending();
+        }
         let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
         if held.is_some_and(|p| !p.active()) {
             return Ok(None);
@@ -1324,8 +1349,13 @@ impl Shell {
             Err(error) => return Err(error.into()),
         };
         let step_started = Instant::now();
-        let transition =
-            self.transition_input(state, &writer.store, input.take(), &writer.held_records);
+        let transition = self.transition_with_source(
+            state,
+            &writer.store,
+            input.take(),
+            &writer.held_records,
+            exchange,
+        );
         measures.step_time += step_started.elapsed();
         let (mut t, input) = if creating {
             let (t, input) =
@@ -1385,12 +1415,21 @@ impl Shell {
                     let digest = installed.facts["digest"]
                         .as_str()
                         .ok_or("installed archive has no digest")?;
-                    let bytes: Vec<u8> =
-                        serde::Deserialize::deserialize(&input["archive"]["completion"]["bytes"])
-                            .map_err(|e| format!("installed archive evidence: {e}"))?;
+                    let supplied: Vec<u8>;
+                    let bytes = if let Exchange::Resume(_, delivery, _) = exchange
+                        && let Some(bytes) = delivery.bytes()
+                    {
+                        bytes
+                    } else {
+                        supplied = serde::Deserialize::deserialize(
+                            &input["archive"]["completion"]["bytes"],
+                        )
+                        .map_err(|_| "Invalid installed archive evidence (PKG-026)")?;
+                        supplied.as_slice()
+                    };
                     writer
                         .store
-                        .keep_archive(&t.state, digest, &bytes)
+                        .keep_archive(&t.state, digest, bytes)
                         .map_err(|message| {
                             PersistenceError::Write(CommitError::not_landed(message))
                         })?;

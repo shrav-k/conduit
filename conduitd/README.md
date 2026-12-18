@@ -789,6 +789,16 @@ per-user packages directory, named by its lowercase hex digest, even if the cont
 install. A cache write failure is reported on standard error and the install continues.
 `--dry-run` prints the proposed requests and pin without sending any install or writing files.
 
+The controller chooses the source for each permitted `management.install.v1` request. Even a
+`file:` URL chosen from the CLI's cache or a mirror goes to the non-retired provider claiming
+that scheme. A stopped provider keeps its claim. If it cannot supply the archive, the request
+reports unavailable (PKG-024). An installed address and version needs no fetch. A supplied
+`fetch` must still be absolute and contain no user information (PKG-023).
+Root must confirm every client ID a new package shares with Types at other addresses.
+A fresh request for the installed pin introduces no sharing, so root can omit
+`confirmClientIds` or list any subset of the shared IDs (LGN-012, PKG-027).
+Reusing an idempotency key with changed arguments still conflicts (OPS-010).
+
 Before checking the closure, install prints `list Package/* as=root` and sends
 `management.list.v1` as root, including during a dry run. An already installed dependency is reported as
 `present Package/ADDRESS version=VERSION digest=sha256:HEX needed-by=[NEEDER,...] with its dependencies (PKG-028)`.
@@ -1444,6 +1454,15 @@ later sections describe the access, invocation and setup transitions. The earlie
 `submit` input remains the protected-first-start compatibility path.
 
 ## Archive installation (I2-03, second part)
+
+The [controller](crates/controller/src/source.rs) records the installation decision and any
+provider call before the [daemon](crates/conduitd/src/archive_io.rs) reads the archive.
+A ready claimant receives `fetch-package.v1` over its existing MCP stdio session. Without
+a claimant, the daemon reads a regular file or makes a timed HTTPS GET with WebPKI roots,
+without redirects, ambient credentials or content decoding. It releases the store writer
+during I/O and queues requests for the same address and version, ignoring SemVer build
+metadata. The controller checks the caller, source and catalog again before using the reply.
+Restart ends an interrupted fetch without repeating it. Submit a fresh request to try again.
 
 [Archive admission](crates/controller/src/archives.rs) consumes requested package identity, expected
 SHA-256 and a fetching completion containing compressed bytes. It performs no I/O. The core

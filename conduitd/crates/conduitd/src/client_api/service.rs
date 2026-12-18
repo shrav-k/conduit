@@ -27,6 +27,37 @@ struct Committed {
     changes: watch::Receiver<()>,
 }
 
+// The worker owns the guard. A client Writer only borrows it, just as
+// it borrows the locked store when no executor is attached.
+struct RequestLock<'a> {
+    shell: &'a Shell,
+    guard: Option<std::sync::MutexGuard<'a, crate::Writer>>,
+}
+
+impl ServiceLock for RequestLock<'_> {
+    fn held(&self) -> &crate::Writer {
+        self.guard.as_deref().expect("writer held")
+    }
+    fn held_mut(&mut self) -> &mut crate::Writer {
+        self.guard.as_deref_mut().expect("writer held")
+    }
+    fn release(&mut self) {
+        drop(self.guard.take());
+    }
+    fn reacquire(&mut self) -> Result<()> {
+        let guard = self.shell.writer.lock();
+        let poisoned = guard.is_err();
+        let locked = self
+            .guard
+            .insert(guard.unwrap_or_else(std::sync::PoisonError::into_inner));
+        if poisoned || !locked.held_records.is_empty() || self.shell.outcome_unknown.is_cancelled()
+        {
+            return Err("REC-007: restore recording before serving clients".into());
+        }
+        Ok(())
+    }
+}
+
 fn execute(
     shell: Arc<Shell>,
     executor: Arc<ServingExecutor>,
@@ -35,14 +66,26 @@ fn execute(
     body: p256::elliptic_curve::zeroize::Zeroizing<Vec<u8>>,
 ) -> Result<Committed> {
     let mut intents = vec![];
-    let mut locked = shell
+    let locked = shell
         .writer
         .lock()
         .map_err(|_| "ACC-037: writer unavailable")?;
     if !locked.held_records.is_empty() || shell.outcome_unknown.is_cancelled() {
         return Err("REC-007: restore recording before serving clients".into());
     }
-    let mut writer = Writer::new(&mut locked, Publisher::Shell(&shell));
+    let mut lock = RequestLock {
+        shell: &shell,
+        guard: Some(locked),
+    };
+    let mut writer = Writer {
+        locked: Lock::Serving {
+            guard: &mut lock,
+            executor: executor.as_ref(),
+        },
+        publisher: Publisher::Shell(&shell),
+        notifications: vec![],
+        asks: vec![],
+    };
     let response = session.request(
         &mut writer,
         &shell.context,
@@ -57,6 +100,9 @@ fn execute(
         asks,
         ..
     } = writer;
+    let mut locked = lock
+        .guard
+        .expect("the request returned with the writer guard");
     if let Err(error) = locked.store.snapshot() {
         shell.outcome_unknown.cancel();
         shell.settle_batch(

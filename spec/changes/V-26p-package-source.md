@@ -1,0 +1,1 @@
+- Fixed: the Installing paragraph gives the package-source provider first claim on every scheme, including file and HTTPS (D-04, D-05).

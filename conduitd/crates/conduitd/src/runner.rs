@@ -39,6 +39,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
+use conduit_controller::source::{Delivery, Plan, Route};
 type Attempt = (String, u64);
 use conduit_controller::instances::LaunchBlock;
 #[derive(Clone)]
@@ -52,6 +53,11 @@ enum Launch {
 }
 #[derive(Clone)]
 enum Claim {
+    Fetch {
+        plan: Arc<Plan>,
+        generation: u64,
+        veto: Arc<AtomicBool>,
+    },
     Dispatch(Arc<DispatchGate>),
     Probe(Arc<DispatchGate>),
     #[cfg(test)]
@@ -84,6 +90,30 @@ impl Claim {
                     return true;
                 }
                 false
+            }
+            Self::Fetch {
+                plan,
+                generation,
+                veto,
+            } => {
+                let denied = owner.stopping.load(Ordering::SeqCst)
+                    || owner.check(false) != Some(*generation)
+                    || !owner.shell.upgrade().is_some_and(|shell| {
+                        shell.state().is_ok_and(|state| {
+                            conduit_controller::instances::workload(&state, instance).is_ok()
+                                && plan.current_at(
+                                    &state,
+                                    &shell.context,
+                                    &chrono::Utc::now().to_rfc3339(),
+                                )
+                        })
+                    });
+                // A caller can lose permission while waiting for the writer.
+                // The shared session is still usable by other callers.
+                if denied {
+                    veto.store(true, Ordering::SeqCst);
+                }
+                denied
             }
             Self::Dispatch(gate) => {
                 #[cfg(test)]
@@ -862,6 +892,10 @@ impl Executor for Runner {
     ) -> crate::runner::PrivateAnswer {
         self.inner.private_dispatch(intent)
     }
+
+    fn fetch_package(&self, plan: &Plan) -> Delivery {
+        self.inner.fetch_package(plan)
+    }
     fn provider_call(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
         self.inner.provider_call(intent, identity)
     }
@@ -926,6 +960,14 @@ impl Executor for Arc<Inner> {
         self.handle.block_on(self.consume(intent))
     }
 
+    fn fetch_package(&self, plan: &Plan) -> Delivery {
+        std::thread::scope(|threads| {
+            threads
+                .spawn(|| self.handle.block_on(self.fetch(plan)))
+                .join()
+                .unwrap_or(Delivery::Unknown)
+        })
+    }
     fn provider_call(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
         if !self.admit(intent)? {
             return Ok(Execution::SetupReport(json!({"kind":"epoch-refused"})));
@@ -3259,6 +3301,7 @@ impl Inner {
         let mut request: ClientRequest =
             serde_json::from_value(envelope).map_err(|_| "invalid intent call")?;
         let veto: Option<Arc<AtomicBool>> = match &claim {
+            Some(Claim::Fetch { veto, .. }) => Some(veto.clone()),
             #[cfg(test)]
             Some(Claim::Start { veto, .. }) => Some(veto.clone()),
             _ => None,
@@ -3453,21 +3496,31 @@ pub(crate) mod provider {
         }
     }
 
-    #[cfg(test)]
-    #[derive(Debug, PartialEq)]
+    #[derive(PartialEq)]
     enum ProviderReply {
+        #[cfg(test)]
         PlacementLost,
         NotSent,
         DiscoveryUnavailable,
-        Nothing { extension: bool },
+        Nothing {
+            extension: bool,
+        },
         Succeeded(Value),
         Failed,
         Unknown,
         NoResult,
     }
 
-    #[cfg(test)]
+    impl std::fmt::Debug for ProviderReply {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_tuple("ProviderReply")
+                .field(&self.outcome())
+                .finish()
+        }
+    }
+
     impl ProviderReply {
+        #[cfg(test)]
         fn call(&self) -> Value {
             let mut call = json!({"outcome":self.outcome()});
             if matches!(self, Self::Nothing { extension: true }) {
@@ -3533,7 +3586,6 @@ pub(crate) mod provider {
         }
         true
     }
-    #[cfg(test)]
     fn provider_output_schema(
         operation: &Value,
         publish: impl FnOnce(&Value) -> Option<Value>,
@@ -3546,7 +3598,6 @@ pub(crate) mod provider {
 
     pub(crate) use conduit_controller::requests::tool_result;
 
-    #[cfg(test)]
     fn provider_result(
         completion: Value,
         prefix: &str,
@@ -3657,11 +3708,78 @@ pub(crate) mod provider {
                 .unwrap()
                 .get(intent["provider"].as_str().unwrap())
                 .cloned();
-            self.call_provider(intent, inputs, sent, provider, "test provider")
+            self.call_provider(intent, inputs, sent, provider, "test provider", None)
                 .await
         }
 
-        #[cfg(test)]
+        pub(super) async fn fetch(&self, plan: &Plan) -> Delivery {
+            let Route::Provider {
+                call,
+                launch: Some(launch),
+                ..
+            } = plan.route()
+            else {
+                return Delivery::NotSent;
+            };
+            let Some(generation) = self.check(false) else {
+                return Delivery::NotSent;
+            };
+            if self.instruction(call).is_err() {
+                return Delivery::NotSent;
+            }
+            let run = self
+                .runs
+                .lock()
+                .unwrap()
+                .get(call["provider"].as_str().unwrap())
+                .filter(|run| {
+                    let key = &run.instance.key;
+                    run.setup == *launch
+                        && key.object == call["provider"]
+                        && key.provider == key.machine
+                        && key.runtime.is_none()
+                })
+                .cloned();
+            let Some(run) = run else {
+                return Delivery::NotSent;
+            };
+            let claim = Claim::Fetch {
+                plan: Arc::new(plan.clone()),
+                generation,
+                veto: Arc::new(AtomicBool::new(false)),
+            };
+            let reply = self
+                .call_provider(
+                    call,
+                    call["inputs"].clone(),
+                    None,
+                    Some(run.clone()),
+                    "package source",
+                    Some(claim),
+                )
+                .await;
+            if self.check(false) != Some(generation)
+                || !self.runs.lock().unwrap().owns(&run)
+                || !self.shell.upgrade().is_some_and(|shell| {
+                    shell.state().is_ok_and(|state| {
+                        conduit_controller::instances::workload(&state, &run.instance.key).is_ok()
+                    })
+                })
+            {
+                return Delivery::Unknown;
+            }
+            match reply {
+                ProviderReply::Succeeded(output) => Delivery::provider(output),
+                ProviderReply::Nothing { extension: true } => Delivery::ExtensionRejected,
+                ProviderReply::Nothing { extension: false } | ProviderReply::Failed => {
+                    Delivery::Failed
+                }
+                ProviderReply::DiscoveryUnavailable => Delivery::MissingExtension,
+                ProviderReply::NotSent => Delivery::NotSent,
+                _ => Delivery::Unknown,
+            }
+        }
+
         async fn call_provider(
             &self,
             intent: &Value,
@@ -3669,6 +3787,7 @@ pub(crate) mod provider {
             sent: Option<std::sync::mpsc::Sender<()>>,
             provider: Option<Arc<Run>>,
             label: &str,
+            fetch: Option<Claim>,
         ) -> ProviderReply {
             let operation = intent["operation"].as_str().unwrap_or("");
             let Some(run) = provider.filter(|r| r.live() && r.url.is_none()) else {
@@ -3717,7 +3836,11 @@ pub(crate) mod provider {
             // Core request invocation IDs are UUIDs; this namespace can never be an attempt.
             let key = (format!("provider:{}", Uuid::new_v4()), 0);
             let called = AtomicBool::new(false);
+            let package = fetch.is_some();
+            let claim = fetch.clone();
+            #[cfg(test)]
             let veto = Arc::new(AtomicBool::new(false));
+            #[cfg(test)]
             let claim = shell
                 .context
                 .is_run_operation(operation)
@@ -3726,7 +3849,8 @@ pub(crate) mod provider {
                     operation: operation.into(),
                     placement: intent["placement"].clone(),
                     veto: veto.clone(),
-                });
+                })
+                .or(claim);
             let settings = serde_json::Map::from_iter([
                 (
                     "io.modelcontextprotocol/protocolVersion".into(),
@@ -3742,36 +3866,51 @@ pub(crate) mod provider {
             let discover = json!({"method":"server/discover","params":{"_meta":settings}});
             let extension = format!("{prefix}implementation-interface");
             let invocation = intent["invocation"].as_str();
-            let completion = tokio::time::timeout(timeout, async {
+            let send = async {
                 {
-                    let discovery = self.read_discovery(&run, &key, &discover, None).await;
+                    let discovery = self.read_discovery(&run, &key, &discover, fetch).await;
                     let cut_stop = self.cut_retirement_stop(intent);
-                    if !operation.ends_with("#stop-instance.v1") && self.check(false).is_none() {return Ok(ProviderReply::NotSent);}
-                    if !cut_stop && (self.cancelled_setups.lock().unwrap().contains(invocation.unwrap_or(""))
-                        || self.stopping.load(Ordering::SeqCst))
+                    if !operation.ends_with("#stop-instance.v1") && self.check(false).is_none() {
+                        return Ok(ProviderReply::NotSent);
+                    }
+                    if !cut_stop
+                        && (self
+                            .cancelled_setups
+                            .lock()
+                            .unwrap()
+                            .contains(invocation.unwrap_or(""))
+                            || self.stopping.load(Ordering::SeqCst))
                     {
                         return Ok(ProviderReply::NotSent);
                     }
                     let runs = self.runs.lock().unwrap();
-                    if !runs.owns(&run) { return Ok(ProviderReply::NotSent); }
-                            if discovery?["result"]["capabilities"]["extensions"][&extension]["revision"] != "v0" {
-                                self.provider_diagnostic(label,operation, "provider discovery lacks Conduit's implementation-interface extension at v0");
-                                return Ok(ProviderReply::DiscoveryUnavailable);
-                            }
-                            // OPS-013 leaves a cut retirement settled. Its required stop
-                            // is the sole call that needs no new readiness transition.
-                            // For starts the wire holds the ready transition
-                            // until it owns the provider's write queue.
-                            if let Some(invocation) = invocation.filter(|_| !cut_stop && claim.is_none()) {
-                                let reply = shell.setup_report(invocation,
-                                    json!({"kind":"provider-call-ready","operation":operation}),
-                                    &crate::MissingExecutor)?.try_reply()?;
-                                if !reply.is_some_and(|r| r["accepted"] == true)
-                                    && !self.cut_retirement_stop(intent)
-                                {
-                                    return Ok(ProviderReply::NotSent);
-                                }
-                            }
+                    if !runs.owns(&run) {
+                        return Ok(ProviderReply::NotSent);
+                    }
+                    if discovery?["result"]["capabilities"]["extensions"][&extension]["revision"]
+                        != "v0"
+                    {
+                        self.provider_diagnostic(label,operation, "provider discovery lacks Conduit's implementation-interface extension at v0");
+                        return Ok(ProviderReply::DiscoveryUnavailable);
+                    }
+                    // OPS-013 leaves a cut retirement settled. Its required stop
+                    // is the sole call that needs no new readiness transition.
+                    // For starts the wire holds the ready transition
+                    // until it owns the provider's write queue.
+                    if let Some(invocation) = invocation.filter(|_| !cut_stop && claim.is_none()) {
+                        let reply = shell
+                            .setup_report(
+                                invocation,
+                                json!({"kind":"provider-call-ready","operation":operation}),
+                                &crate::MissingExecutor,
+                            )?
+                            .try_reply()?;
+                        if !reply.is_some_and(|r| r["accepted"] == true)
+                            && !self.cut_retirement_stop(intent)
+                        {
+                            return Ok(ProviderReply::NotSent);
+                        }
+                    }
                 }
                 let mut meta = settings;
                 meta.insert(format!("{prefix}object"), intent["provider"].clone());
@@ -3781,14 +3920,50 @@ pub(crate) mod provider {
                     }
                 }
                 called.store(true, Ordering::SeqCst);
-                self.call_notifying_dispatch(&run, &key, json!({"method":"tools/call","params":{"name":operation.rsplit('#').next().unwrap_or(""),"arguments":inputs,"_meta":meta}}), sent,operation.ends_with("#stop-instance.v1"),claim)
-                    .await.map(|v| provider_result(v, &prefix, &schema, || {
-                        self.provider_diagnostic(label,operation, "IFC-026 reason without outcome is invalid for a IFC-055 provider call");
-                    }))
-            }).await;
+                let call = json!({"method":"tools/call","params":{"name":operation.rsplit('#').next().unwrap_or(""),"arguments":inputs,"_meta":meta}});
+                let mut answer = self
+                    .call_notifying_dispatch(
+                        &run,
+                        &key,
+                        call.clone(),
+                        sent,
+                        operation.ends_with("#stop-instance.v1"),
+                        claim.clone(),
+                    )
+                    .await?;
+                // IFC-046. Only the current revision supports this extension (IFC-004).
+                // A read may repair a parameter mismatch once on the same session.
+                if package && answer["kind"] == "protocol-error" && answer["code"] == -32020 {
+                    let list = self
+                        .call_notifying_dispatch(
+                            &run,
+                            &key,
+                            json!({"method":"tools/list","params":{}}),
+                            None,
+                            false,
+                            claim.clone(),
+                        )
+                        .await?;
+                    if list["kind"] != "result" || !list["result"]["tools"].is_array() {
+                        return Ok(ProviderReply::Unknown);
+                    }
+                    answer = self
+                        .call_notifying_dispatch(&run, &key, call, None, false, claim)
+                        .await?;
+                }
+                Ok::<_, String>(provider_result(answer, &prefix, &schema, || {
+                    self.provider_diagnostic(
+                        label,
+                        operation,
+                        "IFC-026 reason without outcome is invalid for a IFC-055 provider call",
+                    );
+                }))
+            };
+            let completion = tokio::time::timeout(timeout, send).await;
             if let Some((_, id)) = self.requests.lock().unwrap().remove(&key) {
                 run.responses.lock().unwrap().remove(&id);
             }
+            #[cfg(test)]
             if veto.load(Ordering::SeqCst) {
                 return ProviderReply::PlacementLost;
             }

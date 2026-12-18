@@ -10,6 +10,8 @@ mod portable;
 mod records;
 mod scenes;
 mod schemas;
+#[cfg(test)]
+mod source_tests;
 mod steps;
 mod storage;
 use conduit_controller::{Context, Input, State};
@@ -1026,6 +1028,17 @@ mod explanation_regressions {
         arguments: Value,
         archive: Option<conduit_controller::archives::ArchiveInput>,
     ) -> conduit_controller::Transition {
+        call_with_key(state, context, tool, arguments, archive, None)
+    }
+
+    fn call_with_key(
+        state: &State,
+        context: &Context,
+        tool: &str,
+        arguments: Value,
+        archive: Option<conduit_controller::archives::ArchiveInput>,
+        key: Option<&str>,
+    ) -> conduit_controller::Transition {
         let root = state
             .objects
             .iter()
@@ -1059,7 +1072,7 @@ mod explanation_regressions {
                     sign_in_login: None,
                     sign_in_return: None,
                 },
-                key: None,
+                key: key.map(str::to_owned),
                 archive,
             },
             context,
@@ -1131,13 +1144,22 @@ mod explanation_regressions {
         version: &str,
         types: &[&str],
     ) -> conduit_controller::archives::ArchiveInput {
-        let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-        let mut archive = tar::Builder::new(encoder);
-        let api = &context.builtin.as_ref().unwrap().documents[0]["apiVersion"];
-        let documents: Vec<_> = types
+        let documents = types
             .iter()
             .map(|name| client_type(context, name, SHARED_ID))
             .collect();
+        client_archive_with_types(context, address, version, documents)
+    }
+
+    fn client_archive_with_types(
+        context: &Context,
+        address: &str,
+        version: &str,
+        documents: Vec<Value>,
+    ) -> conduit_controller::archives::ArchiveInput {
+        let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut archive = tar::Builder::new(encoder);
+        let api = &context.builtin.as_ref().unwrap().documents[0]["apiVersion"];
         for (name, value) in [
             (
                 "conduit.json",
@@ -1218,6 +1240,13 @@ mod explanation_regressions {
             None,
         );
         client_id_succeeded(&installed, &context);
+        let output = &installed.reply["structuredContent"];
+        assert_eq!(
+            output["logins"],
+            json!([{"type":format!("{CLIENT_PACKAGE}#signed.v1"),
+            "logins":client_type(&context,"signed.v1",SHARED_ID)["spec"]["signIn"]["logins"]}])
+        );
+        assert_eq!(output["destructiveOperations"], json!([]));
         let registered = call(
             &state,
             &context,
@@ -1419,6 +1448,153 @@ mod explanation_regressions {
     }
 
     #[test]
+    fn partial_confirmation_on_installed_pin() {
+        let (state, c) = started();
+        let archive = |address| {
+            client_archive_with_types(
+                &c,
+                address,
+                "0.1.0",
+                vec![
+                    client_type(&c, "a.v1", "id-a"),
+                    client_type(&c, "b.v1", "id-b"),
+                ],
+            )
+        };
+        let first = install_client_archive(&state, &c, archive(CLIENT_PACKAGE), None);
+        client_id_succeeded(&first, &c);
+        let other = archive(OTHER_CLIENT_ADDRESS);
+        let partial = install_client_archive(&first.state, &c, other.clone(), Some(&["id-a"]));
+        client_id_rejection(&partial, &first.state, &c, "conflict");
+        assert!(
+            partial.reply["structuredContent"]["diagnostics"][0]["message"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("id-b")
+        );
+
+        // Both LGN-012 causes apply to the new package. Report all unused
+        // confirmations, without disclosing the lower-priority sharing conflict.
+        let both = install_client_archive(
+            &first.state,
+            &c,
+            other.clone(),
+            Some(&["extra-b", "id-a", "extra-a"]),
+        );
+        client_id_rejection(&both, &first.state, &c, "invalid");
+        let messages = both.reply["structuredContent"]["diagnostics"]
+            .as_array()
+            .unwrap();
+        assert_eq!(messages.len(), 2);
+        for (item, id) in messages.iter().zip(["extra-a", "extra-b"]) {
+            let text = item["message"]["text"].as_str().unwrap();
+            assert!(text.contains(id) && !text.contains("id-b"));
+        }
+
+        let tool = "management.install.v1";
+        let key = Some("shared");
+        let mut args = client_install_args(&other);
+        args["confirmClientIds"] = json!(["id-a", "id-b"]);
+        let installed = call_with_key(
+            &first.state,
+            &c,
+            tool,
+            args.clone(),
+            Some(other.clone()),
+            key,
+        );
+        client_id_succeeded(&installed, &c);
+        let state = &installed.state;
+        let invocation = format!("{}invocation", c.meta_prefix);
+        let replay = call_with_key(state, &c, tool, args.clone(), None, key);
+        assert_eq!(replay.reply, installed.reply);
+        assert_eq!(replay.state.invocations, state.invocations);
+
+        // A new key (OPS-008) or no key (OPS-011) starts a fresh invocation.
+        // PKG-027 leaves the pin alone.
+        for ids in [
+            None,
+            Some(json!([])),
+            Some(json!(["id-a", "id-b"])),
+            Some(json!(["id-a"])),
+        ] {
+            let mut fresh = client_install_args(&other);
+            if let Some(ids) = ids {
+                fresh["confirmClientIds"] = ids;
+            }
+            for fresh_key in [None, Some("fresh")] {
+                let result = call_with_key(state, &c, tool, fresh.clone(), None, fresh_key);
+                client_id_succeeded(&result, &c);
+                assert_ne!(
+                    result.reply["_meta"][&invocation],
+                    installed.reply["_meta"][&invocation]
+                );
+                assert_eq!(
+                    result.reply["structuredContent"],
+                    installed.reply["structuredContent"]
+                );
+                assert!(result.state.installed_packages == state.installed_packages);
+                assert!(result.external_intents.is_empty());
+            }
+        }
+        args["confirmClientIds"] = json!(["id-a", "unused"]);
+        client_id_rejection(
+            &call(state, &c, tool, args.clone(), None),
+            state,
+            &c,
+            "invalid",
+        );
+
+        // A valid subset contributes no OPS-023 candidate. Cross the remaining
+        // conflicts and unavailability, including a changed request under key.
+        args["confirmClientIds"] = json!(["id-a"]);
+        for keyed in [false, true] {
+            for held in [false, true] {
+                for different in [false, true] {
+                    for restricted in [false, true] {
+                        let mut state = state.clone();
+                        let mut args = args.clone();
+                        if held {
+                            state.objects.push(json!({
+                                "id":"holder","name":"holder","kind":"Resource","spec":{},
+                                "held":{"contexts":{"project":{"address":OTHER_CLIENT_ADDRESS}}},
+                                "packages":[{"address":OTHER_CLIENT_ADDRESS}]
+                            }));
+                        }
+                        if different {
+                            args["digest"] = json!(format!("sha256:{}", "0".repeat(64)));
+                        }
+                        if restricted {
+                            super::source_tests::restrict_install(&mut state, &c);
+                        }
+                        let result =
+                            call_with_key(&state, &c, tool, args, None, keyed.then_some("shared"));
+                        let expected = match (keyed, held, different, restricted) {
+                            (true, ..) => ("conflict", "OPS-010"),
+                            (_, true, ..) => ("conflict", "PKG-029"),
+                            (_, _, true, _) => ("conflict", "PKG-025"),
+                            (_, _, _, true) => ("unavailable", "ACC-014"),
+                            _ => {
+                                client_id_succeeded(&result, &c);
+                                continue;
+                            }
+                        };
+                        assert_eq!(
+                            result.reply["_meta"][format!("{}reason", c.meta_prefix)],
+                            expected.0
+                        );
+                        assert_eq!(
+                            result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+                            expected.1
+                        );
+                        assert_eq!(result.state.invocations, state.invocations);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn install_confirm_client_ids_is_roots_alone() {
         let (mut state, context) = started();
         let root = state
@@ -1527,43 +1703,14 @@ mod explanation_regressions {
         let keyed_install = |state: &State| {
             let mut arguments = client_install_args(&other);
             arguments["confirmClientIds"] = json!([SHARED_ID]);
-            conduit_controller::step(
+            call_with_key(
                 state,
-                Input::Invoke {
-                    evidence: Evidence {
-                        state_bytes: None,
-                        time: "2026-11-09T13:00:00Z".into(),
-                        ids: (0..20)
-                            .map(|n| {
-                                format!(
-                                    "00000000-0000-4000-8046-a0004243{:04}",
-                                    state.allocated_ids.len() + n
-                                )
-                            })
-                            .collect(),
-                        revisions: vec![],
-                        suffixes: vec![],
-                    },
-                    request: AccessRequest {
-                        identity: Identity::Object {
-                            id: root["id"].as_str().unwrap().into(),
-                            client: None,
-                        },
-                        tool: "management.install.v1".into(),
-                        arguments,
-                        serving: None,
-                        readable: true,
-                        authority_readable: true,
-                        client_capabilities: None,
-                        sign_in_login: None,
-                        sign_in_return: None,
-                    },
-                    key: Some("confirm-install".into()),
-                    archive: Some(other.clone()),
-                },
                 &context,
+                "management.install.v1",
+                arguments,
+                Some(other.clone()),
+                Some("confirm-install"),
             )
-            .unwrap()
         };
         let confirmed = keyed_install(held);
         client_id_succeeded(&confirmed, &context);
@@ -1595,14 +1742,26 @@ mod explanation_regressions {
                 .iter()
                 .all(|record| record["data"].get("inputs").is_none())
         );
-        let unchanged = install_client_archive(
+        // OPS-009 answers the retained repeat even if the ID would
+        // no longer be shared in a fresh request against today's catalog.
+        let mut changed = confirmed.state.clone();
+        changed
+            .installed_packages
+            .retain(|p| p.package.address != CLIENT_PACKAGE);
+        assert_eq!(changed.installed_packages.len(), 1);
+        client_id_succeeded(&keyed_install(&changed), &context);
+        let unused = install_client_archive(
             &confirmed.state,
             &context,
-            other,
+            other.clone(),
             Some(&["placeholder-unused"]),
         );
-        client_id_succeeded(&unchanged, &context);
-        assert!(unchanged.state.installed_packages == confirmed.state.installed_packages);
+        client_id_rejection(&unused, &confirmed.state, &context, "invalid");
+        for ids in [None, Some([SHARED_ID].as_slice())] {
+            let unchanged = install_client_archive(&confirmed.state, &context, other.clone(), ids);
+            client_id_succeeded(&unchanged, &context);
+            assert!(unchanged.state.installed_packages == confirmed.state.installed_packages);
+        }
     }
 
     fn client_replace(
@@ -1694,6 +1853,32 @@ mod explanation_regressions {
         let noop = client_replace(&confirmed.state, &context, &held_project);
         client_id_succeeded(&noop, &context);
         assert_eq!(noop.state.objects, confirmed.state.objects);
+    }
+
+    #[test]
+    fn verify_invalid_precedes_conflict() {
+        let (mut state, context) = started();
+        let address = "example.org/sample";
+        state.objects[0]["held"]["contexts"]["project"]["address"] = json!(address);
+        state.objects[0]["packages"] = json!([{"address":address}]);
+        let rules=[None,Some("unknown:pkg"),Some("file:///pkg")].map(|uri| {
+            let mut args=json!({"address":address,"version":"0.1.0","digest":format!("sha256:{}","0".repeat(64))});
+            if let Some(uri)=uri {args["fetch"]=json!(uri);}
+            let t=call(&state,&context,"management.install.v1",args,None);
+            assert!(t.external_intents.is_empty());
+            t.reply["structuredContent"]["diagnostics"][0]["ruleId"].clone()
+        });
+        assert_eq!(rules, ["PKG-023", "PKG-023", "PKG-029"]);
+    }
+
+    #[test]
+    fn verify_unused_confirmation() {
+        let (state, context) = started();
+        let archive = client_archive(&context, CLIENT_PACKAGE, "0.1.0", &["signed.v1"]);
+        let installed = install_client_archive(&state, &context, archive.clone(), None);
+        client_id_succeeded(&installed, &context);
+        let repeat = install_client_archive(&installed.state, &context, archive, Some(&["unused"]));
+        client_id_rejection(&repeat, &installed.state, &context, "invalid");
     }
 
     #[test]

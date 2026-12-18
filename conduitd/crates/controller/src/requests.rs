@@ -2,7 +2,7 @@
 //! the embedding shell persists the transition before carrying out any call (DL2).
 use crate::{
     Allocation, Context, Evidence, Result, State, Transition, access, decision, explain, packages,
-    pending, schemas, sign_in,
+    pending, schemas, sign_in, source,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -1138,7 +1138,9 @@ fn reject_diagnostics(
         .ok_or("rejection lacks subject")?;
     let specific = match rule {
         "OPS-037" => Some(format!("{subject} reports unavailable under OPS-037 because the controller is stopping. The request may be made again once the controller has started again.")),
-        "PKG-023" => Some("install fetch requires an absolute local file URL; https fetching and package-source providers are unfinished".into()),
+        "PKG-024" if t.records.iter().any(|r| r["type"] == "provider-call" && r["data"]["ruleId"] == "PRV-017") =>
+            Some(format!("{subject} reports unavailable under PKG-024. The provider reply no longer matches the authorized request and package (PRV-017). Check the provider and submit a new install request.")),
+        "PKG-023" => Some("Installation is invalid under PKG-023. Supply an absolute URI without user information using file, https or a scheme claimed by a package-source provider.".into()),
         "LIF-037" => {
             let args = &route["arguments"];
             let reference = args
@@ -1530,9 +1532,20 @@ pub(crate) fn invoke(
         evidence,
         cursor: 0,
     };
-    invoke_inner(t, &mut a, request, key, c, None, None, None)
+    invoke_inner(
+        t,
+        &mut a,
+        request,
+        key,
+        c,
+        None,
+        None,
+        None,
+        &mut source::Exchange::Offline,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn invoke_archive(
     t: &mut Transition,
     evidence: &Evidence,
@@ -1541,12 +1554,16 @@ pub(crate) fn invoke_archive(
     archive: Option<crate::archives::ArchiveInput>,
     c: &Context,
     review: Option<crate::confirmation::Review<'_>>,
+    exchange: &mut source::Exchange,
 ) -> Result<()> {
     let mut a = Allocation {
         evidence,
         cursor: 0,
     };
-    invoke_inner(t, &mut a, request, key, c, None, archive, review)
+    let archive = source::end(t, &mut a, c, exchange)?.or(archive);
+    invoke_inner(t, &mut a, request, key, c, None, archive, review, exchange)?;
+    source::link_end(t, exchange);
+    Ok(())
 }
 
 pub(crate) fn invoke_part(
@@ -1566,6 +1583,7 @@ pub(crate) fn invoke_part(
         Some((parent, approved_open)),
         None,
         None,
+        &mut source::Exchange::Offline,
     )
 }
 
@@ -1709,6 +1727,54 @@ pub(crate) fn hold_before_dispatch(
     Ok(false)
 }
 
+// Run admission once, without dispatching or publishing. DL6: the trial
+// borrows existing archives and owns only a newly admitted package.
+fn install_trial(
+    state: &State,
+    args: &Value,
+    archive: Option<crate::archives::ArchiveInput>,
+    c: &Context,
+) -> Result<(Transition, Option<crate::explain::Rejection>)> {
+    let input = archive.unwrap_or(crate::archives::ArchiveInput {
+        name: "install.v1".into(),
+        address: args["address"].as_str().unwrap().into(),
+        version: args["version"].as_str().unwrap().into(),
+        digest: args["digest"].as_str().unwrap().into(),
+        directory: None,
+        completion: crate::archives::FetchCompletion::Unavailable,
+    });
+    if input.address != args["address"]
+        || input.version != args["version"]
+        || input.digest != args["digest"]
+    {
+        return Err("installation evidence does not match the request".into());
+    }
+    let mut trial = Transition::empty(State {
+        objects: state.objects.clone(),
+        ..State::default()
+    });
+    let mut rejection = crate::archives::install(
+        &mut trial,
+        input,
+        crate::archives::InstallSource::Trial {
+            state,
+            confirmed: args["confirmClientIds"]
+                .as_array()
+                .map_or(&[], Vec::as_slice),
+        },
+        c.builtin.clone().ok_or("missing built-in project")?,
+        c,
+    )?;
+    // Generic archive reasons must name the invoking tool. Specific
+    // archive and loader faults retain their original diagnostics.
+    if let Some(r) = &mut rejection
+        && !matches!(r.rule.as_str(), "PKG-024" | "PKG-025" | "PKG-029")
+    {
+        r.diagnostics = Some(trial.reply["diagnostics"].clone());
+    }
+    Ok((trial, rejection))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn invoke_inner(
     t: &mut Transition,
@@ -1719,6 +1785,7 @@ fn invoke_inner(
     part: Option<(&Value, Option<&Value>)>,
     archive: Option<crate::archives::ArchiveInput>,
     review: Option<crate::confirmation::Review<'_>>,
+    exchange: &mut source::Exchange,
 ) -> Result<()> {
     let parent = part.map(|(parent, _)| parent);
     if !request.readable && key.as_ref().is_some_and(String::is_empty) {
@@ -1760,6 +1827,22 @@ fn invoke_inner(
         v.rules = vec!["ACC-001"];
         v.route = Value::Null;
     }
+    let install_route = v.route["operation"] == c.qualified("install.v1")
+        || v.rules.contains(&"SCH-001")
+            && request.tool.ends_with(".install.v1")
+            && crate::explain::access_route(&t.state, request, c)["operation"]
+                == c.qualified("install.v1");
+    let invalid_fetch = install_route
+        && request
+            .arguments
+            .get("fetch")
+            .is_some_and(|f| source::scheme(f).is_none());
+    // ACC-014 is ordinary unavailability. Record the restriction now, but
+    // decide an install's invalidity and conflicts first (OPS-023). The
+    // availability check below still precedes every fetch and dispatch.
+    let restricted_install = v.reason == Some("unavailable")
+        && v.rules.contains(&"ACC-014")
+        && v.route["operation"] == c.qualified("install.v1");
     let mut route = v.route;
     let explanation = if v.reason == Some("refused") {
         crate::explain::access_route(&t.state, request, c)
@@ -1815,8 +1898,9 @@ fn invoke_inner(
         route["serving"] = json!(serving);
     }
     // ACC-037 forbids a repeat or grant lookup before access is established.
-    let (existing, assignment) = if v.reason.is_none() {
-        let existing = key.as_ref().and_then(|key| {
+    // A restricted install still needs the repeat index for OPS-023.
+    let existing = if v.reason.is_none() || restricted_install {
+        key.as_ref().and_then(|key| {
             invocation_index(
                 &t.state,
                 &route["consumer"],
@@ -1824,7 +1908,11 @@ fn invoke_inner(
                 &route["target"],
                 key,
             )
-        });
+        })
+    } else {
+        None
+    };
+    let assignment = if v.reason.is_none() {
         let path = access::object_by_id(&t.state, &route["conduit"]);
         let assignment = path
             .filter(|p| p.get("assignment").is_some())
@@ -1854,9 +1942,14 @@ fn invoke_inner(
             v.reason = Some(reason);
             v.rules = vec![rule];
         }
-        (existing, assignment)
+        assignment
     } else {
-        (None, None)
+        None
+    };
+    // Access and its immediate ending must use the same schema diagnostic.
+    let access_rule = || match v.rules[0] {
+        "SCH-001" => source::schema_rule(invalid_fetch),
+        rule => rule,
     };
     let mut access_data = route.clone();
     if !access_data.is_object() {
@@ -1867,11 +1960,7 @@ fn invoke_inner(
     access_data["permitted"] = json!(v.reason.is_none());
     if let Some(reason) = v.reason {
         access_data["reason"] = json!(reason);
-        access_data["ruleId"] = json!(if v.rules[0] == "SCH-001" {
-            "OPS-033"
-        } else {
-            v.rules[0]
-        });
+        access_data["ruleId"] = json!(access_rule());
         access_data["dispatched"] = json!(false);
     }
     if access_data.get("caller").is_none()
@@ -1939,13 +2028,11 @@ fn invoke_inner(
         json!({"permitted":v.reason.is_none()}),
         vec![],
     ));
-    if let Some(reason) = v.reason {
+    if let Some(reason) = v.reason
+        && !restricted_install
+    {
         crate::placement::missing(t, a, c, &route)?;
-        let rule = if v.rules[0] == "SCH-001" {
-            "OPS-033"
-        } else {
-            v.rules[0]
-        };
+        let rule = access_rule();
         if rule == "SUB-005" {
             let mut diagnostics: Vec<_> = access::sectioned_wire_items(&request.arguments)
                 .map(|index| json!({
@@ -2096,20 +2183,119 @@ fn invoke_inner(
             .map_err(|e| e.to_string())?,
     );
     let previous = existing.map(|i| t.state.invocations[i].clone());
-    let mut redispatch = false;
-    if let Some(old) = &previous {
-        let id = &old["id"];
-        if old["digest"] == digest {
-            link_access(t, id, None);
-        }
-        let conflict = if old["digest"] != digest {
+    let filtered = route["filters"].as_array().is_some_and(|f| !f.is_empty());
+    let redispatch = previous.as_ref().is_some_and(|old| {
+        old["state"] == "failed"
+            || old["state"] == "unknown"
+                && assignment.is_none()
+                && old["plain"] != true
+                && contract["spec"]["deduplicates"] == true
+            || old["state"] == "succeeded" && filtered && read_only(&contract["spec"])
+    });
+    let changed_key = previous.as_ref().is_some_and(|old| old["digest"] != digest);
+    let repeat_conflict = previous.as_ref().and_then(|old| {
+        if changed_key {
             Some("OPS-010")
         } else if old["state"] == "in-progress" {
             Some("OPS-032")
+        } else if old["state"] == "succeeded"
+            && !redispatch
+            && old["needs_result"] == true
+            && (filtered || old.get("retained").is_none())
+        {
+            Some("OPS-034")
         } else {
             None
-        };
-        if let Some(rule) = conflict {
+        }
+    });
+    let mut installation = None;
+    let mut needs_archive = None;
+    // An exact retained repeat has no new catalog trial. On a new attempt,
+    // collect source, archive, key and availability findings before choosing.
+    // No phase can authorize I/O merely by reporting missing bytes.
+    let availability = |state: &State| {
+        access::evaluate_keyed(
+            state,
+            &access::PublicationView::new(state, c),
+            request,
+            c,
+            false,
+            key.as_deref(),
+        )
+    };
+    let mut install_availability = None;
+    if op == c.qualified("install.v1") {
+        use explain::Rejection;
+        let available = availability(&t.state)?;
+        let mut candidates = Vec::new();
+        if let Some(reason) = available.reason {
+            candidates.push(Rejection::new(reason, available.rules[0]));
+        }
+        install_availability = Some(available);
+        if invalid_fetch {
+            candidates.push(Rejection::new("invalid", "PKG-023"));
+        }
+        if let Some(rule) = repeat_conflict {
+            candidates.push(Rejection::new("conflict", rule));
+        }
+        let mut trial_decisions = Vec::new();
+        let mut selected = Ok(None);
+        if previous.is_none() || changed_key || redispatch {
+            let mut evidence = archive;
+            if let source::Exchange::Reviewed(preview) = exchange {
+                if !source::installed(&t.state, &route["arguments"]) {
+                    evidence = preview.evidence(&t.state, request, key.as_deref(), &route, c)?;
+                }
+            } else if !matches!(exchange, source::Exchange::Resume(..))
+                && !source::installed(&t.state, &route["arguments"])
+            {
+                // A reply never selects a new route. Supplied evidence needs
+                // a direct source. Otherwise defer claim errors until fetch.
+                selected = source::select(&t.state, &route["arguments"], &route["caller"], c);
+                match &selected {
+                    Ok(None) => {
+                        candidates.push(Rejection::new("invalid", "PKG-023"));
+                        evidence = None;
+                    }
+                    Ok(Some(source::Route::Provider { .. })) if evidence.is_some() => {
+                        return Err(
+                            "A claimed scheme requires attributed provider evidence (PRV-017)."
+                                .into(),
+                        );
+                    }
+                    Err(error) if evidence.is_some() => return Err(error.clone()),
+                    _ => {}
+                }
+            }
+            let (trial, rejection) = install_trial(&t.state, &route["arguments"], evidence, c)?;
+            if let Some(r) = rejection {
+                trial_decisions = trial.decisions;
+                candidates.push(r);
+            } else {
+                installation = Some(trial);
+            }
+        }
+        if let Some(r) = source::choose(candidates) {
+            match r.rule.as_str() {
+                // Use the ordinary repeat and availability paths below.
+                // They also handle invocation links and restriction details.
+                "OPS-010" | "OPS-032" | "OPS-034" => {}
+                "PKG-024" => needs_archive = Some((trial_decisions, selected)),
+                "PKG-023" => return reject_preflight(t, a, c, &route, r),
+                _ if r.reason == "unavailable" => {}
+                _ => {
+                    t.decisions.extend(trial_decisions);
+                    return reject_preflight(t, a, c, &route, r);
+                }
+            }
+        }
+    }
+    if let Some(old) = &previous {
+        let id = &old["id"];
+        if !changed_key {
+            link_access(t, id, None);
+        }
+        if let Some(rule) = repeat_conflict {
             if rule == "OPS-032" && old.get("guard_wait").is_some() {
                 return reject_diagnostics(
                     t,
@@ -2136,21 +2322,6 @@ fn invoke_inner(
                 if rule == "OPS-010" { None } else { Some(id) },
                 None,
             );
-        }
-        let filtered = route["filters"].as_array().is_some_and(|f| !f.is_empty());
-        let readonly = read_only(&contract["spec"]);
-        redispatch = old["state"] == "failed"
-            || old["state"] == "unknown"
-                && assignment.is_none()
-                && old["plain"] != true
-                && contract["spec"]["deduplicates"] == true
-            || old["state"] == "succeeded" && filtered && readonly;
-        if old["state"] == "succeeded"
-            && !redispatch
-            && old["needs_result"] == true
-            && (filtered || old.get("retained").is_none())
-        {
-            return reject(t, a, c, &route, "conflict", "OPS-034", Some(id), None);
         }
     }
     if (previous.is_none() || redispatch)
@@ -2228,14 +2399,10 @@ fn invoke_inner(
         Ok(read) => read,
         Err(rejection) => return reject_preflight(t, a, c, &route, rejection),
     };
-    let available = access::evaluate_keyed(
-        &t.state,
-        &access::PublicationView::new(&t.state, c),
-        request,
-        c,
-        false,
-        key.as_deref(),
-    )?;
+    let available = match install_availability {
+        Some(available) => available,
+        None => availability(&t.state)?,
+    };
     if let Some(reason) = available.reason {
         return reject(
             t,
@@ -2280,99 +2447,7 @@ fn invoke_inner(
     {
         return reject(t, a, c, &route, reason, rule, None, None);
     }
-    // Validate installation evidence before asking for a signature. The
-    // trial is private until the same transition spends the approval.
-    let installation = if op == c.qualified("install.v1") {
-        let args = &route["arguments"];
-        let fetch = args["fetch"].as_str().and_then(|s| url::Url::parse(s).ok());
-        let installed = packages::catalog_entries(&t.state, t.state.preinstalled_snapshots.clone())
-            .iter()
-            .any(|p| {
-                p.address == args["address"]
-                    && packages::version_equal(&p.version, args["version"].as_str().unwrap_or(""))
-            });
-        if args.get("fetch").is_some()
-            && fetch
-                .as_ref()
-                .is_none_or(|u| !u.username().is_empty() || u.password().is_some())
-            || !installed
-                && fetch
-                    .as_ref()
-                    .is_none_or(|u| u.scheme() != "file" || u.to_file_path().is_err())
-        {
-            reject(t, a, c, &route, "invalid", "PKG-023", None, None)?;
-            return Ok(());
-        }
-        let input = archive.unwrap_or(crate::archives::ArchiveInput {
-            name: args["fetch"].as_str().unwrap_or("install.v1").into(),
-            address: args["address"].as_str().unwrap().into(),
-            version: args["version"].as_str().unwrap().into(),
-            digest: args["digest"].as_str().unwrap().into(),
-            directory: None,
-            completion: crate::archives::FetchCompletion::Unavailable,
-        });
-        if input.address != args["address"]
-            || input.version != args["version"]
-            || input.digest != args["digest"]
-        {
-            return Err("installation evidence does not match the request".into());
-        }
-        // DL6: borrow the installed archives during validation. The trial owns
-        // only a newly admitted package, so no existing file contents are copied.
-        let mut trial = Transition {
-            state: State {
-                objects: t.state.objects.clone(),
-                ..State::default()
-            },
-            decisions: t.decisions.clone(),
-            records: vec![],
-            external_intents: vec![],
-            reply: Value::Null,
-            request_replies: vec![],
-            input_required: vec![],
-            feed: Default::default(),
-            validated_reason: None,
-        };
-        let rejection = crate::archives::install(
-            &mut trial,
-            input,
-            crate::archives::InstallSource::Trial {
-                state: &t.state,
-                confirmed: args["confirmClientIds"]
-                    .as_array()
-                    .map_or(&[], Vec::as_slice),
-            },
-            c.builtin.clone().ok_or("missing built-in project")?,
-            c,
-        )?;
-        if let Some(rejection) = rejection {
-            t.decisions
-                .extend(trial.decisions.into_iter().skip(t.decisions.len()));
-            // These generic archive reasons must name the invoking tool. Specific
-            // archive and loader faults retain their original diagnostics.
-            let diagnostics =
-                if matches!(rejection.rule.as_str(), "PKG-024" | "PKG-025" | "PKG-029") {
-                    None
-                } else {
-                    Some(trial.reply["diagnostics"].clone())
-                };
-            reject_diagnostics(
-                t,
-                a,
-                c,
-                &route,
-                rejection.reason,
-                &rejection.rule,
-                None,
-                None,
-                diagnostics,
-            )?;
-            return Ok(());
-        }
-        Some(trial)
-    } else {
-        None
-    };
+    // Bind the signature and the reply to the same unpublished, digest-checked trial.
     let destructive = if let Some(trial) = &installation {
         let args = &route["arguments"];
         let package = trial
@@ -2398,7 +2473,10 @@ fn invoke_inner(
     // A retained completion consumes nothing. Every new dispatch, including
     // an onward call or retry, uses the current installed contract here.
     let mut approved_part = None;
-    let signed = if matches!(t.state.trust, crate::authority::Trust::Active(_))
+    let signed = if needs_archive.is_some() {
+        // No installation dispatch yet. Resume with verified bytes before review.
+        None
+    } else if matches!(t.state.trust, crate::authority::Trust::Active(_))
         && (op == c.qualified("admit-client.v1") || op == c.qualified("remove-client.v1"))
     {
         return reject(t, a, c, &route, "refused", "CNF-001", None, None);
@@ -2468,6 +2546,16 @@ fn invoke_inner(
         );
     }
 
+    if let Some((decisions, selected)) = needs_archive {
+        if let Some(selected) = selected?
+            && let source::Exchange::Decide(plan) = exchange
+        {
+            *plan = Some(source::begin(t, a, c, request, key, selected)?);
+            return Ok(());
+        }
+        t.decisions.extend(decisions);
+        return reject(t, a, c, &route, "unavailable", "PKG-024", None, None);
+    }
     let id = match &previous {
         Some(p) => p["id"].clone(),
         None => json!(a.next(&mut t.state)?),
@@ -2514,6 +2602,13 @@ fn invoke_inner(
     } else if let Some(setup) = approved_part {
         invocation["approvalId"] = setup["approvalId"].clone();
         invocation["approvalRecord"] = setup["approvalRecord"].clone();
+    }
+    if installation.is_some() {
+        // The keyed digest binds the entire input. No replay needs the source URL.
+        invocation["arguments"]
+            .as_object_mut()
+            .unwrap()
+            .remove("fetch");
     }
     if let Some(client) = route.get("client").filter(|client| !client.is_null()) {
         invocation["client"] = client.clone();
@@ -2772,10 +2867,37 @@ fn invoke_inner(
         t.state
             .installed_packages
             .extend(trial.state.installed_packages);
-        let installed = json!({
+        let args = &route["arguments"];
+        let package = t
+            .state
+            .installed_packages
+            .iter()
+            .map(|p| &p.package)
+            .chain(&t.state.preinstalled_snapshots)
+            .find(|p| {
+                p.address == args["address"]
+                    && packages::version_equal(&p.version, args["version"].as_str().unwrap_or(""))
+                    && p.digest == args["digest"]
+            })
+            .ok_or("Installed package missing at the requested version and digest (CTR-002)")?;
+        let mut installed = json!({
             "diagnostics":trial.reply["diagnostics"],
             "destructiveOperations": destructive
         });
+        let logins: Vec<_> = package
+            .project
+            .documents
+            .iter()
+            .filter(|doc| doc["kind"] == "Type")
+            .filter_map(|doc| {
+                let name = doc["metadata"]["name"].as_str()?;
+                let logins = doc["spec"]["signIn"].get("logins")?;
+                Some(json!({"type":format!("{}#{name}",package.address),"logins":logins}))
+            })
+            .collect();
+        if !logins.is_empty() {
+            installed["logins"] = Value::Array(logins);
+        }
         t.decisions.extend(trial.decisions);
         if trial.reply["changed"] != false {
             record(
@@ -4411,6 +4533,7 @@ pub(crate) fn recover(t: &mut Transition, evidence: &Evidence, c: &Context) -> R
         evidence,
         cursor: 0,
     };
+    source::recover(t, &mut a, c)?;
     // The serving role has no surviving transport on restart. Recover from
     // the last durable boundary for each request without repeating a fetch.
     let mut pending = std::collections::BTreeMap::new();

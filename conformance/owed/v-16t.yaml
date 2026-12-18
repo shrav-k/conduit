@@ -69,11 +69,6 @@
       "id": "OPS-018",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: requests-aware-headers-no-repair, requests-effectful-plain-headers, requests-unknown-write, requests-unsafe-write-headers. V-16t tests LIF-035 and OPS-012 on a retired login Resource on another Machine. Lose the reply after provider erasure, restart both sides and send an authorized matching repeat. Check the same invocation, Resource ID and revision, one erasure, retained tombstone and record, no automatic retry or namesake effect. Include a changed request and preserve the earlier general repeat coverage for V-39."
-    },
-    {
-      "id": "REC-004",
-      "kind": "ahead-of-build",
-      "reason": "Its cases were retired by V-03a: e4-tombstone-purge, records-input-reference, records-purge, records-purge-nonroot, records-purge-succeeded. The schema case separates forms. Check signed record cutoff boundaries, the tombstone and permanent purge records, retained repeat and reconciliation state, pending actions and provenance. V-16t verifies Resource erasure preserves records."
     }
   ]
 }

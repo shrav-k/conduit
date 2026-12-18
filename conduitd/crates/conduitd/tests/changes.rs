@@ -806,30 +806,48 @@ fn t5_public_install_is_live_and_existing_objects_keep_versions() {
         conflict["_meta"][format!("{}reason", shell.context.meta_prefix)],
         "conflict"
     );
-    for (version, fetch, reason) in [
-        ("0.3.0", "file:///no-such-conduit-package", "unavailable"),
-        ("0.3.0", "https://example.invalid/package.tar.gz", "invalid"),
-        ("0.3.0", "relative.tar.gz", "invalid"),
+    // PRV-017: unclaimed file and HTTPS sources get one direct attempt.
+    // Loopback port zero keeps the unavailable archive independent of DNS.
+    for (fetch, reason, rule, attempts) in [
+        (
+            "file:///no-such-conduit-package",
+            "unavailable",
+            "PKG-024",
+            1,
+        ),
+        (
+            "https://127.0.0.1:0/package.tar.gz",
+            "unavailable",
+            "PKG-024",
+            1,
+        ),
+        ("relative.tar.gz", "invalid", "PKG-023", 0),
     ] {
         let mut input = args.clone();
-        input["version"] = json!(version);
+        input["version"] = json!("0.3.0");
         input["fetch"] = json!(fetch);
         let before = shell.state().unwrap().invocations.len();
+        let reads = shell.direct_archive_reads();
         let reply = invoke(&shell, &observer, "management.install.v1", input);
         assert_eq!(
             reply["_meta"][format!("{}reason", shell.context.meta_prefix)],
             reason,
             "{reply}"
         );
-        assert_eq!(shell.state().unwrap().invocations.len(), before);
-        if fetch.starts_with("https:") {
+        let diagnostic = &reply["structuredContent"]["diagnostics"][0];
+        assert_eq!(diagnostic["ruleId"], rule);
+        if rule == "PKG-024" {
             assert!(
-                reply["structuredContent"]["diagnostics"][0]["message"]["text"]
+                diagnostic["message"]["text"]
                     .as_str()
                     .unwrap()
-                    .contains("unfinished")
+                    .contains("archive")
             );
         }
+        assert_eq!(shell.direct_archive_reads(), reads + attempts);
+        let state = shell.state().unwrap();
+        assert_eq!(state.invocations.len(), before);
+        assert_eq!(state.installed_packages.len(), count);
     }
     // The compressed archive has the right digest but declares another version.
     let mut mismatch = args.clone();

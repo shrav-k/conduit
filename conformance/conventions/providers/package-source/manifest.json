@@ -1,0 +1,9 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "packages": {
+    "example.org/vectors/source": {
+      "version": "0.1.0",
+      "digest": "sha256:5983b35a38da44d84bb9081eec61d947bf1844314dad47e5ae3d73fb27c44e9c"
+    }
+  }
+}

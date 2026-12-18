@@ -557,12 +557,34 @@ fn a_failed_keep_leaves_the_store_as_it_was() {
         let temp = temporary();
         let shell = start(temp.path());
         let input = public_input(&shell, &temp.path().join("source"), &bytes);
-        if broken {
+        let reply = if broken {
             fs::write(temp.path().join("packages"), b"blocked").unwrap();
+            shell.submit(input, &MissingExecutor).unwrap()
         } else {
+            // Fail the publication write after the same durable access decision.
+            let mut decision = Exchange::Decide(None);
+            shell
+                .commit_source(input.clone(), true, &mut decision)
+                .unwrap();
+            let Exchange::Decide(Some(plan)) = decision else {
+                panic!("no source decision")
+            };
             *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(WriteFault::Write);
-        }
-        let reply = shell.submit(input, &MissingExecutor).unwrap();
+            shell
+                .commit_source(
+                    input,
+                    true,
+                    &mut Exchange::Resume(
+                        plan,
+                        SourceDelivery::Bytes(bytes.clone()),
+                        Some("file:///archive/package/".into()),
+                    ),
+                )
+                .unwrap()
+                .ticket
+                .wait()
+                .unwrap()
+        };
         let state = shell.state().unwrap();
         assert!(state.installed_packages.is_empty());
         let mut surface =
@@ -590,4 +612,647 @@ fn a_failed_keep_leaves_the_store_as_it_was() {
     let shell = open(temp.path());
     assert_eq!(shell.state().unwrap().installed_packages.len(), 1);
     same_disk(&shell);
+}
+
+#[test]
+fn package_source_trace_excludes_retained_content() {
+    let temp = temporary();
+    let shell = start(temp.path());
+    // Seed a retained provider call in the test store. The next transition
+    // must preserve its records in storage but omit their content in a trace.
+    let retained = json!({"type":"provider-call","data":{"sourceRequest":"request",
+        "inputs":{"fetch":"lab+pkg:retained"},"outputs":{"archive":"cmV0YWluZWQ="}}});
+    {
+        let writer = shell.writer.lock().unwrap();
+        let mut memory = writer.store.take().unwrap();
+        Arc::make_mut(&mut memory.state)
+            .records
+            .push(retained.clone());
+        writer.store.remember(memory);
+    }
+    let transitions = shell.trace_all();
+    shell
+        .submit(
+            install_input(&shell, &pack("1.0.0"), "1.0.0"),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert!(shell.state().unwrap().records.contains(&retained));
+    same_disk(&shell);
+    let trace = transitions.lock().unwrap();
+    let records = &trace.last().unwrap().state.records;
+    let record = records
+        .iter()
+        .find(|r| r["type"] == "provider-call")
+        .unwrap();
+    assert_eq!(record["data"]["sourceRequest"], "request");
+    assert!(record["data"].get("inputs").is_none());
+    assert!(record["data"].get("outputs").is_none());
+    drop(trace);
+
+    // Export copies the stored evidence into the reply. Only the observer's
+    // copy should omit the source content.
+    let actual = shell
+        .submit(json!({"kind":"export-records"}), &MissingExecutor)
+        .unwrap();
+    let records = actual["records"].as_array().unwrap();
+    let index = records.iter().position(|r| r == &retained).unwrap();
+    assert!(shell.state().unwrap().records.contains(&retained));
+    same_disk(&shell);
+    let export = || {
+        let reply = shell
+            .submit(json!({"kind":"export-records"}), &MissingExecutor)
+            .unwrap();
+        assert_eq!(reply["records"][index], retained);
+    };
+    let (guard, pointer) = shell.trace_last(
+        move |t| {
+            let pointers = json!({"record":format!("/reply/records/{index}")});
+            (
+                http::guard_reply(t),
+                capture_values(t, pointers.as_object().unwrap()),
+            )
+        },
+        export,
+    );
+    let trace = transitions.lock().unwrap();
+    for exported in [
+        &trace.last().unwrap().reply["records"][index],
+        &guard["records"][index],
+        pointer[0].1.as_ref().unwrap(),
+    ] {
+        assert_eq!(exported["data"]["sourceRequest"], "request");
+        assert!(exported["data"].get("inputs").is_none());
+        assert!(exported["data"].get("outputs").is_none());
+    }
+}
+
+#[test]
+fn package_source_trace_redacts_retained_inspection() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+    struct Source(Vec<u8>);
+    impl Executor for Source {
+        fn builtin_runner(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
+            let inputs = &intent["inputs"];
+            Ok(Execution::SetupReport(
+                json!({"kind":"start-instance","outcome":"succeeded",
+                "machine":inputs["machine"],"object":inputs["object"],"instance":inputs["instance"]}),
+            ))
+        }
+        fn fetch_package(&self, _: &Plan) -> SourceDelivery {
+            SourceDelivery::provider(json!({"archive":STANDARD.encode(&self.0)}))
+        }
+    }
+
+    let temp = temporary();
+    let shell = start(temp.path());
+    let root = json!(actor(&shell, "root"));
+    claim_file(&shell, &root);
+    // Opt the fixture's held source Type into recording both halves of the fetch.
+    {
+        let writer = shell.writer.lock().unwrap();
+        let mut memory = writer.store.take().unwrap();
+        let provider = Arc::make_mut(&mut memory.state)
+            .objects
+            .iter_mut()
+            .find(|o| o["name"] == "source")
+            .unwrap();
+        let ty = provider["held"]["environment"]["scopes"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+            .find_map(|scope| scope.get_mut("contracts")?.get_mut("source.v1"))
+            .unwrap();
+        ty["spec"]["records"] = json!({"inputs":true,"outputs":true});
+        writer.store.remember(memory);
+    }
+    let source = Source(pack("1.0.0"));
+    let invoke = |tool: &str, arguments: &Value| {
+        let reply = shell
+            .submit(
+                json!({"kind":"invoke","request":{
+            "identity":{"kind":"object","id":root},"tool":tool,"arguments":arguments}}),
+                &source,
+            )
+            .unwrap();
+        assert_eq!(
+            reply["isError"], false,
+            "{tool} {}",
+            reply["structuredContent"]["diagnostics"]
+        );
+        reply
+    };
+    let object = json!({"object":{"kind":"Resource","name":"source"}});
+    invoke("core.set-up.v1", &object);
+    let args = json!({"address":ADDRESS,"version":"1.0.0","digest":bytes_digest(&source.0),
+        "fetch":"lab+pkg:retained"});
+    invoke("management.install.v1", &args);
+    let reply = invoke("core.inspect.v1", &object);
+    let records = &reply["structuredContent"]["records"];
+    let index = shell
+        .state()
+        .unwrap()
+        .invocations
+        .iter()
+        .position(|v| v["retained"]["outputs"]["records"] == *records)
+        .unwrap();
+    let mut expected = records.clone();
+    let mut calls = expected
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .filter(|r| r["type"] == "provider-call" && r["data"]["sourceRequest"].is_string());
+    let start = calls.next().unwrap()["data"].as_object_mut().unwrap();
+    let end = calls.next().unwrap()["data"].as_object_mut().unwrap();
+    assert_eq!(start["sourceRequest"], end["sourceRequest"]);
+    assert_eq!(start.remove("inputs"), Some(args));
+    assert_eq!(
+        end.remove("outputs"),
+        Some(json!({"archive":STANDARD.encode(&source.0)}))
+    );
+
+    // Observe later commits independently, after inspect has left the reply.
+    let export = || {
+        shell
+            .submit(json!({"kind":"export-records"}), &MissingExecutor)
+            .unwrap();
+    };
+    let transitions = shell.trace_all();
+    export();
+    let path = format!("/state/invocations/{index}/retained/outputs/records");
+    let captured = shell.trace_last(
+        move |t| {
+            let pointers = json!({"records":path});
+            capture_values(t, pointers.as_object().unwrap())
+        },
+        export,
+    );
+    let trace = transitions.lock().unwrap();
+    let kept = &trace.last().unwrap().state.invocations[index]["retained"]["outputs"]["records"];
+    assert_eq!(
+        shell.state().unwrap().invocations[index]["retained"]["outputs"]["records"],
+        *records
+    );
+    same_disk(&shell);
+    assert_eq!(
+        (kept == &expected, captured[0].1.as_ref() == Some(&expected)),
+        (true, true),
+        "retained inspect records must omit fetch content in (trace, pointer)"
+    );
+}
+
+#[test]
+fn package_source_requires_durable_permission_and_never_replays() {
+    let bytes = pack("1.0.0");
+    for fault in [WriteFault::Write, WriteFault::DirectorySync] {
+        let temp = temporary();
+        let shell = start(temp.path());
+        let input = public_input(&shell, &temp.path().join("source"), &bytes);
+        *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(fault);
+        let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+        assert_eq!(
+            reply["structuredContent"]["diagnostics"][0]["ruleId"], "REC-007",
+            "{reply}"
+        );
+        assert_eq!(shell.direct_archive_reads(), 0);
+        assert!(shell.state().unwrap().installed_packages.is_empty());
+        same_disk(&shell);
+        let mut decision = Exchange::Decide(None);
+        shell
+            .commit_source(input.clone(), true, &mut decision)
+            .unwrap();
+        assert!(matches!(decision, Exchange::Decide(Some(_))));
+        drop(shell);
+        let shell = open(temp.path());
+        assert!(shell.state().unwrap().installed_packages.is_empty());
+        assert_eq!(shell.direct_archive_reads(), 0);
+        let reply = shell.submit(input, &MissingExecutor).unwrap();
+        assert_eq!(reply["isError"], false, "{reply}");
+        assert_eq!(shell.direct_archive_reads(), 1);
+        same_disk(&shell);
+    }
+}
+
+#[test]
+fn package_source_checks_the_uri_then_the_exact_archive() {
+    let temp = temporary();
+    let mut shell = start(temp.path());
+    shell.config.call_timeout = Duration::from_secs(1);
+    let file = temp.path().join("source");
+    let mut input = public_input(&shell, &file, b"not gzip");
+    let args = &mut input["request"]["arguments"];
+    let fetch = args.as_object_mut().unwrap().remove("fetch").unwrap();
+    for uri in [
+        None,
+        Some("ssh://127.0.0.1:0/release"),
+        Some("https:/127.0.0.1:0/path"),
+        Some("file:relative"),
+        Some("file://@localhost/a"),
+        Some("https://@127.0.0.1:0/a"),
+        Some("https://example.test/a%ZZ"),
+    ] {
+        if let Some(uri) = uri {
+            input["request"]["arguments"]["fetch"] = json!(uri);
+        }
+        let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+        assert_eq!(
+            reply["structuredContent"]["diagnostics"][0]["ruleId"], "PKG-023",
+            "{reply}"
+        );
+    }
+    assert_eq!(shell.direct_archive_reads(), 0);
+    input["request"]["arguments"]["fetch"] = fetch;
+    let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+    assert_eq!(
+        reply["structuredContent"]["diagnostics"][0]["ruleId"], "PKG-022",
+        "{reply}"
+    );
+    fs::remove_file(&file).unwrap();
+    let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+    assert_eq!(
+        reply["structuredContent"]["diagnostics"][0]["ruleId"], "PKG-024",
+        "{reply}"
+    );
+    // A pipe with no writer would return zero bytes from a nonblocking read.
+    // Only regular files are sources, so it must fail before digest comparison.
+    let name = std::ffi::CString::new(file.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: name is a live NUL-terminated path inside the disposable directory.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let reply = shell.submit(input, &MissingExecutor).unwrap();
+    assert_eq!(
+        reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "PKG-024"
+    );
+    assert_eq!(shell.direct_archive_reads(), 3);
+    assert!(shell.state().unwrap().installed_packages.is_empty());
+    same_disk(&shell);
+}
+
+#[test]
+fn package_source_https_requires_trust_and_a_complete_success() {
+    use rustls::{ServerConfig, ServerConnection, StreamOwned, pki_types::PrivatePkcs8KeyDer};
+    use std::io::{Read, Write};
+    let temp = temporary();
+    let shell = start(temp.path());
+    let bytes = pack("1.0.0");
+    let mut input = public_input(&shell, &temp.path().join("source"), &bytes);
+    let peer = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    let tls = Arc::new(
+        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![peer.cert.der().clone()],
+                PrivatePkcs8KeyDer::from(peer.signing_key.serialize_der()).into(),
+            )
+            .unwrap(),
+    );
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(peer.cert.der().clone()).unwrap();
+    for status in ["untrusted", "302 Found", "206 Partial Content", "200 OK"] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        input["request"]["arguments"]["fetch"] =
+            json!(format!("https://{address}/archive?q=1#fragment"));
+        if status != "untrusted" {
+            *shell.installs.roots.lock().unwrap() = Some(roots.clone());
+        }
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                let (tcp,_)=listener.accept().unwrap();
+                tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+                let mut stream=StreamOwned::new(ServerConnection::new(tls.clone()).unwrap(),tcp);
+                let mut data=Vec::new();
+                let mut buf=[0;1024];
+                if status=="untrusted" {
+                    assert!(stream.read(&mut buf).is_err());
+                    return;
+                }
+                while !data.ends_with(b"\r\n\r\n") {
+                    let n=stream.read(&mut buf).unwrap();
+                    assert_ne!(n,0);
+                    data.extend_from_slice(&buf[..n]);
+                }
+                assert_eq!(String::from_utf8(data).unwrap().to_ascii_lowercase(),format!("get /archive?q=1 http/1.1\r\nhost: {address}\r\n\r\n"));
+                let mut response=format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Encoding: gzip\r\nLocation: /other\r\nConnection: close\r\n\r\n",bytes.len()).into_bytes();
+                response.extend(&bytes);
+                stream.write_all(&response).unwrap();
+                stream.flush().unwrap();
+            });
+            let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+            if status == "200 OK" {
+                assert_eq!(reply["isError"], false, "{reply}");
+                assert_eq!(
+                    fs::read(copy(&temp.path().join("packages"), &bytes)).unwrap(),
+                    bytes
+                );
+            } else {
+                assert_eq!(
+                    reply["structuredContent"]["diagnostics"][0]["ruleId"], "PKG-024",
+                    "{reply}"
+                );
+                assert!(shell.state().unwrap().installed_packages.is_empty());
+            }
+        });
+    }
+    assert_eq!(shell.direct_archive_reads(), 4);
+}
+
+// OPS-023, read top to bottom. Exercise each cause alone, then each
+// compatible pair on the same install boundary, including the record write.
+// Within a class the table pins which first diagnostic this path supplies.
+#[test]
+fn matrix_refusal_pairs() {
+    refusal_pairs(1, false);
+}
+
+#[test]
+fn matrix_refusal_pairs_other_direct_grants() {
+    for grants in [0, 2, 3] {
+        refusal_pairs(grants, false);
+    }
+}
+
+#[test]
+fn matrix_refusal_pairs_claimed() {
+    for grants in 0..=3 {
+        refusal_pairs(grants, true);
+    }
+}
+
+// Install and register the inert fixture without setting it up. Its file
+// claim must keep the direct reader idle even when the source cannot deliver.
+pub(crate) fn claim_file(shell: &Shell, root: &Value) {
+    let base = repository().join("conformance/conventions/providers/package-source");
+    let mut archive = boundary::value(&base.join("source.json")).unwrap();
+    archive["completion"] =
+        json!({"status":"complete","bytes":fs::read(base.join("source.tar.gz")).unwrap()});
+    let reply = shell
+        .submit(
+            json!({"kind":"install-archive","snapshots":[],"builtin":shell.context.builtin,
+        "archive":archive}),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(reply["accepted"], true, "{reply}");
+    let manifest = boundary::value(&base.join("manifest.json")).unwrap();
+    let documents: Value =
+        serde_json::from_slice(&fs::read(base.join("objects.json")).unwrap()).unwrap();
+    let state = shell.state().unwrap();
+    let path = state
+        .objects
+        .iter()
+        .find(|o| o["consumer"] == *root && o["local_name"] == "management")
+        .unwrap();
+    let reply = shell
+        .submit(
+            json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,
+        "project":{"manifest":manifest,"documents":documents,"directory":null},
+        "request":{"sender":root,"caller":root,"conduit":path["id"],"target":path["target"],
+        "operation":format!("{}#register.v1",shell.context.core_package)}}),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(reply["accepted"], true, "{reply}");
+}
+
+fn refusal_pairs(grants: usize, claimed: bool) {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Cause {
+        Unreadable,
+        Stopping,
+        Authority,
+        Recording,
+        Denied,
+        NonRoot,
+        Relative,
+        UserInfo,
+        Malformed,
+        Schema,
+        Missing,
+        Unclaimed,
+        Unused,
+        Key,
+        Held,
+        Digest,
+        Restricted,
+        Unreachable,
+    }
+    use Cause::*;
+    let order = [
+        (Unreadable, "invalid", "OPS-023"),
+        (Stopping, "unavailable", "OPS-037"),
+        (Authority, "unavailable", "ACC-037"),
+        (Recording, "unavailable", "REC-007"),
+        (Denied, "refused", "ACC-001"),
+        (NonRoot, "refused", "LGN-012"),
+        (Relative, "invalid", "PKG-023"),
+        (UserInfo, "invalid", "PKG-023"),
+        (Malformed, "invalid", "PKG-023"),
+        (Schema, "invalid", "OPS-033"),
+        (Missing, "invalid", "PKG-023"),
+        (Unclaimed, "invalid", "PKG-023"),
+        (Unused, "invalid", "LGN-012"),
+        (Key, "conflict", "OPS-010"),
+        (Held, "conflict", "PKG-029"),
+        (Digest, "conflict", "PKG-025"),
+        (Restricted, "unavailable", "ACC-014"),
+        (Unreachable, "unavailable", "PKG-024"),
+    ];
+    let temp = temporary();
+    let shell = start(temp.path());
+    let mut original = public_input(&shell, &temp.path().join("source"), &pack("1.0.0"));
+    original["key"] = json!("install");
+    let saved = shell.submit(original.clone(), &MissingExecutor).unwrap();
+    assert_eq!(saved["isError"], false);
+    if claimed {
+        claim_file(&shell, &original["request"]["identity"]["id"]);
+    }
+    let installed = shell.state().unwrap();
+    let op = format!("{}#install.v1", shell.context.core_package);
+    let reason = format!("{}reason", shell.context.meta_prefix);
+    let absent = url::Url::from_file_path(temp.path().join("absent")).unwrap();
+    let mut failures = Vec::new();
+    for (i, &(first, why, rule)) in order.iter().enumerate() {
+        for &(second, ..) in &order[i..] {
+            let causes = [first, second];
+            let has = |cause| causes.contains(&cause);
+            // One fetch field, a pin or a missing release. A changed
+            // caller cannot reuse root's key. An installed pin never reads.
+            let uri = |v| matches!(v, Relative | UserInfo | Malformed | Missing | Unclaimed);
+            let pin = has(Unused) || has(Digest);
+            if first != second
+                && (uri(first) && uri(second)
+                    || pin && (has(Missing) || has(Unclaimed) || has(Unreachable))
+                    || has(Denied) && has(Restricted)
+                    || has(NonRoot) && has(Key))
+            {
+                continue;
+            }
+            let mut input = original.clone();
+            if !has(Key) {
+                input.as_object_mut().unwrap().remove("key");
+            }
+            let request = &mut input["request"];
+            let mut state = (*installed).clone();
+            let mut path = state
+                .objects
+                .iter()
+                .find(|o| {
+                    o["local_name"] == "management" && o["consumer"] == request["identity"]["id"]
+                })
+                .unwrap()
+                .clone();
+            if has(NonRoot) {
+                let mut guest = state
+                    .objects
+                    .iter()
+                    .find(|o| o["id"] == request["identity"]["id"])
+                    .unwrap()
+                    .clone();
+                guest["id"] = json!("guest");
+                guest["name"] = json!("guest");
+                guest["first_start"] = json!(false);
+                guest["from"] = json!("guest-template");
+                request["identity"]["id"] = guest["id"].clone();
+                path["consumer"] = guest["id"].clone();
+                path["id"] = json!("guest-management");
+                state.objects.extend([guest, path.clone()]);
+            }
+            // IFC-014 makes local tool names unique. Vary the number of
+            // grants to this target, including open alternatives on both
+            // sides of the named grant. Only the requested tool can apply.
+            let missing = grants == 0 || has(Denied);
+            let (winner, why, rule) = if missing && i > 4 {
+                order[4]
+            } else {
+                (first, why, rule)
+            };
+            if missing {
+                state.objects.retain(|o| o["id"] != path["id"]);
+            } else if has(Restricted) {
+                let grant = state
+                    .objects
+                    .iter_mut()
+                    .find(|o| o["id"] == path["id"])
+                    .unwrap();
+                grant["operationLimits"][&op] = json!({"when":"true"});
+            }
+            for n in usize::from(!missing)..grants {
+                let mut other = path.clone();
+                let name = json!(format!("also-{n}"));
+                for field in ["name", "id", "local_name"] {
+                    other[field] = name.clone();
+                }
+                if !has(Restricted) {
+                    other["operationLimits"][&op] = json!({"when":"true"});
+                }
+                if n == 1 {
+                    state.objects.insert(0, other);
+                } else {
+                    state.objects.push(other);
+                }
+            }
+            if has(Stopping) {
+                state.stop = Some(conduit_controller::StopState::Stopped);
+            }
+            if has(Unreadable) {
+                request["readable"] = json!(false);
+            }
+            if has(Authority) {
+                request["authority_readable"] = json!(false);
+            }
+            let args = &mut request["arguments"];
+            if !pin {
+                args["address"] = json!("example.org/new-release");
+            }
+            if has(Held) {
+                state.objects.push(json!({
+                    "id":"project-holder","name":"project-holder","kind":"Resource","spec":{},
+                    "held":{"contexts":{"project":{"address":args["address"]}}},
+                    "packages":[{"address":args["address"]}]
+                }));
+            }
+            if has(Digest) {
+                args["digest"] = json!(bytes_digest(b"different"));
+            }
+            if has(Schema) {
+                args.as_object_mut().unwrap().remove("digest");
+            }
+            if has(NonRoot) || has(Unused) {
+                args["confirmClientIds"] = json!(["unused"]);
+            }
+            args["fetch"] = json!(absent.as_str());
+            if has(Relative) {
+                args["fetch"] = json!("relative");
+            }
+            if has(UserInfo) {
+                args["fetch"] = json!("file://@localhost/pkg");
+            }
+            if has(Malformed) {
+                args["fetch"] = json!("bad uri");
+            }
+            if has(Unclaimed) {
+                args["fetch"] = json!("unknown:pkg");
+            }
+            if has(Missing) {
+                args.as_object_mut().unwrap().remove("fetch");
+            }
+            {
+                let writer = shell.writer.lock().unwrap();
+                let mut memory = writer.store.take().unwrap();
+                memory.state = Arc::new(state);
+                writer.store.remember(memory);
+                if has(Recording) {
+                    *writer.store.fault.borrow_mut() = Some(WriteFault::Write);
+                }
+            }
+            let reads = shell.direct_archive_reads();
+            let reply = shell
+                .submit(input, &MissingExecutor)
+                .unwrap_or_else(|e| panic!("{causes:?}: {e}"));
+            let observed = if let Some(error) = reply.get("error") {
+                // A missing grant means the tool was never presented.
+                assert_eq!(error["code"], -32602);
+                (
+                    &error["data"][&reason],
+                    &error["data"]["diagnostics"][0]["ruleId"],
+                )
+            } else {
+                (
+                    &reply["_meta"][&reason],
+                    &reply["structuredContent"]["diagnostics"][0]["ruleId"],
+                )
+            };
+            if *observed.0 != why || *observed.1 != rule {
+                failures.push(format!(
+                    "grants={grants} claimed={claimed} {causes:?} expected {why} {rule}, got {observed:?}"
+                ));
+            }
+            assert_eq!(
+                shell.direct_archive_reads() - reads,
+                usize::from(winner == Unreachable && !claimed),
+                "{causes:?}"
+            );
+            let end = shell.state().unwrap();
+            assert!(end.source_requests.is_empty());
+            assert_eq!(end.installed_packages.len(), 1 + usize::from(claimed));
+            // The registered claimant was never set up. It blocks direct
+            // reads without starting a call against an absent Instance.
+            assert!(
+                end.records.iter().all(|r| r["type"] != "provider-call"),
+                "{causes:?}"
+            );
+            assert_eq!(
+                end.records.iter().skip(installed.records.len()).any(|r| {
+                    r["type"] == "request-ended" && r["data"]["sourceRequest"].is_string()
+                }),
+                winner == Unreachable,
+                "{causes:?}"
+            );
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

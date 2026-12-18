@@ -330,9 +330,12 @@ ENR-008).
 - **Installing.** A package is installed only by `install.v1`. A registration installs none
   of the packages its manifest lists, and one whose manifest lists a package that is not
   installed at that version and digest is rejected (PKG-006); so is an installation whose
-  manifest does (PKG-028). `fetch` is a URI reference with no user information (MAN-006). The
-  controller fetches `https:` and `file:` URLs itself, and a package-source provider that claims
-  another scheme fetches it with `fetch-package.v1` (NAM-012, PRV-017). A request for an address
+  manifest does (PKG-028). `fetch` is a URI reference with no user information (MAN-006). A
+  package-source provider that claims its scheme fetches the archive with `fetch-package.v1`,
+  even for `https:` and `file:`. The controller fetches those two schemes itself only when
+  unclaimed (NAM-012, PRV-017). If the claimant is unready or cannot deliver the archive, the
+  request reports unavailable (PKG-024). The controller checks the digest of the compressed
+  bytes from either source (PKG-026). A request for an address
   and version that is already installed is decided from what is installed, and fetches nothing
   (PKG-025, PKG-027); requests to install one address and version are decided one at a time,
   each from what is installed once earlier requests have ended (PKG-032).

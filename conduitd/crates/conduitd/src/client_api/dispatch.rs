@@ -5,7 +5,8 @@ use super::*;
 use conduit_controller::{
     Context, Input, Transition, access,
     confirmation::{Resolved, Review},
-    step_reviewed,
+    source::{self, Exchange, Reviewed},
+    step_reviewed_with_source,
 };
 
 const NEED: &str = "CNF-001: obtain current approval for this request";
@@ -89,64 +90,75 @@ fn input(
     })
 }
 
-/// As on the MCP path, only the controller's authorized archive-unavailable
-/// decision may request bytes. The unpublished trial never installs anything.
-fn supply_archive(
-    state: &State,
-    ctx: &Context,
-    input: &mut Input,
-    directory: &std::path::Path,
-) -> Result<Option<Vec<u8>>> {
-    use conduit_controller::archives::{ArchiveInput, FetchCompletion};
-    let Input::Invoke { request, .. } = input else {
-        return Ok(None);
-    };
-    if !request.tool.ends_with(".install.v1") || request.arguments.get("fetch").is_none() {
-        return Ok(None);
+impl<'a> Writer<'a> {
+    pub(super) fn install_turn(
+        &mut self,
+        operation: &Operation,
+        now: &mut Time,
+    ) -> Result<Option<crate::archive_io::Turn<'a>>> {
+        let turn = match operation.operation.as_str() {
+            "install.v1" => self.outside(|shell, _| Ok(shell.installs.enter(&operation.inputs)))?,
+            "purge.v1" => {
+                self.outside(|shell, _| {
+                    shell.installs.wait_for_pending();
+                    Ok(())
+                })?;
+                None
+            }
+            _ => return Ok(None),
+        };
+        if matches!(self.locked, Lock::Serving { .. }) {
+            *now = Utc::now();
+        }
+        Ok(turn)
     }
-    let trial = conduit_controller::step_owned(state.clone(), input.clone(), ctx)?;
-    if !trial
-        .decisions
-        .iter()
-        .any(|d| d.action == "archive-unavailable")
-    {
-        return Ok(None);
+
+    /// A challenge may need the package to describe its marked operations.
+    /// Commit the access decision and provider start before dropping the lock.
+    /// Only the private pending challenge can retain the resulting evidence.
+    pub(super) fn prepare_archive(
+        &mut self,
+        request: &Confirmation<'_>,
+        now: &mut Time,
+        call: &Call,
+    ) -> Result<Option<Arc<Reviewed>>> {
+        if request.operation.operation != "install.v1"
+            || !matches!(self.locked, Lock::Serving { .. })
+        {
+            return Ok(None);
+        }
+        let ctx = request.context;
+        let state = self.store.snapshot()?;
+        let input = input(&state, request, *now, self.store.committed_bytes(), call)?;
+        let mut decision = Exchange::Decide(None);
+        let mut trial = (*state).clone();
+        self.store.observe_resource_data(&mut trial);
+        let first = conduit_controller::step_with_source(trial, input, ctx, &mut decision)?;
+        let Exchange::Decide(Some(plan)) = decision else {
+            return Ok(None);
+        };
+        drop(state);
+        self.update_with_store(None, |trial, times, _| {
+            stage(trial, times, first, *now);
+            Ok(())
+        })?;
+        let reply = self
+            .outside(|shell, executor| {
+                shell.fetch_archive(plan, &request.operation.inputs, executor)
+            })?
+            .ok_or("PRV-017: no serving executor for this source")?;
+        *now = Utc::now();
+        self.update_with_store(None, |trial, _, _| {
+            source::finish_preview(trial, &evidence(*now)?, ctx, reply)
+        })
+        .map(|archive| Some(Arc::new(archive)))
     }
-    drop(trial);
-    let Input::Invoke {
-        request, archive, ..
-    } = input
-    else {
-        return Ok(None);
-    };
-    let args = &request.arguments;
-    let invalid = "PKG-023: install needs a local archive";
-    let path = url::Url::parse(args["fetch"].as_str().ok_or(invalid)?)
-        .map_err(|_| invalid)?
-        .to_file_path()
-        .map_err(|_| invalid)?;
-    let Ok(bytes) = std::fs::read(&path) else {
-        return Ok(None);
-    };
-    let digest = args["digest"].as_str().ok_or(invalid)?;
-    let catalog = directory
-        .join("archive-catalog")
-        .join(digest.trim_start_matches("sha256:"));
-    *archive = Some(ArchiveInput {
-        name: "install.v1".into(),
-        address: args["address"].as_str().ok_or(invalid)?.into(),
-        version: args["version"].as_str().ok_or(invalid)?.into(),
-        digest: digest.into(),
-        directory: Some(
-            url::Url::from_directory_path(catalog)
-                .map_err(|_| invalid)?
-                .to_string(),
-        ),
-        completion: FetchCompletion::Complete {
-            bytes: bytes.clone(),
-        },
-    });
-    Ok(Some(bytes))
+}
+
+fn exchange(archive: &Option<Arc<Reviewed>>) -> Exchange {
+    archive
+        .clone()
+        .map_or(Exchange::Offline, Exchange::Reviewed)
 }
 
 pub(super) fn preview(
@@ -154,14 +166,14 @@ pub(super) fn preview(
     request: &Confirmation<'_>,
     now: Time,
     directory: &std::path::Path,
+    archive: &Option<Arc<Reviewed>>,
     call: &Call,
 ) -> Result<Resolved> {
     let mut resolved = None;
-    let mut input = input(state, request, now, None, call)?;
-    supply_archive(state, request.context, &mut input, directory)?;
+    let input = input(state, request, now, None, call)?;
     let mut trial = state.clone();
     Store::observe_resource_data_at(directory, &mut trial);
-    let transition = step_reviewed(
+    let transition = step_reviewed_with_source(
         trial,
         input,
         request.context,
@@ -171,6 +183,7 @@ pub(super) fn preview(
                 Ok(None)
             },
         }),
+        &mut exchange(archive),
     )?;
     resolved.ok_or_else(|| {
         let reply = &transition.reply;
@@ -247,14 +260,19 @@ impl Writer<'_> {
         now: Time,
         receiver: Option<&mut Vec<Intent>>,
     ) -> Result<Value> {
-        let bytes = self.store.committed_bytes();
+        let mut now = now;
+        let _turn = self.install_turn(request.operation, &mut now)?;
         let candidate = self.store.confirmations.proof(&request, proof.as_ref());
+        let archive = match &candidate {
+            Some(issued) => issued.archive.clone(),
+            None => self.prepare_archive(&request, &mut now, &call)?,
+        };
+        let bytes = self.store.committed_bytes();
         let ctx = request.context;
         let running = receiver.is_some();
         let (reply, spent) = self.update_with_store(receiver, |trial, times, store| {
             let state = &mut trial.state;
-            let mut input = input(state, &request, now, bytes, &call)?;
-            let archive = supply_archive(state, ctx, &mut input, &store.directory)?;
+            let input = input(state, &request, now, bytes, &call)?;
             let mut checked = false;
             let review = Review {
                 verify: &mut |s, plan| {
@@ -267,7 +285,13 @@ impl Writer<'_> {
                 },
             };
             store.observe_resource_data(state);
-            let mut t = step_reviewed(std::mem::take(state), input, ctx, Some(review))?;
+            let mut t = step_reviewed_with_source(
+                std::mem::take(state),
+                input,
+                ctx,
+                Some(review),
+                &mut exchange(&archive),
+            )?;
             if t.external_intents
                 .iter()
                 .any(|v| v.get("secretBindings").is_some())
@@ -314,7 +338,10 @@ impl Writer<'_> {
                 store.keep_archive(
                     &t.state,
                     digest,
-                    archive.as_deref().ok_or("PKG-024: missing archive")?,
+                    archive
+                        .as_deref()
+                        .and_then(Reviewed::bytes)
+                        .ok_or("PKG-024: missing archive")?,
                 )?;
             }
             stage(trial, times, t, now);

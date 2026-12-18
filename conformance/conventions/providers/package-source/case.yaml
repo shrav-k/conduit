@@ -1,0 +1,150 @@
+id: providers-package-source
+title: The claimant supplies the archive even for a file URL, and the pin decides admission
+layers: [convention]
+promises: [PRV-017, PKG-026, PKG-023]
+from: first-start
+files:
+  source: source.json
+  source-archive: source.tar.gz
+  project: project.json
+  manifest: manifest.json
+  objects: objects.json
+  release: ../../../fixtures/install-archives/filesystem-0.1.1.tar.gz
+  different: ../../../fixtures/install-archives/filesystem-0.2.1.tar.gz
+steps:
+  - input: {kind: install-archive, file: source}
+    expect:
+      reply: {accepted: true}
+      records: []
+      external_intents: []
+  - input:
+      kind: register-project
+      file: project
+      request:
+        sender: $root
+        caller: $root
+        conduit: $managementRoute
+        target: $management
+        operation: "@core#register.v1"
+    expect:
+      reply: {accepted: true, diagnostics: []}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: access-decision}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+    capture: {sourceId: /records/3/data/target}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: core.set-up.v1
+        arguments: {object: {kind: Resource, name: source}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: access-decision, data: {object: $sourceId, permitted: true}}
+        - {type: object-change, data: {action: instance-state, object: $sourceId, state: starting}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", subject: $sourceId}
+    capture:
+      setup: /reply/invocation
+      instance: /records/3/data/instance
+      machine: /records/3/data/machine
+  - input:
+      kind: setup-report
+      invocation: $setup
+      report: {kind: start-instance, instance: $instance, object: $sourceId, machine: $machine, outcome: succeeded}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $instance, object: $sourceId, machine: $machine, state: running}}
+        - {type: object-change, data: {action: setup-part-reported, partOperation: "@core#start-instance.v1"}}
+        - {type: object-change, data: {action: setup-ended, outcome: succeeded}}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.install.v1
+        arguments:
+          address: example.org/s1/filesystem
+          version: 0.1.1
+          digest: sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672
+          fetch: file:///packages/release.tar.gz
+      packageSource: {provider: $sourceId, outcome: failed}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: unavailable}
+        structuredContent: {diagnostics: [{ruleId: PKG-024}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - type: provider-call
+          data: {target: $sourceId, caller: $root, operation: "@core#fetch-package.v1", started: true}
+        - type: provider-call
+          data: {target: $sourceId, caller: $root, operation: "@core#fetch-package.v1", outcome: failed}
+        - {type: access-decision, data: {caller: $root}}
+        - {type: request-ended, data: {reason: unavailable, ruleId: PKG-024}}
+      external_intents: []
+      absent: [/records/1/data/invocation, /records/2/data/serving]
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.install.v1
+        arguments:
+          address: example.org/s1/filesystem
+          version: 0.1.1
+          digest: sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672
+          fetch: file:///packages/release.tar.gz
+      packageSource: {provider: $sourceId, outcome: succeeded, file: different}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: PKG-026}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - type: provider-call
+          data: {target: $sourceId, caller: $root, operation: "@core#fetch-package.v1", started: true}
+        - type: provider-call
+          data: {target: $sourceId, caller: $root, operation: "@core#fetch-package.v1", outcome: succeeded}
+        - {type: access-decision, data: {caller: $root}}
+        - {type: request-ended, data: {reason: invalid, ruleId: PKG-026}}
+      external_intents: []
+      absent: [/records/1/data/invocation, /records/2/data/serving]
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.install.v1
+        arguments:
+          address: example.org/s1/filesystem
+          version: 0.1.1
+          digest: sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672
+          fetch: file:///packages/release.tar.gz
+      packageSource: {provider: $sourceId, outcome: succeeded, file: release}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/outcome: succeeded}
+        structuredContent: {diagnostics: [], destructiveOperations: []}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - type: provider-call
+          data: {target: $sourceId, caller: $root, operation: "@core#fetch-package.v1", started: true}
+        - type: provider-call
+          data: {target: $sourceId, caller: $root, operation: "@core#fetch-package.v1", outcome: succeeded}
+        - {type: access-decision, data: {caller: $root}}
+        - {type: invocation-dispatched, data: {operation: "@core#install.v1"}}
+        - {type: object-change, data: {action: package-installed}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+      absent: [/records/1/data/invocation, /records/2/data/serving]

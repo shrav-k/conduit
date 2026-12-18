@@ -9,6 +9,7 @@ pub struct RecordFault {
     evidence: Evidence,
     action: Action,
     pending: Option<crate::guard::Pending>,
+    source_end: Option<(Value, Option<Value>)>,
 }
 
 /// A decision serialized with stop and cancellation by the machine writer.
@@ -80,6 +81,7 @@ impl RecordFault {
         Self {
             evidence,
             pending: None,
+            source_end: None,
             action: Action::Delivery {
                 invocation,
                 attempt,
@@ -111,6 +113,7 @@ impl RecordFault {
         Ok(Self {
             evidence,
             pending: None,
+            source_end: None,
             action: Action::Git {
                 decision: entry["type"] == "access-decision",
                 data: data.clone(),
@@ -163,7 +166,13 @@ impl RecordFault {
                     .records
                     .iter()
                     .find(|r| r["type"] == "access-decision");
+                // OPS-023: a stop refusal precedes even a failed record
+                // write. No access decision was taken for that request.
                 let action = if !request.readable
+                    || access.is_none()
+                        && trial.records.iter().any(|r| {
+                            r["type"] == "request-ended" && r["data"]["ruleId"] == "OPS-037"
+                        })
                     || access.is_some_and(|r| r["data"]["ruleId"] == "ACC-037")
                 {
                     Action::Preserve {
@@ -239,7 +248,48 @@ impl RecordFault {
             } => (evidence, continuation(trial, invocation, None, None)),
             _ => return Err("input has no fail-closed transition".into()),
         };
-        let action = if renamed {
+        // Even a readable start with a failed sync must never release the fetch.
+        let starting = trial.reply["fetching"] == true;
+        let source_end = if starting && renamed {
+            let id = trial
+                .records
+                .iter()
+                .find(|r| r["data"]["fetching"] == true)
+                .unwrap()["id"]
+                .clone();
+            let withheld = trial
+                .records
+                .iter()
+                .find(|r| r["type"] == "provider-call")
+                .map(|r| {
+                    let mut data = r["data"].clone();
+                    data.as_object_mut().unwrap().remove("started");
+                    data.as_object_mut().unwrap().remove("inputs");
+                    data["finished"] = json!(true);
+                    data["reason"] = json!("unavailable");
+                    data["ruleId"] = json!("REC-007");
+                    data
+                });
+            Some((id, withheld))
+        } else if !renamed {
+            trial
+                .records
+                .iter()
+                .find(|r| r["type"] == "request-ended" && r["data"]["sourceRequest"].is_string())
+                .map(|r| {
+                    (
+                        r["data"]["sourceRequest"].clone(),
+                        trial
+                            .records
+                            .iter()
+                            .find(|r| r["type"] == "provider-call" && r["data"]["finished"] == true)
+                            .map(|r| r["data"].clone()),
+                    )
+                })
+        } else {
+            None
+        };
+        let action = if renamed && !starting {
             let reason = reason.and_then(|(rule, restriction)| {
                 // A normal IFC-027 reply does not record an invocation-ended event.
                 // Its already-kept request-ended record stays as written.
@@ -275,6 +325,7 @@ impl RecordFault {
             evidence,
             action,
             pending,
+            source_end,
         })
     }
 
@@ -311,6 +362,9 @@ impl RecordFault {
             pending.apply(&mut t.state, &self.evidence.time);
         }
         let mut propagate_cause = false;
+        if let Some((_, Some(data))) = &self.source_end {
+            requests::record(&mut t, &mut a, c, "provider-call", data.clone())?;
+        }
         match &self.action {
             Action::Delivery {
                 invocation,
@@ -464,6 +518,9 @@ impl RecordFault {
                 t.reply = root_reply;
             }
         }
+        if let Some((id, _)) = &self.source_end {
+            crate::source::link(&mut t, id);
+        }
         // Child endings can advance a parent; refuse any work the new step proposes.
         let primary = t.reply.clone();
         drain_proposed_dispatches(&mut t, &mut a, c)?;
@@ -598,6 +655,7 @@ fn reject(
         "ruleId",
         "permitted",
         "dispatched",
+        "fetching",
         "refusalTier",
         "restriction",
     ] {

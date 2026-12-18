@@ -3806,14 +3806,108 @@ struct GuardEvent {
 
 impl GuardEvent {
     fn capture(t: &Transition) -> Self {
-        Self {
+        let mut event = Self {
             reply: t.reply.clone(),
             records: t.records.clone(),
             external_intents: t.external_intents.clone(),
             request_replies: t.request_replies.clone(),
             no_guard_asks: t.state.guard_asks.is_empty(),
-        }
+        };
+        redact_observer_outputs(
+            &mut event.records,
+            &mut event.reply,
+            &mut event.request_replies,
+        );
+        event
     }
+}
+
+pub(super) fn guard_reply(t: &Transition) -> Value {
+    GuardEvent::capture(t).reply
+}
+
+#[test]
+fn package_source_trace_redacts_only_source_calls() {
+    let temp = temporary();
+    let shell = open(temp.path());
+    let source = json!({"type":"provider-call","data":{"sourceRequest":"request",
+        "inputs":{"fetch":"lab+pkg:fixture"},"outputs":{"archive":"YQ=="}}});
+    let other = json!({"type":"provider-call","data":{"inputs":{},"outputs":{}}});
+    let non_call = json!({"type":"object-change","data":source["data"]});
+    let expected = vec![
+        json!({"type":"provider-call","data":{"sourceRequest":"request"}}),
+        other.clone(),
+        non_call.clone(),
+    ];
+    let mut t = Transition::empty(State::default());
+    t.records = vec![source.clone(), other, non_call];
+    t.state.records = t.records.clone();
+    t.state
+        .invocations
+        .push(json!({"previous":{"retained":{"outputs":{"records":t.records}}}}));
+    t.reply = json!({"records":t.records});
+    t.request_replies.push(conduit_controller::RequestReply {
+        invocation: "inspect".into(),
+        attempt: 1,
+        reply: json!({"structuredContent":{"records":t.records}}),
+    });
+
+    let transitions = shell.trace_all();
+    shell.trace.lock().unwrap().as_mut().unwrap()(&t);
+    let trace = transitions.lock().unwrap();
+    assert_eq!(trace[0].records, expected);
+    assert_eq!(trace[0].state.records, expected);
+    let guard = GuardEvent::capture(&t);
+    assert_eq!(guard.records, expected);
+    let capture = capture_value(&t);
+    assert_eq!(capture["records"], json!(expected));
+    assert_eq!(capture["state"]["records"], json!(expected));
+    for previous in [
+        &trace[0].state.invocations[0]["previous"],
+        &capture["state"]["invocations"][0]["previous"],
+    ] {
+        assert_eq!(previous["retained"]["outputs"]["records"], json!(expected));
+    }
+    // Exercise each projection on the original transition, independently of
+    // any redaction performed by the full trace.
+    for (path, want) in [
+        ("/reply", Some(json!({"records":expected}))),
+        ("/reply/records", Some(json!(expected))),
+        ("/reply/records/0", Some(expected[0].clone())),
+        ("/reply/records/0/data", Some(expected[0]["data"].clone())),
+        (
+            "/reply/records/0/data/sourceRequest",
+            Some(json!("request")),
+        ),
+        ("/reply/records/0/data/inputs", None),
+        ("/reply/records/0/data/outputs/archive", None),
+        ("/reply/records/1/data/inputs", Some(json!({}))),
+    ] {
+        let pointers = json!({"selected":path});
+        let selected = capture_values(&t, pointers.as_object().unwrap());
+        assert_eq!(selected[0].1, want, "{path}");
+    }
+    for reply in [&trace[0].reply, &guard.reply, &capture["reply"]] {
+        assert_eq!(reply["records"], json!(expected));
+    }
+    for reply in [
+        &trace[0].request_replies[0].reply,
+        &guard.request_replies[0].reply,
+        &capture["request_replies"][0]["reply"],
+    ] {
+        assert_eq!(reply["structuredContent"]["records"], json!(expected));
+    }
+    assert_eq!(t.records[0], source);
+    assert_eq!(t.state.records[0], source);
+    assert_eq!(
+        t.state.invocations[0]["previous"]["retained"]["outputs"]["records"][0],
+        source
+    );
+    assert_eq!(t.reply["records"][0], source);
+    assert_eq!(
+        t.request_replies[0].reply["structuredContent"]["records"][0],
+        source
+    );
 }
 
 // Commit each generated event through the selected store. The fixture owns

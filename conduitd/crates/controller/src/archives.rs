@@ -1,6 +1,7 @@
 //! Archive admission from supplied bytes only. No archive is extracted onto a filesystem.
+use crate::client_ids::{self, Install};
 use crate::registration::ReportedFault;
-use crate::{Context, Result, Transition, decision, packages::*};
+use crate::{Context, Result, Transition, decision, explain::Rejection, packages::*, source};
 use conduit_loader::{
     Document, FileRole, Names, Specification, Syntax, diagnostic_result, read_archive_files,
     read_bytes,
@@ -13,7 +14,7 @@ use std::{
     io::Read,
 };
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ArchiveInput {
     pub name: String,
@@ -24,11 +25,26 @@ pub struct ArchiveInput {
     pub directory: Option<String>,
     pub completion: FetchCompletion,
 }
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(tag = "status", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum FetchCompletion {
     Complete { bytes: Vec<u8> },
     Unavailable,
+}
+impl std::fmt::Debug for ArchiveInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ArchiveInput")
+            .field("completion", &self.completion)
+            .finish_non_exhaustive()
+    }
+}
+impl std::fmt::Debug for FetchCompletion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Complete { .. } => "Complete(withheld)",
+            Self::Unavailable => "Unavailable",
+        })
+    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
@@ -174,6 +190,37 @@ pub(crate) enum InstallSource<'a> {
     },
 }
 
+fn reject_catalog(
+    t: &mut Transition,
+    address: &str,
+    version: &str,
+    context: &Context,
+    rejection: Rejection,
+) -> Result<Option<Rejection>> {
+    if rejection.rule == "LGN-012" {
+        t.decisions.push(decision(
+            "reject-install-client-ids",
+            &["LGN-012", "OPS-023"],
+            &[],
+            json!({}),
+            vec![],
+        ));
+        t.reply =
+            json!({"accepted":false,"reason":rejection.reason,"diagnostics":rejection.diagnostics});
+    } else {
+        debug_assert_eq!(rejection.rule, "PKG-029");
+        t.decisions.push(decision(
+            "submitted-project-address-held",
+            &["PKG-029", "MAN-016"],
+            &[],
+            json!({"address":address}),
+            vec![],
+        ));
+        t.reply = json!({"accepted":false,"reason":"conflict","diagnostics":[crate::explain::diagnostic(&t.state, &json!({"operation":format!("install of {address} {version}")}), context, "conflict", "PKG-029")?]});
+    }
+    Ok(Some(rejection))
+}
+
 /// PKG-004/026 precede decompression. Publication is atomic after every loader/resolver check.
 pub(crate) fn install(
     t: &mut Transition,
@@ -210,6 +257,8 @@ pub(crate) fn install(
     }
     // MAN-013 needs the same installed archives as the snapshot list. A recorded
     // per-platform path alone cannot tell which pairs have an executable file.
+    let delivered = matches!(source, InstallSource::Trial { .. })
+        && matches!(input.completion, FetchCompletion::Complete { .. });
     let (catalog, snapshots, confirmed) = match source {
         InstallSource::Direct(snapshots) => (&t.state, snapshots, &[][..]),
         InstallSource::Trial { state, confirmed } => {
@@ -222,27 +271,38 @@ pub(crate) fn install(
     // PKG-029 reserves a submitted address only while an existing object selects
     // that project's contracts or implementations. A retained but unused context
     // alone is not a holder, and catalog package selections do not reserve it.
-    if t.state.objects.iter().any(|object| {
-        object["held"]["contexts"]["project"]["address"] == input.address
+    let mut candidates = Vec::new();
+    for object in &t.state.objects {
+        if object["held"]["contexts"]["project"]["address"] == input.address
             && object["packages"]
                 .as_array()
                 .is_some_and(|packages| packages.iter().any(|p| p["address"] == input.address))
-    }) {
-        t.decisions.push(decision(
-            "submitted-project-address-held",
-            &["PKG-029", "MAN-016"],
-            &[],
-            json!({"address":input.address}),
-            vec![],
-        ));
-        t.reply = json!({"accepted":false,"reason":"conflict","diagnostics":[crate::explain::diagnostic(&t.state, &json!({"operation":format!("install of {} {}", input.address, input.version)}), context, "conflict", "PKG-029")?]});
-        return Ok(Some(crate::explain::Rejection::new("conflict", "PKG-029")));
+        {
+            candidates.push(Rejection::new("conflict", "PKG-029"));
+        }
     }
+    // Catalog::new guarantees at most one release per SemVer precedence.
     if let Some(package) = entries
         .iter()
         .find(|s| s.address == input.address && version_equal(&s.version, &input.version))
     {
+        candidates.extend(client_ids::install_rejections(
+            &t.state,
+            package,
+            &entries,
+            confirmed,
+            Install::AlreadyInstalled,
+        ));
         let same = package.digest == input.digest;
+        if !same {
+            candidates.push(Rejection::new("conflict", "PKG-025"));
+        }
+        let winner = match source::choose(candidates) {
+            Some(r) if r.rule != "PKG-025" => {
+                return reject_catalog(t, &input.address, &input.version, context, r);
+            }
+            other => other,
+        };
         t.decisions.push(decision(
             "already-installed",
             &[if same { "PKG-027" } else { "PKG-025" }, "PKG-003"],
@@ -255,7 +315,19 @@ pub(crate) fn install(
         } else {
             json!({"accepted":false,"reason":"conflict","diagnostics":[crate::explain::diagnostic(&t.state, &json!({"operation":format!("install of {} {}", input.address, input.version)}), context, "conflict", "PKG-025")?]})
         };
-        return Ok((!same).then(|| crate::explain::Rejection::new("conflict", "PKG-025")));
+        return Ok(winner);
+    }
+    // Before a fetch the address conflict prevents I/O. If a project took
+    // the address during the fetch, validate delivered bytes first (OPS-023).
+    if !delivered {
+        if matches!(input.completion, FetchCompletion::Unavailable) {
+            candidates.push(Rejection::new("unavailable", "PKG-024"));
+        }
+        if let Some(r) = source::choose(std::mem::take(&mut candidates))
+            && r.rule != "PKG-024"
+        {
+            return reject_catalog(t, &input.address, &input.version, context, r);
+        }
     }
     let bytes = match input.completion {
         FetchCompletion::Unavailable => {
@@ -542,10 +614,15 @@ pub(crate) fn install(
     if !diagnostics.is_empty() {
         return Ok(Some(reject(t, diagnostics)));
     }
-    if let Some(rejection) =
-        crate::client_ids::install_rejection(t, &package, &entries[..entries.len() - 1], confirmed)
-    {
-        return Ok(Some(rejection));
+    candidates.extend(client_ids::install_rejections(
+        &t.state,
+        &package,
+        &entries[..entries.len() - 1],
+        confirmed,
+        Install::New,
+    ));
+    if let Some(r) = source::choose(candidates) {
+        return reject_catalog(t, &package.address, &package.version, context, r);
     }
     t.decisions.push(decision(
         "install-archive",

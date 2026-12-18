@@ -24,6 +24,7 @@ mod guard;
 mod guard_ask;
 #[cfg(test)]
 mod guard_tests;
+pub mod source;
 pub use clients::file_failed as client_file_failed;
 mod exclusion;
 #[cfg(test)]
@@ -108,7 +109,7 @@ pub struct Context {
     pub core_environment: schemas::Environment,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {
     /// LIF-035: writer observations for this transition only. Never accepted on the wire.
@@ -154,6 +155,9 @@ pub struct State {
     /// CON-041: usage by grant ID outlives closure, tombstone lift and record purge.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub assignment_usage: BTreeMap<String, assignment::Usage>,
+    /// PRV-017 / REC-004: an active install outlives its purgeable records.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub source_requests: BTreeMap<String, source::Pending>,
     /// ACC-029 / ACC-053 / ACC-055: immutable kind and owner facts for IDs named by bounds.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bound_targets: BTreeMap<String, Value>,
@@ -171,6 +175,18 @@ pub struct State {
 pub enum ResourceData {
     Retained,
     Unknown,
+}
+
+// REC-008 limits record content to authorized readers. In particular a
+// provider Type can retain a full fetch URI and the returned archive.
+impl std::fmt::Debug for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("State")
+            .field("started", &self.started)
+            .field("objects", &self.objects.len())
+            .field("records", &self.records.len())
+            .finish_non_exhaustive()
+    }
 }
 
 fn first_epoch() -> u64 {
@@ -248,6 +264,7 @@ impl State {
             guard_asks,
             guard_no_reports,
             assignment_usage,
+            source_requests,
             bound_targets,
             record_gaps,
             invocations,
@@ -290,6 +307,8 @@ impl State {
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             assignment_usage: &'a BTreeMap<String, assignment::Usage>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            source_requests: &'a BTreeMap<String, source::Pending>,
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             bound_targets: &'a BTreeMap<String, Value>,
             #[serde(skip_serializing_if = "<[Value]>::is_empty")]
             record_gaps: &'a [Value],
@@ -320,6 +339,7 @@ impl State {
             guard_asks,
             guard_no_reports,
             assignment_usage,
+            source_requests,
             bound_targets,
             record_gaps,
             invocations,
@@ -587,7 +607,7 @@ pub struct InputRequired {
     pub expires: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Transition {
     pub state: State,
     /// The writer consumes this proposal with the State it belongs to.
@@ -603,6 +623,15 @@ pub struct Transition {
     // Completion validation is also needed if the shell has to replay the end.
     #[serde(skip)]
     validated_reason: Option<(String, Value)>,
+}
+
+impl std::fmt::Debug for Transition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Transition")
+            .field("state", &self.state)
+            .field("records", &self.records.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Transition {
@@ -787,12 +816,40 @@ pub fn step_owned(state: State, input: Input, context: &Context) -> Result<Trans
 /// Same transition for both transports. Only the daemon holding the writer
 /// can supply a verifier. It is never part of serialized request inputs.
 pub fn step_reviewed(
-    mut state: State,
+    state: State,
     input: Input,
     context: &Context,
     review: Option<confirmation::Review<'_>>,
 ) -> Result<Transition> {
+    step_reviewed_with_source(
+        state,
+        input,
+        context,
+        review,
+        &mut source::Exchange::Offline,
+    )
+}
+
+/// The shell commits the decision before exposing its continuation.
+pub fn step_with_source(
+    state: State,
+    input: Input,
+    context: &Context,
+    exchange: &mut source::Exchange,
+) -> Result<Transition> {
+    step_reviewed_with_source(state, input, context, None, exchange)
+}
+
+/// Only verified archive contents can contribute terms to a signed install.
+pub fn step_reviewed_with_source(
+    mut state: State,
+    input: Input,
+    context: &Context,
+    review: Option<confirmation::Review<'_>>,
+    exchange: &mut source::Exchange,
+) -> Result<Transition> {
     instances::validate(&state)?;
+    let input = source::resume(input, exchange)?;
     let request = reply_context(&input);
     // Internal transitions also observe controller time, even without a client reply.
     let observed = match &input {
@@ -805,7 +862,7 @@ pub fn step_reviewed(
         assignment::observe(&mut state, time);
     }
     let completion = completion_caller(&state, &input);
-    let mut transition = step_body(state, input, context, review)?;
+    let mut transition = step_body(state, input, context, review, exchange)?;
     transition.state.resource_data.clear();
     // MCH-036: stamp all six Executor instructions before the Shell commits.
     // A waiting provider call already has its original epoch.
@@ -963,6 +1020,7 @@ fn step_body(
     input: Input,
     context: &Context,
     review: Option<confirmation::Review<'_>>,
+    exchange: &mut source::Exchange,
 ) -> Result<Transition> {
     let stop_evidence = state.stop.and_then(|_| stop::evidence(&input).cloned());
     // DL2: vectors and the shell execute this same transition body.
@@ -978,7 +1036,10 @@ fn step_body(
             key,
             archive,
         } => {
-            if archive.is_some() || review.is_some() {
+            if archive.is_some()
+                || review.is_some()
+                || !matches!(exchange, source::Exchange::Offline)
+            {
                 requests::invoke_archive(
                     &mut transition,
                     &evidence,
@@ -987,6 +1048,7 @@ fn step_body(
                     archive,
                     context,
                     review,
+                    exchange,
                 )?;
             } else {
                 requests::invoke(&mut transition, &evidence, &request, key, context)?;

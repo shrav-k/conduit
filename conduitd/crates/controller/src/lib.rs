@@ -19,6 +19,7 @@ mod cascade;
 mod client_ids;
 mod clients;
 pub mod confirmation;
+pub mod feed;
 pub mod grants;
 mod guard;
 mod guard_ask;
@@ -116,6 +117,14 @@ pub struct State {
     #[serde(deserialize_with = "machines::read_objects")]
     pub objects: Vec<Value>,
     pub records: Vec<Value>,
+    #[serde(default)]
+    pub journal: Vec<feed::Entry>,
+    #[serde(default)]
+    pub journals: BTreeMap<String, feed::Journal>,
+    #[serde(default)]
+    pub cursor_seal: Option<feed::Seal>,
+    #[serde(skip)]
+    pub staged: Vec<feed::Fact>,
     pub allocated_ids: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tombstones: BTreeMap<String, Value>,
@@ -214,6 +223,9 @@ impl State {
             started,
             objects,
             records,
+            journal,
+            journals,
+            cursor_seal,
             allocated_ids,
             tombstones,
             machine_reports,
@@ -227,6 +239,7 @@ impl State {
             bound_targets,
             record_gaps,
             invocations,
+            staged: _,
             installed_packages: _,
             preinstalled_snapshots,
         } = self;
@@ -238,6 +251,12 @@ impl State {
             started: bool,
             objects: &'a [Value],
             records: &'a [Value],
+            #[serde(skip_serializing_if = "<[feed::Entry]>::is_empty")]
+            journal: &'a [feed::Entry],
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            journals: &'a BTreeMap<String, feed::Journal>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            cursor_seal: &'a Option<feed::Seal>,
             allocated_ids: &'a BTreeSet<String>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             tombstones: &'a BTreeMap<String, Value>,
@@ -274,6 +293,9 @@ impl State {
             started: *started,
             objects,
             records,
+            journal,
+            journals,
+            cursor_seal,
             allocated_ids,
             tombstones,
             machine_reports,
@@ -664,6 +686,7 @@ impl Allocation<'_> {
         if let Some(subject) = record["data"].as_object_mut().unwrap().remove("subject") {
             record["subject"] = subject;
         }
+        feed::record(state, &record);
         state.records.push(record.clone());
         Ok(record)
     }
@@ -1678,6 +1701,12 @@ fn first_start(
             t.state.machine_reports.insert(
                 ids[i].clone(),
                 machines::Report::first_start(&object, &machine, &hostname, &evidence.time)?,
+            );
+            feed::machine(
+                &mut t.state,
+                &ids[i],
+                &context.record_source,
+                &evidence.time,
             );
             object["lease"] = json!(lease);
             object["exclusive"] = json!(false);

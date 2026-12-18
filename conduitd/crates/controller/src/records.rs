@@ -301,7 +301,7 @@ fn invocation_names(v: &Value, id: &Value) -> bool {
             .as_array()
             .is_some_and(|ids| ids.contains(id))
 }
-fn record_names(r: &Value, id: &Value) -> bool {
+pub(crate) fn record_names(r: &Value, id: &Value) -> bool {
     r["subject"] == *id
         || ["target", "object", "caller", "consumer", "conduit"]
             .iter()
@@ -519,7 +519,7 @@ fn projected_record(r: &Value, root: bool, visible: &std::collections::BTreeSet<
     record
 }
 
-fn visible_objects(
+pub(crate) fn visible_objects(
     state: &State,
     ctx: &Context,
     actor: &Value,
@@ -1281,6 +1281,7 @@ pub(crate) fn execute(
                 .any(|p| p["id"] == r["id"] && p["source"] == r["source"])
         });
         if !removed.is_empty() {
+            crate::feed::purge(&mut t.state, &removed);
             t.state
                 .record_gaps
                 .push(json!({"cause":"purged","before":args["before"],"records":removed}));
@@ -1371,6 +1372,7 @@ pub(crate) fn registration_boundary(
     let published = t.records.clone();
     let first = t.state.records.len() - published.len();
     t.state.records.truncate(first);
+    crate::feed::withdraw(&mut t.state, &published);
     t.records.clear();
     let cursor = evidence
         .ids
@@ -1399,6 +1401,7 @@ pub(crate) fn registration_boundary(
     requests::record(t, &mut a, c, "invocation-dispatched", route.clone())?;
     for mut r in published {
         r["data"]["invocation"] = json!(id);
+        crate::feed::record(&mut t.state, &r);
         t.state.records.push(r.clone());
         t.records.push(r);
     }

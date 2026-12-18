@@ -10,5 +10,5 @@ Keychain or prompt for consent in a test. Keep protected exchanges out of diagno
 The [crate guide](README.md) gives the compile-only check for the attended example.
 Keep signing entry points crate-private and the `attended` feature off in consumers.
 
-Still to build: history and stream (V-18f), console signing (V-18sc) and the live join
-(the second lander with V-18a).
+Exercise the feed reader with and without `feed-http2`. Keep caller checkpoints outside
+the transport. Console signing follows in V-18sc.

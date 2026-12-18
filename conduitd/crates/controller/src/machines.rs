@@ -221,6 +221,12 @@ pub fn machine_report(
                 &source,
             )?;
             report.outstanding = None;
+            let observed = facts
+                .iter()
+                .map(|f| f.observed_at.as_str())
+                .max()
+                .unwrap_or(&evidence.time);
+            crate::feed::machine(&mut next, &ticket.machine, &source, observed);
             Ok((next, json!({"accepted":true})))
         })(),
     )
@@ -463,7 +469,10 @@ pub(super) fn refresh_controller(
         .machine_reports
         .entry(id.into())
         .or_insert_with(|| historical_report(m, id, &state.records));
-    report.observe_start(m, machine, hostname, time)
+    report.observe_start(m, machine, hostname, time)?;
+    let id = id.to_owned();
+    crate::feed::machine(state, &id, "controller", time);
+    Ok(())
 }
 
 /// Old stores put these two fields in status. Never pass a whole status or

@@ -1137,14 +1137,16 @@ pub(crate) fn filtered_shell(path: &Path) -> Shell {
         .collect();
     // Clear the fixture's setup outputs through the core, before testing retention.
     for id in ids {
-        let transition = shell
+        let mut transition = shell
             .transition(
                 Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
                 &writer.store,
                 json!({"kind":"expire-outputs","invocation":id}),
             )
             .unwrap();
-        shell.persist(&writer, &mut stored, &transition).unwrap();
+        shell
+            .persist(&writer, &mut stored, &mut transition)
+            .unwrap();
         stored.state = Arc::new(transition.state);
     }
     writer.store.remember(stored);
@@ -3407,6 +3409,7 @@ mod parity {
     type Seen = Vec<(Value, BTreeMap<String, String>)>;
 
     struct Pair {
+        seal: conduit_controller::feed::Seal,
         temps: [tempfile::TempDir; 2],
         shells: Vec<Shell>,
         seen: Seen,
@@ -3433,7 +3436,13 @@ mod parity {
             Shell::open(temps[1].path(), context(), config(crate::StoreKind::Sqlite)).unwrap();
         file.output_time = Some(Utc::now());
         sqlite.output_time = file.output_time;
+        let mut seal = conduit_controller::feed::Seal([0; 32]);
+        getrandom::fill(&mut seal.0).unwrap();
+        for shell in [&file, &sqlite] {
+            shell.writer.lock().unwrap().store.parity_seal = Some(seal.clone());
+        }
         let mut pair = Pair {
+            seal,
             temps,
             shells: vec![establish(file), establish(sqlite)],
             seen: Vec::new(),
@@ -3474,7 +3483,9 @@ mod parity {
         fn reopen(&mut self) {
             self.shells.clear();
             for temp in &self.temps {
-                self.shells.push(open(temp.path()));
+                let shell = open(temp.path());
+                shell.writer.lock().unwrap().store.parity_seal = Some(self.seal.clone());
+                self.shells.push(shell);
             }
             self.compare(&["recover"], false);
         }
@@ -3625,6 +3636,9 @@ mod parity {
                 {"id":"o-core","kind":"Pool","name":"core",
                  "status":{"trustDomain":"fixture.example","epoch":1}}],
             "records":[{"type":"r","n":1},{"type":"r","n":2}],"allocated_ids":["a-1","a-2"],
+            "cursor_seal": vec![7u8;32],
+            "journals":{"f":{"generation":1,"head":1,"floor":0,"boundary":""}},
+            "journal":[{"scope":"f","position":1,"id":"event-1","kind":"pending-added","change":{"action":"p-1"}}],
             "tombstones":{"t-1":{"kind":"Agent"}},"pending_actions":{"p-1":{"kind":"answer"}},
             "sign_in_holds":{"h-1":{"login":"l-1"}},
             "limit_observations":{"o-1":{"newest":{"observedAt":at},"windows":{}}},
@@ -3650,12 +3664,15 @@ mod parity {
                             .unwrap()
                             .push(json!({"copy":first}));
                     }
+                    document["journals"]["g"] =
+                        json!({"generation":1,"head":1,"floor":0,"boundary":""});
+                    document["journal"].as_array_mut().unwrap().push(json!({"scope":"g","position":1,"id":"event-2","kind":"pending-answered","change":{"action":"p-1"}}));
                     document["tombstones"]["t-2"] = json!({"kind":"Pool"});
                     document["assignment_usage"]["c-1"]["used"] = json!(1);
                     times.insert("i-3".into(), at.into());
                 }
                 2 => {
-                    for member in ["objects", "records", "invocations"] {
+                    for member in ["objects", "records", "invocations", "journal"] {
                         document[member].as_array_mut().unwrap().rotate_left(1);
                     }
                     document["pending_actions"]["p-1"]["kind"] = json!("dismiss");
@@ -3663,7 +3680,14 @@ mod parity {
                     times.remove("i-2");
                 }
                 3 => {
-                    for member in ["record_gaps", "tombstones", "assignment_usage"] {
+                    for member in [
+                        "record_gaps",
+                        "tombstones",
+                        "assignment_usage",
+                        "journals",
+                        "journal",
+                        "cursor_seal",
+                    ] {
                         document.as_object_mut().unwrap().remove(member);
                     }
                     document["records"] = json!([]);

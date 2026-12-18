@@ -554,3 +554,13 @@ pub async fn private_read(dir: &Path, name: &str, expected: &str, complete: bool
                 && absent(&reply.value)
         })
 }
+
+/// A disposable installation's admitted client. Feed tests use the same proof
+/// and peer program as exports, without adding a public command.
+pub async fn history(dir: &Path) -> Result<Value> {
+    Client::connect(dir)
+        .await?
+        .post(Wire::new("/client/history", &json!({"fleet":null})))
+        .await?
+        .success()
+}

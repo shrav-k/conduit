@@ -92,7 +92,7 @@ async fn agent_call(
 
 // Run the installed controller path with real input resolution and an
 // independent MCP-shaped invocation of the same operation at the same cut.
-async fn ready_call(
+pub(super) async fn ready_call(
     lab: &mut Lab,
     ctx: &Context,
     route: &str,
@@ -169,8 +169,20 @@ async fn ready_call(
         data["diagnostic"]["ruleId"]
     );
     let after = lab.state();
-    let rows = &after.records[before.records.len()..];
-    let mapped_rows = &common.state.records[before.records.len()..];
+    // Purge may remove records at the start or in the middle of the cut.
+    let prior = before
+        .records
+        .iter()
+        .map(|r| (r["source"].as_str(), r["id"].as_str()))
+        .collect::<BTreeSet<_>>();
+    let first_new = |s: &State| {
+        s.records
+            .iter()
+            .take_while(|r| prior.contains(&(r["source"].as_str(), r["id"].as_str())))
+            .count()
+    };
+    let rows = &after.records[first_new(&after)..];
+    let mapped_rows = &common.state.records[first_new(&common.state)..];
     let totals = |rows: &[Value]| {
         rows.iter()
             .filter(|r| r["data"]["operation"] == format!("{}#{name}", ctx.core_package))

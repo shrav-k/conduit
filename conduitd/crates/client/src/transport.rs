@@ -191,9 +191,46 @@ async fn probe_nonce(tx: &mut Sender, wire: &Wire, controller: &str) -> Result<N
     reply.nonce(controller)
 }
 
-type Sender = http1::SendRequest<Full<Bytes>>;
+enum Sender {
+    One(http1::SendRequest<Full<Bytes>>),
+    #[cfg(feature = "feed-http2")]
+    Two(hyper::client::conn::http2::SendRequest<Full<Bytes>>),
+}
+impl Sender {
+    fn is_closed(&self) -> bool {
+        match self {
+            Self::One(tx) => tx.is_closed(),
+            #[cfg(feature = "feed-http2")]
+            Self::Two(tx) => tx.is_closed(),
+        }
+    }
+    async fn send(
+        &mut self,
+        request: Request<Full<Bytes>>,
+    ) -> Option<hyper::Response<hyper::body::Incoming>> {
+        match self {
+            Self::One(tx) => tx.send_request(request).await.ok(),
+            #[cfg(feature = "feed-http2")]
+            Self::Two(tx) => {
+                let mut request = request;
+                *request.uri_mut() = format!("http://localhost{}", request.uri().path())
+                    .parse()
+                    .ok()?;
+                *request.version_mut() = hyper::Version::HTTP_2;
+                tx.send_request(request).await.ok()
+            }
+        }
+    }
+}
 async fn exchange(tx: &mut Sender, request: Request<Full<Bytes>>) -> Option<Response> {
-    let (parts, mut body) = tx.send_request(request).await.ok()?.into_parts();
+    receive(tx, request, false).await.map(|(r, _)| r)
+}
+async fn receive(
+    tx: &mut Sender,
+    request: Request<Full<Bytes>>,
+    stream: bool,
+) -> Option<(Response, Option<hyper::body::Incoming>)> {
+    let (parts, mut body) = tx.send(request).await?.into_parts();
     let headers = parts.headers;
     if headers
         .keys()
@@ -204,6 +241,33 @@ async fn exchange(tx: &mut Sender, request: Request<Full<Bytes>>) -> Option<Resp
             .is_some_and(|v| v != "chunked" || headers.contains_key("content-length"))
     {
         return None;
+    }
+    if stream && parts.status == 200 {
+        if parts.version != hyper::Version::HTTP_2
+            || !headers
+                .get("content-type")
+                .is_some_and(|v| v == "text/event-stream")
+            || !headers
+                .get("cache-control")
+                .is_some_and(|v| v == "no-store")
+            || !headers
+                .get("conduit-outcome")
+                .is_some_and(|v| v == "succeeded")
+            || headers.keys().any(|k| {
+                k.as_str().starts_with("conduit-")
+                    && !matches!(k.as_str(), "conduit-interface" | "conduit-outcome")
+            })
+        {
+            return None;
+        }
+        return Some((
+            Response {
+                status: 200,
+                headers,
+                body: Zeroizing::new(vec![]),
+            },
+            Some(body),
+        ));
     }
     // Reserve once so a growing body cannot leave private fragments in
     // allocations released before the zeroizing owner drops.
@@ -222,11 +286,14 @@ async fn exchange(tx: &mut Sender, request: Request<Full<Bytes>>) -> Option<Resp
         }
         data.extend_from_slice(&chunk);
     }
-    Some(Response {
-        status: parts.status.as_u16(),
-        headers,
-        body: data,
-    })
+    Some((
+        Response {
+            status: parts.status.as_u16(),
+            headers,
+            body: data,
+        },
+        None,
+    ))
 }
 
 impl Drop for Wire {
@@ -252,7 +319,7 @@ impl Wire {
             path: format!("/client/{exchange}"),
             read_only: matches!(
                 exchange,
-                "inbox" | "evidence" | "export" | "lookup" | "challenge"
+                "inbox" | "evidence" | "export" | "lookup" | "challenge" | "history" | "stream"
             ),
             headers: BTreeMap::new(),
             body: Bytes::from_owner(body),
@@ -318,6 +385,14 @@ impl Wire {
 }
 
 async fn connect(path: &Path, pinned: &Socket, owner: u32) -> Result<Sender, Error> {
+    connection(path, pinned, owner, false).await
+}
+async fn connection(
+    path: &Path,
+    pinned: &Socket,
+    owner: u32,
+    http2: bool,
+) -> Result<Sender, Error> {
     let io = UnixStream::connect(path)
         .await
         .map_err(|_| Error::Unavailable {
@@ -336,6 +411,25 @@ async fn connect(path: &Path, pinned: &Socket, owner: u32) -> Result<Sender, Err
         });
     }
     pinned.check(path)?;
+    if http2 {
+        #[cfg(feature = "feed-http2")]
+        {
+            let (tx, conn) =
+                hyper::client::conn::http2::Builder::new(hyper_util::rt::TokioExecutor::new())
+                    .max_header_list_size(32768)
+                    .handshake(TokioIo::new(io))
+                    .await
+                    .map_err(|_| Error::Unavailable {
+                        check: "IFC-075 HTTP/2 handshake failed.",
+                    })?;
+            tokio::spawn(conn);
+            return Ok(Sender::Two(tx));
+        }
+        #[cfg(not(feature = "feed-http2"))]
+        return Err(Error::input(
+            "IFC-075 enable feed-http2 or use long polling.",
+        ));
+    }
     let (sender, conn) = http1::Builder::new()
         .max_headers(64)
         .max_buf_size(32768)
@@ -345,7 +439,7 @@ async fn connect(path: &Path, pinned: &Socket, owner: u32) -> Result<Sender, Err
             check: "HTTP handshake failed.",
         })?;
     tokio::spawn(conn);
-    Ok(sender)
+    Ok(Sender::One(sender))
 }
 
 pub(crate) type Live = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -392,9 +486,19 @@ impl Client {
 
     pub(crate) async fn send_checked(
         &self,
-        mut wire: Wire,
+        wire: Wire,
         valid: Live,
     ) -> Result<(Wire, Response), Error> {
+        self.send_body(wire, valid, None)
+            .await
+            .map(|(w, r, _)| (w, r))
+    }
+    pub(crate) async fn send_body(
+        &self,
+        mut wire: Wire,
+        valid: Live,
+        last: Option<&str>,
+    ) -> Result<(Wire, Response, Option<hyper::body::Incoming>), Error> {
         if !valid() {
             return Err(Error::Stale);
         }
@@ -427,10 +531,14 @@ impl Client {
             ));
         }
         self.socket.check(&self.path)?;
-        let mut tx = timeout(
-            CONNECT_TIMEOUT,
-            self.connect(rustix::process::geteuid().as_raw()),
-        )
+        let mut tx = timeout(CONNECT_TIMEOUT, async {
+            let owner = rustix::process::geteuid().as_raw();
+            if last.is_some() {
+                connection(&self.path, &self.socket, owner, true).await
+            } else {
+                self.connect(owner).await
+            }
+        })
         .await
         .map_err(|_| Error::Unavailable {
             check: "Socket connection timed out.",
@@ -496,15 +604,26 @@ impl Client {
                     check: "Connection closed before proof could be sent.",
                 });
             }
-            let request = wire.request(Some(proof))?;
+            let mut request = wire.request(Some(proof))?;
+            if let Some(cursor) = last {
+                let mut value = HeaderValue::from_str(cursor)
+                    .map_err(|_| Error::input("IFC-076 send the cursor exactly as issued."))?;
+                value.set_sensitive(true);
+                request.headers_mut().insert("last-event-id", value);
+            }
             if Utc::now().timestamp_millis() >= deadline {
                 continue;
             }
             // IFC-072 waits end on a controller response or when the caller
             // drops this future. The controller also sets the operation limit.
-            let reply = exchange(&mut tx, request)
-                .await
-                .ok_or_else(|| wire.reply_error("IFC-067"))?;
+            let (reply, body) = receive(&mut tx, request, last.is_some()).await.ok_or_else(
+                || match wire.path.as_str() {
+                    "/client/history" | "/client/stream" => Error::Unavailable {
+                        check: "IFC-075: no complete feed reply. Resume from committed progress.",
+                    },
+                    _ => wire.reply_error("IFC-067"),
+                },
+            )?;
             if reply
                 .nonce(&s.controller)
                 .ok()
@@ -522,6 +641,7 @@ impl Client {
             return Ok((
                 Arc::try_unwrap(wire).map_err(|w| w.reply_error("IFC-067"))?,
                 reply,
+                body,
             ));
         }
         Err(Error::Challenge {

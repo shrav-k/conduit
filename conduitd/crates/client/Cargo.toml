@@ -10,6 +10,7 @@ publish.workspace = true
 [features]
 default = []
 attended = []
+feed-http2 = ["hyper/http2"]
 
 [[example]]
 name = "attended_confirmer"
@@ -33,7 +34,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 serde_json_canonicalizer = "=0.3.2"
 sha2 = "0.10"
-tokio = { version = "1", features = ["rt", "net", "time", "macros"] }
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros"] }
 url = "2"
 zeroize = "1"
 
@@ -43,6 +44,7 @@ security-framework = { version = "=3.7.0", default-features = false, features = 
 security-framework-sys = { version = "=2.17.0", default-features = false, features = ["OSX_10_15"] }
 
 [dev-dependencies]
+hyper = { version = "1", features = ["server"] }
 flate2 = "1"
 semver = "1"
 tar = "0.4"

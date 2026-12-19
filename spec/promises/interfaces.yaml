@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for coverage.
 
 - id: CLT-006
+  title: Each client speaks for exactly one Interface
   layer: convention
   level: must
   when: >-
@@ -19,6 +20,7 @@
     device neither transfers proof nor carries access across.
 
 - id: CLT-007
+  title: Root stewards an Interface unless it signs another designation
   layer: convention
   level: must
   when: >-
@@ -35,6 +37,7 @@
     authority or right to sign as the charge.
 
 - id: CLT-008
+  title: Each root verifies the peer before signing its half
   layer: convention
   level: must
   when: >-
@@ -54,6 +57,7 @@
     another's administration.
 
 - id: CLT-009
+  title: Interface management requires a current management grant
   layer: convention
   level: must
   when: >-
@@ -72,6 +76,7 @@
     grants alone cannot authorize managing another Interface's clients.
 
 - id: CLT-010
+  title: A single-use invitation pins the controller
   layer: convention
   level: must
   when: >-
@@ -103,6 +108,7 @@
     CNF-008's separate unused console code. Neither console ceremony requires an invitation.
 
 - id: CLT-011
+  title: Machine joins use ordered verification steps
   layer: convention
   level: must
   when: >-
@@ -125,6 +131,7 @@
     no lease (MCH-035).
 
 - id: CLT-012
+  title: Successful enrollment and admission record the verification used
   layer: convention
   level: must
   when: >-

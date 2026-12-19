@@ -4,6 +4,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: SUB-001
+  title: Submission order has no effect
   layer: language
   level: must
   when: >-
@@ -12,17 +13,20 @@
     They are treated as a set. The order in which they appear, within a file or across files,
     has no meaning.
   observable: >-
-    Submitting the same documents in any order gives the same result: the same templates or objects, or the
+    Submitting the same documents in any order gives the same result: the same templates or
+    objects, or the
     same diagnostics.
 
 - id: SUB-002
+  title: References can resolve within the same submission
   layer: language
   level: must
   when: >-
     A document in a submission refers to a template or object that another document in the same
     submission makes.
   then: >-
-    The reference resolves to that template or object, exactly as it would to a template or object that already
+    The reference resolves to that template or object, exactly as it would to a template or
+    object that already
     exists.
   observable: >-
     An object and the template it comes from can be submitted together, and so can a Conduit
@@ -30,6 +34,7 @@
     a workable order.
 
 - id: SUB-003
+  title: One rejected document prevents all registration
   layer: language
   level: must
   when: >-
@@ -37,10 +42,12 @@
   then: >-
     Nothing in the submission is registered.
   observable: >-
-    After a rejected submission the templates or objects that exist are exactly those that existed before
+    After a rejected submission the templates or objects that exist are exactly those that
+    existed before
     it. The diagnostics name each rejected document.
 
 - id: SUB-004
+  title: Reject duplicate names within a submission
   layer: language
   level: must
   when: >-
@@ -52,6 +59,7 @@
     it names both authored places under SCT-014.
 
 - id: SUB-005
+  title: Reject unsupported submission contents
   layer: language
   level: must
   when: >-
@@ -61,31 +69,32 @@
     The submission is rejected.
   observable: >-
     The diagnostic names the item, and nothing is registered. A document, or the manifest,
-    that a Schema contract rejects is rejected under this promise, whichever promise that
-    contract encodes: the diagnostic names the place in the document by a JSON Pointer, in a
-    logical location, and its message names the Schema contract. Its SARIF result carries the
-    failing keyword's location in `properties`, as JSON Schema 2020-12's output format names
-    it: `keywordLocation`, and `absoluteKeywordLocation` where known. This holds also for a
-    document or manifest rejected by a schema when its package is installed: the request
-    reports invalid under PKG-023, with that diagnostic, consistently with MAN-011. So is a
-    file that is not UTF-8, the encoding that the schema profile names, or that is not YAML or
-    JSON as the ending of its name says: it holds no document, and the diagnostic names the
-    file. The documents and the one manifest that are handed over together in one registration
-    are one project, and a directory is one way to hand them over. Where a directory is
-    submitted, what is read is the files in the directory itself whose names end in `.yaml`,
-    `.yml` or `.json` and do not begin with a dot, the manifest among them, as MAN-001 and
-    MAN-011 state. Nothing below the directory is read, and no other file is, so neither is
-    part of the submission. Every controller takes a directory, under SUB-010. A controller that is
-    handed files applies the rules on a file when it reads them: which files are read, under
-    MAN-001, MAN-002 and MAN-011, and their syntax, under SCH-012, SCH-017 and SCH-018. Where
-    a registration hands the documents over as values, as the input `documents` of
-    `register.v1` does, no file is in front of the controller and those rules have nothing to
-    check; every other rule applies to the values. A submission's files may hold sectioned
-    documents, checked against `sectioned.v1`, then translated under SCT-003. Schema pointers
-    and translation diagnostics point into the authored text under SCT-014. The wire input
-    `documents` of `register.v1` still accepts framed documents only.
+    that a Schema contract rejects is rejected under this promise, whichever promise
+    that contract encodes: the diagnostic names the place in the document by a JSON Pointer,
+    in a logical location, and its message names the Schema contract. Its SARIF result
+    carries the failing keyword's location in `properties`, as JSON Schema 2020-12's output
+    format names it: `keywordLocation`, and `absoluteKeywordLocation` where known. This
+    holds also for a document or manifest rejected by a schema when its package is installed:
+    the request reports invalid under PKG-023, with that diagnostic, consistently with MAN-011.
+    So is a file that is not UTF-8, the encoding that the schema profile names, or that is not
+    YAML or JSON as the ending of its name says: it holds no document, and the diagnostic
+    names the file. The documents and the one manifest that are handed over together in one
+    registration are one project, and a directory is one way to hand them over. Where
+    a directory is submitted, what is read is the files in the directory itself whose names
+    end in `.yaml`, `.yml` or `.json` and do not begin with a dot, the manifest among them,
+    as MAN-001 and MAN-011 state. Nothing below the directory is read, and no other file is,
+    so neither is part of the submission. Every controller takes a directory, under SUB-010.
+    A controller that is handed files applies the rules on a file when it reads them:
+    which files are read, under MAN-001, MAN-002 and MAN-011, and their syntax, under SCH-012,
+    SCH-017 and SCH-018. Where a registration hands the documents over as values, as the input
+    `documents` of `register.v1` does, no file is in front of the controller and those rules
+    have nothing to check; every other rule applies to the values. A submission's files may
+    hold sectioned documents, checked against `sectioned.v1`, then translated under SCT-003.
+    Schema pointers and translation diagnostics point into the authored text under SCT-014.
+    The wire input `documents` of `register.v1` still accepts framed documents only.
 
 - id: SUB-006
+  title: Publication registers templates and objects together
   layer: language
   level: must
   when: >-
@@ -101,6 +110,7 @@
     member of a mixed submission takes effect before that commit.
 
 - id: SUB-007
+  title: Submission never replaces a template
   layer: language
   level: must
   when: >-
@@ -115,6 +125,7 @@
 
 
 - id: SUB-008
+  title: Submitted contracts and implementations stay bound to their project
   layer: language
   level: must
   when: >-
@@ -132,7 +143,8 @@
     any program given as a relative path is resolved.
   observable: >-
     A document of the same submitted project can refer to such a contract as `#name` under
-    NAM-022. No template or object exists for the contract after the submission, and no document outside the
+    NAM-022. No template or object exists for the contract after the submission, and no document
+    outside the
     project selects it: no package can be installed at its address while a template or an
     object holds a submission at it, under PKG-029, and no project can be submitted at the
     address of an installed package, under MAN-016, so no manifest can list that address under
@@ -167,6 +179,7 @@
 
 
 - id: SUB-009
+  title: Template replacement checks the current revision
   layer: convention
   level: must
   when: >-
@@ -225,6 +238,7 @@
 
 
 - id: SUB-010
+  title: Directory registration reads the manifest and document files
   layer: language
   level: must
   when: >-
@@ -239,35 +253,36 @@
     identifies the project's contracts is taken as SUB-008 states, from the manifest as it was
     read.
   observable: >-
-    The templates or objects that exist afterwards are those that `register.v1` gives for the canonical
-    documents as its input `documents` and the same manifest as its input
-    `manifest`. The manifest is the file named `conduit.yaml`, `conduit.yml` or
-    `conduit.json`, under MAN-001. An entry of the directory that MAN-011 reads and that
-    cannot be read as a regular file, such as a link that leads nowhere, is rejected under
-    this promise, with a diagnostic naming it. The rules on a file are applied as the files
-    are read, under SUB-005. A relative `fetch` or program is resolved against the directory,
-    under MAN-006 and MAN-010, before the values are compared with what `register.v1` takes: a
-    registration that hands over values has no directory, and rejects a relative one. Two
-    things do not follow the resolved values. One is the digest that identifies the project's
-    contracts: SUB-008 hashes the manifest as the file writes it, so one directory gives one
-    digest wherever it lies, and a conformance vector can state it. The other is INST-001's
-    guard: a program given as a relative path names a file on the machine the controller runs on,
-    so once resolved it is still run by the controller's own runner alone. Every controller can be
-    handed a directory, and not only values through `register.v1`, because the rules on files
-    are promises of the language and a conformance vector is made of files. How a directory is
-    handed to a controller, such as by a command or a call, is DL7 of the implementation-defined
-    list. Being handed a directory installs nothing, whatever the manifest lists: a
-    registration whose manifest lists a package that is not installed is rejected under
-    PKG-006, and a package is installed only by a request for `install.v1`, which is always a
-    request of its own, under NAM-012. In a controller that keeps the conventions the
-    registration is a request like any other, made for an actor that DL7 has the controller name,
-    and is authorized under ACC-033. For sectioned files the templates or objects and records equal those
-    of the rendered translation, and diagnostics are located in the authored text under
-    SCT-014. SCT-011 and SCT-017 supply owners per file before its boundaries are discarded.
+    The templates or objects that exist afterwards are those that `register.v1` gives for the
+    canonical documents as its input `documents` and the same manifest as its input `manifest`.
+    The manifest is the file named `conduit.yaml`, `conduit.yml` or `conduit.json`, under
+    MAN-001. An entry of the directory that MAN-011 reads and that cannot be read as a regular
+    file, such as a link that leads nowhere, is rejected under this promise, with a diagnostic
+    naming it. The rules on a file are applied as the files are read, under SUB-005. A relative
+    `fetch` or program is resolved against the directory, under MAN-006 and MAN-010, before
+    the values are compared with what `register.v1` takes: a registration that hands over values
+    has no directory, and rejects a relative one. Two things do not follow the resolved values.
+    One is the digest that identifies the project's contracts: SUB-008 hashes the manifest
+    as the file writes it, so one directory gives one digest wherever it lies, and a conformance
+    vector can state it. The other is INST-001's guard: a program given as a relative path
+    names a file on the machine the controller runs on, so once resolved it is still run
+    by the controller's own runner alone. Every controller can be handed a directory, and not
+    only values through `register.v1`, because the rules on files are promises of the language
+    and a conformance vector is made of files. How a directory is handed to a controller,
+    such as by a command or a call, is DL7 of the implementation-defined list. Being handed
+    a directory installs nothing, whatever the manifest lists: a registration whose manifest
+    lists a package that is not installed is rejected under PKG-006, and a package is installed
+    only by a request for `install.v1`, which is always a request of its own, under NAM-012.
+    In a controller that keeps the conventions the registration is a request like any other,
+    made for an actor that DL7 has the controller name, and is authorized under ACC-033.
+    For sectioned files the templates or objects and records equal those of the rendered
+    translation, and diagnostics are located in the authored text under SCT-014. SCT-011
+    and SCT-017 supply owners per file before its boundaries are discarded.
 
 
 
 - id: SUB-011
+  title: Reject inputs exceeding documented limits
   layer: language
   level: must
   when: >-
@@ -279,12 +294,12 @@
     The document, file, submission or package is rejected, with an error diagnostic that names
     the limit. Every controller accepts values nested at least 64 levels deep.
   observable: >-
-    The diagnostic's `ruleId` is SUB-011, and its message names the limit and the value that
-    the controller's conformance document states for it, such as values nested more than 128
-    levels deep. Nothing in the submission is registered, under SUB-003. At installation the
+    The diagnostic's `ruleId` is SUB-011, and its message names the limit and the value
+    that the controller's conformance document states for it, such as values nested more than
+    128 levels deep. Nothing in the submission is registered, under SUB-003. At installation the
     request reports invalid under PKG-023, with that diagnostic. A document, file, submission
     or archive within every stated size, count and nesting limit is not rejected for exceeding
     such a limit: an unstated limit on these is not applied. This does not govern exhaustion
-    of storage, whose behavior DL10 leaves to the controller. What exceeds a controller's limit is
-    not thereby malformed; another controller that states larger limits accepts it, so the
-    diagnostic names the controller's limit and not a fault of the documents.
+    of storage, whose behavior DL10 leaves to the controller. What exceeds a controller's
+    limit is not thereby malformed; another controller that states larger limits accepts it,
+    so the diagnostic names the controller's limit and not a fault of the documents.

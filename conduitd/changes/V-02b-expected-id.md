@@ -1,0 +1,2 @@
+- Fixed: authorized expectedId conflicts cite LIF-048 in decisions and diagnostics. The conformance reader requires a defined promise for every decision (D-50).
+- Fixed: inspection naming both an object and an Instance reports invalid under OPS-033 before the Instance is resolved or expectedId compared (D-06).

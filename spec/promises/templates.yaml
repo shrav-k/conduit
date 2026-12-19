@@ -8,6 +8,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: TPL-001
+  title: Template fields depend on the family
   layer: language
   level: must
   when: >-
@@ -27,6 +28,7 @@
     instead holds `type` alone; only the core `fleet` template is accepted (FLEET-001).
 
 - id: TPL-002
+  title: A template selects a Type of its own family
   layer: language
   level: must
   when: >-
@@ -39,6 +41,7 @@
     one, is rejected with a diagnostic.
 
 - id: TPL-003
+  title: The implementation map selects programs by operation
   layer: language
   level: must
   when: >-
@@ -51,15 +54,15 @@
   observable: >-
     A member of a template's `controls` map that carries its own `implementation` key is
     rejected with a diagnostic naming it, and so is a key of the `implementation` map that names
-    an operation
-    that `controller` lists under MAN-012, such as `set-up.v1`, `retire.v1` or `inspect.v1`: the
-    controller implements each of them, under TPL-004 and LIF-042. A Type's `implementation` map has
-    this form too, under CTR-004. No Operation contract states a default implementation, under
-    CTR-002. The map holds one selection for an operation; the same operation written twice is a
-    duplicate key, rejected under SCH-012. `setup-hook.v1` and `retire-hook.v1` are selected
-    here like any operation, under LIF-045 and LIF-046.
+    an operation that `controller` lists under MAN-012, such as `set-up.v1`, `retire.v1`
+    or `inspect.v1`: the controller implements each of them, under TPL-004 and LIF-042.
+    A Type's `implementation` map has this form too, under CTR-004. No Operation contract states
+    a default implementation, under CTR-002. The map holds one selection for an operation;
+    the same operation written twice is a duplicate key, rejected under SCH-012. `setup-hook.v1`
+    and `retire-hook.v1` are selected here like any operation, under LIF-045 and LIF-046.
 
 - id: TPL-004
+  title: Omitted implementation selections follow the default rules
   layer: language
   level: must
   when: >-
@@ -74,28 +77,29 @@
     means the one that the template's map or this promise gives, the controller among them.
   observable: >-
     The resolved template shows one implementation for each such operation and where it came
-    from: the template, the type or the controller. No Operation contract states a default, under
-    CTR-002. The controller implements every operation of `object-management.v1`,
+    from: the template, the type or the controller. No Operation contract states a default,
+    under CTR-002. The controller implements every operation of `object-management.v1`,
     `access-control.v1` and `pool-management.v1` with no selection, as Kubernetes's API server
     serves its built-in resources, so a Pool type of any package offers `pool-management.v1`,
     under CTR-004, and maps none of its operations. A type's default is a selection, and it
     resolves in the project or package that holds the type: under NAM-022 where it is written
     `#name`, and through that package's own manifest, under NAM-014, where it names another
-    package. A type's contract promises what its objects offer: a Conduit may list any
-    operation of a capability that its target's type offers, under CON-017 and CON-021, a
-    control among them, so each of those operations has an implementation when the template is
-    registered, whether or not the type also lists it under `requires`. A template whose type
-    offers a capability one of whose operations the controller does not implement and that has no
-    selection and no default is rejected, and so is one whose type lists such a control, even
-    where the template's `controls` map leaves that control out. `setup-hook.v1` and
-    `retire-hook.v1` are in no capability, so a type's default for either is used only where the
-    type lists that hook under `requires`. A default that a type states for a hook it does not
-    require is not used. A template of that type whose `implementation` map selects no
-    implementation for the hook has none, so the hook is not dispatched, under LIF-045 and
-    LIF-046, and the template is registered. Installation or resolving reports the default in a
-    diagnostic that does not reject, when it reads the type, under CTR-004.
+    package. A type's contract promises what its objects offer: a Conduit may list any operation
+    of a capability that its target's type offers, under CON-017 and CON-021, a control among
+    them, so each of those operations has an implementation when the template is registered,
+    whether or not the type also lists it under `requires`. A template whose type offers
+    a capability one of whose operations the controller does not implement and that has no
+    selection and no default is rejected, and so is one whose type lists such a control,
+    even where the template's `controls` map leaves that control out. `setup-hook.v1`
+    and `retire-hook.v1` are in no capability, so a type's default for either is used only
+    where the type lists that hook under `requires`. A default that a type states for a hook
+    it does not require is not used. A template of that type whose `implementation` map selects
+    no implementation for the hook has none, so the hook is not dispatched, under LIF-045
+    and LIF-046, and the template is registered. Installation or resolving reports the default
+    in a diagnostic that does not reject, when it reads the type, under CTR-004.
 
 - id: TPL-005
+  title: Selected implementations must declare the operation
   layer: language
   level: must
   when: >-
@@ -107,6 +111,7 @@
     Resolving returns a diagnostic naming the operation and the implementation.
 
 - id: TPL-010
+  title: A template's controls come from its Type
   layer: language
   level: must
   when: >-
@@ -122,6 +127,7 @@
     type available. `inputs: {limit: {schema: {maximum: 50}}}` narrows the input `limit`.
 
 - id: TPL-011
+  title: Control inputs must satisfy both applicable schemas
   layer: convention
   level: must
   when: >-
@@ -136,6 +142,7 @@
     the actor is not permitted, OPS-023 gives refused first.
 
 - id: TPL-013
+  title: A request for an absent control reports invalid
   layer: convention
   level: must
   when: >-
@@ -153,6 +160,7 @@
 
 
 - id: TPL-019
+  title: An Agent or Resource selects at most one program
   layer: language
   level: must
   when: >-

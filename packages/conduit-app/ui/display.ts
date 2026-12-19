@@ -32,7 +32,7 @@ export type Input = { "text": string }
   | { "selection": Handle }
 export type Instance = { id: string, object: string, state: string, cause: string | null, message: string | null }
 export type Issue = { identifier: string, closed: boolean, updatedAt: string }
-export type Limits = { minimum: number | null, maximum: number | null, exclusiveMinimum: number | null, exclusiveMaximum: number | null, minItems: number | null, maxItems: number | null, uniqueItems: boolean, minLength: number | null, maxLength: number | null, pattern: string | null, format: string | null, enum: Array<string> | null, excludedPattern: string | null, exclusiveSets: Array<Array<string>> | null }
+export type Limits = { minimum: number | null, maximum: number | null, exclusiveMinimum: number | null, exclusiveMaximum: number | null, minItems: number | null, maxItems: number | null, uniqueItems: boolean, minLength: number | null, maxLength: number | null, pattern: string | null, format: string | null, enum: Array<string> | null, excludedPattern: string | null, excludedSet: Array<string> | null, exclusiveSets: Array<Array<string>> | null }
 export type Local = { kind: string, rule: string, detail: string }
 export type Missing = { read: Read, reason: Local }
 export type Next = { generation: string, next: Handle }

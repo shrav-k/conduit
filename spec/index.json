@@ -1,0 +1,5109 @@
+{
+  "generatedBy": "python3 tools/set_names.py --write",
+  "promises": [
+    {
+      "id": "ACC-001",
+      "title": "Refuse requests without a qualifying open Conduit",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-002",
+      "title": "Decide access before invoking the target",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-003",
+      "title": "An open Conduit authorizes only listed operations",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-005",
+      "title": "Setup opens each declared Conduit through an opening request",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-006",
+      "title": "Opening requires the sender's authority under its bound",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-008",
+      "title": "Apply all restrictions of the authorizing grant",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-009",
+      "title": "Other routes do not contribute restrictions",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-011",
+      "title": "Closure ends the grant",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-012",
+      "title": "Closing requires authority through the access Resource",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-014",
+      "title": "An unevaluable restriction prevents the requested work",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-015",
+      "title": "An unsupported filter prevents dispatch",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-016",
+      "title": "Onward requests need the serving object's own grant",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-017",
+      "title": "Onward requests carry the original caller's identity",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-018",
+      "title": "Lifecycle hooks use the object's selected implementation",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-019",
+      "title": "Never serve an ended invocation outside the Resource restart exception",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "ACC-022",
+      "title": "Root starts with unbounded access",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-024",
+      "title": "Never close a protected root grant",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "ACC-028",
+      "title": "Ownership and shared placement grant no permission",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "ACC-029",
+      "title": "The controller enforces access bounds",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-030",
+      "title": "Delegation stays within the sender's bound",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-032",
+      "title": "Only root acting for itself may invoke reserved operations",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-033",
+      "title": "Each request needs authority on its designated target",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-034",
+      "title": "Closure preserves dispatched work but restricts onward calls",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-036",
+      "title": "Each access decision uses current grants within the lease",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-037",
+      "title": "Indeterminate Conduit state makes access unavailable",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-038",
+      "title": "Inspection classifies each restriction and identifies possible bypasses",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-039",
+      "title": "A retired consumer retains only limited retirement access",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-044",
+      "title": "Opening provenance stays with the grant and tombstone",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-053",
+      "title": "Lifting a tombstone requires covering authority",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-054",
+      "title": "Root must authorize grants to itself",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-055",
+      "title": "Reconciliation requires authority covering the original request",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-056",
+      "title": "Refusal diagnostics identify the deciding rule within disclosure limits",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-057",
+      "title": "Agent, Machine and value registration require root authority",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-058",
+      "title": "Agents request or withdraw access on their own behalf",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-060",
+      "title": "Opening checks grant terms and expiry",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-061",
+      "title": "Grant duration stays within the grantor's ceiling",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-062",
+      "title": "Access asks serialize escalation, resolution and expiry",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-063",
+      "title": "Agent questions bind to the Fleet question grant",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ACC-064",
+      "title": "Steering and interruption require eligible grants",
+      "family": "ACC",
+      "file": "spec/conventions/access.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-001",
+      "title": "Client admission verifies possession of the request key",
+      "family": "CLT",
+      "file": "spec/promises/clients.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-002",
+      "title": "Client credentials and reusable proof never enter Agent or Resource runs",
+      "family": "CLT",
+      "file": "spec/promises/clients.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "CLT-003",
+      "title": "Ending admission invalidates proof and stops delivery",
+      "family": "CLT",
+      "file": "spec/promises/clients.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-004",
+      "title": "Freezing and unfreezing clients require an active caller",
+      "family": "CLT",
+      "file": "spec/promises/clients.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-005",
+      "title": "Client lists show admission state and last use",
+      "family": "CLT",
+      "file": "spec/promises/clients.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-006",
+      "title": "Each client speaks for exactly one Interface",
+      "family": "CLT",
+      "file": "spec/promises/interfaces.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-007",
+      "title": "Root stewards an Interface unless it signs another designation",
+      "family": "CLT",
+      "file": "spec/promises/interfaces.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-008",
+      "title": "Each root verifies the peer before signing its half",
+      "family": "CLT",
+      "file": "spec/promises/interfaces.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-009",
+      "title": "Interface management requires a current management grant",
+      "family": "CLT",
+      "file": "spec/promises/interfaces.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-010",
+      "title": "A single-use invitation pins the controller",
+      "family": "CLT",
+      "file": "spec/promises/interfaces.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-011",
+      "title": "Machine joins use ordered verification steps",
+      "family": "CLT",
+      "file": "spec/promises/interfaces.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-012",
+      "title": "Successful enrollment and admission record the verification used",
+      "family": "CLT",
+      "file": "spec/promises/interfaces.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CLT-013",
+      "title": "An active client invites another to its Interface",
+      "family": "CLT",
+      "file": "spec/promises/clients.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "CNF-001",
+      "title": "Confirmation binds an authorized client and enrolled signer",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-002",
+      "title": "Initialization verifies the founding client and hardware root key together",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-003",
+      "title": "Root signs each confirmer enrollment locally",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-004",
+      "title": "Confirmer inspection reports identity, status and enrollment class",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-005",
+      "title": "Unsigned routine revocation covers only the client's own non-root device key",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-006",
+      "title": "Key compromise and routine rotation affect standing approvals differently",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-007",
+      "title": "Renewal replaces all earlier recovery codes atomically",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-008",
+      "title": "Console recovery spends one code on a restricted transaction",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-009",
+      "title": "Root transfer requires a hardware signature over the succession",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-010",
+      "title": "Destructive acts require hardware confirmation",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-011",
+      "title": "Installation, limit increases and creation approvals require confirmation",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-012",
+      "title": "Confirmation depends on the effect of the act",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-013",
+      "title": "A challenge binds the resolved act and its authority",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-014",
+      "title": "Private and secret values need distinct confirmation handling",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-015",
+      "title": "The signer checks the controller prompt and matches devices",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-016",
+      "title": "The controller rechecks authority at decision and use",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CNF-017",
+      "title": "Records link approvals and changes to their participants",
+      "family": "CNF",
+      "file": "spec/promises/confirmers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-001",
+      "title": "A Conduit connects one consumer to one target",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-002",
+      "title": "Each declared Conduit gets its own object",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-004",
+      "title": "Setup opens each declared Conduit as a named part",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-007",
+      "title": "Ordinary consumer changes leave the Conduit open",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-008",
+      "title": "Closure on request, retirement or declared loss",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-011",
+      "title": "A ready consumer reports closure and stays ready",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-012",
+      "title": "A standalone Conduit leaves its consumer's definition intact",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-013",
+      "title": "Opening a Conduit leaves a ready consumer running",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-014",
+      "title": "Closing a Conduit leaves a ready consumer uninterrupted",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-016",
+      "title": "Allowed fields of a Conduit template",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-017",
+      "title": "Operations must belong to the Conduit's protocol",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-018",
+      "title": "Conduit requirements form a named map",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-020",
+      "title": "Only instantiation supplies the consumer and target",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-021",
+      "title": "Reject a protocol incompatible with the Conduit's ends",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-022",
+      "title": "Every affected implementation must support the filter",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-023",
+      "title": "A registered target need not be ready for opening",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-024",
+      "title": "An unready target can prevent dispatch",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-025",
+      "title": "A retired object cannot join a new Conduit",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-027",
+      "title": "Reject ineligible consumer and target kinds",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-028",
+      "title": "A single bound applies only to access",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-031",
+      "title": "Opening against a retired end reports conflict",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-033",
+      "title": "Requirement arguments follow the selected contract",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-034",
+      "title": "Conduits cannot grant reserved provider operations",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-035",
+      "title": "A Machine consumer cannot target itself or its dependent placements",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-036",
+      "title": "Placement requires a grant to the selected Machine",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-037",
+      "title": "Inspection flags combined private, untrusted and external reach",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-038",
+      "title": "An assignment reserves a standalone turn grant",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CON-039",
+      "title": "The coordinator designates the dispatch Interface for each assignment",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-040",
+      "title": "Dispatch rechecks assignments and Hook firings",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CON-041",
+      "title": "Each bounded start costs one debit at durable dispatch",
+      "family": "CON",
+      "file": "spec/promises/conduits.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "CTR-001",
+      "title": "Contract documents declare a kind and name",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-002",
+      "title": "Operation contracts describe inputs and outputs",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-003",
+      "title": "A Capability lists operation selections",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-004",
+      "title": "A Type declares its family and permitted behavior",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-005",
+      "title": "A Requirement defines its inputs",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-006",
+      "title": "A control maps inputs to configuration changes",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-007",
+      "title": "Reject conflicting operation names within a Capability",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-008",
+      "title": "A Schema contract uses its entire spec as the schema",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-009",
+      "title": "Root reservation applies across packages and projects",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-012",
+      "title": "Operation schemas require object roots and valid control inputs",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-016",
+      "title": "Provider Types are Resources with restricted capabilities",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-017",
+      "title": "Agent and Resource Types declare placement requirements",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-018",
+      "title": "Offered capabilities determine a Type's protocol declarations",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "CTR-019",
+      "title": "A Machine Type declares its kind and isolation",
+      "family": "CTR",
+      "file": "spec/promises/contracts.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "ENR-002",
+      "title": "Provider enrollment returns a single action",
+      "family": "ENR",
+      "file": "spec/promises/enrollment.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ENR-008",
+      "title": "Refusal ends the pending admission, and provider removal requires a separate request",
+      "family": "ENR",
+      "file": "spec/promises/enrollment.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ENR-009",
+      "title": "Unanswered enrollment expires without an actor",
+      "family": "ENR",
+      "file": "spec/promises/enrollment.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "ENR-012",
+      "title": "Retirement can raise a provider removal question for root",
+      "family": "ENR",
+      "file": "spec/promises/enrollment.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-001",
+      "title": "Every Fleet uses the core Fleet template",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-002",
+      "title": "One Fleet owns an Agent for its whole life",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-003",
+      "title": "Agent registration requires a live owning Fleet and authority",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-004",
+      "title": "Fleet ownership alone grants no permission",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "FLEET-005",
+      "title": "Registration opens a default grant from root to each Pool or Fleet",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-006",
+      "title": "Pool and Fleet names avoid reserved routes and collisions",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-007",
+      "title": "Fleet decisions are delegated separately",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-008",
+      "title": "Describing a Fleet requires its current revision",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-009",
+      "title": "Coordinator designation binds an Agent and a role revision",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-010",
+      "title": "Role approval defines duties and creation limits",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-011",
+      "title": "Signers review the resolved role or Hook allowance change",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-012",
+      "title": "Coordinator creation stays within the approved role",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-013",
+      "title": "Role places and mandates are checked as authority changes",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-014",
+      "title": "Native role approval binds starts to one Machine and cap",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-015",
+      "title": "Role and Hook approvals retain their signing history",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-016",
+      "title": "Fleet retirement requires confirmed Agent shutdown",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FLEET-017",
+      "title": "Fleet inspection respects visibility of member grants",
+      "family": "FLEET",
+      "file": "spec/promises/fleets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FST-001",
+      "title": "First start creates the protected objects",
+      "family": "FST",
+      "file": "spec/promises/first-start.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "FST-002",
+      "title": "First start opens root's initial Conduits",
+      "family": "FST",
+      "file": "spec/promises/first-start.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FST-003",
+      "title": "First start creates no additional objects",
+      "family": "FST",
+      "file": "spec/promises/first-start.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "FST-005",
+      "title": "First-start objects expose their core templates",
+      "family": "FST",
+      "file": "spec/promises/first-start.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "FST-006",
+      "title": "Protected first-start templates reject ordinary instantiation",
+      "family": "FST",
+      "file": "spec/promises/first-start.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "FST-007",
+      "title": "Initialization generates a permanent trust domain for the store",
+      "family": "FST",
+      "file": "spec/promises/first-start.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "FST-008",
+      "title": "The store reports committed size and a review threshold",
+      "family": "FST",
+      "file": "spec/promises/first-start.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "HOOK-001",
+      "title": "Hooks cannot come from standalone documents or exports",
+      "family": "HOOK",
+      "file": "spec/promises/hooks.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "HOOK-002",
+      "title": "Hook allowances enumerate approved triggers and actions",
+      "family": "HOOK",
+      "file": "spec/promises/hooks.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "HOOK-003",
+      "title": "Hook declarations name an approved allowance and budget",
+      "family": "HOOK",
+      "file": "spec/promises/hooks.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "HOOK-004",
+      "title": "Committing a Hook rechecks mandate, allowance and budget",
+      "family": "HOOK",
+      "file": "spec/promises/hooks.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "HOOK-005",
+      "title": "Only eligible matching events can trigger a Hook",
+      "family": "HOOK",
+      "file": "spec/promises/hooks.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "HOOK-006",
+      "title": "Hook readiness, limits and retirement",
+      "family": "HOOK",
+      "file": "spec/promises/hooks.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "IFC-001",
+      "title": "Programs serve operations over MCP",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-002",
+      "title": "Controllers and participating implementations support the MCP baseline",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-003",
+      "title": "Peers may negotiate another supported MCP revision",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "may"
+    },
+    {
+      "id": "IFC-004",
+      "title": "Alternative revisions must provide required call features",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-005",
+      "title": "Changing the MCP baseline requires a new specification version",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-006",
+      "title": "Extension calls carry Conduit keys in metadata",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-007",
+      "title": "Plain calls never declare the extension or exceed permitted metadata",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must not"
+    },
+    {
+      "id": "IFC-008",
+      "title": "Reject unsupported extension revisions without acting",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-009",
+      "title": "Participating implementations report one outcome or reason",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-010",
+      "title": "Plain results cannot supply trusted identity or trace claims",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-012",
+      "title": "Consumers see tools derived from their open grants",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-013",
+      "title": "Closing a Conduit withdraws its tools",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-014",
+      "title": "Reject duplicate local or tool names for a consumer",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "IFC-015",
+      "title": "Onward requests use the controller's consumer server",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-016",
+      "title": "MCP tasks require support from both parties",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-017",
+      "title": "Calls reach Instance programs only through their attach stream",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-018",
+      "title": "Filter metadata lists each applicable occurrence",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-019",
+      "title": "Implementations filter both work and return",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-020",
+      "title": "Onward requests identify the invocation they serve",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-021",
+      "title": "Requests without a served invocation require independent authority",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-022",
+      "title": "Request proof establishes one consumer by ID",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-023",
+      "title": "Consumers may supply a nonempty idempotency key",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "may"
+    },
+    {
+      "id": "IFC-025",
+      "title": "Final tool results identify outcomes, reasons and deciding diagnostics",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-026",
+      "title": "Filter rejection prevents work and identifies the restriction",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-027",
+      "title": "Implementation reasons end requests without outcomes",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-028",
+      "title": "Invalid serving claims cannot become independent requests",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-029",
+      "title": "Each request or result uses one specification version",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-030",
+      "title": "Never forward consumer authentication material to implementations",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must not"
+    },
+    {
+      "id": "IFC-031",
+      "title": "Never forward Conduit keys to an outside service",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must not"
+    },
+    {
+      "id": "IFC-032",
+      "title": "Unidentified consumers receive neither tools nor dispatch",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-033",
+      "title": "Tool definitions derive from the target's Operation contract",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-036",
+      "title": "Protocol errors precede tool results and dispatch",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-037",
+      "title": "Check extension support before the first participating call",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-038",
+      "title": "The controller advertises tools and applicable extensions",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-039",
+      "title": "MCP trace context uses reserved request keys",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-040",
+      "title": "Trace context never establishes identity or authority",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must not"
+    },
+    {
+      "id": "IFC-042",
+      "title": "Consumer connections require valid object proof",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-045",
+      "title": "Declare only applicable MCP capabilities",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-046",
+      "title": "Protocol rejection permits one retry only for eligible operations",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-047",
+      "title": "Implementations check client capabilities before acting",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-049",
+      "title": "URL elicitation requires declared client support",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-050",
+      "title": "Explanations identify the operation, result and deciding rule",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-055",
+      "title": "Provider calls follow a separate dispatch path",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "IFC-056",
+      "title": "Never infer object identity from its location or provider",
+      "family": "IFC",
+      "file": "spec/interface/identity.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "IFC-057",
+      "title": "Launch delivers Instance identity through designated files and variables",
+      "family": "IFC",
+      "file": "spec/interface/identity.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "IFC-058",
+      "title": "Never expose Instance identity material in records or inspection",
+      "family": "IFC",
+      "file": "spec/interface/identity.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "IFC-059",
+      "title": "Non-native programs sit behind an Instance gate",
+      "family": "IFC",
+      "file": "spec/interface/identity.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "IFC-060",
+      "title": "The reported endpoint proves its identity before receiving calls",
+      "family": "IFC",
+      "file": "spec/interface/identity.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "IFC-061",
+      "title": "Local clients use HTTP over a private Unix socket",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-062",
+      "title": "Client requests require device-bound proof",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-063",
+      "title": "Remote connections verify pinned controller identity and epoch",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-064",
+      "title": "The client API binds authorized Interface operations",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-065",
+      "title": "HTTP headers carry applicable Conduit extension keys",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-066",
+      "title": "Local authorization uses canonical request proof",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-067",
+      "title": "Client responses convey outcomes and reasons over HTTP",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-068",
+      "title": "Private client exchanges use designated POST routes",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-069",
+      "title": "Signatures bind a purpose and canonical JSON payload",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-070",
+      "title": "Confirmation challenges bind the final operation and request key",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-071",
+      "title": "Possession proofs bind the required enrollment or authentication fields",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-072",
+      "title": "The controller owns long operations beyond the client wait",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-073",
+      "title": "Task input uses fresh single-use request state",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-074",
+      "title": "Clients page through committed Fleet history",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-075",
+      "title": "Journal streams resume with saved state",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-076",
+      "title": "Authorize before reading cursors and releasing events",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-077",
+      "title": "Retained events arrive at least once and apply once",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-078",
+      "title": "Agents subscribe to permitted changes over MCP",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-079",
+      "title": "The inbox rechecks visibility at fetch and delivery",
+      "family": "IFC",
+      "file": "spec/interface/client-api.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-080",
+      "title": "Lookup accepts only defined correlation or identity forms",
+      "family": "IFC",
+      "file": "spec/interface/tasks.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IFC-081",
+      "title": "Turn interventions use designated capabilities and operations",
+      "family": "IFC",
+      "file": "spec/interface/implementation.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "IMP-001",
+      "title": "Model work requires an explicitly marked invocation",
+      "family": "IMP",
+      "file": "spec/conventions/implicit.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "IMP-002",
+      "title": "Lifecycle events and package callbacks never start model work",
+      "family": "IMP",
+      "file": "spec/conventions/implicit.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "IMP-003",
+      "title": "Operation contracts identify model work",
+      "family": "IMP",
+      "file": "spec/conventions/implicit.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "IMP-007",
+      "title": "Never redispatch an ended invocation without a caller repeat",
+      "family": "IMP",
+      "file": "spec/conventions/implicit.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "IMP-008",
+      "title": "Unmarked invocations cannot authorize onward model work",
+      "family": "IMP",
+      "file": "spec/conventions/implicit.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "IMP-013",
+      "title": "Turn dispatch checks usage and the login guard",
+      "family": "IMP",
+      "file": "spec/conventions/implicit.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-001",
+      "title": "Setup checks pending stops before starting an Instance",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-002",
+      "title": "Retirement requests a stop unless absence is proven",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-003",
+      "title": "Unsupported start forms fail without running a program",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-004",
+      "title": "Provider starts prevent overlapping Instances",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-005",
+      "title": "Unresolved stops remain owed by Instance ID",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-006",
+      "title": "The machine role supplies the process environment",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-007",
+      "title": "Controller restart handles earlier runs before provider reports",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-008",
+      "title": "Provider calls identify Instance, object and Machine",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-009",
+      "title": "An object's first setup establishes its private home",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-010",
+      "title": "Never stop an Instance through a partial process group",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "INST-011",
+      "title": "Inspection shows Instance isolation and each possible bypass",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-012",
+      "title": "Instance reuse and allocation respect outstanding stops",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-013",
+      "title": "An Instance has one of the defined run states",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-014",
+      "title": "Each Instance end has exactly one cause",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-015",
+      "title": "Instance loss requires evidence",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-016",
+      "title": "Instance end or loss alone preserves the object and grants",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-017",
+      "title": "Provider IDs remain observed facts",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-018",
+      "title": "Only root can request a management stop",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-019",
+      "title": "Loss of the egress proxy ends the Instance",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "INST-020",
+      "title": "Maximum lifetime ends an Instance with expiry",
+      "family": "INST",
+      "file": "spec/promises/instances.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-001",
+      "title": "Only a Resource Type declares sign-in methods",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "LGN-002",
+      "title": "A login Type declares its usage guard and levers",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "LGN-003",
+      "title": "A missing model account can raise a sign-in action",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-004",
+      "title": "Sign-in requires an authorized Interface",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-005",
+      "title": "Sign-in completes only for the expected model account",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-006",
+      "title": "The login guard decides before dispatch",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-007",
+      "title": "Valid usage reports enter the invocation record",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "LGN-008",
+      "title": "Limit reports must match the reporting context",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "LGN-009",
+      "title": "Login and Agent status show reported limits",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "LGN-010",
+      "title": "Guard calls record their results",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "LGN-011",
+      "title": "Agent dependencies can block login retirement",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-012",
+      "title": "Reusing a client ID across addresses needs approval",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-013",
+      "title": "An Agent's login names a local Conduit",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "LGN-014",
+      "title": "Placement determines eligible login methods",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-015",
+      "title": "Typed codes go to one waiting program",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LGN-016",
+      "title": "Typed-code delivery requires a supported private channel",
+      "family": "LGN",
+      "file": "spec/promises/logins.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-001",
+      "title": "Inspection reports one lifecycle state",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-002",
+      "title": "New objects start registered",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "LIF-003",
+      "title": "Successful setup makes an eligible object ready",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-004",
+      "title": "Unsuccessful setup preserves lifecycle state",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-005",
+      "title": "Retirement takes effect at dispatch",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-006",
+      "title": "Lifecycle state never moves backward",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "LIF-007",
+      "title": "Retirement lasts until removal",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "LIF-008",
+      "title": "Never automatically recreate a retired declared Conduit",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "LIF-011",
+      "title": "Status reports conditions alongside lifecycle state",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-012",
+      "title": "Templates exist without lifecycle state",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-013",
+      "title": "Inspection shows resolved configuration, status, inventory and visible records",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-014",
+      "title": "Retired objects report shutdown status",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-015",
+      "title": "Setting up or changing a retired object reports conflict",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-016",
+      "title": "Retirement never extends beyond own holdings, required closures and cascades",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "LIF-017",
+      "title": "Object unregistration checks retirement and revision",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-018",
+      "title": "Time alone cannot confirm shutdown",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-019",
+      "title": "Removal never erases history or redirects references",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "LIF-020",
+      "title": "Unconfirmed member shutdown blocks owner retirement",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-023",
+      "title": "Never retire an object without a retirement cause",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "LIF-024",
+      "title": "Shutdown confirmation accounts for closure and retained data",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-025",
+      "title": "Retirement without prior setup confirms shutdown immediately",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-026",
+      "title": "Unconfirmed shutdown permits another retirement request",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-027",
+      "title": "Unsuccessful setup never rolls back completed parts",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "LIF-028",
+      "title": "Reconciliation records the effect of setup or opening",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-031",
+      "title": "Self-directed requests use references except for listed scalar IDs",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-032",
+      "title": "Reject setup and retirement on inapplicable kinds",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-034",
+      "title": "First-start objects resist retirement and unregistration",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-035",
+      "title": "Confirmed shutdown governs removal and Resource retention",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-036",
+      "title": "Unregistration requests a last stop for each retained Instance ID",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-040",
+      "title": "Closure preserves a tombstone except for controller-made objects",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-041",
+      "title": "Matching tombstones block creation or opening",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-042",
+      "title": "Each setup or retirement uses one controller invocation",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "LIF-043",
+      "title": "Retirement closes grants and orders shutdown work",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-044",
+      "title": "Setup orders declared openings, Instance selection and hooks",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-045",
+      "title": "A selected setup hook runs last",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-046",
+      "title": "Retirement checks hook eligibility before starting work",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-047",
+      "title": "Resource health reports use conditions declared by the Type",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "LIF-048",
+      "title": "Expected IDs check authorized references before dispatch",
+      "family": "LIF",
+      "file": "spec/conventions/lifecycle.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MAN-001",
+      "title": "Each project has one recognized manifest",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-002",
+      "title": "Reject competing manifests in one directory",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-003",
+      "title": "Manifest version identifies the document language",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-004",
+      "title": "Only specified keys belong in a manifest",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-005",
+      "title": "Package pins are keyed by address",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-006",
+      "title": "A fetch location identifies an archive by URI reference",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-007",
+      "title": "Exports list package document names",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-009",
+      "title": "Implementation items are named in the manifest",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-010",
+      "title": "Implementation items declare operations and supported requirements",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-011",
+      "title": "Directory submissions select documents by file extension",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-012",
+      "title": "The controller implements the core package",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-013",
+      "title": "Archive layout puts the manifest at the root",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-014",
+      "title": "Reject archive paths or links that escape the archive",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-015",
+      "title": "Submitted contracts and implementations need a project address",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-016",
+      "title": "A project cannot claim an installed package's address",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-017",
+      "title": "Configuration bindings must point to required values",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MAN-018",
+      "title": "Implementation bindings cannot override reserved variables",
+      "family": "MAN",
+      "file": "spec/promises/manifest.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-001",
+      "title": "Agent and Resource placement follows the Type",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-002",
+      "title": "A template cannot select a Machine",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-003",
+      "title": "Reject placement on ineligible document kinds",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-004",
+      "title": "A selected Machine must match kind and platform",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-005",
+      "title": "An object never changes its Machine",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must not"
+    },
+    {
+      "id": "MCH-006",
+      "title": "Dependent objects can block Machine retirement or removal",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-007",
+      "title": "Root signs Machine loss and cannot lose the controller's Machine",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-008",
+      "title": "Reject placement on a retired Machine",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-009",
+      "title": "An unready Machine can prevent setup",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-010",
+      "title": "Never interpret Machine-bound values outside their permitted context",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "MCH-011",
+      "title": "Disconnection blocks dispatch except for the final unregistration stop",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-012",
+      "title": "Machine loss prevents retirement work there",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-013",
+      "title": "A join line carries a single-use token for one Machine",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-014",
+      "title": "Never expose a join token in records or diagnostics",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "interface",
+      "level": "must not"
+    },
+    {
+      "id": "MCH-015",
+      "title": "A join token works only once for its intended Machine",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-016",
+      "title": "Joining computers and guest providers supply structured evidence",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-017",
+      "title": "Computer admission checks registration and join evidence",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-018",
+      "title": "Admission makes an existing Machine ready",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-019",
+      "title": "A Machine provider runs under the responsible machine role",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-020",
+      "title": "A computer's machine role is its provider",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-021",
+      "title": "Provider observations carry time and source",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-022",
+      "title": "Pending admission raises one action for root",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-023",
+      "title": "Registration creates a Machine from its Type",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-024",
+      "title": "A guest has a fixed host",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "MCH-025",
+      "title": "Host unavailability affects its guests",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-026",
+      "title": "Guest admission verifies and pins runtime identity",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-027",
+      "title": "Providers identify neighbors and runtime socket holders",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-028",
+      "title": "Root confirms exclusive use, and neighbors raise one root notice",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-029",
+      "title": "Import on another Machine advances the store epoch",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-030",
+      "title": "The store marker identifies the system and epoch",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-031",
+      "title": "A machine role receives grants under a bounded lease",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-032",
+      "title": "Missed heartbeats restrict disconnected operation",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-033",
+      "title": "Lease expiry cuts off access without the controller",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-034",
+      "title": "Closure takes effect by lease expiry",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-035",
+      "title": "Reconnection checks the admitted Machine before renewal",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "MCH-036",
+      "title": "Machine instructions carry the epoch",
+      "family": "MCH",
+      "file": "spec/promises/machines.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "NAM-001",
+      "title": "Package addresses require a lowercase host and valid path",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-002",
+      "title": "A qualified reference combines package address and export name",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-003",
+      "title": "Local references resolve among existing templates and objects",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-004",
+      "title": "Reject malformed or overlong export names",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-005",
+      "title": "References cannot select a package version",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-006",
+      "title": "A project pins one version per package address",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-007",
+      "title": "Reject references to undeclared package addresses",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-008",
+      "title": "Report unused installed pins without rejecting the submission",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-009",
+      "title": "Registered templates keep package pins",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-010",
+      "title": "Template references use the template's own pins",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-011",
+      "title": "Installed versions coexist without changing existing pins",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-012",
+      "title": "The fetch location supplies the archive for installation",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-013",
+      "title": "Installation exposes exports without registering objects",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-014",
+      "title": "Package references use that package's manifest",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-015",
+      "title": "Distinct export names identify distinct contracts",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-016",
+      "title": "A Type can offer multiple capability versions",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "NAM-017",
+      "title": "Different packages or versions alone never prevent opening",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "NAM-018",
+      "title": "Contract selections use qualified or same-project references",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-020",
+      "title": "Core references resolve without a package pin",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-021",
+      "title": "The core package address is reserved",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-022",
+      "title": "A leading hash selects a local project or package member",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-023",
+      "title": "The target's contract governs requests through a Conduit",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "NAM-024",
+      "title": "Later releases may extend a contract only compatibly",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-026",
+      "title": "An operation missing from the target version reports unavailable",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "NAM-027",
+      "title": "Document and implementation names must be distinct within a project",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "NAM-028",
+      "title": "Reject unresolved same-project selections",
+      "family": "NAM",
+      "file": "spec/promises/naming.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-001",
+      "title": "Template and object names follow the short lowercase form",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-002",
+      "title": "Reject a name already taken within its kind",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-003",
+      "title": "Unnamed objects receive a suffix on the template name",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-004",
+      "title": "Submitted documents cannot set controller-owned fields",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-006",
+      "title": "References name their subjects by kind and name",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-007",
+      "title": "Reject references to the wrong sort of subject",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-008",
+      "title": "Registration reports unresolved template references",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-009",
+      "title": "Instantiation resolves references to kind and ID",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-010",
+      "title": "Resolved references never follow a reused name",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must not"
+    },
+    {
+      "id": "OBJ-011",
+      "title": "Template and object names stay fixed",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-012",
+      "title": "A framed template puts its definition under spec",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-013",
+      "title": "A framed object names its template and standard arguments",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-014",
+      "title": "A declared Conduit omits framing fields",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-015",
+      "title": "Optional inputs carry an explicit mark",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-016",
+      "title": "Document pointers use JSON Pointer with a fixed root",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-017",
+      "title": "Framed documents state the specification version",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-018",
+      "title": "Metadata allows only defined fields",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-019",
+      "title": "Reject unknown document keys",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-020",
+      "title": "Framed documents state their kind",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-021",
+      "title": "Schemas determine which configuration values and arguments are references",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-022",
+      "title": "Named members form maps keyed by valid names",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-023",
+      "title": "Registration defects other than name clashes report invalid",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-024",
+      "title": "Each specification version publishes its assigned names",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-025",
+      "title": "Registration name clashes report conflict",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OBJ-029",
+      "title": "Machine object documents supply family-specific arguments",
+      "family": "OBJ",
+      "file": "spec/promises/objects.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "OBS-001",
+      "title": "Observation never changes declared configuration or revision",
+      "family": "OBS",
+      "file": "spec/conventions/observation.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "OBS-002",
+      "title": "Each observation carries its time and source",
+      "family": "OBS",
+      "file": "spec/conventions/observation.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OBS-003",
+      "title": "Unobservable facts and conditions read unknown",
+      "family": "OBS",
+      "file": "spec/conventions/observation.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OBS-004",
+      "title": "Observed differences never trigger automatic repair",
+      "family": "OBS",
+      "file": "spec/conventions/observation.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "OBS-006",
+      "title": "Inspection and observation confer no access or other effect",
+      "family": "OBS",
+      "file": "spec/conventions/observation.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "OPS-001",
+      "title": "Ended invocations have one outcome unless implementations answer with reasons",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-002",
+      "title": "Success confirms the contracted effect",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-003",
+      "title": "Failure rules out even a partial effect",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-004",
+      "title": "Unconfirmed effects require an unknown outcome",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-005",
+      "title": "Undispatched requests report a reason unless replaying an outcome",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-006",
+      "title": "Keyed implementations state the outcome or applicable reason",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-007",
+      "title": "Missing results leave outcomes unknown",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-008",
+      "title": "Idempotency keys have a defined scope",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-009",
+      "title": "Eligible repeats return the earlier success without dispatch",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-010",
+      "title": "Reusing a key with different contents reports conflict",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-011",
+      "title": "Requests without an idempotency key begin fresh invocations",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-012",
+      "title": "Repeats after unknown outcomes have limited retry rights",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-013",
+      "title": "An unresolved outcome stays unknown without reconciliation or another attempt",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-014",
+      "title": "Reconciliation requires current authority",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-018",
+      "title": "One scoped idempotency key never applies an effect twice",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "OPS-019",
+      "title": "Management follows ordinary request and access rules",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-020",
+      "title": "Controls are operations that declare configuration changes",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-021",
+      "title": "An unresolved lifecycle hook restricts later attempts",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-022",
+      "title": "Setup and retirement each report one combined outcome",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-023",
+      "title": "Choose one reason in priority order before dispatch",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-024",
+      "title": "Eligibility for another attempt after failure or filtered success",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-025",
+      "title": "A reason without an invocation permits fresh evaluation",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-026",
+      "title": "Operation defaults apply before argument validation",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-027",
+      "title": "Authorized cancellation differs from client disconnection",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-028",
+      "title": "Lifecycle hook keys derive from object identity and operation",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-029",
+      "title": "Missing subjects report invalid after authorization",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-030",
+      "title": "Only unknown outcomes can be reconciled",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-032",
+      "title": "Repeating unfinished work reports conflict",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-033",
+      "title": "Invalid arguments prevent dispatch",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-034",
+      "title": "A missing required success result can block replay",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-036",
+      "title": "Lists include only independently inspectable items",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-037",
+      "title": "Controller shutdown records the stop and drains active work",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-038",
+      "title": "Steering and interruption resolve repeats before checking turn liveness",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "OPS-039",
+      "title": "Interventions and affected invocations settle independently",
+      "family": "OPS",
+      "file": "spec/conventions/operations.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PKG-001",
+      "title": "Package versions must follow the specified syntax",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-003",
+      "title": "An installed version must match the manifest exactly",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-004",
+      "title": "The digest covers the distributed archive bytes",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-005",
+      "title": "Objects retain the package pins of their templates",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-006",
+      "title": "Registration and template replacement require installed pins",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-007",
+      "title": "Reject instantiation with a missing template package",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-012",
+      "title": "Export names must be unique",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-016",
+      "title": "Non-plain implementations never depend on having served another object",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "interface",
+      "level": "must not"
+    },
+    {
+      "id": "PKG-017",
+      "title": "A package declares its address and version",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-018",
+      "title": "Exports determine which package documents others can reference",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-019",
+      "title": "Named package implementations declare the operations they serve",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-020",
+      "title": "Existing servers declare plain mode and their tool bindings",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-021",
+      "title": "An installed digest must match the manifest",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-022",
+      "title": "Package archives use gzip-compressed tar",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-023",
+      "title": "Rejected packages and invalid fetch inputs report invalid",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PKG-024",
+      "title": "An inaccessible archive reports unavailable",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PKG-025",
+      "title": "A different digest at an installed version reports conflict",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PKG-026",
+      "title": "Reject downloaded bytes with the wrong digest",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-027",
+      "title": "Installing an identical package again leaves it unchanged",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PKG-028",
+      "title": "Package dependencies must already be installed",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PKG-029",
+      "title": "Held submissions can block installation at their address",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PKG-031",
+      "title": "Packages should export Conduit templates for common uses",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "should"
+    },
+    {
+      "id": "PKG-032",
+      "title": "Installation decisions serialize by address and version",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PKG-033",
+      "title": "Selected programs must cover each runnable Machine kind",
+      "family": "PKG",
+      "file": "spec/promises/packages.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PND-001",
+      "title": "Pending actions have stable identities and subjects",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-002",
+      "title": "Inbox visibility follows current answering rights",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-003",
+      "title": "Answers serialize with expiry and voiding",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-004",
+      "title": "Evidence states its source and what it proves",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "PND-006",
+      "title": "A setup action reflects the latest unresolved setup",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-007",
+      "title": "Resource retirement can notify affected Fleets",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-009",
+      "title": "Only authorized Interfaces answer pending actions",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-012",
+      "title": "Request records identify actions and protect answers",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-013",
+      "title": "Sign-in returns use the designated private input",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-014",
+      "title": "Never persist or expose private sign-in responses",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "PND-017",
+      "title": "Protected evidence requires authorization for each item at delivery",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "PND-018",
+      "title": "Turn exclusion accounts for the objects an Agent works on",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-019",
+      "title": "Delay reports respect inspection rights",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-020",
+      "title": "Proposed acts and creation proposals follow separate approval rules",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-021",
+      "title": "A turn's question stays bound to its session",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-022",
+      "title": "Access asks check the designated coordinator",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-023",
+      "title": "The coordinator settles decisions within mandate and asks beyond it",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-024",
+      "title": "Answering project questions requires a listed choice",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-025",
+      "title": "Only the asking Agent can read its session's answer",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-026",
+      "title": "Committing a project answer records a Fleet event",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-027",
+      "title": "Striking a default rechecks answering rights",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PND-028",
+      "title": "Waiting for input blocks steering but permits authorized interruption",
+      "family": "PND",
+      "file": "spec/promises/pending.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "POOL-001",
+      "title": "One Pool owns a Resource throughout its life",
+      "family": "POOL",
+      "file": "spec/promises/pools.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "POOL-004",
+      "title": "A Resource cannot join a retired Pool",
+      "family": "POOL",
+      "file": "spec/promises/pools.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-001",
+      "title": "The consumer's machine role enforces access",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-002",
+      "title": "Protocol operations define the reach of a Conduit",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-003",
+      "title": "Filesystem Conduits require a folder Resource",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-004",
+      "title": "Whole-host HTTP limits reach to declared hosts",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-005",
+      "title": "Operation conditions use protocol-specific CEL variables",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-006",
+      "title": "The consumer's enforcer evaluates each request condition once",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-007",
+      "title": "Rate limits count calls by Conduit and operation",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-008",
+      "title": "Tool elicitation follows the active MCP call",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-009",
+      "title": "Sampling, roots and older elicitation requests receive a local response",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-010",
+      "title": "Filesystem access ends at the Conduit's deadline",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-011",
+      "title": "A gate starts beside each non-native Instance",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-012",
+      "title": "Callers share one gate session to the server",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "PROTO-013",
+      "title": "Git pushes check every ref update before forwarding",
+      "family": "PROTO",
+      "file": "spec/promises/protocols.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-001",
+      "title": "Creation requires approval outside defined exceptions",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-002",
+      "title": "Creation proposals require an Agent or Interface acting for itself",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-003",
+      "title": "Proposal terms bind the exact documents and effects",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-004",
+      "title": "An Interface reviews and decides a creation proposal",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-005",
+      "title": "Commit checks current authority against the signed creation",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-006",
+      "title": "Interface creation specifies stewardship and lifetime",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-007",
+      "title": "Creation decisions serialize with changes and withdrawal",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-008",
+      "title": "Approving a proposed act requires authority to perform it",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRP-009",
+      "title": "Proposal and access records link decisions to actors",
+      "family": "PRP",
+      "file": "spec/promises/proposals.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRV-010",
+      "title": "Providers never automatically restart an ended Instance",
+      "family": "PRV",
+      "file": "spec/promises/providers.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "PRV-013",
+      "title": "Reject competing providers for an exclusive role",
+      "family": "PRV",
+      "file": "spec/promises/providers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "PRV-016",
+      "title": "Package sources declare the URI schemes they serve",
+      "family": "PRV",
+      "file": "spec/promises/providers.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "PRV-017",
+      "title": "The fetch scheme determines the package source",
+      "family": "PRV",
+      "file": "spec/promises/providers.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-001",
+      "title": "Record decisions, dispatch and completion at their sources",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-002",
+      "title": "Records use CloudEvents with identity and correlation fields",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-003",
+      "title": "Never remove or alter records outside authorized purge",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "REC-004",
+      "title": "Purging earlier records requires hardware-confirmed root authority",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-005",
+      "title": "Each source preserves creation order",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-006",
+      "title": "Record reads identify gaps",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-007",
+      "title": "Required recording failures block dispatch or disclosure",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-008",
+      "title": "Record access is rechecked for each item",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-009",
+      "title": "Fleet changes append durable journal entries",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REC-010",
+      "title": "Turn and intervention records identify attempts",
+      "family": "REC",
+      "file": "spec/conventions/records.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-001",
+      "title": "Each template or object has one revision",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-002",
+      "title": "A stale revision reports conflict",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-003",
+      "title": "Changing stored definition or configuration advances the revision",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-004",
+      "title": "Unchanged definitions and configuration never advance the revision",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "REV-005",
+      "title": "Revisions never return to a previous value",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "REV-006",
+      "title": "Omitted control inputs preserve their settings",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-007",
+      "title": "Successful controls apply the supplied values",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-009",
+      "title": "Unknown control outcomes leave stored configuration and revision unchanged",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-010",
+      "title": "Reconciling a control records only the outcome",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-011",
+      "title": "Missing revisions report invalid",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-012",
+      "title": "Never overlap setup, retirement or change on one object",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "REV-014",
+      "title": "Busy objects reject competing changes with conflict",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "REV-015",
+      "title": "Reject controls that would invalidate configuration",
+      "family": "REV",
+      "file": "spec/conventions/revisions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SCH-001",
+      "title": "Permitted keywords follow JSON Schema 2020-12",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-002",
+      "title": "Reject keywords outside the schema profile",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-003",
+      "title": "Reject formats outside the schema profile",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-004",
+      "title": "Values must satisfy the named format's grammar",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-005",
+      "title": "Numbers without a fractional part count as integers",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-006",
+      "title": "Reject numbers outside the permitted range",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-007",
+      "title": "Value equality follows JSON Schema",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-008",
+      "title": "Defaults belong on properties",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-009",
+      "title": "Missing properties take applicable defaults before validation",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-010",
+      "title": "Defaults apply recursively within a default map",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-011",
+      "title": "Never coerce a value to satisfy its schema",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must not"
+    },
+    {
+      "id": "SCH-012",
+      "title": "Reject duplicate keys and unsupported YAML constructs",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-013",
+      "title": "JSON and equivalent YAML have identical meaning",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-014",
+      "title": "Outside-profile keywords alone never disqualify an existing MCP server schema",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must not"
+    },
+    {
+      "id": "SCH-015",
+      "title": "Schema references use the permitted local and contract forms",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-016",
+      "title": "Patterns use the ECMA-262 dialect",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-017",
+      "title": "Reject YAML numbers without JSON forms",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-018",
+      "title": "A JSON array can hold multiple documents",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-019",
+      "title": "Defaults must satisfy their own schemas",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-020",
+      "title": "Nonintegral numbers use binary64",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCH-021",
+      "title": "Reject nonintegral numbers beyond the finite binary64 range",
+      "family": "SCH",
+      "file": "spec/promises/schemas.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-001",
+      "title": "A map without kind is a sectioned document",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-002",
+      "title": "Sectioned documents inherit the manifest version when omitted",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-003",
+      "title": "Sectioned documents mean their framed translations",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-004",
+      "title": "Translation depends only on authored documents and versions",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-005",
+      "title": "Template sections use defined family keys",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-006",
+      "title": "A definition's section fixes its family",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-007",
+      "title": "Each consumption creates a named standalone Conduit",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-008",
+      "title": "Management and access grants restrict consumption shorthand",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-009",
+      "title": "Operator shorthand applies only to eligible objects",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-011",
+      "title": "A file can specify a single Fleet default",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-013",
+      "title": "Sectioned names and generated names must be valid and distinct",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-014",
+      "title": "Sectioned diagnostics point to the authored text",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-015",
+      "title": "Sectioned and translated registrations yield equivalent results",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-016",
+      "title": "Explicit Conduit sections specify both ends",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-017",
+      "title": "A file can specify a single Pool default",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SCT-018",
+      "title": "An inline Machine definition creates a template and object",
+      "family": "SCT",
+      "file": "spec/promises/sections.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SEC-001",
+      "title": "Secret references require designated schema positions",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SEC-002",
+      "title": "A secret reference must resolve to a secret Resource",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SEC-003",
+      "title": "Diagnostics never expose values supplied in secret positions",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "language",
+      "level": "must not"
+    },
+    {
+      "id": "SEC-004",
+      "title": "Records never substitute a literal for a resolved secret reference",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "SEC-005",
+      "title": "A secret store Type offers only its designated capability",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SEC-006",
+      "title": "The store's own program reads and writes secrets locally",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "interface",
+      "level": "must"
+    },
+    {
+      "id": "SEC-007",
+      "title": "Refuse object requests to read secrets directly or onward",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-008",
+      "title": "Only root acting for itself can open a secret grant",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-009",
+      "title": "Secret grants require eligible ends and omit the protocol",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SEC-010",
+      "title": "Launch reads require an open secret Conduit",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-011",
+      "title": "Launch reads serve the work starting the Instance",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-012",
+      "title": "Failed secret reads prevent launch",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-014",
+      "title": "A launched secret value stays fixed for the Instance",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-015",
+      "title": "Read records never contain any part of a secret",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "SEC-016",
+      "title": "An unrecordable secret access decision prevents dispatch",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-017",
+      "title": "Never cache a secret value for later reads",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "SEC-018",
+      "title": "Never send a launch secret outside its designated message",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "SEC-019",
+      "title": "Implementations never disclose supplied secrets through results or diagnostics",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "interface",
+      "level": "must not"
+    },
+    {
+      "id": "SEC-020",
+      "title": "The controller never serves the secret store operations itself",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must not"
+    },
+    {
+      "id": "SEC-021",
+      "title": "Secret bindings must use designated secret positions",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SEC-025",
+      "title": "The provider delivers launch values to their intended Instance",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SEC-026",
+      "title": "Writing a secret requires private root access and hardware confirmation",
+      "family": "SEC",
+      "file": "spec/promises/secrets.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SUB-001",
+      "title": "Submission order has no effect",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-002",
+      "title": "References can resolve within the same submission",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-003",
+      "title": "One rejected document prevents all registration",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-004",
+      "title": "Reject duplicate names within a submission",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-005",
+      "title": "Reject unsupported submission contents",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-006",
+      "title": "Publication registers templates and objects together",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-007",
+      "title": "Submission never replaces a template",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-008",
+      "title": "Submitted contracts and implementations stay bound to their project",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-009",
+      "title": "Template replacement checks the current revision",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "SUB-010",
+      "title": "Directory registration reads the manifest and document files",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "SUB-011",
+      "title": "Reject inputs exceeding documented limits",
+      "family": "SUB",
+      "file": "spec/promises/submissions.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-001",
+      "title": "Template fields depend on the family",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-002",
+      "title": "A template selects a Type of its own family",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-003",
+      "title": "The implementation map selects programs by operation",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-004",
+      "title": "Omitted implementation selections follow the default rules",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-005",
+      "title": "Selected implementations must declare the operation",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-010",
+      "title": "A template's controls come from its Type",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-011",
+      "title": "Control inputs must satisfy both applicable schemas",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "TPL-013",
+      "title": "A request for an absent control reports invalid",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "TPL-019",
+      "title": "An Agent or Resource selects at most one program",
+      "family": "TPL",
+      "file": "spec/promises/templates.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-101",
+      "title": "The from field distinguishes object documents from templates",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-102",
+      "title": "An object must select a matching template",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-103",
+      "title": "Reject undeclared inputs and inputs supplied twice",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-104",
+      "title": "Reject missing required template inputs",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-105",
+      "title": "Input values must satisfy their schemas",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-106",
+      "title": "An argument fills every destination with its whole value",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-107",
+      "title": "Defaults fill all destinations of an omitted input",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-108",
+      "title": "Omitting an optional input without a default preserves template values",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-109",
+      "title": "Null is a value subject to the input schema",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-110",
+      "title": "Reject overlapping input destinations",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-111",
+      "title": "A destination needs an existing parent and valid list position",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-112",
+      "title": "Input destinations stay within the permitted paths",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-113",
+      "title": "An object retains its complete resolved definition and configuration",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-114",
+      "title": "Reject invalid configuration after filling template inputs",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-116",
+      "title": "Instantiation creates only the object and applicable Conduits",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-117",
+      "title": "Equivalent instantiations differ only in generated names and IDs",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-118",
+      "title": "Never resolve a relative path argument against a base",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must not"
+    },
+    {
+      "id": "TPL-119",
+      "title": "Arguments precede input defaults, template values and schema defaults",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-120",
+      "title": "Existing objects keep their definitions across template changes",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "convention",
+      "level": "must"
+    },
+    {
+      "id": "TPL-121",
+      "title": "Templates declare inputs by name",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-123",
+      "title": "Operation inputs must respect the Conduit's protocol",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-124",
+      "title": "Omitted configuration means an empty map",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    },
+    {
+      "id": "TPL-125",
+      "title": "Allowed references to a template",
+      "family": "TPL",
+      "file": "spec/promises/instantiation.yaml",
+      "layer": "language",
+      "level": "must"
+    }
+  ]
+}

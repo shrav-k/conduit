@@ -5,6 +5,7 @@
 # A host role supervises its provider separately from workload Instances (MCH-019).
 
 - id: PRV-010
+  title: Providers never automatically restart an ended Instance
   layer: convention
   level: must not
   when: >-
@@ -17,6 +18,7 @@
     controller restart (INST-001, INST-007). Each new start needs fresh reads under SEC-014.
 
 - id: PRV-013
+  title: Reject competing providers for an exclusive role
   layer: convention
   level: must
   when: >-
@@ -45,6 +47,7 @@
     and revision (IFC-055).
 
 - id: PRV-016
+  title: Package sources declare the URI schemes they serve
   layer: language
   level: must
   when: >-
@@ -70,6 +73,7 @@
     provider is changed under PRV-013.
 
 - id: PRV-017
+  title: The fetch scheme determines the package source
   layer: convention
   level: must
   when: >-
@@ -82,9 +86,10 @@
     Where none claims it and the scheme is `https` or `file`, the controller fetches the archive
     itself. Either way the archive is checked against the digest under PKG-026.
   observable: >-
-    So moving a package from one server to another, or into a folder, changes one URL, and on
-    every controller. A `fetch` whose scheme neither a provider nor the controller accepts is PKG-023.
-    Where the package-source provider is not ready, or the archive cannot be fetched now, the
-    request reports unavailable under PKG-024. A `fetch` carries no credential: a provider takes
-    one by its scheme's own mechanism, as netrc and Docker's credential helpers give one. The
-    call is a provider call under IFC-055, made before the request to install is dispatched.
+    So moving a package from one server to another, or into a folder, changes one URL,
+    and on every controller. A `fetch` whose scheme neither a provider nor the controller
+    accepts is PKG-023. Where the package-source provider is not ready, or the archive
+    cannot be fetched now, the request reports unavailable under PKG-024. A `fetch`
+    carries no credential: a provider takes one by its scheme's own mechanism, as netrc
+    and Docker's credential helpers give one. The call is a provider call under IFC-055,
+    made before the request to install is dispatched.

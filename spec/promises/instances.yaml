@@ -8,6 +8,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: INST-001
+  title: Setup checks pending stops before starting an Instance
   layer: convention
   level: must
   when: >-
@@ -39,6 +40,7 @@
     call (IFC-055).
 
 - id: INST-002
+  title: Retirement requests a stop unless absence is proven
   layer: convention
   level: must
   when: >-
@@ -57,6 +59,7 @@
     other required parts. A late reply cannot revise a settled outcome (OPS-013).
 
 - id: INST-003
+  title: Unsupported start forms fail without running a program
   layer: convention
   level: must
   when: >-
@@ -71,6 +74,7 @@
     rejects a Type whose items cannot serve the Machine kinds it lists.
 
 - id: INST-004
+  title: Provider starts prevent overlapping Instances
   layer: convention
   level: must
   when: >-
@@ -92,6 +96,7 @@
     names the size or digest given and the one found.
 
 - id: INST-005
+  title: Unresolved stops remain owed by Instance ID
   layer: convention
   level: must
   when: >-
@@ -116,6 +121,7 @@
     again after settlement.
 
 - id: INST-006
+  title: The machine role supplies the process environment
   layer: convention
   level: must
   when: >-
@@ -139,6 +145,7 @@
     The process's environment holds no other variable of the machine role's own.
 
 - id: INST-007
+  title: Controller restart handles earlier runs before provider reports
   layer: convention
   level: must
   when: >-
@@ -153,14 +160,16 @@
     INST-001 even after this end. For a permitted start recheck the open Conduit of the
     sender of the setup that last started it (CON-036) and read each needed secret anew for
     that setup's caller. Require a private receiver (SEC-010, SEC-025). A failed check or read
-    prevents both ID allocation and the start call. If the attempt, a check or a read fails or is inconclusive, keep
-    the Resource's lifecycle state and retry nothing automatically. An Agent gets no new
-    Instance this way. It waits for root to start it (`conduit instance start`, a setup).
+    prevents both ID allocation and the start call. If the attempt, a check or a read fails
+    or is inconclusive, keep the Resource's lifecycle state and retry nothing automatically.
+    An Agent gets no new Instance this way. It waits for root to start it
+    (`conduit instance start`, a setup).
   observable: >-
     Inspecting each Instance so ended shows `ended` and `endCause: controller-restarted`, never
     `lost` (INST-014, INST-015). Each dispatched start is a provider call (IFC-055).
 
 - id: INST-008
+  title: Provider calls identify Instance, object and Machine
   layer: convention
   level: must
   when: >-
@@ -173,6 +182,7 @@
     The record of the call names the Instance and its object (REC-002).
 
 - id: INST-009
+  title: An object's first setup establishes its private home
   layer: convention
   level: must
   when: >-
@@ -191,6 +201,7 @@
     sign it in or out (LGN-001).
 
 - id: INST-010
+  title: Never stop an Instance through a partial process group
   layer: convention
   level: must not
   when: >-
@@ -206,6 +217,7 @@
     Instance runs in it.
 
 - id: INST-011
+  title: Inspection shows Instance isolation and each possible bypass
   layer: convention
   level: must
   when: >-
@@ -225,6 +237,7 @@
     identifies possible bypasses (ACC-038, LIF-013).
 
 - id: INST-012
+  title: Instance reuse and allocation respect outstanding stops
   layer: convention
   level: must
   when: >-
@@ -244,6 +257,7 @@
     DL15.
 
 - id: INST-013
+  title: An Instance has one of the defined run states
   layer: convention
   level: must
   when: >-
@@ -259,6 +273,7 @@
     settle it.
 
 - id: INST-014
+  title: Each Instance end has exactly one cause
   layer: convention
   level: must
   when: >-
@@ -281,6 +296,7 @@
     message and the provider's facts (REC-002).
 
 - id: INST-015
+  title: Instance loss requires evidence
   layer: convention
   level: must
   when: >-
@@ -299,6 +315,7 @@
     Preserve any earlier terminal state and its facts (INST-013).
 
 - id: INST-016
+  title: Instance end or loss alone preserves the object and grants
   layer: convention
   level: must
   when: >-
@@ -316,6 +333,7 @@
     records unless the Instance ended (REC-002).
 
 - id: INST-017
+  title: Provider IDs remain observed facts
   layer: convention
   level: must
   when: >-
@@ -330,6 +348,7 @@
     Inspecting the Instance or Machine shows `providerId`.
 
 - id: INST-018
+  title: Only root can request a management stop
   layer: convention
   level: must
   when: >-
@@ -348,6 +367,7 @@
     INST-001 even if the provider reports the Instance running.
 
 - id: INST-019
+  title: Loss of the egress proxy ends the Instance
   layer: convention
   level: must
   when: >-
@@ -359,6 +379,7 @@
     The record of the end gives the proxy's own exit facts where the provider reports them.
 
 - id: INST-020
+  title: Maximum lifetime ends an Instance with expiry
   layer: convention
   level: must
   when: >-

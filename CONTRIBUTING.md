@@ -89,6 +89,11 @@ Run by hand, `cargo test --release` still runs every test.
   uses, it derives private names from its computer at each run and prints only their count. Its last
   line says PASS only when every required row passed; its record is under `target/gate/`.
 
+Edit promise YAML and run `python3 tools/set_names.py --write` from the repository root.
+Commit the regenerated [index](spec/INDEX.md), [JSON index](spec/index.json) and
+[reading view](spec/READING.md) with the source. The names check reads YAML with PyYAML
+and verifies these files byte for byte without rewriting them.
+
 The names the specification assigns are defined once, in [spec/names.yaml](spec/names.yaml).
 Never edit one by hand: run `python3 tools/set_names.py` with the new values, then `--write`.
 
@@ -96,10 +101,14 @@ These checks prove links, names and form, not behavior.
 
 ## Writing promises
 
-1. A promise has exactly `id`, `layer`, `level`, `when`, `then` and `observable`, folded `>-` text
-   indented four spaces, lines under 97 characters. `layer` is `language`, `convention` or
-   `interface`; `level` is `must`, `must not`, `should` or `may`. Only the cases' `promises` tags
-   record which cases test it.
+1. Write one area per top-level YAML file in `spec/promises`, `spec/conventions` or
+   `spec/interface`. Each promise has exactly `id`, `title`, `layer`, `level`, `when`, `then`,
+   `observable` in that order. Use a bare `- id: PREFIX-NNN` line. Give each a unique nonblank
+   one-line title of at most 12 words without a final period. Case and spacing do not distinguish
+   titles. A `must not` title contains the word `no` or `never`. Use `language`, `convention`
+   or `interface` for layer and `must`, `must not`, `should` or `may` for level. Fold prose
+   with `>-`, indent bodies four spaces and keep lines under 97 characters. Keep literal tables
+   as `|-` with whitespace and rows intact. Only case tags record which cases test a promise.
 2. IDs are never reused or renumbered. A new promise takes the next number never used under its
    prefix (for TPL, the next below TPL-100: the TPL-1NN block is closed) when the change that
    lands it is written; no number is reserved ahead. No ID that existed at `pre-v0-reset`, or

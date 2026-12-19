@@ -194,6 +194,7 @@ fn inspection_binds_only_a_listed_object_and_preserves_instance_constraints() {
     let object = json!({"kind":"Pool","name":"work"});
     assert!(prepare(json!({"object":object,"expectedId":"o1"})).is_ok());
     assert!(prepare(json!({"object":object,"instance":"i1"})).is_err());
+    assert!(prepare(json!({"object":object,"instance":"i1","expectedId":"o1"})).is_err());
 }
 
 #[test]
@@ -209,6 +210,55 @@ fn list_and_inspect_resolve_the_same_instance_status() {
         assert_eq!(reads[&Read::List].output.is_valid(&list), valid);
         assert_eq!(reads[&Read::Inspect].output.is_valid(&object), valid);
         assert_eq!(reads[&Read::Inspect].output.is_valid(&instance), valid);
+    }
+}
+
+#[test]
+fn root_exclusion_refuses_only_the_complete_set() {
+    let mut schema = json!({
+        "type":"object","properties":{
+            "a":{"type":"string"},"b":{"type":["string","null"]},"c":{"type":"boolean"}
+        }
+    });
+    for (names, pair_allowed) in [(json!(["a", "b"]), false), (json!(["a", "b", "c"]), true)] {
+        schema["not"] = json!({"required":names});
+        let root = Field::generate(&schema, false).unwrap();
+        let entry = |name: &str, value| Entry {
+            field: field(&root, name).handle,
+            value,
+        };
+        let a = || entry("a", Input::Text(String::new()));
+        let b = || entry("b", Input::Null);
+        let c = || entry("c", Input::Boolean(false));
+        assert!(root.arguments(vec![]).is_ok());
+        assert!(root.arguments(vec![a()]).is_ok());
+        assert!(root.arguments(vec![b()]).is_ok());
+        assert!(root.arguments(vec![b(), c()]).is_ok());
+        assert_eq!(root.arguments(vec![a(), b()]).is_ok(), pair_allowed);
+        assert!(matches!(
+            root.arguments(vec![c(), b(), a()]),
+            Err(Local::Input)
+        ));
+    }
+}
+
+#[test]
+fn unsupported_root_exclusions_are_schema_errors() {
+    let mut schema = json!({"type":"object","properties":{"a":{"type":"string"}}});
+    for invalid in [
+        json!({"required":["missing"]}),
+        json!({"required":[]}),
+        json!({"required":["a","a"]}),
+        json!({"required":["a"],"extra":true}),
+        json!({"required":"a"}),
+        json!({"pattern":"x"}),
+        json!(false),
+    ] {
+        schema["not"] = invalid;
+        assert!(matches!(
+            Field::generate(&schema, false),
+            Err(Local::Schema)
+        ));
     }
 }
 

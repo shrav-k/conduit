@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for coverage.
 
 - id: CLT-001
+  title: Client admission verifies possession of the request key
   layer: convention
   level: must
   when: >-
@@ -27,6 +28,7 @@
     A client is neither template nor object.
 
 - id: CLT-002
+  title: Client credentials and reusable proof never enter Agent or Resource runs
   layer: convention
   level: must not
   when: >-
@@ -45,6 +47,7 @@
     (SEC-010). Independent integrations run outside Conduit with their own Interface.
 
 - id: CLT-003
+  title: Ending admission invalidates proof and stops delivery
   layer: convention
   level: must
   when: >-
@@ -69,6 +72,7 @@
     Root is protected by LIF-034.
 
 - id: CLT-004
+  title: Freezing and unfreezing clients require an active caller
   layer: convention
   level: must
   when: >-
@@ -96,6 +100,7 @@
     on the device and enrolled keys stay distinct.
 
 - id: CLT-005
+  title: Client lists show admission state and last use
   layer: convention
   level: must
   when: >-
@@ -112,6 +117,7 @@
     entry and preserves its history.
 
 - id: CLT-013
+  title: An active client invites another to its Interface
   layer: interface
   level: must
   when: >-

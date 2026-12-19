@@ -4,6 +4,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: SCH-001
+  title: Permitted keywords follow JSON Schema 2020-12
   layer: language
   level: must
   when: >-
@@ -16,6 +17,7 @@
     For a format the profile lists, the grammar SCH-004 cites is the one that is checked.
 
 - id: SCH-002
+  title: Reject keywords outside the schema profile
   layer: language
   level: must
   when: >-
@@ -29,6 +31,7 @@
     the same way.
 
 - id: SCH-003
+  title: Reject formats outside the schema profile
   layer: language
   level: must
   when: >-
@@ -41,6 +44,7 @@
     a diagnostic naming the format.
 
 - id: SCH-004
+  title: Values must satisfy the named format's grammar
   layer: language
   level: must
   when: >-
@@ -52,6 +56,7 @@
     request to it.
 
 - id: SCH-005
+  title: Numbers without a fractional part count as integers
   layer: language
   level: must
   when: >-
@@ -62,6 +67,7 @@
     The values 15, 15.0 and 1.5e1 are each valid for the type integer. The value 15.5 is not.
 
 - id: SCH-006
+  title: Reject numbers outside the permitted range
   layer: language
   level: must
   when: >-
@@ -76,6 +82,7 @@
     read under SCH-020 as 9,007,199,254,740,994, which has no fractional part, and is rejected.
 
 - id: SCH-007
+  title: Value equality follows JSON Schema
   layer: language
   level: must
   when: >-
@@ -89,6 +96,7 @@
     lists with the same items in different orders are not.
 
 - id: SCH-008
+  title: Defaults belong on properties
   layer: language
   level: must
   when: >-
@@ -111,6 +119,7 @@
     a schema does not change whether its `default` is allowed.
 
 - id: SCH-009
+  title: Missing properties take applicable defaults before validation
   layer: language
   level: must
   when: >-
@@ -152,6 +161,7 @@
     This admission check does not make `allOf` supply defaults: the exclusions above still hold.
 
 - id: SCH-010
+  title: Defaults apply recursively within a default map
   layer: language
   level: must
   when: >-
@@ -165,6 +175,7 @@
     under SCH-019.
 
 - id: SCH-011
+  title: Never coerce a value to satisfy its schema
   layer: language
   level: must not
   when: >-
@@ -176,6 +187,7 @@
     boolean. Neither is converted.
 
 - id: SCH-012
+  title: Reject duplicate keys and unsupported YAML constructs
   layer: language
   level: must
   when: >-
@@ -187,6 +199,7 @@
     Resolving returns a diagnostic naming the feature and its position.
 
 - id: SCH-013
+  title: JSON and equivalent YAML have identical meaning
   layer: language
   level: must
   when: >-
@@ -194,10 +207,12 @@
   then: >-
     It means the same as the equivalent YAML document.
   observable: >-
-    Resolving the JSON form and the YAML form of one document gives the same templates or objects or the same
+    Resolving the JSON form and the YAML form of one document gives the same templates or
+    objects or the same
     diagnostics.
 
 - id: SCH-014
+  title: Outside-profile keywords alone never disqualify an existing MCP server schema
   layer: language
   level: must not
   when: >-
@@ -212,6 +227,7 @@
 
 
 - id: SCH-015
+  title: Schema references use the permitted local and contract forms
   layer: language
   level: must
   when: >-
@@ -230,6 +246,7 @@
     SCH-015.
 
 - id: SCH-016
+  title: Patterns use the ECMA-262 dialect
   layer: language
   level: must
   when: >-
@@ -256,6 +273,7 @@
     request to install reports invalid under PKG-023 with that diagnostic.
 
 - id: SCH-017
+  title: Reject YAML numbers without JSON forms
   layer: language
   level: must
   when: >-
@@ -271,6 +289,7 @@
 
 
 - id: SCH-018
+  title: A JSON array can hold multiple documents
   layer: language
   level: must
   when: >-
@@ -292,6 +311,7 @@
 
 
 - id: SCH-019
+  title: Defaults must satisfy their own schemas
   layer: language
   level: must
   when: >-
@@ -314,6 +334,7 @@
     is accepted for a schema that requires a property which states a `default` of its own.
 
 - id: SCH-020
+  title: Nonintegral numbers use binary64
   layer: language
   level: must
   when: >-
@@ -324,12 +345,13 @@
   observable: >-
     `0.7` has the value of the binary64 number nearest to it. That value is what a schema checks
     and what SCH-007 compares, so two numbers that are written differently and read as the same
-    binary64 value are equal. A number with no fractional part is an integer under SCH-005, and
-    SCH-006 gives its range. So is a value read that has no fractional part, and SCH-006 holds it
-    to the same range: `0.99999999999999999999` is read as 1, and `1e-400` as 0, and
-    `9007199254740993.5`, read as 9,007,199,254,740,994, is rejected under SCH-006.
+    binary64 value are equal. A number with no fractional part is an integer under SCH-005,
+    and SCH-006 gives its range. So is a value read that has no fractional part, and SCH-006
+    holds it to the same range: `0.99999999999999999999` is read as 1, and `1e-400` as 0,
+    and `9007199254740993.5`, read as 9,007,199,254,740,994, is rejected under SCH-006.
 
 - id: SCH-021
+  title: Reject nonintegral numbers beyond the finite binary64 range
   layer: language
   level: must
   when: >-

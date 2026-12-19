@@ -13,6 +13,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: LGN-001
+  title: Only a Resource Type declares sign-in methods
   layer: language
   level: must
   when: >-
@@ -44,6 +45,7 @@
     output a Type's logins.
 
 - id: LGN-002
+  title: A login Type declares its usage guard and levers
   layer: language
   level: must
   when: >-
@@ -90,6 +92,7 @@
     package documents.
 
 - id: LGN-003
+  title: A missing model account can raise a sign-in action
   layer: convention
   level: must
   when: >-
@@ -143,6 +146,7 @@
     expected model account is null.
 
 - id: LGN-004
+  title: Sign-in requires an authorized Interface
   layer: convention
   level: must
   when: >-
@@ -198,6 +202,7 @@
     Start no model work and resume no held request. Never import a login.
 
 - id: LGN-005
+  title: Sign-in completes only for the expected model account
   layer: convention
   level: must
   when: >-
@@ -242,6 +247,7 @@
     and lets setup proceed to its eligible setup hook (LIF-044).
 
 - id: LGN-006
+  title: The login guard decides before dispatch
   layer: convention
   level: must
   when: >-
@@ -359,6 +365,7 @@
     dispatched as without this promise, and its status says so (LGN-010).
 
 - id: LGN-007
+  title: Valid usage reports enter the invocation record
   layer: interface
   level: must
   when: >-
@@ -394,6 +401,7 @@
     LGN-008; neither is part of this value.
 
 - id: LGN-008
+  title: Limit reports must match the reporting context
   layer: interface
   level: must
   when: >-
@@ -438,6 +446,7 @@
     checking, keeping or relaying it, and writes no warning for it.
 
 - id: LGN-009
+  title: Login and Agent status show reported limits
   layer: interface
   level: must
   when: >-
@@ -457,29 +466,28 @@
     and the same source as a window. Where no such member exists, `state` is `unknown`,
     with no window, no signal and no time.
   observable: >-
-    `newest` is the newest member, with its `usageAllowed`, null or not, and any
-    `paidUsage`, `noWindows` and `windowsOmitted` it gave. For `newest`, each window and
-    each signal, where the newest candidates have the same `observedAt`, a member stands
-    only if the controller knows of none whose end record it kept later, whatever their
-    sources. If several remain, the member with the greatest record `source`, then the
-    greatest record `id`, in Unicode code point order, stands. REC-005 governs record
-    reads. An Agent's reports remain eligible for its login's status after the
-    Agent retires or is removed. A window whose `resetsAt` gives a time no later than
-    the inspection's time reads `unknown`, keeping its last values and time, in place of
-    OBS-003's condition (OBS-002), until a newer member names that window. No purge
-    shortens it, as the controller's own state. A window keeps the newest member's values
-    whole, so a null `usedPercent` there replaces an earlier percentage; only `signals`
-    keep their last value other than null. A member that gives a signal null, or no
-    `paidUsage`, leaves that signal as it stands, and no time or purge changes it: only
-    a newer member that gives it a value other than null does. A signal that no member
-    gave other than null is absent, and `signals` is absent where none is given. An
-    inspection of any other template or object shows no `limits`. The controller sums nothing and
-    compares no allowance, percentage or duration. No outcome, access, dispatch, hold or
-    lifecycle state depends on it, apart from ending a login's guard report under
-    LGN-010 and detecting an omitted active window under IMP-013. Inspection starts no call
-    (OBS-006).
+    `newest` is the newest member, with its `usageAllowed`, null or not, and any `paidUsage`,
+    `noWindows` and `windowsOmitted` it gave. For `newest`, each window and each signal, where
+    the newest candidates have the same `observedAt`, a member stands only if the controller
+    knows of none whose end record it kept later, whatever their sources. If several remain,
+    the member with the greatest record `source`, then the greatest record `id`, in Unicode
+    code point order, stands. REC-005 governs record reads. An Agent's reports remain eligible
+    for its login's status after the Agent retires or is removed. A window whose `resetsAt`
+    gives a time no later than the inspection's time reads `unknown`, keeping its last values
+    and time, in place of OBS-003's condition (OBS-002), until a newer member names that window.
+    No purge shortens it, as the controller's own state. A window keeps the newest member's
+    values whole, so a null `usedPercent` there replaces an earlier percentage; only `signals`
+    keep their last value other than null. A member that gives a signal null, or no `paidUsage`,
+    leaves that signal as it stands, and no time or purge changes it: only a newer member
+    that gives it a value other than null does. A signal that no member gave other than null
+    is absent, and `signals` is absent where none is given. An inspection of any other template
+    or object shows no `limits`. The controller sums nothing and compares no allowance,
+    percentage or duration. No outcome, access, dispatch, hold or lifecycle state depends on it,
+    apart from ending a login's guard report under LGN-010 and detecting an omitted active
+    window under IMP-013. Inspection starts no call (OBS-006).
 
 - id: LGN-010
+  title: Guard calls record their results
   layer: interface
   level: must
   when: >-
@@ -498,7 +506,8 @@
     first of these ends it for good: for a report that is not single use,
     `validForSeconds` seconds pass on the controller's own clock; a single-use report
     allows its one call; an unused single-use warning for the included-usage
-    profile reaches one minute from observation; the controller keeps a limits member (LGN-008) in the end
+    profile reaches one minute from observation; the controller keeps a limits member (LGN-008)
+    in the end
     record of a call to the login, or to an Agent whose login Conduit targets it,
     other than the hook's call that gave the report; or a control stores a value at
     or under the Type's levers place (REV-007). A report given by a call that was
@@ -580,6 +589,7 @@
     an amount, a balance or a currency.
 
 - id: LGN-011
+  title: Agent dependencies can block login retirement
   layer: convention
   level: must
   when: >-
@@ -592,6 +602,7 @@
     The login and its Agents are as they were, and a diagnostic names each such Agent (IFC-025).
 
 - id: LGN-012
+  title: Reusing a client ID across addresses needs approval
   layer: convention
   level: must
   when: >-
@@ -611,6 +622,7 @@
     only those input client IDs (REC-002).
 
 - id: LGN-013
+  title: An Agent's login names a local Conduit
   layer: language
   level: must
   when: >-
@@ -637,6 +649,7 @@
     never the Agent's (LGN-003, LGN-004).
 
 - id: LGN-014
+  title: Placement determines eligible login methods
   layer: convention
   level: must
   when: >-
@@ -662,6 +675,7 @@
     Its Agents mount it under LGN-013.
 
 - id: LGN-015
+  title: Typed codes go to one waiting program
   layer: convention
   level: must
   when: >-
@@ -681,6 +695,7 @@
     the model account, whatever the subscription plan.
 
 - id: LGN-016
+  title: Typed-code delivery requires a supported private channel
   layer: convention
   level: must
   when: >-

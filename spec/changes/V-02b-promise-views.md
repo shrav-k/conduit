@@ -1,0 +1,6 @@
+- Added: promise titles, a generated index and a reading view of the binding YAML (D-50).
+- Added: LIF-048 restores the expectedId precondition formerly described by LIF-037 under a fresh ID (D-50).
+- Fixed: `inspect.v1` refuses an object and an Instance together, with or without `expectedId`, so an Instance selector cannot skip LIF-048 (D-06).
+- Changed: the glossary and preservation test for isolation distinguish enforced, conditional and advisory restrictions (D-04, D-27).
+- Changed: FLEET-014 replaces “actual recorded-only limits” with “advisory restrictions” for native role approvals (D-04, D-27).
+- Removed: draft ID registers and removal tables. History and change fragments track retired IDs (D-50).

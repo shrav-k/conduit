@@ -1,0 +1,1 @@
+- Fixed: Read forms reject excluded field combinations and keep inspection bound to a listed object. Filtered records again show the declared operation effect (D-17, IFC-033).

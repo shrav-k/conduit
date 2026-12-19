@@ -3,6 +3,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: IFC-056
+  title: Never infer object identity from its location or provider
   layer: convention
   level: must not
   when: >-
@@ -22,6 +23,7 @@
 
 
 - id: IFC-057
+  title: Launch delivers Instance identity through designated files and variables
   layer: convention
   level: must
   when: >-
@@ -62,6 +64,7 @@
     No client socket or substituted URL reaches the Instance.
 
 - id: IFC-058
+  title: Never expose Instance identity material in records or inspection
   layer: convention
   level: must not
   when: >-
@@ -79,6 +82,7 @@
 
 
 - id: IFC-059
+  title: Non-native programs sit behind an Instance gate
   layer: convention
   level: must
   when: >-
@@ -110,6 +114,7 @@
     cancellation (OPS-027).
 
 - id: IFC-060
+  title: The reported endpoint proves its identity before receiving calls
   layer: convention
   level: must
   when: >-

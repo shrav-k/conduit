@@ -1,6 +1,17 @@
 {
   "cases": [
     {
+      "id": "requests-expected-id",
+      "case": "conventions/requests/expected-id/case.yaml",
+      "promises": [
+        "LIF-048",
+        "OPS-023",
+        "OPS-029",
+        "OPS-033",
+        "IFC-025"
+      ]
+    },
+    {
       "id": "requests-guarded-turn",
       "case": "conventions/requests/guarded-turn/case.yaml",
       "promises": [

@@ -4,6 +4,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: TPL-101
+  title: The from field distinguishes object documents from templates
   layer: language
   level: must
   when: >-
@@ -19,6 +20,7 @@
     inline definition, its template together. Every translated object has `from`.
 
 - id: TPL-102
+  title: An object must select a matching template
   layer: language
   level: must
   when: >-
@@ -33,6 +35,7 @@
     within the same submission.
 
 - id: TPL-103
+  title: Reject undeclared inputs and inputs supplied twice
   layer: language
   level: must
   when: >-
@@ -41,12 +44,13 @@
   then: >-
     The document is rejected.
   observable: >-
-    For a name that is not a declared input, resolving returns a diagnostic naming it and the
-    section, `arguments` or `values`, that holds it. Where an input is under both, the diagnostic
-    names the input and both sections. The diagnostic gives the JSON Pointer of each offending
-    entry in its document.
+    For a name that is not a declared input, resolving returns a diagnostic naming it
+    and the section, `arguments` or `values`, that holds it. Where an input is under both,
+    the diagnostic names the input and both sections. The diagnostic gives the JSON
+    Pointer of each offending entry in its document.
 
 - id: TPL-104
+  title: Reject missing required template inputs
   layer: language
   level: must
   when: >-
@@ -59,6 +63,7 @@
     section is supplied, under TPL-106 to TPL-109 and TPL-119, as an argument is.
 
 - id: TPL-105
+  title: Input values must satisfy their schemas
   layer: language
   level: must
   when: >-
@@ -73,6 +78,7 @@
     holds the value (OBJ-009).
 
 - id: TPL-106
+  title: An argument fills every destination with its whole value
   layer: language
   level: must
   when: >-
@@ -91,6 +97,7 @@
     governs a bare name is rejected, under SEC-001, although that schema fixes the kind.
 
 - id: TPL-107
+  title: Defaults fill all destinations of an omitted input
   layer: language
   level: must
   when: >-
@@ -101,6 +108,7 @@
     In the resolved object each destination holds the default value.
 
 - id: TPL-108
+  title: Omitting an optional input without a default preserves template values
   layer: language
   level: must
   when: >-
@@ -113,6 +121,7 @@
     template gives none, it holds a default of the type's schema under TPL-119, or is absent.
 
 - id: TPL-109
+  title: Null is a value subject to the input schema
   layer: language
   level: must
   when: >-
@@ -124,6 +133,7 @@
     Where null is permitted, each destination holds null and no default is applied.
 
 - id: TPL-110
+  title: Reject overlapping input destinations
   layer: language
   level: must
   when: >-
@@ -135,6 +145,7 @@
     Resolving returns a diagnostic naming both inputs and the destinations that overlap.
 
 - id: TPL-111
+  title: A destination needs an existing parent and valid list position
   layer: language
   level: must
   when: >-
@@ -154,6 +165,7 @@
     `/requirements/rate/arguments/targets/0` is rejected beside `targets: []`.
 
 - id: TPL-112
+  title: Input destinations stay within the permitted paths
   layer: language
   level: must
   when: >-
@@ -176,6 +188,7 @@
     `/inputs`. What is required of an `operations` that an input fills is TPL-123.
 
 - id: TPL-113
+  title: An object retains its complete resolved definition and configuration
   layer: language
   level: must
   when: >-
@@ -202,6 +215,7 @@
     schema states that default.
 
 - id: TPL-114
+  title: Reject invalid configuration after filling template inputs
   layer: language
   level: must
   when: >-
@@ -217,6 +231,7 @@
     schema as an empty map, under TPL-124.
 
 - id: TPL-116
+  title: Instantiation creates only the object and applicable Conduits
   layer: language
   level: must
   when: >-
@@ -231,6 +246,7 @@
     checks each outstanding opening under CON-004.
 
 - id: TPL-117
+  title: Equivalent instantiations differ only in generated names and IDs
   layer: language
   level: must
   when: >-
@@ -242,6 +258,7 @@
     The two resolved objects are equal field by field once names and IDs are set aside.
 
 - id: TPL-118
+  title: Never resolve a relative path argument against a base
   layer: language
   level: must not
   when: >-
@@ -254,6 +271,7 @@
     as an absolute path is, MCH-010 says who interprets it.
 
 - id: TPL-119
+  title: Arguments precede input defaults, template values and schema defaults
   layer: language
   level: must
   when: >-
@@ -271,6 +289,7 @@
 
 
 - id: TPL-120
+  title: Existing objects keep their definitions across template changes
   layer: convention
   level: must
   when: >-
@@ -284,6 +303,7 @@
     `from` names the unregistered template is rejected under TPL-102.
 
 - id: TPL-121
+  title: Templates declare inputs by name
   layer: language
   level: must
   when: >-
@@ -299,6 +319,7 @@
 
 
 - id: TPL-123
+  title: Operation inputs must respect the Conduit's protocol
   layer: language
   level: must
   when: >-
@@ -308,12 +329,13 @@
     The object document is rejected.
   observable: >-
     Resolving returns a diagnostic naming the operation. An input may have a Conduit template's
-    `operations` as its destination under TPL-112, and the check that CON-017 makes on a list or map
-    the template writes is made on the resolved list or map when the Conduit is made.
+    `operations` as its destination under TPL-112, and the check that CON-017 makes on a list
+    or map the template writes is made on the resolved list or map when the Conduit is made.
 
 
 
 - id: TPL-124
+  title: Omitted configuration means an empty map
   layer: language
   level: must
   when: >-
@@ -331,6 +353,7 @@
 
 
 - id: TPL-125
+  title: Allowed references to a template
   layer: language
   level: must
   when: >-
@@ -343,7 +366,8 @@
     bare name does: among the templates that exist, of which the templates that the same
     submission registers are part.
   observable: >-
-    A bare name, and the form with a kind, resolve among the templates or objects that exist, under NAM-003,
+    A bare name, and the form with a kind, resolve among the templates or objects that exist,
+    under NAM-003,
     and a template that the same submission registers is one of them, under SUB-002. A document
     of a package names a template of its own package as `#name`, because a bare name is never
     looked up in a package. In a submitted project `#name` reaches every template that the bare

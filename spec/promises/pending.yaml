@@ -2,6 +2,7 @@
 # Standing: draft specification; see spec/README.md for status and coverage.
 
 - id: PND-001
+  title: Pending actions have stable identities and subjects
   layer: convention
   level: must
   when: >-
@@ -24,6 +25,7 @@
     request outcome.
 
 - id: PND-002
+  title: Inbox visibility follows current answering rights
   layer: convention
   level: must
   when: >-
@@ -76,6 +78,7 @@
     hidden counts or totals. Inspection alone gives only PND-019 status. No Agent has an inbox.
 
 - id: PND-003
+  title: Answers serialize with expiry and voiding
   layer: convention
   level: must
   when: >-
@@ -103,6 +106,7 @@
     session.
 
 - id: PND-004
+  title: Evidence states its source and what it proves
   layer: interface
   level: must
   when: >-
@@ -135,6 +139,7 @@
     and PND-014 alone govern it. Only `signInReturn` carries it.
 
 - id: PND-006
+  title: A setup action reflects the latest unresolved setup
   layer: convention
   level: must
   when: >-
@@ -153,6 +158,7 @@
     nothing.
 
 - id: PND-007
+  title: Resource retirement can notify affected Fleets
   layer: convention
   level: must
   when: >-
@@ -170,6 +176,7 @@
     Raising grants nothing and closes nothing beyond CON-008.
 
 - id: PND-009
+  title: Only authorized Interfaces answer pending actions
   layer: convention
   level: must
   when: >-
@@ -209,6 +216,7 @@
     starts no model work. PROTO-008 governs relay.
 
 - id: PND-012
+  title: Request records identify actions and protect answers
   layer: convention
   level: must
   when: >-
@@ -224,6 +232,7 @@
     Expiry changes no request outcome.
 
 - id: PND-013
+  title: Sign-in returns use the designated private input
   layer: convention
   level: must
   when: >-
@@ -293,6 +302,7 @@
     who signed in.
 
 - id: PND-014
+  title: Never persist or expose private sign-in responses
   layer: convention
   level: must not
   when: >-
@@ -313,6 +323,7 @@
     and cause. Misplaced `signInReturn` reports invalid naming PND-013 and the key.
 
 - id: PND-017
+  title: Protected evidence requires authorization for each item at delivery
   layer: interface
   level: must
   when: >-
@@ -338,6 +349,7 @@
     enrollment proof and IFC-049's private callback.
 
 - id: PND-018
+  title: Turn exclusion accounts for the objects an Agent works on
   layer: convention
   level: must
   when: >-
@@ -406,6 +418,7 @@
     same inspection rule.
 
 - id: PND-019
+  title: Delay reports respect inspection rights
   layer: convention
   level: must
   when: >-
@@ -429,6 +442,7 @@
     unanswered at relay if any. Omit unrelated and hidden IDs.
 
 - id: PND-020
+  title: Proposed acts and creation proposals follow separate approval rules
   layer: convention
   level: must
   when: >-
@@ -445,6 +459,7 @@
     approvers cannot authorize any member. The Agent gains no signing power.
 
 - id: PND-021
+  title: A turn's question stays bound to its session
   layer: convention
   level: must
   when: >-
@@ -461,6 +476,7 @@
     answer.
 
 - id: PND-022
+  title: Access asks check the designated coordinator
   layer: convention
   level: must
   when: >-
@@ -487,6 +503,7 @@
     `grantEnd`. No Agent signs. Withdrawal, expiry and satisfaction exclude each other.
 
 - id: PND-023
+  title: The coordinator settles decisions within mandate and asks beyond it
   layer: convention
   level: must
   when: >-
@@ -506,6 +523,7 @@
     or applies an act.
 
 - id: PND-024
+  title: Answering project questions requires a listed choice
   layer: convention
   level: must
   when: >-
@@ -522,6 +540,7 @@
     reply applies it.
 
 - id: PND-025
+  title: Only the asking Agent can read its session's answer
   layer: convention
   level: must
   when: >-
@@ -537,6 +556,7 @@
     unanswered. Keep ACC-058 separate. Reading starts no turn.
 
 - id: PND-026
+  title: Committing a project answer records a Fleet event
   layer: convention
   level: must
   when: >-
@@ -554,6 +574,7 @@
     serve an ended invocation.
 
 - id: PND-027
+  title: Striking a default rechecks answering rights
   layer: convention
   level: must
   when: >-
@@ -568,6 +589,7 @@
     strike as an answer.
 
 - id: PND-028
+  title: Waiting for input blocks steering but permits authorized interruption
   layer: convention
   level: must
   when: >-

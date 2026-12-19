@@ -135,7 +135,7 @@ fn status_threshold_replay_and_identity() {
                     &forged,
                     call(&forged, &c, INSPECT, stale),
                     "conflict",
-                    "LIF-037",
+                    "LIF-048",
                 );
             }
             denied(
@@ -342,4 +342,113 @@ fn protected_store_obeys_pool_scope_and_kind() {
         "refused",
         "LIF-034",
     );
+}
+
+#[test]
+fn expected_id_checks_resolved_subjects_before_dispatch() {
+    let c = context();
+    let pool = json!({"apiVersion":API,"kind":"Pool","metadata":{"name":"lab"},"from":c.qualified("pool")});
+    let mut docs = grant(&c, root(), "store");
+    docs.as_array_mut().unwrap().push(pool);
+    let s = ok(register(&start(&c), &c, docs));
+    let lab = subject(&s, "Pool", "lab");
+    let meter = subject(&s, "Conduit", "meter");
+    let opened = open(&s, &c);
+    let template = subject(&s, "Conduit", "measure");
+    let stale = &s.objects[4]["id"];
+    let object = json!({"object":{"kind":"Pool","name":"lab"}});
+    let conduit = json!({"conduit":"meter"});
+    let unregister =
+        json!({"object":{"kind":"Conduit","name":"measure"},"revision":template["revision"]});
+    for (state, tool, input, target) in [
+        (&s, "management.set-up.v1", &object, lab),
+        (&s, "management.retire.v1", &object, lab),
+        (&s, "management.inspect.v1", &object, lab),
+        (&s, "management.unregister.v1", &unregister, template),
+        (&s, "access.open.v1", &conduit, meter),
+        (&opened, "access.close.v1", &conduit, meter),
+    ] {
+        let pinned = |id: &Value| {
+            let mut args = input.clone();
+            args["expectedId"] = id.clone();
+            call(state, &c, tool, args)
+        };
+        let t = pinned(stale);
+        let diagnostic = &t.reply["structuredContent"]["diagnostics"][0];
+        assert_eq!(
+            diagnostic["properties"],
+            json!({"expectedId":stale,"actualId":target["id"]}),
+            "{tool}: {}",
+            t.reply
+        );
+        assert!(
+            t.decisions
+                .iter()
+                .any(|d| d.action == "end-with-reason"
+                    && d.promises.iter().any(|id| id == "LIF-048"))
+        );
+        assert_eq!(t.state.invocations, state.invocations);
+        assert_eq!(t.state.tombstones, state.tombstones);
+        denied(state, t, "conflict", "LIF-048");
+        let ordinary = call(state, &c, tool, input.clone());
+        let matched = pinned(&target["id"]);
+        assert_eq!(
+            ordinary.reply["isError"], false,
+            "{tool}: {}",
+            ordinary.reply
+        );
+        assert_eq!(matched.reply, ordinary.reply, "{tool}");
+        assert_eq!(matched.state.objects, ordinary.state.objects);
+    }
+    let mut wrong = unregister.clone();
+    wrong.as_object_mut().unwrap().remove("revision");
+    wrong["expectedId"] = stale.clone();
+    denied(
+        &s,
+        call(&s, &c, "management.set-up.v1", wrong),
+        "invalid",
+        "LIF-032",
+    );
+    let mut unauthorized = args();
+    unauthorized["expectedId"] = lab["id"].clone();
+    let refusal = call(&s, &c, "management.inspect.v1", unauthorized);
+    assert!(
+        !refusal
+            .reply
+            .to_string()
+            .contains(s.objects[9]["id"].as_str().unwrap())
+    );
+    assert!(!refusal.reply.to_string().contains("actualId"));
+    denied(&s, refusal, "refused", "ACC-033");
+}
+
+#[test]
+fn expected_id_rejects_the_previous_holder_of_a_name() {
+    let c = context();
+    let docs = grant(&c, root(), "store");
+    let s = ok(register(&start(&c), &c, docs.clone()));
+    let old = &subject(&s, "Conduit", "meter")["id"];
+    let closed = ok(call(
+        &open(&s, &c),
+        &c,
+        "access.close.v1",
+        json!({"conduit":"meter"}),
+    ));
+    assert_eq!(closed.tombstones.len(), 1);
+    let id = closed.tombstones.keys().next().unwrap();
+    let lifted = ok(call(&closed, &c, "access.lift.v1", json!({"id":id})));
+    let again = ok(register(&lifted, &c, json!([docs[1]])));
+    let new = &subject(&again, "Conduit", "meter")["id"];
+    assert_ne!(old, new);
+    let conflict = call(
+        &again,
+        &c,
+        "access.open.v1",
+        json!({"conduit":"meter","expectedId":old}),
+    );
+    assert_eq!(
+        conflict.reply["structuredContent"]["diagnostics"][0]["properties"],
+        json!({"expectedId":old,"actualId":new})
+    );
+    denied(&again, conflict, "conflict", "LIF-048");
 }

@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: REV-001
+  title: Each template or object has one revision
   layer: convention
   level: must
   when: >-
@@ -15,17 +16,20 @@
     revisions nor what changed between them.
 
 - id: REV-002
+  title: A stale revision reports conflict
   layer: convention
   level: must
   when: >-
-    A request to change a template or object names a revision that is not the template's or object's current revision.
+    A request to change a template or object names a revision that is not the template's or
+    object's current revision.
   then: >-
     The change is not dispatched, and reports conflict.
   observable: >-
-    The template's or object's stored definition, configuration and revision are unchanged, and the
-    implementation receives no call.
+    The template's or object's stored definition, configuration and revision are unchanged,
+    and the implementation receives no call.
 
 - id: REV-003
+  title: Changing stored definition or configuration advances the revision
   layer: convention
   level: must
   when: >-
@@ -36,6 +40,7 @@
     The revision after the change differs from the revision before it.
 
 - id: REV-004
+  title: Unchanged definitions and configuration never advance the revision
   layer: convention
   level: must not
   when: >-
@@ -47,6 +52,7 @@
     values equal to those already stored each leave the revision as it was.
 
 - id: REV-005
+  title: Revisions never return to a previous value
   layer: convention
   level: must not
   when: >-
@@ -57,6 +63,7 @@
     Changing a setting from one value to another and back yields three distinct revisions.
 
 - id: REV-006
+  title: Omitted control inputs preserve their settings
   layer: convention
   level: must
   when: >-
@@ -73,6 +80,7 @@
     for a control, and the tool definition of IFC-033 lists `revision` alone as required.
 
 - id: REV-007
+  title: Successful controls apply the supplied values
   layer: convention
   level: must
   when: >-
@@ -89,6 +97,7 @@
     retirement is recorded without storing values or advancing the revision (REV-012).
 
 - id: REV-009
+  title: Unknown control outcomes leave stored configuration and revision unchanged
   layer: convention
   level: must
   when: >-
@@ -105,6 +114,7 @@
 
 
 - id: REV-010
+  title: Reconciling a control records only the outcome
   layer: convention
   level: must
   when: >-
@@ -118,6 +128,7 @@
     holders other than root.
 
 - id: REV-011
+  title: Missing revisions report invalid
   layer: convention
   level: must
   when: >-
@@ -125,12 +136,13 @@
   then: >-
     The change is not dispatched, and reports invalid.
   observable: >-
-    The template's or object's stored definition, configuration and revision are unchanged, and the
-    implementation receives no call. No change is applied to whatever revision is current. The
-    revision is named in `revision`, an input of the operation like any other, as `replace.v1`,
-    `unregister.v1` and every control have it.
+    The template's or object's stored definition, configuration and revision are unchanged,
+    and the implementation receives no call. No change is applied to whatever revision
+    is current. The revision is named in `revision`, an input of the operation like any other,
+    as `replace.v1`, `unregister.v1` and every control have it.
 
 - id: REV-012
+  title: Never overlap setup, retirement or change on one object
   layer: convention
   level: must not
   when: >-
@@ -148,6 +160,7 @@
     unknown result (REV-007, REV-010).
 
 - id: REV-014
+  title: Busy objects reject competing changes with conflict
   layer: convention
   level: must
   when: >-
@@ -157,15 +170,16 @@
   then: >-
     It is not dispatched, and reports conflict at once.
   observable: >-
-    Apply OPS-023 first. For conflict under REV-014 keep state and revision unchanged, call no
-    implementation and advise asking again after completion. Never queue or wait. Include
-    controls, setup and retirement reconciliation (including opens and closes, LIF-028), and
-    nested setup and retirement. MCH-007 loss and automatic closure never wait or hold a place. A
-    non-dispatch repeat keeps its own answer, including retained outputs, unknown or conflict
-    with invocation ID (OPS-009, OPS-012, OPS-032, OPS-034). A new attempt under OPS-012 or
-    OPS-024 still conflicts immediately.
+    Apply OPS-023 first. For conflict under REV-014 keep state and revision unchanged,
+    call no implementation and advise asking again after completion. Never queue or wait.
+    Include controls, setup and retirement reconciliation (including opens and closes,
+    LIF-028), and nested setup and retirement. MCH-007 loss and automatic closure never wait
+    or hold a place. A non-dispatch repeat keeps its own answer, including retained outputs,
+    unknown or conflict with invocation ID (OPS-009, OPS-012, OPS-032, OPS-034). A new attempt
+    under OPS-012 or OPS-024 still conflicts immediately.
 
 - id: REV-015
+  title: Reject controls that would invalidate configuration
   layer: convention
   level: must
   when: >-
@@ -174,12 +188,12 @@
   then: >-
     It is not dispatched, and reports invalid.
   observable: >-
-    The implementation receives no call, and the stored configuration and revision are as
-    before. The controller makes the check before dispatch, once the defaults of the supplied values
-    are filled in under OPS-026; a setting whose input was not supplied is checked as it is
-    stored, under REV-006. So a control that succeeds stores a configuration that satisfies the
-    schema, under REV-007, and no implementation has to change a value to make it valid. A
-    control whose `changes` is `{limit: /readLimit}`, of a type whose schema gives `readLimit`
+    The implementation receives no call, and the stored configuration and revision are
+    as before. The controller makes the check before dispatch, once the defaults of the supplied
+    values are filled in under OPS-026; a setting whose input was not supplied is checked as it
+    is stored, under REV-006. So a control that succeeds stores a configuration that satisfies
+    the schema, under REV-007, and no implementation has to change a value to make it valid.
+    A control whose `changes` is `{limit: /readLimit}`, of a type whose schema gives `readLimit`
     the `maximum` 15, requested with 20 for `limit`, reports invalid, and its diagnostic names
     this promise, under IFC-025. Where the actor is not permitted, OPS-023 gives refused first,
     and a request that also names a revision that is not current reports invalid, not conflict.

@@ -63,13 +63,12 @@ including untracked files that git does not ignore, with the merge base of `HEAD
   number never used under its prefix. Each removed ID needs an added `- Removed:` line in
   the change's changelog fragment; name the ID, its replacement (or that none replaces it),
   and the decision (CONTRIBUTING rules 2 and 3).
-- **Added citations:** a promise-family ID in an added line under `spec/`, `conformance/` or
-  `conduitd/` must be defined; correct or cut an undefined citation. Changelog fragments may
-  name removed IDs. Only `conduitd/` may also cite the runner's deleted-promise list, whose
-  entries must each remain a whole string literal in a `.rs` file under `conduitd/crates/`
-  outside the conformance crate; a comment or an ID inside a longer string does not count.
-  Remove an entry when its citing code goes. An unreadable list initializer must be written
-  as an array reference of whole promise-ID string literals (CONTRIBUTING rules 6 and 7).
+- **Citations** must resolve throughout `spec/` and `conformance/` and on added lines
+  in `conduitd/`, outside change fragments. Correct undefined promise-family IDs or cut
+  the retired clause (CONTRIBUTING rules 6 and 7). Only `conduitd/` may cite an ID on
+  a runner exception list while code still uses that exact Rust string literal outside
+  the conformance crate. Remove the entry with the last use. The runner currently has
+  no exceptions.
 - **Order names:** owed filenames and orders named in expected-failure reasons must resolve
   in `PLAN.md` section 2. Changed changelog fragments start with their order ID. Clear or
   re-point an order's owed rows before writing its changelog or marking it merged; correct
@@ -101,7 +100,3 @@ A removal is named in the change's changelog fragment:
 ```text
 - Removed: <id> → <new id> (D-NN).
 ```
-
-An untracked file identical to a deleted tracked file counts as a move and adds no lines.
-A moved file that is also edited counts in full until staged; if git pairs it as a move after
-staging, that staged run decides an unstaged citation refusal.

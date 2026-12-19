@@ -164,7 +164,7 @@ pub(crate) fn preflight(
         .get("expectedId")
         .is_some_and(|id| *id != o["id"])
     {
-        return Ok(Some(("conflict", "LIF-037")));
+        return Ok(Some(("conflict", "LIF-048")));
     }
     if setup && o["state"] == "retired" {
         return Ok(Some(("conflict", "LIF-015")));

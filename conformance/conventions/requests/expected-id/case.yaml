@@ -1,0 +1,101 @@
+id: requests-expected-id
+title: Inspection checks the ID of the authorized reference before dispatch
+from: first-start
+layers: [convention, interface]
+promises: [LIF-048, OPS-023, OPS-029, OPS-033, IFC-025]
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Pool, name: core}, expectedId: $local}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent:
+          diagnostics:
+            - ruleId: LIF-048
+              level: error
+              properties: {expectedId: $local, actualId: $corePool}
+      records:
+        - {type: access-decision, data: {permitted: true}}
+        - {type: request-ended, data: {reason: conflict, ruleId: LIF-048}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Pool, name: missing}, expectedId: $corePool}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-029}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {reason: invalid, ruleId: OPS-029}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Pool, name: core}, expectedId: $corePool}
+    expect:
+      reply: {isError: false, structuredContent: {id: $corePool}}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Resource, name: store}, expectedId: $local}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: ACC-033}]}
+      absent:
+        - /reply/structuredContent/diagnostics/0/properties/actualId
+        - /reply/structuredContent/diagnostics/0/properties/expectedId
+      records:
+        - {type: access-decision, data: {permitted: false}}
+        - {type: request-ended, data: {reason: refused, ruleId: ACC-033}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Pool, name: core}, instance: worker@local}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-033}]}
+      records:
+        - {type: access-decision, data: {permitted: false}}
+        - {type: request-ended, data: {reason: invalid, ruleId: OPS-033}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Pool, name: core}, instance: worker@local, expectedId: $local}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-033}]}
+      absent:
+        - /reply/structuredContent/diagnostics/0/properties/actualId
+        - /reply/structuredContent/diagnostics/0/properties/expectedId
+      records:
+        - {type: access-decision, data: {permitted: false}}
+        - {type: request-ended, data: {reason: invalid, ruleId: OPS-033}}
+      external_intents: []

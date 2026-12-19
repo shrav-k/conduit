@@ -14,6 +14,7 @@
 # spec/README.md, 'Where the reasons are'.
 
 - id: MCH-001
+  title: Agent and Resource placement follows the Type
   layer: language
   level: must
   when: >-
@@ -31,6 +32,7 @@
     form of OBJ-009, or none.
 
 - id: MCH-002
+  title: A template cannot select a Machine
   layer: language
   level: must
   when: >-
@@ -42,6 +44,7 @@
     Resolving returns a diagnostic naming the template and the place.
 
 - id: MCH-003
+  title: Reject placement on ineligible document kinds
   layer: language
   level: must
   when: >-
@@ -52,6 +55,7 @@
     Resolving returns a diagnostic naming the document and the field.
 
 - id: MCH-004
+  title: A selected Machine must match kind and platform
   layer: language
   level: must
   when: >-
@@ -67,6 +71,7 @@
     Type's list, before any effect.
 
 - id: MCH-005
+  title: An object never changes its Machine
   layer: language
   level: must not
   when: >-
@@ -77,6 +82,7 @@
     No operation changes the Machine of an existing object.
 
 - id: MCH-006
+  title: Dependent objects can block Machine retirement or removal
   layer: convention
   level: must
   when: >-
@@ -92,6 +98,7 @@
     object and guest that counts.
 
 - id: MCH-007
+  title: Root signs Machine loss and cannot lose the controller's Machine
   layer: convention
   level: must
   when: >-
@@ -111,6 +118,7 @@
     LIF-035).
 
 - id: MCH-008
+  title: Reject placement on a retired Machine
   layer: language
   level: must
   when: >-
@@ -121,6 +129,7 @@
     Resolving returns a diagnostic naming the Machine and stating that it is retired.
 
 - id: MCH-009
+  title: An unready Machine can prevent setup
   layer: convention
   level: must
   when: >-
@@ -136,6 +145,7 @@
     (MCH-021, MCH-026).
 
 - id: MCH-010
+  title: Never interpret Machine-bound values outside their permitted context
   layer: convention
   level: must not
   when: >-
@@ -149,6 +159,7 @@
     expands it or checks it against the controller's own Machine or any other.
 
 - id: MCH-011
+  title: Disconnection blocks dispatch except for the final unregistration stop
   layer: convention
   level: must
   when: >-
@@ -164,6 +175,7 @@
     under MCH-007 retires the placement for Machine loss.
 
 - id: MCH-012
+  title: Machine loss prevents retirement work there
   layer: convention
   level: must
   when: >-
@@ -177,6 +189,7 @@
     stays unknown. A prior confirmation stands (LIF-024).
 
 - id: MCH-013
+  title: A join line carries a single-use token for one Machine
   layer: convention
   level: must
   when: >-
@@ -194,6 +207,7 @@
     that does not join reports conflict, naming this rule.
 
 - id: MCH-014
+  title: Never expose a join token in records or diagnostics
   layer: interface
   level: must not
   when: >-
@@ -207,6 +221,7 @@
     diagnostic about a join names the Machine and the cause, never the token.
 
 - id: MCH-015
+  title: A join token works only once for its intended Machine
   layer: convention
   level: must
   when: >-
@@ -224,6 +239,7 @@
     even after admission.
 
 - id: MCH-016
+  title: Joining computers and guest providers supply structured evidence
   layer: language
   level: must
   when: >-
@@ -239,6 +255,7 @@
     The evidence read shows each item with its `kind`, `value`, `where` and `proves`.
 
 - id: MCH-017
+  title: Computer admission checks registration and join evidence
   layer: convention
   level: must
   when: >-
@@ -256,6 +273,7 @@
     rule, the check and its cause, and no diagnostic holds a fingerprint.
 
 - id: MCH-018
+  title: Admission makes an existing Machine ready
   layer: convention
   level: must
   when: >-
@@ -274,6 +292,7 @@
     kept that derives from the typed fingerprint.
 
 - id: MCH-019
+  title: A Machine provider runs under the responsible machine role
   layer: convention
   level: must
   when: >-
@@ -290,6 +309,7 @@
     unrelated capability (CTR-016) needs its own Conduit and uses the same private stream.
 
 - id: MCH-020
+  title: A computer's machine role is its provider
   layer: convention
   level: must
   when: >-
@@ -304,6 +324,7 @@
     classifies its restrictions separately under ACC-038.
 
 - id: MCH-021
+  title: Provider observations carry time and source
   layer: convention
   level: must
   when: >-
@@ -327,6 +348,7 @@
     as `available`, keeping the lifecycle `state` (MCH-025).
 
 - id: MCH-022
+  title: Pending admission raises one action for root
   layer: convention
   level: must
   when: >-
@@ -354,6 +376,7 @@
     and channel belong to the proof (MCH-026). Polling never requests admission.
 
 - id: MCH-023
+  title: Registration creates a Machine from its Type
   layer: language
   level: must
   when: >-
@@ -372,6 +395,7 @@
     Its own arguments are OBJ-029's.
 
 - id: MCH-024
+  title: A guest has a fixed host
   layer: language
   level: must
   when: >-
@@ -388,6 +412,7 @@
     Resolving returns a diagnostic naming the Machine and its host, or the cycle.
 
 - id: MCH-025
+  title: Host unavailability affects its guests
   layer: convention
   level: must
   when: >-
@@ -399,6 +424,7 @@
     The guest's status names its host as the cause.
 
 - id: MCH-026
+  title: Guest admission verifies and pins runtime identity
   layer: convention
   level: must
   when: >-
@@ -422,6 +448,7 @@
     Status shows the pin in `pinnedRuntimeIdentity` and both identities after a change.
 
 - id: MCH-027
+  title: Providers identify neighbors and runtime socket holders
   layer: convention
   level: must
   when: >-
@@ -438,6 +465,7 @@
     Inspection of an admitted Machine shows each neighbor and socket holder (MCH-021).
 
 - id: MCH-028
+  title: Root confirms exclusive use, and neighbors raise one root notice
   layer: convention
   level: must
   when: >-
@@ -455,6 +483,7 @@
     Root's pending actions show the notice, naming the Machine and each neighbor listed.
 
 - id: MCH-029
+  title: Import on another Machine advances the store epoch
   layer: convention
   level: must
   when: >-
@@ -467,6 +496,7 @@
     epochs.
 
 - id: MCH-030
+  title: The store marker identifies the system and epoch
   layer: convention
   level: must
   when: >-
@@ -480,6 +510,7 @@
     The diagnostic names the marker's system and epoch and why the store was refused.
 
 - id: MCH-031
+  title: A machine role receives grants under a bounded lease
   layer: convention
   level: must
   when: >-
@@ -495,6 +526,7 @@
     counts sleep on each OS, are DL5.
 
 - id: MCH-032
+  title: Missed heartbeats restrict disconnected operation
   layer: convention
   level: must
   when: >-
@@ -509,6 +541,7 @@
     The Machine's status shows `disconnected` and `reachable: false`.
 
 - id: MCH-033
+  title: Lease expiry cuts off access without the controller
   layer: convention
   level: must
   when: >-
@@ -523,6 +556,7 @@
     Preserve prior terminal facts (INST-013, INST-014).
 
 - id: MCH-034
+  title: Closure takes effect by lease expiry
   layer: convention
   level: must
   when: >-
@@ -536,6 +570,7 @@
     The controller shows the Conduit closed at once (ACC-011).
 
 - id: MCH-035
+  title: Reconnection checks the admitted Machine before renewal
   layer: convention
   level: must
   when: >-
@@ -552,6 +587,7 @@
     Each stray stopped, and each Instance found missing, is recorded.
 
 - id: MCH-036
+  title: Machine instructions carry the epoch
   layer: interface
   level: must
   when: >-

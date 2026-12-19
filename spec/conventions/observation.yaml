@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: OBS-001
+  title: Observation never changes declared configuration or revision
   layer: convention
   level: must not
   when: >-
@@ -14,6 +15,7 @@
     on revisions states.
 
 - id: OBS-002
+  title: Each observation carries its time and source
   layer: convention
   level: must
   when: >-
@@ -30,6 +32,7 @@
     for it with that time and source, without claiming it is current.
 
 - id: OBS-003
+  title: Unobservable facts and conditions read unknown
   layer: convention
   level: must
   when: >-
@@ -49,6 +52,7 @@
     condition for them.
 
 - id: OBS-004
+  title: Observed differences never trigger automatic repair
   layer: convention
   level: must not
   when: >-
@@ -63,6 +67,7 @@
     an explicit setup or an eligible retire hook (INST-016).
 
 - id: OBS-006
+  title: Inspection and observation confer no access or other effect
   layer: convention
   level: must not
   when: >-

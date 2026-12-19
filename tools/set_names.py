@@ -20,7 +20,7 @@ them. This tool keeps the two in step.
           - a name that appears nowhere;
           - a variable whose name begins as those of `identity` do, with `CONDUIT_`, and that
             is none of them nor an explicitly allowed CLI variable or build test switch.
-        The check reads text and knows nothing of YAML. It takes a token of the form
+        The name scan reads plain text. It takes a token of the form
         `<dotted name>/<key>` to be a `_meta` key, and an address whose last part is the
         core package's last part to be meant as the core package.
 
@@ -36,19 +36,25 @@ them. This tool keeps the two in step.
         would change is shown, since a sentence may name another system's file of that name,
         such as Kubernetes' own `token`: read them before adding --write.
 
-No third-party modules are needed.
+    python3 tools/set_names.py --write
+        Generate the two promise indexes and the Markdown reading view. --check verifies
+        their bytes without writing. Reading the promise records requires PyYAML.
 """
 from __future__ import annotations
 
 import argparse
 import ast
-import json
 import difflib
+import functools
+import html
+import json
 import pathlib
 import re
 import shlex
 import subprocess
 import sys
+
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAMES = ROOT / "spec" / "names.yaml"
@@ -258,7 +264,7 @@ def check(roots: list[str]) -> int:
     variables = {names[k] for k in VARIABLE_KEYS}
     stems = {v.split("_", 1)[0] + "_" for v in variables}
     for p in files(roots):
-        if p == NAMES:
+        if p == NAMES or p.relative_to(ROOT).as_posix() in VIEWS:
             continue
         text = read(p)
         rel = p.relative_to(ROOT)
@@ -314,7 +320,7 @@ def change(new: dict[str, str], roots: list[str], write: bool) -> int:
     for p in files(roots):
         text = read(p)
         out = text
-        if p == NAMES:
+        if p == NAMES or p.relative_to(ROOT).as_posix() in VIEWS:
             continue
         hits = 0
         for o, n in pairs:
@@ -403,7 +409,6 @@ def check_promise_ids(base: str = "origin/main") -> int:
     found = {}
     errors = 0
     kept = 0
-    reserved = any(re.fullmatch(r"TPL-1[0-9]{2}", key) for key in base_defined)
     for path in sorted((ROOT / "spec").rglob("*")):
         if not path.is_file():
             continue
@@ -421,13 +426,13 @@ def check_promise_ids(base: str = "origin/main") -> int:
             reason = None
             if key in found:
                 reason = f"defined twice; first definition at {found[key]}"
-            elif reserved and re.fullmatch(r"TPL-1[0-9]{2}", key) and key not in base_defined:
+            elif re.fullmatch(r"TPL-1[0-9]{2}", key) and key not in base_defined:
                 reason = f"TPL-1NN is reserved; ID is not defined at the merge base with {base}"
             elif key in tag_seen and not (key in tag_defined and key in base_defined):
                 reason = f"ID occurs at {PROMISE_TAG} but is not defined there and at the merge base with {base}; retired IDs cannot be reused"
             found.setdefault(key, location)
             if reason:
-                print(f"{location}: {key}: {reason}")
+                print(f"{location}: {key}: {reason}. Keep one definition and take the next unused number for a new promise (D-50)")
                 errors += 1
             elif key in tag_defined and key in base_defined:
                 kept += 1
@@ -619,6 +624,13 @@ class PromiseChange:
         self.old_policy = self.before.document('conformance/manifest.yaml').get('newPromisesOwed')
         self.policy = self.after.document('conformance/manifest.yaml').get('newPromisesOwed')
 
+    @functools.cached_property
+    def historical_ids(self):
+        history = git_read('log', *GIT_TEXT, '--format=', '-p', '-U0', '--no-renames',
+                           f'{PROMISE_TAG}..{self.base}', '--', 'spec')
+        return set(self.tag.defined) | set(PROMISE_DEFINITION.findall(
+            '\n'.join(line[1:] for line in history.split('\n') if line.startswith('+'))))
+
 
 def report(label, counts, errors):
     for error in errors:
@@ -628,23 +640,36 @@ def report(label, counts, errors):
 
 
 def check_retired_promises(change):
-    history = git_read('log', *GIT_TEXT, '--format=', '-p', '-U0', '--no-renames',
-                       f'{PROMISE_TAG}..{change.base}', '--', 'spec')
-    ever = set(change.tag.defined) | set(PROMISE_DEFINITION.findall(
-        '\n'.join(line[1:] for line in history.split('\n') if line.startswith('+'))))
+    ever = change.historical_ids
     # V-02 already refuses every tag mention (including definitions) and new TPL-1NN IDs.
     tag_seen = set(git_read('grep', '-a', '-h', '-o', '-w', '-E', r'[A-Z]+-[0-9]{3}',
                             change.tag.ref, '--', empty_ok=True).splitlines())
     retired = ever - change.before.defined.keys() - tag_seen
     errors = []
     for key in sorted(retired & change.after.defined.keys()):
-        if re.fullmatch(r'TPL-1[0-9]{2}', key) and any(
-                re.fullmatch(r'TPL-1[0-9]{2}', old) for old in change.before.defined):
-            continue
         path, line = change.after.defined[key]
         errors.append(f'{path}:{line}: {key}: defined on main since pre-v0-reset and deleted since; '
                       'an ID is never reused (CONTRIBUTING rule 2; D-50); take the next number '
                       'never used under its prefix')
+    # A gap below a family's high-water mark stays closed, even without a
+    # definition there. The historical TPL-1NN series is a separate, closed block.
+    used = ever | tag_seen | change.before.defined.keys()
+    highest = {}
+    for key in used:
+        family, number = key.split('-')
+        if family != 'TPL' or int(number) < 100:
+            highest[family] = max(highest.get(family, 0), int(number))
+    for key in sorted(change.after.defined.keys() - used):
+        family, number = key.split('-')
+        expected = highest.get(family, 0) + 1
+        if int(number) != expected or (family == 'TPL' and expected >= 100):
+            path, line = change.after.defined[key]
+            repair = (f'take {family}-{expected:03}' if family != 'TPL' or expected < 100
+                      else 'the TPL series below 100 is exhausted')
+            errors.append(f'{path}:{line}: {key}: leave gaps closed, {repair} '
+                          '(CONTRIBUTING rule 2, D-50)')
+        else:
+            highest[family] = expected
     removed = change.before.defined.keys() - change.after.defined.keys()
     named = {key for path, _, line in change.added if changelog(path) and line.startswith('- Removed:')
              for key in PROMISE_WORD.findall(line)}
@@ -742,10 +767,21 @@ def check_added_citations(change):
         for key in sorted(entries.keys() - cited):
             errors.append(f'{DECISION_CHECKS}:{entries[key]}: {key}: no code cites it any more; '
                           f'delete the entry ({REGISTER_RULE})')
-    families = {key.split('-')[0] for key in change.tag.defined.keys() | change.after.defined.keys()}
+    families = {key.split('-')[0] for key in (change.historical_ids | change.before.defined.keys()
+                                               | change.after.defined.keys())}
+    def lines():
+        for path in sorted(change.after.paths):
+            if path.startswith(('spec/', 'conformance/')) and not changelog(path):
+                # Keep byte offsets at LF boundaries, even beside malformed example bytes.
+                for n, line in enumerate((ROOT / path).read_bytes().split(b'\n'), 1):
+                    yield path, n, line.decode('utf-8', errors='surrogateescape')
+        for path, n, line in change.added:
+            if path.startswith('conduitd/'):
+                yield path, n, line
+
     citations = 0
-    for path, line, text in change.added:
-        if not path.startswith(('spec/', 'conformance/', 'conduitd/')) or changelog(path):
+    for path, line, text in lines():
+        if changelog(path):
             continue
         for key in sorted(set(PROMISE_WORD.findall(text))):
             if key.split('-')[0] not in families:
@@ -756,7 +792,7 @@ def check_added_citations(change):
             errors.append(f'{path}:{line}: {key}: cited and not defined; cite a defined promise, '
                           'or cut the clause (CONTRIBUTING rules 6, 7)')
     listing = 'runner list is gone' if gone else f'{len(entries)} runner list entries'
-    return report('Added citations', f'{citations} citations, {listing}', errors)
+    return report('Promise citations', f'{citations} citations, {listing}', errors)
 
 
 def plan_orders(text):
@@ -922,6 +958,196 @@ def check_promise_rewrites(change):
     return report('Promise rewrites', f'{len(keys)} cased promises compared, {rewrites} rewritten', errors)
 
 
+PROMISE_AREAS = ('promises', 'conventions', 'interface')
+FIELDS = ('id', 'title', 'layer', 'level', 'when', 'then', 'observable')
+GENERATOR = 'python3 tools/set_names.py --write'
+VIEWS = ('spec/INDEX.md', 'spec/READING.md', 'spec/index.json')
+
+
+def area_records(path):
+    """Read the YAML nodes before constructing maps, so a repeated key cannot disappear."""
+    text = read(ROOT / path)
+    lines = text.split('\n')
+    document = yaml.compose(text, Loader=yaml.SafeLoader)
+    if not isinstance(document, yaml.SequenceNode) or not document.value:
+        raise ValueError('expected a nonempty list of promises')
+    for item in document.value:
+        number = item.start_mark.line + 1
+        if not isinstance(item, yaml.MappingNode) or tuple(k.value for k, _ in item.value) != FIELDS:
+            raise ValueError(f'line {number}: write exactly {", ".join(FIELDS)} in order')
+        row = {}
+        literal = set()
+        for field, value in item.value:
+            name = field.value
+            line = field.start_mark.line
+            if not isinstance(value, yaml.ScalarNode) or value.tag != 'tag:yaml.org,2002:str' or not value.value.strip():
+                raise ValueError(f'line {line + 1}: {name} must be a nonblank string')
+            row[name] = value.value
+            if name == 'id':
+                if not re.fullmatch(r'- id: [A-Z]+-[0-9]{3}', lines[line]):
+                    raise ValueError(f'line {line + 1}: use a bare - id: PREFIX-NNN line')
+            elif name in FIELDS[1:4]:
+                if (not lines[line].startswith(f'  {name}: ') or value.start_mark.line != line
+                        or value.end_mark.line != line or len(value.value.splitlines()) != 1
+                        or len(lines[line]) > 96):
+                    raise ValueError(f'{row["id"]}: write {name} on one line under 97 characters')
+            else:
+                if lines[line] == f'  {name}: |-':
+                    literal.add(name)
+                    if not re.search(r'^\s*\|.*\|\s*$', value.value, re.M):
+                        raise ValueError(f'{row["id"]}: reserve |- for literal tables')
+                elif lines[line] != f'  {name}: >-':
+                    raise ValueError(f'{row["id"]}: use >- for {name}')
+                for body in lines[line + 1:value.end_mark.line + int(value.end_mark.column > 0)]:
+                    if body.strip() and not body.startswith('    '):
+                        raise ValueError(f'{row["id"]}: indent {name} four spaces')
+                    if name not in literal and (len(body) > 96 or body.startswith('     ')):
+                        raise ValueError(f'{row["id"]}: indent {name} four spaces and wrap below 97 characters')
+        key, title = row['id'], row['title'].strip()
+        if row['layer'] not in ('language', 'convention', 'interface'):
+            raise ValueError(f'{key}: choose language, convention or interface for layer')
+        if row['level'] not in ('must', 'must not', 'should', 'may'):
+            raise ValueError(f'{key}: choose must, must not, should or may for level')
+        if title.endswith('.') or len(title.split()) > 12:
+            raise ValueError(f'{key}: use at most 12 words and no final period in the title')
+        if row['level'] == 'must not' and not re.search(r'\b(no|never)\b', title, re.I):
+            raise ValueError(f'{key}: a must not title needs the word no or never')
+        yield row, number, literal
+
+
+def promise_records():
+    rows, titles, errors = {}, {}, []
+    for folder in PROMISE_AREAS:
+        for path in sorted((ROOT / 'spec' / folder).glob('*.yaml')):
+            name = path.relative_to(ROOT).as_posix()
+            try:
+                for row, number, literal in area_records(name):
+                    key = row['id']
+                    if key in rows:
+                        raise ValueError(f'{key}: defined twice, first in {rows[key]["file"]}')
+                    title = ' '.join(row['title'].casefold().split())
+                    if title in titles:
+                        raise ValueError(f'{key}: duplicate title of {titles[title]}')
+                    titles[title] = key
+                    rows[key] = dict(row, family=key.split('-')[0], file=name, line=number, literal=literal)
+            except (OSError, ValueError, yaml.YAMLError) as error:
+                errors.append(f'{name}: {error} (CONTRIBUTING rule 1)')
+    if not rows:
+        errors.append('spec/: no promises found in the three area folders (CONTRIBUTING rule 1)')
+    # Independently scan *all* spec files, including files no case or index refers to.
+    seen = {}
+    for path in sorted((ROOT / 'spec').rglob('*')):
+        if not path.is_file():
+            continue
+        name = path.relative_to(ROOT).as_posix()
+        for match in PROMISE_DEFINITION.finditer(read(path)):
+            key = match[1]
+            if key in seen:
+                errors.append(f'{name}: {key} defined twice, first in {seen[key]} (D-50)')
+            seen[key] = name
+    for key in sorted(rows.keys() | seen.keys()):
+        source = rows.get(key, {}).get('file')
+        if source != seen.get(key):
+            errors.append(f'{key}: area YAML {source}, definition scan {seen.get(key)}. '
+                          'Keep one bare definition directly in spec/promises, spec/conventions '
+                          'or spec/interface (CONTRIBUTING rule 1)')
+    return rows, errors
+
+
+def markdown(text):
+    """Keep code spans intact and protect placeholders and ordinary punctuation."""
+    parts = re.split(r'(`[^`]*`)', text)
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r'([\\*_\[\]<>])', r'\\\1', parts[i])
+    # A regex such as [a-z](...) looks like a link even to readers that scan
+    # inside code spans. Encode brackets there, preserving the displayed code.
+    for i in range(1, len(parts), 2):
+        if '](' in parts[i] or '][' in parts[i]:
+            code = html.escape(parts[i][1:-1]).replace('[', '&#91;')
+            parts[i] = f'<code>{code}</code>'
+    return ''.join(parts)
+
+
+def render_views(rows):
+    note = f'Generated by `{GENERATOR}`. Edit the source YAML and regenerate.'
+    index = ['# Promise index', note, '[Reading view](READING.md) · [JSON index](index.json) · '
+             '[Cases and owing orders](../conformance/owed/README.md)']
+    reading = ['# Promises by area', note, '[Index by family](INDEX.md) · [How to read a promise](README.md#the-form-of-a-promise)']
+    summary = []
+    family = area = None
+    for key, row in sorted(rows.items()):
+        if family != row['family']:
+            family = row['family']
+            index.append(f'## {family}')
+            index.append('| ID | Title | Source |\n| --- | --- | --- |')
+        summary.append({k: row[k] for k in ('id', 'title', 'family', 'file', 'layer', 'level')})
+        path = row['file'][5:]
+        title = markdown(row['title']).replace('|', r'\|')
+        index[-1] += (f'\n| [{key}](READING.md#{key.lower()}) | {title} | '
+                      f'[{path}]({path}#L{row["line"]}) |')
+    for key, row in rows.items():
+        path = row['file'][5:]
+        if area != path:
+            area = path
+            reading.append(f'## [{path}]({path})')
+        reading.extend([f'### {key}', f'**{markdown(row["title"])}**',
+                        f'`{row["layer"]}` · `{row["level"]}` · '
+                        f'[Source]({path}#L{row["line"]}) · [Index](INDEX.md#{row["family"].lower()})'])
+        for name in FIELDS[4:]:
+            text = row[name]
+            reading.append(f'**{name.capitalize()}**')
+            if name in row['literal']:
+                fence = '~' * max(3, 1 + max(map(len, re.findall('~+', text)), default=0))
+                reading.append(f'{fence}text\n{text}\n{fence}')
+            else:
+                reading.append(markdown(text).replace('\n', '\n\n'))
+    return ('\n\n'.join(index) + '\n', '\n\n'.join(reading) + '\n',
+            json.dumps({'generatedBy': GENERATOR, 'promises': summary},
+                       ensure_ascii=False, indent=2) + '\n')
+
+
+def index_differences(path, rows):
+    """Explain differences from the independent definition scan, even for uncased IDs."""
+    if not path.is_file():
+        return
+    try:
+        data = json.loads(path.read_bytes())
+    except (ValueError, UnicodeError):
+        return  # The byte check reports malformed views and the repair as well.
+    if not isinstance(data, dict) or not isinstance(data.get('promises'), list):
+        return
+    indexed = {}
+    for row in data['promises']:
+        if not isinstance(row, dict) or not isinstance(row.get('id'), str):
+            continue
+        key = row['id']
+        if key in indexed:
+            yield f'spec/index.json: duplicate ID {key} (D-50)'
+        indexed[key] = row.get('file')
+    for key in sorted(indexed.keys() | rows.keys()):
+        source = rows.get(key, {}).get('file')
+        if key not in rows or source != indexed.get(key):
+            yield f'spec/index.json: {key}: index {indexed.get(key)}, definition {source} (D-50)'
+
+
+def promise_views(write=False):
+    rows, errors = promise_records()
+    if not errors:
+        for name, text in zip(VIEWS, render_views(rows)):
+            path = ROOT / name
+            data = text.encode('utf-8')
+            if path.is_file() and path.read_bytes() == data:
+                continue
+            if write:
+                path.write_bytes(data)
+                print(f'Generated {name}')
+            else:
+                if name == 'spec/index.json':
+                    errors.extend(index_differences(path, rows))
+                errors.append(f'{name}: missing or stale promise view. Run {GENERATOR} (CONTRIBUTING rule 1)')
+    return report('Promise views', f'{len(rows)} promises', errors)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true")
@@ -936,6 +1162,8 @@ def main() -> int:
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--roots", nargs="*", default=list(DEFAULT_ROOTS))
     args = ap.parse_args()
+    if args.check and args.write:
+        ap.error("choose --check to verify or --write to regenerate")
     if args.check:
         names_result = check(args.roots)
         ids_result = check_promise_ids(args.base)
@@ -943,9 +1171,9 @@ def main() -> int:
             tracking = PromiseChange(args.base)
         except (OSError, UnicodeError, ValueError) as error:
             return report('Promise tracking', 'cannot read the change', [str(error)])
-        results = [names_result, ids_result]
+        results = [names_result, ids_result, promise_views()]
         for label, checker in (('Retired promises', check_retired_promises),
-                               ('Added citations', check_added_citations),
+                               ('Promise citations', check_added_citations),
                                ('Order names', check_order_names),
                                ('Owed ratchet', check_owed_ratchet),
                                ('Promise rewrites', check_promise_rewrites)):
@@ -965,7 +1193,10 @@ def main() -> int:
             what = "variable" if key in VARIABLE_KEYS else "file name"
             sys.exit(f"--identity: {value!r} is not a {what}")
         new[key] = value
-    return change(new, args.roots, args.write)
+    result = change(new, args.roots, args.write)
+    if args.write and not result:
+        return promise_views(write=True)
+    return result
 
 
 if __name__ == "__main__":

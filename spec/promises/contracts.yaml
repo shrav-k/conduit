@@ -7,6 +7,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: CTR-001
+  title: Contract documents declare a kind and name
   layer: language
   level: must
   when: >-
@@ -22,27 +23,27 @@
     package is installed or its project is submitted. `directory-access.v1` is accepted.
 
 - id: CTR-002
+  title: Operation contracts describe inputs and outputs
   layer: language
   level: must
   when: >-
     An Operation contract is read.
   then: >-
     Its `spec` may hold `inputSchema` and `outputSchema`, each a schema written as the Model
-    Context Protocol's tool definition writes it, with the root that CTR-012 allows: the
-    properties of `inputSchema` are the operation's inputs and those of `outputSchema` its
-    outputs. An implementation's own ID is an ordinary string input or output.
-    Declare destructive operations with `destroysData: true` (CNF-010), independent of
-    `destructiveHint`. The boolean defaults to false. A package declares them in its manifest
-    through `exports` references to these marked Operations (MAN-007). Show the declarations
-    at install and bind them to the signed version and digest.
-    The `spec` may also hold `effect` describing external changes, `startsModelWork`,
-    `excludesTurns` barring overlapping turns of an Agent on its target (PND-018),
-    `deduplicates`, the mark of an operation whose implementation recognizes an invocation that
-    it has already been sent, by the controller's ID for it, which every attempt of it carries in
-    `io.github.shrav-k.conduit/invocation` under IFC-006, and applies the effect at most once
-    for it; `reservedToRoot`,
-    the mark of an operation reserved to the root Interface; for a control, `changes`, as
-    CTR-006 states; and the booleans `idempotentHint`, `destructiveHint` and `openWorldHint`.
+    Context Protocol's tool definition writes it, with the root that CTR-012 allows:
+    the properties of `inputSchema` are the operation's inputs and those of `outputSchema`
+    its outputs. An implementation's own ID is an ordinary string input or output.
+    Declare destructive operations with `destroysData: true` (CNF-010), independent
+    of `destructiveHint`. The boolean defaults to false. A package declares them in its manifest
+    through `exports` references to these marked Operations (MAN-007). Show the declarations at
+    install and bind them to the signed version and digest. The `spec` may also hold `effect`
+    describing external changes, `startsModelWork`, `excludesTurns` barring overlapping
+    turns of an Agent on its target (PND-018), `deduplicates`, the mark of an operation whose
+    implementation recognizes an invocation that it has already been sent, by the controller's
+    ID for it, which every attempt of it carries in `io.github.shrav-k.conduit/invocation`
+    under IFC-006, and applies the effect at most once for it; `reservedToRoot`, the mark
+    of an operation reserved to the root Interface; for a control, `changes`, as CTR-006 states;
+    and the booleans `idempotentHint`, `destructiveHint` and `openWorldHint`.
   observable: >-
     An operation with no `effect` changes nothing outside itself. `startsModelWork`,
     `excludesTurns`, `deduplicates` and `reservedToRoot` are booleans, and one that is
@@ -68,11 +69,13 @@
     `max_results` is accepted, as is any other non-empty string: the rule OBJ-022 gives for
     other names a document chooses does not apply to these. A property whose name is the empty
     string or a property of `outputSchema` that states a `default` is rejected when the
-    contract's package is installed or its project is submitted. An input is optional where `inputSchema` does not list it under `required`,
+    contract's package is installed or its project is submitted. An input is optional where
+    `inputSchema` does not list it under `required`,
     under OBJ-015; what the `default` of an input then does is OPS-026, and SCH-019 rejects
     one that fails the schema of its property.
 
 - id: CTR-003
+  title: A Capability lists operation selections
   layer: language
   level: must
   when: >-
@@ -91,6 +94,7 @@
     list twice is CTR-007.
 
 - id: CTR-004
+  title: A Type declares its family and permitted behavior
   layer: language
   level: must
   when: >-
@@ -131,6 +135,7 @@
     REC-002.
 
 - id: CTR-005
+  title: A Requirement defines its inputs
   layer: language
   level: must
   when: >-
@@ -157,6 +162,7 @@
     dispatched reaches no implementation, so no filter judges it, under ACC-008.
 
 - id: CTR-006
+  title: A control maps inputs to configuration changes
   layer: language
   level: must
   when: >-
@@ -190,6 +196,7 @@
 
 
 - id: CTR-007
+  title: Reject conflicting operation names within a Capability
   layer: language
   level: must
   when: >-
@@ -205,6 +212,7 @@
 
 
 - id: CTR-008
+  title: A Schema contract uses its entire spec as the schema
   layer: language
   level: must
   when: >-
@@ -222,6 +230,7 @@
 
 
 - id: CTR-009
+  title: Root reservation applies across packages and projects
   layer: language
   level: must
   when: >-
@@ -241,6 +250,7 @@
 
 
 - id: CTR-012
+  title: Operation schemas require object roots and valid control inputs
   layer: language
   level: must
   when: >-
@@ -280,6 +290,7 @@
     keyword of the profile may be used, under SCH-002.
 
 - id: CTR-016
+  title: Provider Types are Resources with restricted capabilities
   layer: language
   level: must
   when: >-
@@ -295,6 +306,7 @@
     PKG-020, TPL-004 and SEC-006, and a secret Resource's capabilities by SEC-005.
 
 - id: CTR-017
+  title: Agent and Resource Types declare placement requirements
   layer: language
   level: must
   when: >-
@@ -313,6 +325,7 @@
     MCH-004. A relative program is one executable or one per listed pair (MAN-010, MAN-013).
 
 - id: CTR-018
+  title: Offered capabilities determine a Type's protocol declarations
   layer: language
   level: must
   when: >-
@@ -336,6 +349,7 @@
     missing evidence before starting the program.
 
 - id: CTR-019
+  title: A Machine Type declares its kind and isolation
   layer: language
   level: must
   when: >-

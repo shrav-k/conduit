@@ -55,6 +55,7 @@ pub struct Limits {
     #[serde(rename = "enum")]
     pub choices: Option<Vec<String>>,
     pub excluded_pattern: Option<String>,
+    pub excluded_set: Option<Vec<String>>,
     pub exclusive_sets: Option<Vec<Vec<String>>>,
 }
 
@@ -181,6 +182,11 @@ impl Field {
                 if fields
                     .iter()
                     .any(|f| f.required && !map.contains_key(&f.name))
+                    || self
+                        .limits
+                        .iter()
+                        .filter_map(|limit| limit.excluded_set.as_ref())
+                        .any(|set| set.iter().all(|name| map.contains_key(name)))
                 {
                     return Err(Local::Input);
                 }
@@ -204,6 +210,27 @@ struct Budget {
     remaining: usize,
     bytes: usize,
     selected: Option<Handle>,
+}
+
+fn required_names(
+    value: &Value,
+    props: &serde_json::Map<String, Value>,
+) -> Result<Vec<String>, Local> {
+    let set: Vec<String> = serde_json::from_value(value.clone()).map_err(|_| Local::Schema)?;
+    if set.is_empty()
+        || set.iter().any(|n| !props.contains_key(n))
+        || set.iter().collect::<BTreeSet<_>>().len() != set.len()
+    {
+        return Err(Local::Schema);
+    }
+    Ok(set)
+}
+
+fn exclusion(value: &Value, props: &serde_json::Map<String, Value>) -> Result<Vec<String>, Local> {
+    if value.as_object().is_none_or(|m| m.len() != 1) {
+        return Err(Local::Schema);
+    }
+    required_names(&value["required"], props)
 }
 
 impl Builder<'_> {
@@ -270,6 +297,8 @@ impl Builder<'_> {
             None if map.contains_key("oneOf") || map.contains_key("anyOf") => "alternatives".into(),
             _ => return Err(Local::Schema),
         };
+        let bound_inspection = self.inspect && depth == 0;
+        let mut properties = None;
         let mut exclusive_sets = None;
         let control = match ty.as_str() {
             "string" => Control::Text,
@@ -284,8 +313,10 @@ impl Builder<'_> {
                 depth + 1,
             )?)),
             "object" => {
-                let props = map.remove("properties").unwrap_or_else(|| json!({}));
-                let props = props.as_object().ok_or(Local::Schema)?;
+                let Value::Object(props) = map.remove("properties").unwrap_or_else(|| json!({}))
+                else {
+                    return Err(Local::Schema);
+                };
                 let required: BTreeSet<String> =
                     serde_json::from_value(map.remove("required").unwrap_or_else(|| json!([])))
                         .map_err(|_| Local::Schema)?;
@@ -297,14 +328,6 @@ impl Builder<'_> {
                     return Err(Local::Schema);
                 }
                 if let Some(branches) = map.remove("oneOf") {
-                    let names = |value: &Value| -> Result<Vec<String>, Local> {
-                        let set: Vec<String> =
-                            serde_json::from_value(value.clone()).map_err(|_| Local::Schema)?;
-                        if set.is_empty() || set.iter().any(|n| !props.contains_key(n)) {
-                            return Err(Local::Schema);
-                        }
-                        Ok(set)
-                    };
                     let mut sets = Vec::new();
                     let mut has_exclusion = false;
                     for b in branches.as_array().ok_or(Local::Schema)? {
@@ -316,33 +339,30 @@ impl Builder<'_> {
                             return Err(Local::Schema);
                         }
                         if let Some(excluded) = branch.get("not") {
-                            if excluded.as_object().is_none_or(|m| m.len() != 1) {
-                                return Err(Local::Schema);
-                            }
-                            names(&excluded["required"])?;
+                            exclusion(excluded, &props)?;
                             has_exclusion = true;
                         }
-                        let set = names(&b["required"])?;
+                        let set = required_names(&b["required"], &props)?;
                         if sets.contains(&set) {
                             return Err(Local::Schema);
                         }
                         sets.push(set);
                     }
-                    // The page can express only positive groups. The descriptor
-                    // checks the full oneOf, including exclusions, after binding.
-                    if !has_exclusion {
+                    // The page can express only positive groups of visible fields.
+                    // The descriptor checks the full oneOf after binding.
+                    if !has_exclusion && !bound_inspection {
                         exclusive_sets = Some(sets);
                     }
                 }
                 let mut fields = Vec::new();
-                for (key, sub) in props {
+                for (key, sub) in &props {
                     // Instance inspection is a separate selector. It has no
                     // page field and must not renumber the bound object form.
-                    if self.inspect && depth == 0 && key == "instance" {
+                    if bound_inspection && key == "instance" {
                         continue;
                     }
                     let mut field = self.field(key, required.contains(key), sub, depth + 1)?;
-                    if self.inspect && depth == 0 {
+                    if bound_inspection {
                         match key.as_str() {
                             "expectedId" => continue,
                             "object" => {
@@ -354,6 +374,7 @@ impl Builder<'_> {
                     }
                     fields.push(field);
                 }
+                properties = Some(props);
                 Control::Object(fields)
             }
             "alternatives" => {
@@ -387,15 +408,31 @@ impl Builder<'_> {
         let mut limits = Vec::new();
         for mut layer in layers {
             let attrs = layer.as_object_mut().ok_or(Local::Schema)?;
+            let mut excluded_set = None;
             if let Some(n) = attrs.remove("not") {
-                if n.as_object().is_none_or(|m| m.len() != 1) || !n["pattern"].is_string() {
+                if let (Control::Object(fields), Some(props)) = (&control, &properties) {
+                    let set = exclusion(&n, props)?;
+                    // Hidden inspection arguments are checked by the descriptor
+                    // after the selected object and its ID have been bound.
+                    if set
+                        .iter()
+                        .all(|name| fields.iter().any(|f| f.name == *name))
+                    {
+                        excluded_set = Some(set);
+                    }
+                } else if ty == "string"
+                    && n.as_object().is_some_and(|m| m.len() == 1)
+                    && n["pattern"].is_string()
+                {
+                    attrs.insert("excludedPattern".into(), n["pattern"].clone());
+                } else {
                     return Err(Local::Schema);
                 }
-                attrs.insert("excludedPattern".into(), n["pattern"].clone());
             }
-            if !attrs.is_empty() || exclusive_sets.is_some() {
+            if !attrs.is_empty() || exclusive_sets.is_some() || excluded_set.is_some() {
                 let mut constraint: Limits =
                     serde_json::from_value(layer).map_err(|_| Local::Schema)?;
+                constraint.excluded_set = excluded_set;
                 constraint.exclusive_sets = exclusive_sets.take();
                 limits.push(constraint);
             }

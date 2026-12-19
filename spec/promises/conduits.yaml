@@ -6,6 +6,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: CON-001
+  title: A Conduit connects one consumer to one target
   layer: language
   level: must
   when: >-
@@ -22,6 +23,7 @@
     any of them is rejected with a diagnostic, and no Conduit is made.
 
 - id: CON-002
+  title: Each declared Conduit gets its own object
   layer: language
   level: must
   when: >-
@@ -33,6 +35,7 @@
     object as consumer.
 
 - id: CON-004
+  title: Setup opens each declared Conduit as a named part
   layer: convention
   level: must
   when: >-
@@ -57,6 +60,7 @@
     of them that is not marked optional has succeeded, under LIF-044.
 
 - id: CON-007
+  title: Ordinary consumer changes leave the Conduit open
   layer: convention
   level: must
   when: >-
@@ -69,6 +73,7 @@
     Inspecting the Conduit after it reports the state ready and the same operations as before.
 
 - id: CON-008
+  title: Closure on request, retirement or declared loss
   layer: convention
   level: must
   when: >-
@@ -85,19 +90,19 @@
     A Conduit's shutdown is confirmed when it is closed, however it was closed, under LIF-024,
     so it is removed at once: a request that names it afterwards, to inspect it among others,
     reports invalid under OPS-029, and its records are kept as LIF-019 states. REC-002 governs
-    the closing record. For ordinary retirement, LIF-024 confirms the consumer's shutdown on
-    success or reconciliation, immediately under LIF-025 if setup was never dispatched. Signed
-    Machine loss closes the Conduit even if shutdown remains unknown. Until closure, an open
-    Conduit of a retired consumer permits only use under ACC-039, including onward requests of
-    its retire hook and authorized launch reads for that hook, even on further retirement
-    (LIF-026). An actor can still close it
-    under ACC-012. Each closing leaves a tombstone under LIF-040 except where the controller made
-    the Conduit. That tombstone survives removal and purging; only a permitted lift removes it.
-    A Resource retirement sent by another object may also raise a notice for each other
-    Fleet whose Agents lose Conduits, under PND-007; no review or automatic closing beyond
-    this rule is added.
+    the closing record. For ordinary retirement, LIF-024 confirms the consumer's shutdown
+    on success or reconciliation, immediately under LIF-025 if setup was never dispatched.
+    Signed Machine loss closes the Conduit even if shutdown remains unknown. Until closure,
+    an open Conduit of a retired consumer permits only use under ACC-039, including onward
+    requests of its retire hook and authorized launch reads for that hook, even on further
+    retirement (LIF-026). An actor can still close it under ACC-012. Each closing leaves
+    a tombstone under LIF-040 except where the controller made the Conduit. That tombstone
+    survives removal and purging; only a permitted lift removes it. A Resource retirement sent
+    by another object may also raise a notice for each other Fleet whose Agents lose Conduits,
+    under PND-007; no review or automatic closing beyond this rule is added.
 
 - id: CON-011
+  title: A ready consumer reports closure and stays ready
   layer: convention
   level: must
   when: >-
@@ -116,6 +121,7 @@
 # --- Conduits to live objects.
 
 - id: CON-012
+  title: A standalone Conduit leaves its consumer's definition intact
   layer: language
   level: must
   when: >-
@@ -129,6 +135,7 @@
     definition and revision are the same as before.
 
 - id: CON-013
+  title: Opening a Conduit leaves a ready consumer running
   layer: convention
   level: must
   when: >-
@@ -141,6 +148,7 @@
     after the open is permitted.
 
 - id: CON-014
+  title: Closing a Conduit leaves a ready consumer uninterrupted
   layer: convention
   level: must
   when: >-
@@ -154,6 +162,7 @@
 # --- The Conduit template.
 
 - id: CON-016
+  title: Allowed fields of a Conduit template
   layer: language
   level: must
   when: >-
@@ -172,9 +181,11 @@
     is one with `elicitation` or `rate` over a protocol that does not allow it. So is one that
     has no `operations` where its protocol has operations, and no input whose destination is
     `/operations`. A list or map may not name the same operation twice, even by different
-    spellings. A map value holds only the restrictions on that operation. What is required of an `operations` that an input fills is TPL-123.
+    spellings. A map value holds only the restrictions on that operation. What is required of an
+    `operations` that an input fills is TPL-123.
 
 - id: CON-017
+  title: Operations must belong to the Conduit's protocol
   layer: language
   level: must
   when: >-
@@ -189,15 +200,16 @@
     A Conduit with no protocol lists `get-secret.v1` alone, and its target is a Resource
     whose Type offers the core package's `secret.v1` (SEC-002, SEC-005).
   observable: >-
-    An operation its protocol does not allow is rejected with a diagnostic naming it. A list or map
-    that an input supplies is checked in the same way when the Conduit is made (TPL-123).
-    When a template that declares the Conduit is registered, every part of these checks, and of
-    CON-016, CON-034, PROTO-005 and PROTO-007, that the template's literals and defaults decide
-    whatever its other inputs supply is applied then. A literal is taken as written even where
-    an optional input could replace it. The template is rejected with the diagnostic that making
-    the Conduit would give, at the place the template writes the faulting part.
+    An operation its protocol does not allow is rejected with a diagnostic naming it. A list
+    or map that an input supplies is checked in the same way when the Conduit is made (TPL-123).
+    When a template that declares the Conduit is registered, every part of these checks,
+    and of CON-016, CON-034, PROTO-005 and PROTO-007, that the template's literals and defaults
+    decide whatever its other inputs supply is applied then. A literal is taken as written
+    even where an optional input could replace it. The template is rejected with the diagnostic
+    that making the Conduit would give, at the place the template writes the faulting part.
 
 - id: CON-018
+  title: Conduit requirements form a named map
   layer: language
   level: must
   when: >-
@@ -214,6 +226,7 @@
     are rejected with a diagnostic naming the item.
 
 - id: CON-020
+  title: Only instantiation supplies the consumer and target
   layer: language
   level: must
   when: >-
@@ -227,6 +240,7 @@
     always the object being made.
 
 - id: CON-021
+  title: Reject a protocol incompatible with the Conduit's ends
   layer: language
   level: must
   when: >-
@@ -243,6 +257,7 @@
 
 
 - id: CON-022
+  title: Every affected implementation must support the filter
   layer: language
   level: must
   when: >-
@@ -272,6 +287,7 @@
     implementation that the request or the hook would be dispatched to.
 
 - id: CON-023
+  title: A registered target need not be ready for opening
   layer: convention
   level: must
   when: >-
@@ -286,6 +302,7 @@
     under CON-031.
 
 - id: CON-024
+  title: An unready target can prevent dispatch
   layer: convention
   level: must
   when: >-
@@ -304,6 +321,7 @@
     Setting up an Agent through its Fleet is dispatched while the Fleet is registered.
 
 - id: CON-025
+  title: A retired object cannot join a new Conduit
   layer: language
   level: must
   when: >-
@@ -316,6 +334,7 @@
 
 
 - id: CON-027
+  title: Reject ineligible consumer and target kinds
   layer: language
   level: must
   when: >-
@@ -331,6 +350,7 @@
     submission is registered.
 
 - id: CON-028
+  title: A single bound applies only to access
   layer: language
   level: must
   when: >-
@@ -348,6 +368,7 @@
 
 
 - id: CON-031
+  title: Opening against a retired end reports conflict
   layer: convention
   level: must
   when: >-
@@ -364,6 +385,7 @@
     (OPS-023).
 
 - id: CON-033
+  title: Requirement arguments follow the selected contract
   layer: language
   level: must
   when: >-
@@ -382,6 +404,7 @@
     checked, under SCH-009, and the argument is kept so filled.
 
 - id: CON-034
+  title: Conduits cannot grant reserved provider operations
   layer: language
   level: must
   when: >-
@@ -400,6 +423,7 @@
     Resolving returns a diagnostic naming the template or the Conduit, and the operation.
 
 - id: CON-035
+  title: A Machine consumer cannot target itself or its dependent placements
   layer: language
   level: must
   when: >-
@@ -433,6 +457,7 @@
     Resolving returns a diagnostic naming the Machine and the target.
 
 - id: CON-036
+  title: Placement requires a grant to the selected Machine
   layer: convention
   level: must
   when: >-
@@ -484,6 +509,7 @@
     and the Machine (ACC-056).
 
 - id: CON-037
+  title: Inspection flags combined private, untrusted and external reach
   layer: convention
   level: must
   when: >-
@@ -497,6 +523,7 @@
     under each; inspecting one whose Conduits miss a mark shows none.
 
 - id: CON-038
+  title: An assignment reserves a standalone turn grant
   layer: language
   level: must
   when: >-
@@ -509,6 +536,7 @@
     Reject missing, overflowing, misplaced, wildcard or mixed terms under CON-039.
 
 - id: CON-039
+  title: The coordinator designates the dispatch Interface for each assignment
   layer: convention
   level: must
   when: >-
@@ -525,6 +553,7 @@
     client counter or root rights.
 
 - id: CON-040
+  title: Dispatch rechecks assignments and Hook firings
   layer: convention
   level: must
   when: >-
@@ -542,6 +571,7 @@
     used and left, and closure in history. Classify count and deadline separately under ACC-038.
 
 - id: CON-041
+  title: Each bounded start costs one debit at durable dispatch
   layer: convention
   level: must
   when: >-

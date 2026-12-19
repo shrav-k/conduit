@@ -3,6 +3,7 @@
 # Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: IMP-001
+  title: Model work requires an explicitly marked invocation
   layer: convention
   level: must
   when: >-
@@ -16,6 +17,7 @@
     Every record of model work starting names such an invocation, its caller and its Conduit.
 
 - id: IMP-002
+  title: Lifecycle events and package callbacks never start model work
   layer: convention
   level: must not
   when: >-
@@ -31,6 +33,7 @@
     PND-026 govern continuation of the waiting turn or a fresh turn in the same session.
 
 - id: IMP-003
+  title: Operation contracts identify model work
   layer: language
   level: must
   when: >-
@@ -43,6 +46,7 @@
     start model work on its target.
 
 - id: IMP-007
+  title: Never redispatch an ended invocation without a caller repeat
   layer: convention
   level: must not
   when: >-
@@ -70,6 +74,7 @@
 
 
 - id: IMP-008
+  title: Unmarked invocations cannot authorize onward model work
   layer: convention
   level: must
   when: >-
@@ -84,6 +89,7 @@
     later on its invocation’s behalf (ACC-019).
 
 - id: IMP-013
+  title: Turn dispatch checks usage and the login guard
   layer: convention
   level: must
   when: >-

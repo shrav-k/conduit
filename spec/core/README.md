@@ -297,7 +297,7 @@ ENR-008).
   `expectedId`, the ID the actor expects the object it names to have, as Kubernetes's
   `preconditions.uid`: it names nothing and grants nothing, and where the reference resolves to
   an object with another ID, as after a name is given to another object (LIF-035), the request
-  reports conflict and changes nothing.
+  reports conflict and changes nothing (LIF-048).
 - **The resolved form of a reference.** Where a value is a reference, the object stores
   `{kind: <Kind>, id: <ID>}` in its place (OBJ-009, OBJ-021). Every reference schema accepts
   that form, and only the controller writes it. An implementation receives it in its `arguments`,

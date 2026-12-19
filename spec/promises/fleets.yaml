@@ -3,6 +3,7 @@
 # The operation documents in core describe an earlier subset. FLEET-007 governs additions.
 
 - id: FLEET-001
+  title: Every Fleet uses the core Fleet template
   layer: language
   level: must
   when: >-
@@ -23,6 +24,7 @@
     package. Name it. Registration reports invalid (OBJ-023).
 
 - id: FLEET-002
+  title: One Fleet owns an Agent for its whole life
   layer: language
   level: must
   when: >-
@@ -38,6 +40,7 @@
     ACC-053). No request moves an Agent.
 
 - id: FLEET-003
+  title: Agent registration requires a live owning Fleet and authority
   layer: language
   level: must
   when: >-
@@ -52,6 +55,7 @@
     2. Keep login and placement checks.
 
 - id: FLEET-004
+  title: Fleet ownership alone grants no permission
   layer: convention
   level: must not
   when: >-
@@ -65,6 +69,7 @@
     that Fleet alone (ACC-029).
 
 - id: FLEET-005
+  title: Registration opens a default grant from root to each Pool or Fleet
   layer: convention
   level: must
   when: >-
@@ -89,6 +94,7 @@
     widen them.
 
 - id: FLEET-006
+  title: Pool and Fleet names avoid reserved routes and collisions
   layer: language
   level: must
   when: >-
@@ -100,11 +106,12 @@
     A reserved name is rejected and registration reports invalid (OBJ-023). Where also a clash,
     OPS-023 orders the reasons. A Fleet named like an existing Pool object, or the reverse,
     reports conflict under OBJ-025, with a diagnostic naming both objects. Within one project
-    NAM-027 already rejects duplicate names. Names otherwise stay controller-wide per kind: a Pool
-    or Fleet may share a name with an Agent, Interface or Resource, subject to FLEET-005. The
-    controller-made `core` Pool of FST-001 is the reserved first-start object.
+    NAM-027 already rejects duplicate names. Names otherwise stay controller-wide per kind:
+    a Pool or Fleet may share a name with an Agent, Interface or Resource, subject to FLEET-005.
+    The controller-made `core` Pool of FST-001 is the reserved first-start object.
 
 - id: FLEET-007
+  title: Fleet decisions are delegated separately
   layer: convention
   level: must
   when: >-
@@ -121,6 +128,7 @@
     conflict. Recheck at commit and retry (OPS-008, OPS-009).
 
 - id: FLEET-008
+  title: Describing a Fleet requires its current revision
   layer: convention
   level: must
   when: >-
@@ -135,6 +143,7 @@
     A Fleet lasts until explicit retirement.
 
 - id: FLEET-009
+  title: Coordinator designation binds an Agent and a role revision
   layer: convention
   level: must
   when: >-
@@ -152,6 +161,7 @@
     sessions or signing rights.
 
 - id: FLEET-010
+  title: Role approval defines duties and creation limits
   layer: convention
   level: must
   when: >-
@@ -170,6 +180,7 @@
     declared grant and only the named login (LGN-013).
 
 - id: FLEET-011
+  title: Signers review the resolved role or Hook allowance change
   layer: convention
   level: must
   when: >-
@@ -187,6 +198,7 @@
     terms or withdrawing without other changes is unsigned. Preserve signed ancestry and pauses.
 
 - id: FLEET-012
+  title: Coordinator creation stays within the approved role
   layer: convention
   level: must
   when: >-
@@ -202,6 +214,7 @@
     fresh approval. No role authorizes unrelated grants or bypasses PRP-001.
 
 - id: FLEET-013
+  title: Role places and mandates are checked as authority changes
   layer: convention
   level: must
   when: >-
@@ -218,12 +231,13 @@
     starts and openings.
 
 - id: FLEET-014
+  title: Native role approval binds starts to one Machine and cap
   layer: convention
   level: must
   when: >-
     An Interface approves a native role or changes its terms.
   then: >-
-    Show open network, actual recorded-only limits and each conditional restriction with its
+    Show open network, advisory restrictions and each conditional restriction with its
     bypass parties (ACC-038). One signature covers native starts within the role on the exact
     Machine up to its cap. Require fresh approval for greater access or another Machine.
   observable: >-
@@ -231,6 +245,7 @@
     as enforced.
 
 - id: FLEET-015
+  title: Role and Hook approvals retain their signing history
   layer: convention
   level: must
   when: >-
@@ -247,6 +262,7 @@
     stay closed. Show residual lease exposure (MCH-034). Closure alone never ends work.
 
 - id: FLEET-016
+  title: Fleet retirement requires confirmed Agent shutdown
   layer: convention
   level: must
   when: >-
@@ -265,6 +281,7 @@
     confirmation (CNF-010, LIF-035). INST-018's separate stop remains root-only.
 
 - id: FLEET-017
+  title: Fleet inspection respects visibility of member grants
   layer: convention
   level: must
   when: >-

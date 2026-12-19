@@ -15,16 +15,13 @@ use tokio_util::sync::CancellationToken;
 async fn sign_in_wait_end_is_submitted_at_expiry() {
     let temp = temporary();
     let shell = Arc::new(established(temp.path()));
-    *shell.trace.lock().unwrap() = Some(Vec::new());
+    let transitions = shell.trace_all();
     let executor = Arc::new(ServingExecutor::new(Arc::new(crate::MissingExecutor)));
     let is_expiry =
         |decision: &conduit_controller::Decision| decision.action == "sign-in-wait-ended";
     let count = || {
-        shell
-            .trace
+        transitions
             .lock()
-            .unwrap()
-            .as_ref()
             .unwrap()
             .iter()
             .filter(|t| t.decisions.iter().any(is_expiry))
@@ -47,10 +44,8 @@ async fn sign_in_wait_end_is_submitted_at_expiry() {
     assert!(started.elapsed() >= Duration::from_millis(250));
     assert_eq!(count(), 1);
     {
-        let trace = shell.trace.lock().unwrap();
+        let trace = transitions.lock().unwrap();
         let expired = trace
-            .as_ref()
-            .unwrap()
             .iter()
             .find(|t| t.decisions.iter().any(is_expiry))
             .unwrap();
@@ -361,7 +356,6 @@ fn established_case_with(
         }
     };
 
-    *shell.trace.lock().unwrap() = Some(Vec::new());
     let mut symbols = BTreeMap::new();
     for step in &vector["steps"].as_array().unwrap()[..through] {
         let mut input = expand(&step["input"], &symbols, &shell.context.core_package);
@@ -425,34 +419,25 @@ fn established_case_with(
             }
             _ => {}
         }
-        let committed = shell.commit(input).unwrap();
-        let calls = committed
-            .intents
-            .into_iter()
-            .filter(|i| i.descriptor["kind"] == "dispatch")
-            .collect();
-        shell
-            .drive_committed(
-                calls,
-                vec![],
-                committed.guard_asks,
-                false,
-                &ObservedAsks::default(),
-            )
-            .unwrap();
-        if let Some(captures) = step["capture"].as_object() {
-            let trace = shell.trace.lock().unwrap();
-            let value = capture_value(trace.as_ref().unwrap().last().unwrap());
-            for (name, pointer) in captures {
-                symbols.insert(
-                    name.clone(),
-                    value.pointer(pointer.as_str().unwrap()).unwrap().clone(),
-                );
-            }
-        }
+        capture_step(&shell, step, &mut symbols, || {
+            let committed = shell.commit(input).unwrap();
+            let calls = committed
+                .intents
+                .into_iter()
+                .filter(|i| i.descriptor["kind"] == "dispatch")
+                .collect();
+            shell
+                .drive_committed(
+                    calls,
+                    vec![],
+                    committed.guard_asks,
+                    false,
+                    &ObservedAsks::default(),
+                )
+                .unwrap();
+        });
     }
     shell.evidence.lock().unwrap().clear();
-    *shell.trace.lock().unwrap() = None;
     shell
 }
 
@@ -1485,9 +1470,10 @@ async fn sign_in_relays_through_the_interface_and_polls_to_signed_in() {
     assert!(shell.state().unwrap().sign_in_holds.contains_key(&signed));
 
     *script.account.lock().unwrap() = json!("primary-account");
-    *shell.trace.lock().unwrap() = Some(Vec::new());
+    let count = shell.observe(0_usize, |count, _| *count += 1);
     client.cancel().await.unwrap();
-    let close_transitions = shell.trace.lock().unwrap().take().unwrap().len();
+    *shell.trace.lock().unwrap() = None;
+    let close_transitions = *count.lock().unwrap();
     eprintln!("Closing the first client committed {close_transitions} core inputs.");
     let client = url_client(url, &token, prefix).await;
     let retry = sign_in_retry(&second, "accept");
@@ -1552,6 +1538,23 @@ async fn sign_in_relays_through_the_interface_and_polls_to_signed_in() {
     script.report_cancellations(&shell);
 }
 
+// Keep the first matching invocation even if more commits follow before the waiter runs.
+fn ended_invocation(shell: &Shell, action: &'static str) -> tokio::sync::oneshot::Receiver<Value> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let mut send = Some(send);
+    *shell.trace.lock().unwrap() = Some(Box::new(move |t| {
+        if let Some(d) = t
+            .decisions
+            .iter()
+            .find(|d| d.action == action && d.facts["ended"] == true)
+            && let Some(send) = send.take()
+        {
+            let _ = send.send(d.facts["invocation"].clone());
+        }
+    }));
+    receive
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn relayed_sign_in_starts_the_expiry_timer() {
     let temp = temporary();
@@ -1571,7 +1574,7 @@ async fn relayed_sign_in_starts_the_expiry_timer() {
     ready(url).await;
     let prefix = &shell.context.meta_prefix;
     let client = url_client(url, &token, prefix).await;
-    *shell.trace.lock().unwrap() = Some(Vec::new());
+    let ended = ended_invocation(&shell, "sign-in-wait-ended");
 
     let login_key = format!("{prefix}signInLogin");
     let mut request = sign_in_request();
@@ -1582,26 +1585,10 @@ async fn relayed_sign_in_starts_the_expiry_timer() {
     let invocation = wait_support::future(
         "relayed sign-in expiry in the trace",
         wait_support::HANG,
-        async {
-            loop {
-                let ended = {
-                    let trace = shell.trace.lock().unwrap();
-                    trace
-                        .as_ref()
-                        .unwrap()
-                        .iter()
-                        .flat_map(|t| &t.decisions)
-                        .find(|d| d.action == "sign-in-wait-ended" && d.facts["ended"] == true)
-                        .map(|d| d.facts["invocation"].clone())
-                };
-                if let Some(invocation) = ended {
-                    break invocation;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        },
+        ended,
     )
-    .await;
+    .await
+    .unwrap();
     let state = shell.state().unwrap();
     let ended = state
         .invocations
@@ -3272,29 +3259,13 @@ async fn guard_ask_ends_at_its_deadline() {
     let task = tokio::spawn(server::serve(shell.clone(), executor, stop.clone()));
     ready(&shell.config.controller_url).await;
     let client = modern(&shell.config.controller_url, &token).await;
-    *shell.trace.lock().unwrap() = Some(Vec::new());
+    let ended = ended_invocation(&shell, "guard-ask-deadline");
     let peer = client.peer().clone();
     let call_task =
         tokio::spawn(async move { peer.call_tool(call("call-a.turn.v1", json!({}))).await });
-    let ask = wait_support::future("guard ask deadline transition", wait_support::HANG, async {
-        loop {
-            let ended = shell
-                .trace
-                .lock()
-                .unwrap()
-                .as_ref()
-                .unwrap()
-                .iter()
-                .flat_map(|t| &t.decisions)
-                .find(|d| d.action == "guard-ask-deadline" && d.facts["ended"] == true)
-                .map(|d| d.facts["invocation"].clone());
-            if let Some(id) = ended {
-                break id;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
+    let ask = wait_support::future("guard ask deadline transition", wait_support::HANG, ended)
+        .await
+        .unwrap();
     assert!(
         !shell
             .writer
@@ -3821,17 +3792,37 @@ fn guard_role_margin_and_crossing_survive_the_store_reopening() {
     assert_memory_equals_disk(&shell);
 }
 
+// Guard histories compare several events while the store advances. Keep just
+// the outputs and the state predicate those comparisons use.
+struct GuardEvent {
+    reply: Value,
+    records: Vec<Value>,
+    external_intents: Vec<Value>,
+    request_replies: Vec<conduit_controller::RequestReply>,
+    no_guard_asks: bool,
+}
+
+impl GuardEvent {
+    fn capture(t: &Transition) -> Self {
+        Self {
+            reply: t.reply.clone(),
+            records: t.records.clone(),
+            external_intents: t.external_intents.clone(),
+            request_replies: t.request_replies.clone(),
+            no_guard_asks: t.state.guard_asks.is_empty(),
+        }
+    }
+}
+
 // Commit each generated event through the selected store. The fixture owns
 // both the read stamps and event order. No sleeps or host clock races.
-fn guard_event(shell: &Shell, time: &str, input: Value) -> conduit_controller::Transition {
+fn guard_event(shell: &Shell, time: &str, input: Value) -> GuardEvent {
     shell
         .evidence
         .lock()
         .unwrap()
         .push_back(evidence(input["kind"].as_str().unwrap(), time, 48).unwrap());
-    *shell.trace.lock().unwrap() = Some(Vec::new());
-    scripted_step(shell, input);
-    let result = shell.trace.lock().unwrap().take().unwrap().pop().unwrap();
+    let result = shell.trace_last(GuardEvent::capture, || scripted_step(shell, input));
     assert_memory_equals_disk(shell);
     result
 }

@@ -632,6 +632,80 @@ impl Executor for Scripted {
     }
 }
 
+// Observe the transition in place, before publication moves its State into the store.
+// The writer lock is held here, so observers must not call back into the shell.
+pub(super) type Trace = Box<dyn FnMut(&Transition) + Send>;
+
+impl Shell {
+    fn observe<T: Send + 'static>(
+        &self,
+        initial: T,
+        mut record: impl FnMut(&mut T, &Transition) + Send + 'static,
+    ) -> Arc<Mutex<T>> {
+        let result = Arc::new(Mutex::new(initial));
+        let output = result.clone();
+        *self.trace.lock().unwrap() = Some(Box::new(move |t| {
+            record(&mut output.lock().unwrap(), t);
+        }));
+        result
+    }
+
+    fn trace_all(&self) -> Arc<Mutex<Vec<Transition>>> {
+        self.observe(Vec::new(), |trace, t| trace.push(t.clone()))
+    }
+
+    fn trace_last<T: Send + 'static>(
+        &self,
+        project: impl Fn(&Transition) -> T + Send + 'static,
+        run: impl FnOnce(),
+    ) -> T {
+        let last = self.observe(None, move |last, t| *last = Some(project(t)));
+        run();
+        *self.trace.lock().unwrap() = None;
+        last.lock()
+            .unwrap()
+            .take()
+            .expect("step committed no transition")
+    }
+}
+
+// A step may drive several commits. Resolve pointers against its last transition
+// only, and keep no history between steps. Most steps capture just a reply.
+fn capture_step(
+    shell: &Shell,
+    step: &Value,
+    symbols: &mut BTreeMap<String, Value>,
+    run: impl FnOnce(),
+) {
+    let Some(pointers) = step["capture"].as_object() else {
+        return run();
+    };
+    let pointers = pointers.clone();
+    let captures = shell.trace_last(move |t| capture_values(t, &pointers), run);
+    for (name, value) in captures {
+        symbols.insert(name, value.expect("missing capture in final transition"));
+    }
+}
+
+fn capture_values(
+    t: &Transition,
+    pointers: &serde_json::Map<String, Value>,
+) -> Vec<(String, Option<Value>)> {
+    let mut full = None;
+    pointers
+        .iter()
+        .map(|(name, pointer)| {
+            let path = pointer.as_str().unwrap();
+            let value = if let Some(suffix) = path.strip_prefix("/reply/") {
+                t.reply.pointer(&format!("/{suffix}"))
+            } else {
+                full.get_or_insert_with(|| capture_value(t)).pointer(path)
+            };
+            (name.clone(), value.cloned())
+        })
+        .collect()
+}
+
 /// Establish S1 through setup using the same fixture evidence, then use OS evidence.
 fn established(path: &Path) -> Shell {
     establish(open(path))
@@ -640,8 +714,6 @@ fn establish(shell: Shell) -> Shell {
     establish_steps(shell, 13)
 }
 fn establish_steps(shell: Shell, count: usize) -> Shell {
-    // DL2: only tests that inspect transitions retain the test trace.
-    *shell.trace.lock().unwrap() = Some(Vec::new());
     let case = case();
     let steps = case["steps"].as_array().unwrap();
     let mut symbols = BTreeMap::new();
@@ -650,31 +722,13 @@ fn establish_steps(shell: Shell, count: usize) -> Shell {
         if let Some(evidence) = step["input"].get("evidence") {
             shell.evidence.lock().unwrap().push_back(evidence.clone());
         }
-        let committed = shell.commit(input).unwrap();
-        let t = shell
-            .trace
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .last()
-            .unwrap()
-            .clone();
-        if let Some(capture) = step["capture"].as_object() {
-            let value = capture_value(&t);
-            for (k, p) in capture {
-                symbols.insert(
-                    k.clone(),
-                    value.pointer(p.as_str().unwrap()).unwrap().clone(),
-                );
-            }
-        }
         // This fixture helper deliberately supplies the next report itself, as the vector
         // does. The full-loop test below sends every intent through its scripted executor.
-        drop(committed);
+        capture_step(&shell, step, &mut symbols, || {
+            drop(shell.commit(input).unwrap());
+        });
     }
     shell.evidence.lock().unwrap().clear();
-    *shell.trace.lock().unwrap() = None;
     shell
 }
 // LIF-040 / ACC-053: expose the same opaque tombstone captures as the portable runner.
@@ -703,8 +757,8 @@ fn invoke(shell: &Shell, name: &str, tool: &str, key: Option<&str>) -> Value {
 fn s1_whole_through_store_loop_and_scripted_executor() {
     let temp = temporary();
     let shell = open(temp.path());
-    // DL2: the full-loop test explicitly opts into transition tracing.
-    *shell.trace.lock().unwrap() = Some(Vec::new());
+    // Check every transition of each call, including the scripted completions.
+    let transitions = shell.trace_all();
     let case = case();
     let steps = case["steps"].as_array().unwrap();
     let replies = steps
@@ -738,17 +792,13 @@ fn s1_whole_through_store_loop_and_scripted_executor() {
             ticket.try_reply().unwrap().is_some(),
             "pending must not escape the full loop"
         );
-        let trace = std::mem::take(shell.trace.lock().unwrap().as_mut().unwrap());
+        let trace = std::mem::take(&mut *transitions.lock().unwrap());
         assert!(!trace.is_empty());
         for transition in trace {
             let step = &steps[index];
-            let actual = capture_value(&transition);
             if let Some(captures) = step["capture"].as_object() {
-                for (name, pointer) in captures {
-                    symbols.insert(
-                        name.clone(),
-                        actual.pointer(pointer.as_str().unwrap()).unwrap().clone(),
-                    );
+                for (name, value) in capture_values(&transition, captures) {
+                    symbols.insert(name, value.unwrap());
                 }
             }
             let expected = expand(&step["expect"], &symbols, &shell.context.core_package);
@@ -2914,12 +2964,13 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             &probe,
         )
     };
+    let mut transitions = None;
     let result = if fault == SecretReadFault::InspectProvider {
         setup("fixture-provider")
     } else {
         assert_eq!(setup("fixture-secret").unwrap()["isError"], false);
         assert_eq!(probe.inspections.load(Ordering::SeqCst), 0);
-        *shell.trace.lock().unwrap() = Some(Vec::new());
+        transitions = Some(shell.trace_all());
         setup("consumer")
     };
     if matches!(
@@ -3054,7 +3105,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
     assert!(shell.writer.lock().unwrap().read_values.is_empty());
     let context = shell.context.clone();
     let withheld = probe.withheld.clone();
-    let trace = serde_json::to_string(&*shell.trace.lock().unwrap()).unwrap();
+    let trace = serde_json::to_string(&transitions.as_deref()).unwrap();
     let marker = withheld.trim().rsplit('.').next().unwrap();
     assert!(!marker.is_empty() && !trace.contains(marker));
     let shell = if recover {

@@ -77,7 +77,7 @@ impl Lab {
             ["margins"]
             .clone()
     }
-    fn event(&self, time: &str, input: Value) -> conduit_controller::Transition {
+    fn event(&self, time: &str, input: Value) -> GuardEvent {
         guard_event(&self.shell, time, input)
     }
     fn ask(&self, time: &str) -> (Value, Value) {
@@ -131,7 +131,7 @@ impl Lab {
         (was_sent(&t, &id), Some(arguments))
     }
 }
-fn was_sent(t: &conduit_controller::Transition, id: &Value) -> bool {
+fn was_sent(t: &GuardEvent, id: &Value) -> bool {
     t.external_intents.iter().any(|e| e["invocation"] == *id)
 }
 
@@ -253,9 +253,9 @@ fn one_fault(fault: store::WriteFault) {
         .lock()
         .unwrap()
         .push_back(evidence("complete", HIGH, 48).unwrap());
-    *l.shell.trace.lock().unwrap() = Some(Vec::new());
-    l.shell.begin(close, &MissingExecutor).unwrap();
-    let end = l.shell.trace.lock().unwrap().take().unwrap().pop().unwrap();
+    let end = l.shell.trace_last(GuardEvent::capture, || {
+        l.shell.begin(close, &MissingExecutor).unwrap();
+    });
     assert_memory_equals_disk(&l.shell);
     let committed = l.disk()["crossing"].is_object();
     let l = l.reopen();
@@ -329,16 +329,16 @@ fn warning_reversal(fault: Option<store::WriteFault>) {
         .lock()
         .unwrap()
         .push_back(evidence("complete", "2026-11-21T13:01:02Z", 48).unwrap());
-    *shell.trace.lock().unwrap() = Some(Vec::new());
-    shell
-        .complete(
-            invoke.as_str().unwrap(),
-            1,
-            json!({"kind":"lease-expired","sent":false}),
-            &MissingExecutor,
-        )
-        .unwrap();
-    let end = shell.trace.lock().unwrap().take().unwrap().pop().unwrap();
+    let end = shell.trace_last(GuardEvent::capture, || {
+        shell
+            .complete(
+                invoke.as_str().unwrap(),
+                1,
+                json!({"kind":"lease-expired","sent":false}),
+                &MissingExecutor,
+            )
+            .unwrap();
+    });
     assert_memory_equals_disk(&shell);
     let r = report();
     assert!(
@@ -379,7 +379,7 @@ fn store_proved_non_send_releases_both() {
         let waiting = guard_event(&shell, START, call.clone());
         assert_eq!(waiting.reply["hook"], hook);
         let t = guard_event(&shell, "2026-11-21T13:01:01Z", complete(&hook, cause));
-        assert!(t.external_intents.is_empty() && t.state.guard_asks.is_empty());
+        assert!(t.external_intents.is_empty() && t.no_guard_asks);
         assert_eq!(t.request_replies.iter().filter(|r| r.reply["structuredContent"]["diagnostics"][0]["properties"]["guard"]["noReport"]=="not-dispatched").count(),2);
         let t = guard_event(&shell, "2026-11-21T13:02:00Z", call.clone());
         assert!(t.external_intents.is_empty());
@@ -552,21 +552,16 @@ fn clock(seconds: i64) -> String {
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-fn fault_event(
-    shell: &Shell,
-    time: &str,
-    input: Value,
-    count: usize,
-) -> conduit_controller::Transition {
+fn fault_event(shell: &Shell, time: &str, input: Value, count: usize) -> GuardEvent {
     fail_writes(shell, store::WriteFault::Write, count);
     shell
         .evidence
         .lock()
         .unwrap()
         .push_back(evidence("complete", time, 48).unwrap());
-    *shell.trace.lock().unwrap() = Some(Vec::new());
-    shell.begin(input, &MissingExecutor).unwrap();
-    let t = shell.trace.lock().unwrap().take().unwrap().pop().unwrap();
+    let t = shell.trace_last(GuardEvent::capture, || {
+        shell.begin(input, &MissingExecutor).unwrap();
+    });
     assert!(t.external_intents.is_empty());
     assert_memory_equals_disk(shell);
     t

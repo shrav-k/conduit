@@ -60,6 +60,7 @@ kind: Capability
 metadata:
   name: object-management.v1
   description: >-
+    Root may propose and decide creation through management (ACC-033 row 0).
     What the `management` Resource offers: registering and unregistering objects and replacing templates;
     inspecting what is not a Resource, or is a Resource whose Pool is retired;
     setting up and retiring what is not a Resource; reconciling an invocation that it
@@ -74,6 +75,8 @@ metadata:
 spec:
   operations:
   - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#propose-creation.v1
+  - github.com/shrav-k/conduit/core#approve-creation.v1
   - github.com/shrav-k/conduit/core#replace.v1
   - github.com/shrav-k/conduit/core#unregister.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -129,6 +132,7 @@ kind: Capability
 metadata:
   name: pool-management.v1
   description: >-
+    A live Pool can sponsor proposals for creation (ACC-033 row 0).
     What every Pool offers: registering a Resource into it; inspecting, setting up and
     retiring the Resources it owns; reconciling an invocation
     that it authorized, or an invocation of an operation of a Resource it owns, a control among them. A Type of the family Pool that does not list this
@@ -139,6 +143,8 @@ metadata:
 spec:
   operations:
   - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#propose-creation.v1
+  - github.com/shrav-k/conduit/core#approve-creation.v1
   - github.com/shrav-k/conduit/core#inspect.v1
   - github.com/shrav-k/conduit/core#set-up.v1
   - github.com/shrav-k/conduit/core#retire.v1
@@ -200,12 +206,15 @@ kind: Capability
 metadata:
   name: fleet-management.v1
   description: >-
+    A live Fleet can sponsor proposals for creation (ACC-033 row 0).
     What every Fleet offers: registering an Agent into it with management authority too; listing,
     inspecting, setting up and retiring its Agents; reconciling invocations it authorized or dispatched
     to its Agents. Ownership permits no use of an Agent (ACC-033, FLEET-004, OPS-019).
 spec:
   operations:
   - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#propose-creation.v1
+  - github.com/shrav-k/conduit/core#approve-creation.v1
   - github.com/shrav-k/conduit/core#inspect.v1
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#set-up.v1

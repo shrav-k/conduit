@@ -25,6 +25,8 @@ async fn main() -> conduitd::Result<()> {
     let needed = [
         // Registration, schema resolution and package implementation checks.
         "register.v1",
+        "propose-creation.v1",
+        "approve-creation.v1",
         "qualified-reference.v1",
         "version.v1",
         "machine-provider.v1",

@@ -105,7 +105,7 @@ pub async fn run(
             return 2;
         }
         if !terminal {
-            person.tell("conduit value set: reads the value from your terminal, and standard input is not a terminal; a script registers a value Resource as root with management.register.v1 (MCP or conduit call); nothing was read or sent");
+            person.tell("conduit value set: reads the value from your terminal, and standard input is not a terminal; a new value Resource requires a signed creation proposal and separate root confirmation (PRP-001, ACC-057); nothing was read or sent");
             return 2;
         }
     }
@@ -483,6 +483,14 @@ impl Controller<'_> {
         let same = held_view.as_ref().is_some_and(|view| {
             value == held_value && view["declared"]["config"]["machine"] == machine_ref
         });
+        // The legacy unfounded fixture has no signer. A live controller must
+        // never retire the predecessor before both confirmations are spent.
+        if !same && inventory.routes["trust"] != "empty" {
+            return refused(
+                person,
+                "conduit value set: PRP-001 and ACC-057 require a signed creation proposal and separate root value confirmation. Nothing was retired or saved.",
+            );
+        }
         let replacing = match held_id {
             Some(_) if !same => format!(
                 ", replacing {held_value} ({})",
@@ -870,4 +878,48 @@ impl Controller<'_> {
         )?;
         Ok(0)
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn creation_live_value_set_stops_before_unsigned_save_or_retirement() {
+    #[derive(Default)]
+    struct Input(Vec<String>);
+    impl Person for Input {
+        fn ask(&mut self, prompt: &str) -> Result<Option<String>> {
+            assert!(prompt.starts_with("Type the value"));
+            Ok(Some("example".into()))
+        }
+        fn tell(&mut self, line: &str) {
+            self.0.push(line.into());
+        }
+        fn open(&mut self, _: &str) -> Result<()> {
+            panic!("setting a value needs no browser")
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let controller = Controller {
+        store: directory.path(),
+        url: String::new(),
+        names: Names {
+            core_package: "github.com/shrav-k/conduit/core".into(),
+            api_version: "github.com/shrav-k/conduit/v0".into(),
+        },
+    };
+    let inventory = Inventory {
+        objects: vec![],
+        tombstones: vec![],
+        routes: json!({"trust":{"active":{}}}),
+    };
+    let mut person = Input::default();
+    assert_eq!(
+        controller
+            .set(&inventory, "setting", None, &mut person, &mut vec![])
+            .await
+            .unwrap(),
+        2
+    );
+    let reason = person.0.last().unwrap();
+    assert!(reason.contains("PRP-001") && reason.contains("ACC-057"));
+    assert!(!reason.contains("example"));
 }

@@ -3,7 +3,7 @@
 use super::*;
 use conduit_controller::{
     Context, Input, access,
-    confirmation::{self, Effect, Requirement, Resolved, Review},
+    confirmation::{Resolved, Review},
     step_reviewed,
 };
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
@@ -401,122 +401,95 @@ impl Exchange<'_> {
         Ok((result, delivery))
     }
 
-    fn creation<'a, 'b>(
-        &self,
-        before: &'a State,
-        invocations: &'b [Value],
-    ) -> Result<(&'b Value, &'a Value)> {
-        let registration = invocations
-            .last()
-            .filter(|v| {
-                v["boundary"] == "register-project"
-                    && v["state"] == "succeeded"
-                    && v["caller"] == self.clients.root
-                    && v["sender"] == self.clients.root
-                    && v["operation"] == format!("{}#register.v1", self.context.core_package)
-                    && !before.invocations.iter().any(|old| old["id"] == v["id"])
+    fn creation(&self, before: &State, registration: &conduit_controller::Request) -> Result<()> {
+        if registration.caller != self.clients.root
+            || registration.sender != self.clients.root
+            || registration.operation != format!("{}#register.v1", self.context.core_package)
+            || !access::current_management_grant(
+                before,
+                &self.clients.root,
+                &registration.conduit,
+                "register.v1",
+            )
+            || !before.objects.iter().any(|g| {
+                g["id"] == registration.conduit
+                    && g["target"] == registration.target
+                    && access::unexpired(g, &timestamp(self.now))
             })
-            .ok_or(INVALID)?;
-        let grant = before
-            .objects
-            .iter()
-            .find(|o| {
-                o["id"] == registration["conduit"]
-                    && access::current_management_grant(
-                        before,
-                        &self.clients.root,
-                        o["id"].as_str().unwrap_or_default(),
-                        "register.v1",
-                    )
-                    && access::unexpired(o, &timestamp(self.now))
-            })
-            .ok_or(INVALID)?;
-        Ok((registration, grant))
-    }
-
-    /// Until the durable proposal boundary lands, the portable registration
-    /// transition is the unpublished creation trial. Bind its exact digest,
-    /// resolved IDs and invitation commitments in one signed act.
-    pub fn created(&mut self, before: &State, state: &mut State) -> Result<()> {
-        let start = state.trust.active()?.notices.len();
-        self.activate(before, state)?;
-        self.record(state, &mut Batch::default(), start)
-    }
-
-    // A store writer projects the same notices at commit.
-    pub(super) fn activate(&mut self, before: &State, state: &mut State) -> Result<()> {
-        let new: Vec<_> = state
-            .objects
-            .iter()
-            .filter(|o| {
-                o["kind"] == "Interface"
-                    && o.get("spec").is_none()
-                    && !before
-                        .allocated_ids
-                        .contains(o["id"].as_str().unwrap_or_default())
-            })
-            .map(|o|json!({"kind":"Interface","name":o["name"],"id":o["id"],"revision":o["revision"]}))
-            .collect();
-        if new.is_empty() {
-            return Ok(());
-        }
-        let root = self.clients.root.clone();
-        let primary = self.clients.primary.clone();
-        let (registration, grant) = self.creation(before, &state.invocations)?;
-        let invocation = registration["id"].clone();
-        let expires = self.now + Duration::minutes(5);
-        let mut deliveries = vec![];
-        let mut commitments = vec![];
-        for object in &new {
-            let subject = string(&object["id"])?;
-            let code = Zeroizing::new(self.draws.nonce()?);
-            commitments.push(json!({"installation":self.clients.controller, "interfaceId":subject,
-                "purpose":Purpose::EnrollClient,"expires":timestamp(expires),"verifier":digest(code.as_bytes())}));
-            deliveries.push((subject, code));
-        }
-        let op = Operation {
-            operation: "register.v1".into(),
-            route: string(&grant["local_name"])?.into(),
-            inputs: json!({"digest":registration["digest"],"invitations":commitments}),
-        };
-        let plan = Resolved {
-            requirement: Requirement::controller(self.context, &op.operation)?
-                .with(Effect::Signed)?,
-            terms: json!({"installation":self.clients.controller,"interface":root,"caller":root,"client":primary,
-                "operation":registration["operation"],"inputs":op.inputs,"targets":new,
-                "conduits":[{"id":grant["id"],"revision":grant["revision"],"terms":grant}],
-                "constraints":{"registration":invocation},"effects":["Register the project and activate its invitations"],
-                "destroysData":false, "requiredKeyClass":"any"}),
-        };
-        let answer = self.approve(state, &primary, &op, None, &plan)?;
-        let who = self.operation(state, &primary, &op, None, Some(&answer))?;
-        let verified = answer.issued.at_dispatch(state, &who, &plan, self.now)?;
-        let approval = verified.id.clone();
-        confirmation::spend(state, &plan, verified, &invocation, &timestamp(self.now))?;
-        for (subject, code) in deliveries {
-            let id = self.draws.fresh(state)?;
-            let a = state.trust.active_mut()?;
-            a.invitations.insert(
-                digest(code.as_bytes()),
-                Invitation {
-                    subject: subject.into(),
-                    purpose: Purpose::EnrollClient,
-                    expires: timestamp(expires),
-                    challenge: None,
-                    issuance: Some(Issuance {
-                        id,
-                        installation: a.controller.clone(),
-                        requester: primary.clone(),
-                        generation: a.clients[&primary].generation,
-                        grant: string(&grant["id"])?.into(),
-                        approval: approval.clone(),
-                        delivered: true,
-                    }),
-                },
-            );
-            self.clients.invitations.insert(subject.into(), code);
+        {
+            return Err(INVALID.into());
         }
         Ok(())
+    }
+
+    /// A founded case's project fixture supplies the installed catalog and
+    /// authored documents. Its commit uses the same two calls as a client.
+    pub fn project(&mut self, mut state: State, input: Input) -> Result<Transition> {
+        let Input::RegisterProject {
+            request,
+            project,
+            snapshots,
+            evidence,
+            ..
+        } = input
+        else {
+            return Err(INVALID.into());
+        };
+        self.creation(&state, &request)?;
+        for snapshot in snapshots {
+            if !state.preinstalled_snapshots.contains(&snapshot) {
+                state.preinstalled_snapshots.push(snapshot);
+            }
+        }
+        let mut interfaces = vec![];
+        for (i, doc) in project.documents.iter().enumerate() {
+            if doc["kind"] == "Interface" && doc.get("from").is_some() {
+                interfaces.push(json!({"document":i,"lifetime":"shared","steward":"root","invitation":{"purpose":"client","expiry":timestamp(self.now+Duration::minutes(5))}}));
+            }
+        }
+        let mut args =
+            json!({"action":"propose","documents":project.documents,"interfaces":interfaces});
+        if let Some(manifest) = project.manifest {
+            args["manifest"] = manifest;
+        }
+        let invoke = |name: &str, arguments: Value, ids: Vec<String>| {
+            serde_json::from_value(json!({"kind":"invoke","request":{
+            "identity":{"kind":"object","id":request.sender},"tool":format!("management.{name}-creation.v1"),"arguments":arguments},
+            "evidence":{"ids":ids,"time":evidence.time,"suffixes":evidence.suffixes,"revisions":evidence.revisions}})).map_err(|_|INVALID)
+        };
+        // The assignment project's login Conduit brings its preview to 34
+        // object and record IDs. Keep the case's own IDs for approval.
+        let ids = (0..48).map(|_| self.draws.id()).collect::<Result<_>>()?;
+        let sent = self.invoke(state, invoke("propose", args, ids)?)?;
+        let r = &sent.reply["structuredContent"];
+        if r["state"] != "pending" {
+            return Err(format!(
+                "PRP-002: fixture proposal failed under {}",
+                r["diagnostics"][0]["ruleId"]
+            ));
+        }
+        let approve = invoke(
+            "approve",
+            json!({"action":"approve","proposalId":r["proposalId"],"revision":r["revision"]}),
+            evidence.ids,
+        )?;
+        let mut t = self.invoke(sent.state, approve)?;
+        if t.reply["structuredContent"]["state"] != "applied" {
+            return Err(format!(
+                "PRP-005: fixture publication failed under {}",
+                t.reply["structuredContent"]["diagnostics"][0]["ruleId"]
+            ));
+        }
+        // Both calls reach the same document write in a founded project fixture.
+        t.feed.prepend(sent.feed);
+        t.records.splice(..0, sent.records);
+        t.reply["accepted"] = json!(true);
+        t.reply["diagnostics"] = *t
+            .decisions
+            .iter_mut()
+            .find_map(|d| d.registration_diagnostics.take())
+            .ok_or("SUB-001: signed project has no registration diagnostics")?;
+        Ok(t)
     }
 
     pub(super) fn issuer(&self, state: &State, subject: &str) -> Result<(String, String)> {
@@ -678,6 +651,7 @@ impl Exchange<'_> {
             input.clone(),
             self.context,
             Some(Review {
+                unmatched_proof: false,
                 verify: &mut |_, resolved| {
                     plan = Some(resolved.clone());
                     Ok(None)
@@ -697,6 +671,7 @@ impl Exchange<'_> {
             input,
             self.context,
             Some(Review {
+                unmatched_proof: false,
                 verify: &mut |s, resolved| {
                     let mut verified = answer.issued.at_dispatch(s, &who, resolved, self.now)?;
                     if let Some(reading) = reading.take()
@@ -710,8 +685,32 @@ impl Exchange<'_> {
                 },
             }),
         )?;
+        let result = &t.reply["structuredContent"];
+        let before_delivery = t.state.records.len();
+        if op.operation == "approve-creation.v1" && result["state"] == "applied" {
+            let start = t.state.trust.active()?.notices.len();
+            let handoffs = invitation::created(
+                &mut t.state,
+                &who,
+                &answer.challenge,
+                result,
+                &mut self.draws,
+            )?;
+            for (delivery, line) in handoffs
+                .into_iter()
+                .zip(result["invitations"].as_array().ok_or(INVALID)?)
+            {
+                let code = delivery.take(&mut t.state, &who, self.now)?;
+                self.clients
+                    .invitations
+                    .insert(string(&line["interface"])?.into(), code);
+            }
+            self.record(&mut t.state, &mut t.feed, start)?;
+        }
         t.records.splice(..0, notices);
         t.feed.prepend(batch);
+        t.records
+            .extend_from_slice(&t.state.records[before_delivery..]);
         Ok(t)
     }
 }
@@ -788,32 +787,23 @@ mod tests {
             root: interface(&before, "root").unwrap().into(),
             ..Default::default()
         };
-        let registration = json!({"id":"new","boundary":"register-project","state":"succeeded",
+        let registration = json!({"target":before.objects.iter().find(|o|o["id"]=="id-6").unwrap()["target"],
             "caller":clients.root,"sender":clients.root,"operation":format!("{}#register.v1",ctx.core_package),
             "conduit":"id-6"});
-        let mut exchange = clients
+        let exchange = clients
             .exchange(&ctx, "2030-01-01T00:00:00Z", 1, vec![])
             .unwrap();
-        // Re-registering the same objects must not activate a new invitation.
-        exchange.activate(&before, &mut before.clone()).unwrap();
-        let valid =
-            |before: &State, v: &Value| exchange.creation(before, std::slice::from_ref(v)).is_ok();
+        let valid = |before: &State, v: &Value| {
+            exchange
+                .creation(before, &serde_json::from_value(v.clone()).unwrap())
+                .is_ok()
+        };
         assert!(valid(&before, &registration));
-        for field in [
-            "boundary",
-            "state",
-            "caller",
-            "sender",
-            "operation",
-            "conduit",
-        ] {
+        for field in ["target", "caller", "sender", "operation", "conduit"] {
             let mut wrong = registration.clone();
             wrong[field] = json!("other");
             assert!(!valid(&before, &wrong), "{field}");
         }
-        before.invocations.push(registration.clone());
-        assert!(!valid(&before, &registration), "repeat");
-        before.invocations.pop();
         let grant = before
             .objects
             .iter()

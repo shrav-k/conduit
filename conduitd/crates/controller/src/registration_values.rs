@@ -91,6 +91,25 @@ impl<'a> TemplateLookup<'a> {
     }
 }
 
+/// A proposal has no ordinary wire representation for a protected preview.
+/// Check all documents even when another restricted object appears first.
+pub(crate) fn protected_inputs(state: &State, project: &Project, context: &Context) -> bool {
+    let lookup = TemplateLookup {
+        state,
+        documents: &project.documents,
+        manifest: project.manifest.as_ref(),
+        snapshots: &state.preinstalled_snapshots,
+        context,
+    };
+    project.documents.iter().any(|doc| {
+        doc.get("values")
+            .is_some_and(|v| v.as_object().is_some_and(|m| !m.is_empty()))
+            || doc["kind"] == "Resource"
+                && (doc["spec"]["type"] == type_reference(&context.core_package)
+                    || doc.get("from").is_some_and(|from| lookup.makes_value(from)))
+    })
+}
+
 pub(crate) struct RestrictedSubmission {
     pub(crate) index: usize,
     pub(crate) value_resource: bool,

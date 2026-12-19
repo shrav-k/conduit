@@ -586,6 +586,21 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
                 })
                 .flatten()
         });
+    // PRP-009 / PND-012. A request record links to the action. Its
+    // documents, review and private terms stay out of ordinary records.
+    if crate::proposals::handles(&data["operation"], c) {
+        if let Some(id) = outputs.as_ref().and_then(|o| o.get("proposalId")) {
+            data["pendingAction"] = json!([id]);
+            if let Some(entry) = id.as_str().and_then(|id| t.state.pending_actions.get(id)) {
+                data["proposalId"] = id.clone();
+                data["proposalRevision"] = entry["revision"].clone();
+                data["proposer"] = entry["proposer"].clone();
+                data["proposalRoute"] = entry["route"].clone();
+                data["cause"] = entry["raisedBy"].clone();
+            }
+        }
+        return Ok(());
+    }
     // REC-002/CLT-002: client calls keep no inputs and only the client output.
     if crate::clients::handles(&data["operation"], c) {
         if let Some(client) = outputs.as_ref().and_then(|outputs| outputs.get("client")) {
@@ -2047,10 +2062,15 @@ fn invoke_inner(
         crate::placement::missing(t, a, c, &route)?;
         let rule = access_rule();
         if rule == "SUB-005" {
+            let name = if route["operation"] == c.qualified(crate::proposals::PROPOSE) {
+                crate::proposals::PROPOSE
+            } else {
+                "register.v1"
+            };
             let mut diagnostics: Vec<_> = access::sectioned_wire_items(&request.arguments)
                 .map(|index| json!({
                     "ruleId": rule, "level": "error",
-                    "message": {"text": format!("documents[{index}]: the register.v1 wire accepts framed documents only")},
+                    "message": {"text": format!("documents[{index}]: the {name} wire accepts framed documents only")},
                     "locations": [{"logicalLocations": [{"fullyQualifiedName": format!("/documents/{index}")}]}],
                 }))
                 .collect();
@@ -2214,6 +2234,32 @@ fn invoke_inner(
         &serde_json_canonicalizer::to_vec(&json!({"operation":op,"arguments":route["arguments"]}))
             .map_err(|e| e.to_string())?,
     );
+    let creation = if op == c.qualified(crate::proposals::APPROVE) {
+        match crate::proposals::decide(&t.state, &route, &a.evidence.time, c) {
+            Ok(plan) => Some(plan),
+            // A retained decision may be replayed only after checking the
+            // same current rights. Never repeat a review after a decision.
+            Err(r)
+                if r.rule == "PRP-007"
+                    && existing.is_some_and(|i| t.state.invocations[i]["state"] == "succeeded")
+                    && route["arguments"]["action"] != "review" =>
+            {
+                None
+            }
+            // PRP-007 distinguishes a competing decision from a changed
+            // or spent proof presented outside the original invocation.
+            Err(r)
+                if r.rule == "PRP-007"
+                    && route["arguments"]["action"] == "approve"
+                    && review.as_ref().is_some_and(|v| v.unmatched_proof) =>
+            {
+                return reject(t, a, c, &route, "refused", "CNF-001", None, None);
+            }
+            Err(r) => return reject_preflight(t, a, c, &route, r),
+        }
+    } else {
+        None
+    };
     let previous = existing.map(|i| t.state.invocations[i].clone());
     let filtered = route["filters"].as_array().is_some_and(|f| !f.is_empty());
     let redispatch = previous.as_ref().is_some_and(|old| {
@@ -2396,6 +2442,15 @@ fn invoke_inner(
         }
         return Ok(());
     }
+    let proposal =
+        if (previous.is_none() || redispatch) && op == c.qualified(crate::proposals::PROPOSE) {
+            match crate::proposals::prepare(&t.state, &route, a.evidence, &mut values, c)? {
+                Ok(change) => Some(change),
+                Err(rejection) => return reject_preflight(t, a, c, &route, rejection),
+            }
+        } else {
+            None
+        };
     if previous.is_none() || redispatch {
         let rejection = if answer {
             answer_conflict
@@ -2529,6 +2584,9 @@ fn invoke_inner(
         &values,
         &a.evidence.time,
     )? {
+        if let Some(d) = &creation {
+            plan.terms["constraints"]["creation"] = d.terms.clone();
+        }
         if installation.is_some() {
             plan.terms["constraints"]["destructiveOperations"] = json!(destructive);
         }
@@ -2627,7 +2685,12 @@ fn invoke_inner(
     // capabilities even when the target Type has no implementation slot.
     // ACC-033 has already checked the operation, caller and target.
     let mut implementation = target["resolved_implementations"][op].clone();
-    if implementation.is_null() && (guest || answer || op == c.qualified("sign-in.v1")) {
+    if implementation.is_null()
+        && (guest
+            || answer
+            || crate::proposals::handles(&route["operation"], c)
+            || op == c.qualified("sign-in.v1"))
+    {
         implementation = json!({"source":"controller"});
     }
     if implementation.is_null() {
@@ -2636,6 +2699,8 @@ fn invoke_inner(
     if implementation["source"] == "controller"
         && reconcile.is_none()
         && !guest
+        && proposal.is_none()
+        && creation.is_none()
         && !crate::lifecycle::handles(op, c)
         && !crate::records::handles(op, c)
         && op != c.qualified("install.v1")
@@ -2656,6 +2721,10 @@ fn invoke_inner(
         invocation["assignmentTool"] = json!(request.tool);
     }
     let mut approved_open = None;
+    if creation.is_some() {
+        invocation["proposalId"] = route["arguments"]["proposalId"].clone();
+        invocation["proposalRevision"] = route["arguments"]["revision"].clone();
+    }
     if let Some((plan, proof)) = signed {
         let record = crate::confirmation::spend(&mut t.state, &plan, proof, &id, &a.evidence.time)?;
         invocation["approvalId"] = record["approvalId"].clone();
@@ -2793,6 +2862,8 @@ fn invoke_inner(
         && !guest
         && reconciled.is_none()
         && installation.is_none()
+        && proposal.is_none()
+        && creation.is_none()
         && !crate::records::handles(op, c)
         && !crate::lifecycle::handles(op, c)
         && op != c.qualified("sign-in.v1");
@@ -2961,6 +3032,10 @@ fn invoke_inner(
             )?;
         }
         finish(t, a, c, i, "succeeded", installed, json!([]), None)?;
+    } else if let Some(d) = creation {
+        crate::proposals::complete(t, a, c, i, d)?;
+    } else if let Some(change) = proposal {
+        crate::proposals::execute(t, a, c, i, change)?;
     } else if crate::records::handles(op, c) {
         crate::records::execute(t, a, c, i, store_read)?;
     } else if crate::lifecycle::handles(op, c) {

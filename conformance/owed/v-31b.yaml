@@ -51,6 +51,16 @@
       "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared, requests-aware-failed, requests-aware-malformed, requests-aware-unknown, requests-invalid-outputs, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object, requests-plain-model-work. Hold a keyed negotiated form without terminal metadata. Apply final checks on completion. V-31g checks malformed results and V-17d checks URL and typed sign-in."
     },
     {
+      "id": "PND-001",
+      "kind": "ahead-of-build",
+      "reason": "The creation cases correlate a distinct action and proposal ID with the answering invocation and expiry. Check elicitation subjects and invocation correlation. V-37a checks access requests."
+    },
+    {
+      "id": "PND-020",
+      "kind": "unbuilt",
+      "reason": "Creation rechecks all rights at use. Exercise attachment to a question and refuse plain assent or changed act terms."
+    },
+    {
       "id": "PND-021",
       "kind": "unbuilt",
       "reason": "Race a timely answer against the turn bound. V-30f checks read-answer.v1 through the original authorized asking Conduit alone, then declared resumption and the exhausted budget with V-35. With question deadline 5, turn bound 10 and expiry 20 reject at 5 and 6. Swap deadline and expiry. With deadline 30 and DL19 expiry 60, an answer at 9 continues the turn. End cleanly at 10 and answer at 20. Expect one new turn in the same session with the answer as cause, no reply to the old invocation and no second start. Reject at 30 and repeat with deadline and expiry exchanged."
@@ -74,6 +84,11 @@
       "id": "PROTO-008",
       "kind": "unbuilt",
       "reason": "V-31b raises elicitation at root and eligible consumer Fleet Interfaces under PND-002. Check answer.v1's prompt reply schema and description, relay the first valid answer, match an exact retry, withhold it on mismatch and refuse and withdraw on an older session past the bound. Preserve safe forms and separate sign-in. Contrast current and older consumers, wrong Fleet, unauthorized starter, racing answers, sensitive and safe forms, exact retry and timeout. V-31h checks immediate decline on an older server. Distinguish unsolicited login from ordinary URL and check private delivery to an answer-only Interface. V-18a and V-31b compare direct HTTP and Agent calls at DL23. Check one authorized management relay after 202, duplicate, expiry, cancellation and original-grant loss. On the same Fleet allow form and verify URL is excluded before disclosure. V-31b adds optional content to the answer.v1 schema. Relay one accepted form matching the stored schema. Refuse content on decline, cancel or URL. Compare withdrawal on tool invocation end with the PND-021 exception at clean turn end."
+    },
+    {
+      "id": "PRP-008",
+      "kind": "unbuilt",
+      "reason": "Exercise the elicitation and creation routes together. Bind both permissions and apply one signed answer as the Interface, preserving the original Agent and cause."
     }
   ]
 }

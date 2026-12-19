@@ -229,8 +229,11 @@ fn default_grants_and_offered_operations_are_separate() {
     }
     for offer in ["pool-management.v1", "fleet-management.v1"] {
         let operations = doc(offer)["spec"]["operations"].as_array().unwrap();
-        assert_eq!(operations.len(), expected.len());
+        assert_eq!(operations.len(), expected.len() + 2);
         assert!(expected.iter().all(|op| operations.contains(&json!(op))));
+        for op in ["propose-creation.v1", "approve-creation.v1"] {
+            assert!(operations.contains(&json!(format!("{}#{op}", c.core_package))));
+        }
     }
     for name in ["root-management", "object-management.v1"] {
         let operations = doc(name)["spec"]["operations"].as_array().unwrap();
@@ -2333,6 +2336,8 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
                 "purge",
                 "admit-client",
                 "remove-client",
+                "propose-creation",
+                "approve-creation",
                 "list",
                 "answer",
             ],

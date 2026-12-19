@@ -17,7 +17,7 @@ const OLD: &str = "fixture old account";
 const NEW: &str = "fixture new account";
 const HOME: &str = "fixture home directory";
 const WARNING: &str = "A value is not secret: the controller keeps it as configuration, conduit inspect and conduit value list --show show it, and conduit records exports it. A password or token goes on a secret Resource, named by a secret reference (SEC-001), never in a value.";
-const NOT_TERMINAL: &str = "conduit value set: reads the value from your terminal, and standard input is not a terminal; a script registers a value Resource as root with management.register.v1 (MCP or conduit call); nothing was read or sent";
+const NOT_TERMINAL: &str = "conduit value set: reads the value from your terminal, and standard input is not a terminal; a new value Resource requires a signed creation proposal and separate root confirmation (PRP-001, ACC-057); nothing was read or sent";
 
 struct Script<'a> {
     answers: VecDeque<&'a str>,
@@ -173,119 +173,54 @@ fn binary_value(controller: &Controller, args: &[&str]) -> Output {
     tokio::task::block_in_place(|| tool(controller, directory.path(), config.path(), args))
 }
 
-// Forward root's calls to the serving fixture, changing only the chosen reply.
-// This exercises the CLI's real transport and leaves requests after a fault observable.
-async fn save_fault(fault: &str) -> (String, String, Vec<String>) {
+const NEED: &str = "conduit value set: PRP-001 and ACC-057 require a signed creation proposal and separate root value confirmation. Nothing was retired or saved.";
+
+// The old multi-request replacement could fail after retirement or lift.
+// No prefix of that sequence may now reach the controller.
+async fn check_save_faults() {
     let controller = Controller::start().await;
     let old = register(&controller, "acct", OLD, None).await;
     let calls = Arc::new(Mutex::new(Vec::new()));
     let observed = calls.clone();
-    let fault = fault.to_owned();
-    let intercept = move |tool: &str, mut reply: Value| {
+    let intercept = move |tool: &str, reply: Value| {
         observed.lock().unwrap().push(tool.to_owned());
-        let listing = tool == "management.list.v1"
-            && reply["structuredContent"]["tombstones"]
-                .as_array()
-                .is_some_and(|s| !s.is_empty());
-        if (fault == "lift" && tool == "access.lift.v1") || (fault == "list" && listing) {
-            return json!({"isError":true,"content":[],"_meta":{"io.github.shrav-k.conduit/outcome":"failed"}});
-        }
-        if listing && fault == "missing tombstone" {
-            reply["structuredContent"]["tombstones"] = json!([]);
-        }
-        if fault == "missing ID" && tool == "management.register.v1" {
-            reply["structuredContent"]["objects"] = json!([]);
-        }
         reply
     };
-    let (code, output, transcript, _) = conduitd::client_api::fixture::RESPONSE
+    let (code, output, transcript, asked) = conduitd::client_api::fixture::RESPONSE
         .scope(
             Box::new(intercept),
             scripted(&controller, &["set", "acct"], true, &[NEW, "y"]),
         )
         .await;
-    assert_eq!(code, 1);
-    no_values(&output);
-    let seen = calls.lock().unwrap().clone();
-    let retirement = seen
-        .iter()
-        .position(|tool| tool == "core.retire.v1")
-        .unwrap();
-    let seen = seen[retirement..].to_vec();
-    let error = transcript
-        .last()
-        .unwrap()
-        .replace(old.as_str().unwrap(), "OLD");
+    assert_eq!((code, asked), (2, 1));
+    assert_eq!(transcript.last().unwrap(), NEED);
+    assert!(output.is_empty());
+    assert!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|tool| tool.ends_with(".list.v1") || tool.ends_with(".inspect.v1"))
+    );
+    assert_eq!(inspect(&controller, "acct").await["id"], old);
     controller.close().await;
-    (output, error, seen)
 }
 
-async fn check_save_faults() {
-    let before_lift = "; Resource/acct id=OLD is retired and its new value is not registered; objects keep what they hold; check management.list.v1 for its tombstone and lift it as root with access.lift.v1 before running conduit value set acct again";
-    let after_lift = "; Resource/acct id=OLD is retired and its new value is not registered; objects keep what they hold; conduit value set acct again registers it";
-    let mut errors = Vec::new();
-    for (fault, number, tool, reason, ending, remaining) in [
-        (
-            "lift",
-            3,
-            "access.lift.v1",
-            "did not succeed",
-            before_lift,
-            "4..5",
-        ),
-        (
-            "list",
-            2,
-            "management.list.v1",
-            "did not succeed",
-            before_lift,
-            "3..5",
-        ),
-        (
-            "missing tombstone",
-            2,
-            "management.list.v1",
-            "listed no tombstone of Resource/acct id=OLD",
-            before_lift,
-            "3..5",
-        ),
-        (
-            "missing ID",
-            4,
-            "management.register.v1",
-            "returned no ID for Resource/acct",
-            after_lift,
-            "5..5",
-        ),
-    ] {
-        let (output, error, calls) = save_fault(fault).await;
-        assert!(output.ends_with(&format!("not sent {remaining}\n")));
-        assert_eq!(
-            calls,
-            [
-                "core.retire.v1",
-                "management.list.v1",
-                "access.lift.v1",
-                "management.register.v1"
-            ][..number]
-        );
-        if fault.starts_with("missing") {
-            assert!(output.contains(&format!(
-                "{number} {tool} {} outcome=succeeded\n",
-                if number == 2 {
-                    "Tombstone/acct"
-                } else {
-                    "Resource/acct"
-                }
-            )));
-        }
-        let wanted =
-            format!("conduit value set: {number} {tool} {reason}; nothing more was sent{ending}");
-        if error != wanted {
-            errors.push(format!("{fault}: expected {wanted:?}, got {error:?}"));
-        }
-    }
-    assert!(errors.is_empty(), "{}", errors.join("\n"));
+async fn signed_replacement(controller: &Controller, old: &Value) -> Value {
+    let sent = call(controller, "management.propose-creation.v1", json!({"action":"propose",
+        "replaceValue":old,"documents":[{"apiVersion":API,"kind":"Resource","metadata":{"name":"acct"},
+        "from":format!("{CORE}#value"),"owner":"core","arguments":{"value":NEW}}]})).await;
+    let applied = call(
+        controller,
+        "management.approve-creation.v1",
+        json!({
+        "action":"approve","proposalId":sent["proposalId"],"revision":sent["revision"]}),
+    )
+    .await;
+    assert_eq!(applied["state"], "applied");
+    let current = inspect(controller, "acct").await;
+    assert_eq!(current["declared"]["config"]["value"], NEW);
+    current["id"].clone()
 }
 
 async fn check_local_faults(controller: &Controller) {
@@ -301,11 +236,6 @@ async fn check_local_faults(controller: &Controller) {
         (
             controller.directory(),
             Some(1),
-            "could not read the terminal:",
-        ),
-        (
-            controller.directory(),
-            Some(2),
             "could not read the terminal:",
         ),
     ] {
@@ -335,42 +265,26 @@ async fn check_local_faults(controller: &Controller) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn value_set_shows_the_value_echoes_it_and_saves_only_on_y() {
+async fn value_set_requires_approval_even_on_y_and_keeps_typed_input_private() {
     let controller = Controller::start().await;
     check_local_faults(&controller).await;
     let typed = "  fixture \"quoted\" account  ";
     let before = controller.write_requests();
-    let (code, output, transcript, asked) =
-        scripted(&controller, &["set", "acct"], true, &[typed, "n"]).await;
-    assert_eq!((code, asked), (2, 2));
-    assert!(output.is_empty());
-    assert_eq!(
-        transcript,
-        [
-            WARNING.into(),
-            "Type the value of acct, then Enter: ".into(),
-            format!("acct = {} (not tied to a Machine)", json!(typed)),
-            format!(
-                "Save it as root in the controller at {}? [y/N] ",
-                url(&controller)
-            ),
-            "conduit value set: not saved: the answer was not y; nothing was sent".into(),
-        ]
-    );
-    assert_eq!(controller.write_requests(), before);
-    let (code, output, _, asked) =
-        scripted(&controller, &["set", "acct"], true, &[typed, "YES"]).await;
-    assert_eq!((code, asked), (0, 2));
-    let object = inspect(&controller, "acct").await;
-    assert_eq!(object["declared"]["config"]["value"], typed);
-    let id = object["id"].as_str().unwrap();
-    assert_eq!(
-        output,
-        format!(
-            "1 management.register.v1 Resource/acct outcome=succeeded\n2 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} machine=-\n"
-        )
-    );
-    assert!(!output.contains("quoted"));
+    for answer in ["n", "YES"] {
+        let (code, output, transcript, asked) =
+            scripted(&controller, &["set", "acct"], true, &[typed, answer]).await;
+        assert_eq!((code, asked), (2, 1));
+        assert!(output.is_empty());
+        assert_eq!(
+            transcript,
+            [WARNING, "Type the value of acct, then Enter: ", NEED]
+        );
+        assert_eq!(controller.write_requests(), before);
+    }
+    let id = register(&controller, "acct", typed, None).await;
+    let held = inspect(&controller, "acct").await;
+    assert_eq!(held["declared"]["config"]["value"], typed);
+    assert_eq!(held["id"], id);
     let before = controller.write_requests();
     let (code, output, transcript, asked) =
         scripted(&controller, &["set", "none"], true, &[]).await;
@@ -385,13 +299,14 @@ async fn value_set_shows_the_value_echoes_it_and_saves_only_on_y() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn value_set_replaces_by_retire_lift_and_register() {
+async fn value_set_preserves_predecessor_until_signed_replacement() {
     let controller = Controller::start().await;
     let old = register(&controller, "acct", OLD, None).await;
     worker(&controller, "acct").await;
     let (code, output, transcript, asked) =
         scripted(&controller, &["set", "acct"], true, &[NEW, "y"]).await;
-    assert_eq!((code, asked), (0, 2));
+    assert_eq!((code, asked), (2, 1));
+    assert!(output.is_empty());
     let old_id = old.as_str().unwrap();
     assert_eq!(
         transcript[1],
@@ -400,31 +315,17 @@ async fn value_set_replaces_by_retire_lift_and_register() {
             old_value = json!(OLD)
         )
     );
-    assert_eq!(
-        transcript[3],
-        format!(
-            "acct = {} (not tied to a Machine), replacing {} (not tied to a Machine)",
-            json!(NEW),
-            json!(OLD)
-        )
-    );
-    assert_eq!(
-        transcript[4],
-        format!(
-            "Save it as root in the controller at {}? This retires Resource/acct id={old_id}, lifts its tombstone and registers the new value. [y/N] ",
-            url(&controller)
-        )
-    );
-    let current = inspect(&controller, "acct").await;
-    let id = current["id"].as_str().unwrap();
+    assert_eq!(transcript.last().unwrap(), NEED);
+    assert_eq!(inspect(&controller, "acct").await["id"], old);
+    let new = signed_replacement(&controller, &old).await;
+    let id = new.as_str().unwrap();
     assert_ne!(id, old_id);
-    assert_eq!(
-        output,
-        format!(
-            "1 core.retire.v1 Resource/acct outcome=succeeded\n2 management.list.v1 Tombstone/acct outcome=succeeded\n3 access.lift.v1 Tombstone/acct outcome=succeeded\n4 management.register.v1 Resource/acct outcome=succeeded\n5 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} machine=-\n"
-        )
-    );
-    no_values(&output);
+    call(
+        &controller,
+        "core.set-up.v1",
+        json!({"object":object("acct")}),
+    )
+    .await;
     let held = inspect(&controller, "worker").await;
     assert_eq!(held["declared"]["config"]["account"], OLD);
     assert_eq!(held["values"]["/config/account"]["id"], old);
@@ -603,10 +504,7 @@ async fn value_list_names_machines_and_fills_and_values_only_with_show() {
             format!("{}\n{}\n", wanted[0], wanted[1])
         );
     }
-    let (code, output, _, _) = scripted(&controller, &["set", "acct"], true, &[NEW, "y"]).await;
-    assert_eq!(code, 0);
-    no_values(&output);
-    let id = inspect(&controller, "acct").await["id"].clone();
+    let id = signed_replacement(&controller, &acct).await;
     let output = binary_value(&controller, &["value", "list"]);
     assert_eq!(output.status.code(), Some(0));
     no_values(stdin_free(&output));
@@ -663,9 +561,10 @@ async fn value_unset_refuses_while_an_object_names_it() {
     assert_eq!(controller.write_requests(), before);
     call(&controller, "access.lift.v1", json!({"id":stone["id"]})).await;
     let (code, output, _, _) = scripted(&controller, &["set", "home"], true, &[HOME, "y"]).await;
-    assert_eq!(code, 0);
-    assert!(output.starts_with("1 management.register.v1 Resource/home outcome=succeeded\n"));
-    no_values(&output);
+    assert_eq!(code, 2);
+    assert!(output.is_empty());
+    let new_id = register(&controller, "home", HOME, None).await;
+    assert_ne!(new_id, home);
     let before = controller.write_requests();
     let absent = binary_value(&controller, &["value", "unset", "absent"]);
     assert_eq!(absent.status.code(), Some(2));
@@ -688,9 +587,11 @@ async fn value_set_machine_resolves_the_authored_name() {
         &["/work", "y"],
     )
     .await;
-    assert_eq!((code, asks), (0, 2), "{output}");
+    assert_eq!((code, asks), (2, 1), "{output}");
+    assert!(output.is_empty());
+    register(&controller, "path", "/work", Some("local")).await;
     let held = inspect(&controller, "path").await;
     assert_eq!(held["declared"]["config"]["machine"]["kind"], "Machine");
     assert!(held["declared"]["config"]["machine"]["id"].is_string());
-    assert!(output.ends_with("machine=local\n"));
+    assert_eq!(held["declared"]["config"]["value"], "/work");
 }

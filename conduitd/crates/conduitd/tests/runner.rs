@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
-    io::{BufRead, Write},
+    io::{BufRead, Seek, Write},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -76,11 +76,13 @@ fn outcome(shell: &Shell, result: &Value) -> String {
 fn register(shell: &Shell, parent: &Path, real: bool, mode: &str) {
     register_with_history(shell, parent, real, mode, false);
 }
-fn register_with_history(shell: &Shell, parent: &Path, real: bool, mode: &str, root_history: bool) {
-    let signed = shell.state().unwrap().trust.active().is_ok();
-    if !signed {
-        shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
-    }
+fn install_s1(
+    shell: &Shell,
+    parent: &Path,
+    real: bool,
+    mode: &str,
+    root_history: bool,
+) -> conduit_controller::packages::Project {
     let repo = repository();
     let spec = conduit_loader::Specification::read(&repo.join("spec")).unwrap();
     let mut project =
@@ -91,7 +93,7 @@ fn register_with_history(shell: &Shell, parent: &Path, real: bool, mode: &str, r
         fs::write(path.join("mode"), mode).unwrap();
     }
     for doc in &mut project.documents {
-        if doc["kind"] == "Resource" {
+        if doc["kind"] == "Resource" && doc.get("from").is_some() {
             doc["arguments"]["root"] =
                 json!(parent.join(doc["metadata"]["name"].as_str().unwrap()));
         }
@@ -142,6 +144,13 @@ fn register_with_history(shell: &Shell, parent: &Path, real: bool, mode: &str, r
             item["package"]["fileSha256"] = json!("0".repeat(64));
         }
     }
+    common::install(shell, &repo, snapshots, &mut project);
+    project
+}
+
+fn register_with_history(shell: &Shell, parent: &Path, real: bool, mode: &str, root_history: bool) {
+    shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
+    let project = install_s1(shell, parent, real, mode, root_history);
     let root = id(shell, "root");
     let state = shell.state().unwrap();
     let route = state
@@ -149,13 +158,8 @@ fn register_with_history(shell: &Shell, parent: &Path, real: bool, mode: &str, r
         .iter()
         .find(|v| v["local_name"] == "management" && v["consumer"] == root)
         .unwrap();
-    common::install(shell, &repo, snapshots, &mut project);
     let reply = shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":project,"request":{"sender":root,"caller":root,"conduit":route["id"],"target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}), &MissingExecutor).unwrap();
     assert_eq!(reply["accepted"], true, "{reply}");
-    if signed {
-        assert!(root_history);
-        return;
-    }
     let reply = invoke(
         shell,
         &MissingExecutor,
@@ -916,13 +920,20 @@ fn shutdown_bars_restart_for_a_group_not_seen_absent() {
 
 // The same admitted executable must request setup and inspection (IFC-022).
 // Check both prior runs before testing their one restart attempt (INST-007).
-fn prepare_serve(store: &Path) -> Value {
+fn prepare_serve(store: &Path, shell: Shell, mode: &str) -> Value {
+    let project = install_s1(&shell, store.parent().unwrap(), false, mode, true);
+    drop(shell);
+    let mut input = tempfile::tempfile().unwrap();
+    serde_json::to_writer(&input, &project).unwrap();
+    input.rewind().unwrap();
     let prepared = conduitd_support::command(store, "prepare", &[])
+        .stdin(input)
         .output()
         .unwrap();
     assert!(
         prepared.status.success(),
-        "{}",
+        "{}\n{}",
+        String::from_utf8_lossy(&prepared.stdout),
         String::from_utf8_lossy(&prepared.stderr)
     );
     let replies: Vec<Value> = String::from_utf8(prepared.stdout)
@@ -1050,9 +1061,7 @@ fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
         Some(&parent.path().join("config")),
     )
     .unwrap();
-    register_with_history(&shell, parent.path(), false, "normal", true);
-    drop(shell);
-    let prepared = prepare_serve(&store);
+    let prepared = prepare_serve(&store, shell, "normal");
     assert_serve_setups(&prepared);
     for name in ["shared", "history"] {
         let dir = parent.path().join(name);
@@ -2298,7 +2307,7 @@ fn stop_test_output(command: &mut Command, parent: &Path) -> (std::process::Exit
         serde_json::from_slice(&fs::read(output.path()).unwrap()).unwrap_or(Value::Null),
     )
 }
-fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
+fn prepare_signal_stop(mode: &str) -> tempfile::TempDir {
     let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let config = Config {
@@ -2325,11 +2334,13 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
         Some(&parent.path().join("config")),
     )
     .unwrap();
-    register_with_history(&shell, parent.path(), false, mode, true);
-    drop(shell);
-    let prepared = prepare_serve(&store);
+    let prepared = prepare_serve(&store, shell, mode);
     assert_serve_setups(&prepared);
+    parent
+}
 
+fn check_signal_stop(parent: &tempfile::TempDir, mode: &str, seconds: &str, second: bool) {
+    let store = parent.path().join("store");
     let ready_path = parent.path().join("ready.jsonl");
     let stop_log = parent.path().join("stop.log");
     let mut serve = StopTestChild(
@@ -2508,12 +2519,42 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
 }
 #[test]
 fn serve_sigterm_lets_the_call_in_progress_end() {
-    check_signal_stop("release", "600", false);
+    let parent = prepare_signal_stop("release");
+    check_signal_stop(&parent, "release", "600", false);
 }
 #[test]
 fn serve_grace_end_cuts_the_hanging_call_by_timer_or_second_signal() {
-    check_signal_stop("hang", "2", false);
-    check_signal_stop("hang", "600", true);
+    // Both stops must start with the same two pending restarts (INST-007).
+    // Keep the closed, signed S1 installation at its original paths and run
+    // the timer case on a copy of just the store files, including any WAL.
+    let parent = prepare_signal_stop("hang");
+    let store = parent.path().join("store");
+    let prepared = conduitd::store_checks::mark(&store);
+    let saved = tempfile::tempdir_in(parent.path()).unwrap();
+    for path in conduitd::store_checks::store_files(&store) {
+        let original = saved.path().join(path.file_name().unwrap());
+        fs::rename(&path, &original).unwrap();
+        fs::copy(original, path).unwrap();
+    }
+    check_signal_stop(&parent, "hang", "2", false);
+
+    // The controller, providers and inspector have exited. Discard their
+    // writes and wire logs so only a fresh dispatch can satisfy the wait.
+    for path in conduitd::store_checks::store_files(&store) {
+        fs::remove_file(path).unwrap();
+    }
+    for path in conduitd::store_checks::store_files(saved.path()) {
+        fs::rename(&path, store.join(path.file_name().unwrap())).unwrap();
+    }
+    assert!(conduitd::store_checks::unchanged(&store, &prepared));
+    assert_serve_setups(&conduitd::store_checks::committed_document(&store));
+    for name in ["shared", "history"] {
+        let dir = parent.path().join(name);
+        fs::remove_file(dir.join("pid")).unwrap();
+        fs::remove_file(dir.join("wire.jsonl")).unwrap();
+    }
+    check_signal_stop(&parent, "hang", "600", true);
+
     for (command, value) in [("serve", "x"), ("init", "1")] {
         let parent = tempfile::tempdir().unwrap();
         let store = parent.path().join("unopened");

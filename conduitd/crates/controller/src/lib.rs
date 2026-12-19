@@ -43,6 +43,7 @@ mod login_resource_tests;
 pub mod machines;
 pub mod packages;
 mod pending;
+mod proposals;
 mod record_fault;
 pub use record_fault::{Delivery, RecordFault};
 pub mod placement;
@@ -594,6 +595,10 @@ pub struct Decision {
     pub implementation_choices: Vec<String>,
     pub facts: Value,
     pub affected: Vec<String>,
+    /// The portable project adapter needs the registration notes even when
+    /// signed creation replaces the registration reply with an approval receipt.
+    #[serde(skip)]
+    pub registration_diagnostics: Option<Box<Value>>,
 }
 
 /// A final core reply for callers waiting on one dispatched request attempt.
@@ -678,6 +683,7 @@ fn decision(
         implementation_choices: choices.iter().map(|s| (*s).into()).collect(),
         facts,
         affected,
+        registration_diagnostics: None,
     }
 }
 
@@ -1052,6 +1058,9 @@ fn step_body(
     if stop::reject_input(&mut transition, &input, context)? {
         return Ok(transition);
     }
+    if let Some(evidence) = stop::evidence(&input) {
+        proposals::expire(&mut transition, &evidence.time, context)?;
+    }
     match input {
         Input::ExportRecords { unreadable } => records::export(&mut transition, &unreadable)?,
         Input::Invoke {
@@ -1250,13 +1259,7 @@ fn step_body(
             request,
         } => {
             let mut documents = project.documents.clone();
-            documents.sort_by_key(|d| {
-                (
-                    d["kind"].to_string(),
-                    d["metadata"]["name"].to_string(),
-                    d.to_string(),
-                )
-            });
+            documents.sort_by_key(registration::document_order);
             let arguments = json!({"documents":documents,"manifest":project.manifest});
             let entries = packages::catalog_entries(&transition.state, snapshots);
             registration::register(

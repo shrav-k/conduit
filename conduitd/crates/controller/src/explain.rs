@@ -99,6 +99,15 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
         "ACC-057",
         "Only root acting for itself registers an Agent, Machine or value Resource.",
     ),
+    ("PRP-001", "Submit the whole creation for signed approval."),
+    (
+        "PRP-002",
+        "Propose as an Agent or Interface. Change only your own proposal.",
+    ),
+    (
+        "PRP-004",
+        "Only an Interface acting for itself reviews or decides creation. Select a proposal available to it.",
+    ),
     (
         "LGN-012",
         "Only root may confirm a shared client ID in install.v1's confirmClientIds.",
@@ -740,6 +749,9 @@ fn acc033_target(state: &State, route: &Value, c: &Context, tier: u8) -> String 
     let args = &route["arguments"];
     let op = route["operation"].as_str().unwrap_or("");
     match op.strip_prefix(&format!("{}#", c.core_package)) {
+        Some("propose-creation.v1" | "approve-creation.v1") => {
+            "the live sponsoring Fleet or Pool, or management for root".into()
+        }
         Some("register.v1") => {
             if let Some(doc) = args["documents"]
                 .as_array()

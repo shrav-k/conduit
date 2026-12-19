@@ -136,6 +136,8 @@ spec:
   protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#propose-creation.v1
+  - github.com/shrav-k/conduit/core#approve-creation.v1
   - github.com/shrav-k/conduit/core#replace.v1
   - github.com/shrav-k/conduit/core#unregister.v1
   - github.com/shrav-k/conduit/core#inspect.v1

@@ -41,7 +41,9 @@ use tokio_util::sync::CancellationToken;
 pub const REVISIONS: [&str; 3] = ["2025-06-18", "2025-11-25", "2026-07-28"];
 // Executable controller operations. The inventory test in tests.rs checks
 // this list and the unfinished list below against the manifest (MAN-012).
-pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 29] = [
+pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 31] = [
+    "propose-creation.v1",
+    "approve-creation.v1",
     "store-size.v1",
     "install.v1",
     "retire.v1",

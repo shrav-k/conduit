@@ -524,6 +524,7 @@ impl Shell {
         // Only the daemon owns a local client endpoint. Never recover a
         // half-founded installation as a usable shell.
         match &store.snapshot()?.trust {
+            // Legacy library fixtures only. The daemon requires active trust (CNF-002).
             conduit_controller::authority::Trust::Empty=>(),
             conduit_controller::authority::Trust::Active(_) if role.is_some()=>(),
             _=>return Err("IFC-061: this store requires the admitted-client listener. The legacy shell cannot open it.".into()),

@@ -226,7 +226,10 @@ pub(super) async fn ready_call(
         assert_eq!(parts.headers["conduit-outcome"], "succeeded", "{name}");
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    if status == 200 && issue.is_none() && !matches!(name, "answer.v1" | "reconcile.v1") {
+    if status == 200
+        && issue.is_none()
+        && !matches!(name, "answer.v1" | "reconcile.v1" | "propose-creation.v1")
+    {
         agent_call(&before, output_times, &op, &data, &after).await;
     }
     data
@@ -239,7 +242,7 @@ async fn ready_registration_replacement_setup_retirement_and_lift() {
     let template = json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"sample-t"},"spec":{"type":format!("{}#pool.v1",ctx.core_package)}});
     let pool = json!({"kind":"Pool","name":"sample-pool"});
     let args = json!({"documents":[template,{"apiVersion":api,"kind":"Pool","metadata":{"name":"sample-pool"},"from":"#sample-t"}]});
-    ready_call(&mut lab, &ctx, "management", "register.v1", args, 200).await;
+    create(&mut lab, &ctx, args).await;
     let revision = lab
         .state()
         .objects
@@ -456,7 +459,7 @@ async fn ready_closed_declaration_and_individual_container_retirements() {
         {"apiVersion":api,"kind":"Interface","metadata":{"name":"console-t"},"spec":{"type":format!("{}#interface.v1",ctx.core_package),"conduits":{"channel":{"from":"#channel-t","target":{"kind":"Resource","name":"access"}}}}},
         {"apiVersion":api,"kind":"Interface","metadata":{"name":"console"},"from":"#console-t"}
     ]});
-    ready_call(&mut lab, &ctx, "management", "register.v1", args, 200).await;
+    create(&mut lab, &ctx, args).await;
     let child = lab
         .state()
         .objects
@@ -483,7 +486,7 @@ async fn ready_closed_declaration_and_individual_container_retirements() {
         let route = kind.to_lowercase();
         let object = format!("empty-{route}");
         let args = json!({"documents":[{"apiVersion":api,"kind":kind,"metadata":{"name":object},"from":format!("{}#{route}",ctx.core_package)}]});
-        ready_call(&mut lab, &ctx, "management", "register.v1", args, 200).await;
+        create(&mut lab, &ctx, args).await;
         ready_call(
             &mut lab,
             &ctx,
@@ -673,4 +676,25 @@ async fn default_steward_appears_only_to_root_and_self() {
             .iter()
             .all(|o| o["status"].get("steward").is_none())
     );
+}
+
+async fn create(lab: &mut Lab, ctx: &Context, mut args: Value) {
+    if args["documents"][0]["kind"] == "Fleet" {
+        ready_call(lab, ctx, "management", "register.v1", args, 200).await;
+        return;
+    }
+    args["action"] = json!("propose");
+    if args["documents"][2]["kind"] == "Interface" {
+        args["interfaces"] = json!([{"document":2,"steward":"root","lifetime":"shared","invitation":{"purpose":"client","expiry":"2030-01-02T00:00:00Z"}}]);
+    }
+    let sent = ready_call(lab, ctx, "management", "propose-creation.v1", args, 200).await;
+    ready_call(
+        lab,
+        ctx,
+        "management",
+        "approve-creation.v1",
+        json!({"action":"approve","proposalId":sent["proposalId"],"revision":sent["revision"]}),
+        200,
+    )
+    .await;
 }

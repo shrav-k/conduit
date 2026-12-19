@@ -1,0 +1,8 @@
+- Added: Agents and Interfaces can submit a creation proposal without reserving names or starting work. A qualified Interface can review the resolved objects and grants, reject with a reason or sign the entire proposal (PRP-002, PRP-004, PRP-007).
+- Security: The controller checks placement, grant limits and invitation terms again when spending a signature. Objects, grants, the decision and invitation verifiers commit together. A retry returns the receipt without issuing another invitation (PRP-003, PRP-005, PRP-006).
+- Changed: After founding, direct registration cannot create Pools, Resources or Interfaces. Creating or replacing a private value also requires separate root confirmation (PRP-001, ACC-057).
+- Fixed: An authorized retry recovers the original receipt after a referenced object changes. Reusing spent proof for a new request is refused. Expiry records the deadline and outcome without an answering actor (PRP-007, CNF-001, PND-003).
+- Fixed: The proposing Agent's Fleet receives the expiry entry even after a purge trims the proposal from its journal (REC-004, REC-009, PRP-007).
+- Security: The client rejects private fields beside public invitation terms in creation reviews and retained results (PRP-006).
+- Fixed: The runner test for grace expiry and a second signal restores the same signed setup before the second serve, avoiding duplicate creation approvals (INST-007, OPS-037).
+- Fixed: The tracker and package source fixtures now propose and approve their projects through the founding management grant before testing the shared login and package fetches (ACC-033, PRP-001).

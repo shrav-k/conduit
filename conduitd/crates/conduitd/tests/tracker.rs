@@ -474,9 +474,9 @@ impl Tracker {
             h.success("install", &[&format!("{}#{digest}", archive.display())])
                 .await;
         }
-        // Owners need the complete management contracts. Register them
-        // first, then hold just the built-ins used by the tracker packages.
-        h.register(
+        // Create the owners with the complete management contracts, then
+        // hold just the built-ins needed for the tracker projects.
+        h.create(
             "owners",
             vec![
                 doc(
@@ -498,7 +498,7 @@ impl Tracker {
         let mut registration = Command::new(env!("CARGO_BIN_EXE_fixture-tracker-registration"));
         registration.arg(&h.store);
         h.serve(registration).await;
-        h.register("pool", vec![
+        h.create("pool", vec![
             doc("Resource", "login-template", json!({"spec":{
                 "type":format!("{FILE}#file-secret.v1"),"config":{"entry":"login"}}})),
             secret_conduit("secret-read",
@@ -586,7 +586,8 @@ impl Tracker {
             before.objects() == h.state().objects(),
             "rejected Agent registered objects"
         );
-        h.register("agents", documents).await;
+        let agents = h.submit("agents", documents).await;
+        Self::assert_registered("agents", &agents);
         h.stop(true).await;
         {
             let shell = Shell::open_with_role(
@@ -678,7 +679,7 @@ impl Tracker {
             )
         })
     }
-    async fn submit(&self, project: &str, documents: Vec<Value>) -> Value {
+    fn project(&self, project: &str, documents: Vec<Value>) -> Value {
         let packages = self
             .packages
             .iter()
@@ -695,15 +696,34 @@ impl Tracker {
                 )
             })
             .collect::<serde_json::Map<_, _>>();
-        self.root("management.register.v1",json!({
+        json!({
             "manifest":{"apiVersion":API,"address":format!("example.org/tests/tracker/{project}"),"packages":packages},
             "documents":documents
-        })).await
+        })
     }
-    async fn register(&self, project: &str, documents: Vec<Value>) {
-        let result = self.submit(project, documents).await;
+    // The fixture client signs the controller's challenge for this exact revision.
+    async fn create(&self, project: &str, documents: Vec<Value>) {
+        let mut draft = self.project(project, documents);
+        draft["action"] = json!("propose");
+        let sent = self.root("management.propose-creation.v1", draft).await;
+        let proposal = &sent["structuredContent"];
+        assert_eq!(proposal["state"], "pending", "{project}: {proposal}");
+        let result = self
+            .root(
+                "management.approve-creation.v1",
+                json!({"action":"approve","proposalId":proposal["proposalId"],"revision":proposal["revision"]}),
+            )
+            .await;
+        Self::assert_registered(project, &result);
+        assert_eq!(result["structuredContent"]["state"], "applied");
+    }
+    async fn submit(&self, project: &str, documents: Vec<Value>) -> Value {
+        self.root("management.register.v1", self.project(project, documents))
+            .await
+    }
+    fn assert_registered(project: &str, result: &Value) {
         assert!(
-            conduitd::author::succeeded(&result),
+            conduitd::author::succeeded(result),
             "registration {project} failed: {}",
             result["structuredContent"]["diagnostics"]
         );

@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-22, through #760).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-23, through #762).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -624,6 +624,12 @@ V-18e merged (#721).
 - V-sgid merged (#760). On Linux, a setgid parent no longer prevents controller
   initialization or startup. conduitd sets the exact mode on directories it
   creates and keeps the existing checks for directories it finds.
+
+**12-23 landings in order**
+
+- V-18p merged (#762). After founding, creating a Pool, Resource or Interface
+  requires a proposal and signed approval of the resolved changes by one
+  eligible Interface. The controller commits the objects and grants together.
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -815,7 +821,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-lt | Hotfix for the socket assignment tests. Detect a stalled handoff without charging fixture setup and completed requests against the same deadline (item 1096). | Codex | S | V-18a | merged (#749) |
 | V-cdt | Hotfix. Give each test process a private socket root so processes with the same PID cannot delete each other's stores. Use `TMPDIR` when the socket path fits (item 910). | Codex | S | V-18a | merged (#750) |
 | V-18a-r | Restore V-18w's `assignments-dispatch` in the conformance runner. Give later cases a portable founded-client recipe using a synthetic device key. Supply `deviceKind`, `publicKey` and the `join` reference. Have the controller verify the signed join under CLT-001, CLT-010 and IFC-071. Keep admission checks intact. Remove V-18a's temporary expected failure when the case passes (item 726) [default]. | Codex | S (0.5) [estimate] | V-18a, V-18w and V-03. Required before V-29 | merged (#742) |
-| V-18p | Durable proposals for new Pools, Resources and Interfaces, from the first project Pool onward, including the trial's Resources and dispatch Interface. Validate documents, grants, lifetimes and any single-use invitation. Proposing changes nothing. Recheck approval rights for every kind and apply the exact signed bundle once as the approver, all or nothing. Test races, replay, expiry and denials with reasons (items 236, 237, 239 and 260, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-08b, V-08t, V-08p, V-18a, V-13s, V-14m | first hold reached (item 407); signed approval waits for V-18a |
+| V-18p | Durable proposals for new Pools, Resources and Interfaces, from the first project Pool onward, including the trial's Resources and dispatch Interface. Validate documents, grants, lifetimes and any single-use invitation. Proposing changes nothing. Recheck approval rights for every kind and apply the exact signed bundle once as the approver, all or nothing. Test races, replay, expiry and denials with reasons (items 236, 237, 239 and 260, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-08b, V-08t, V-08p, V-18a, V-13s, V-14m | merged (#762) |
 | V-18i | Interface lifecycle beyond the trial. Prove recorded root transfer, replacement of a delegated steward, key rotation and compromise, client exit and retirement across Interfaces. Require root to sign for a suspect steward. If compromise of the first root key dates back to first start, preserve and list founding grants for root review while replacing the key. Keep each path closed until proved. Finish before V-29 (items 217, 228 to 235, 242, 248, 256 and 261, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-18p | not started |
 | V-18e | `conduit-client`, the crate shared by the CLI and app. Bind a proof to each socket request using V-18k's separate client key provider. Handle typed HTTP calls, challenges, handoff, tasks and errors (items 232, 245, 254 and 260, owner, 2026-12-14) | Codex until Claude 2 signs in | XL (3) [estimate] | V-02, V-08b, V-08t | merged (#721) |
 | V-insp | Hotfix for assignment inspection. Declare record gaps and completeness in `inspect.v1` and check the shared client against the controller before and after closure (item 1110). | Codex | S | V-18a, V-18e | merged (#752) |

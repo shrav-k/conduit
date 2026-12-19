@@ -1,6 +1,6 @@
 // Shared by the production refusal test and the unit tests with a receiver.
 use conduitd::{
-    Config, Execution, Executor, MissingExecutor, RunIdentity, Shell, boundary,
+    Config, Execution, Executor, RunIdentity, Shell, boundary,
     runner::Runner,
     server::{self, ServingExecutor},
 };
@@ -270,28 +270,18 @@ fn project(repository: &Path) -> conduit_controller::packages::Project {
     .unwrap()
 }
 
-pub(crate) fn register(
-    shell: &Shell,
-    project: conduit_controller::packages::Project,
-    markers: &[&str],
-) -> Value {
-    let root = locate(shell, "Interface", "root");
-    let management = shell
-        .state()
-        .unwrap()
-        .objects
-        .iter()
-        .find(|o| {
-            o["kind"] == "Conduit" && o["consumer"] == root["id"] && o["local_name"] == "management"
-        })
-        .unwrap()
-        .clone();
-    let registration = shell.submit(json!({
-        "kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":project,
-        "request":{"sender":root["id"],"caller":root["id"],"conduit":management["id"],
-          "target":management["target"],"operation":format!("{}#register.v1",shell.context.core_package)}
-    }), &MissingExecutor).unwrap();
+fn register_signed(store: &Path, project: conduit_controller::packages::Project, markers: &[&str]) {
+    let arguments = conduitd::client_api::fixture::project_arguments(project);
+    let output = cli(
+        store,
+        markers,
+        &["call", "management.register.v1", &arguments.to_string()],
+        true,
+    );
+    let registration: Value = serde_json::from_slice(&output.stdout).unwrap();
     no_marker(registration.to_string().as_bytes(), markers);
-    assert_eq!(registration["accepted"], true, "{registration}");
-    root
+    assert_eq!(
+        registration["structuredContent"]["state"], "applied",
+        "{registration}"
+    );
 }

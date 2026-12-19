@@ -331,7 +331,10 @@ fn run() -> Result<()> {
     let mut success = true;
     match command.as_str() {
         "prepare" => {
-            // Only the signal-stop fixture seeds its scripted snapshots in process.
+            // The signal tests installed the scripted packages. This admitted
+            // executable must approve their project before opening its grants.
+            let project = serde_json::from_reader(io::stdin().lock()).map_err(|e| e.to_string())?;
+            conduitd::client_api::fixture::create_s1(&shell, project)?;
             for name in ["root-workspace", "root-history"] {
                 let reply = conduitd::client_api::fixture::local(
                     &shell,
@@ -425,7 +428,25 @@ fn run() -> Result<()> {
                     reference_id(&v["consumer"]) == &json!(root) && v["local_name"] == "management"
                 })
                 .ok_or("root management route is absent")?;
-            let reply = shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":boundary::project(&project,&spec)?,"request":{"sender":root,"caller":root,"conduit":conduit["id"],"target":conduit["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}), &MissingExecutor)?;
+            let loaded = boundary::project(&project, &spec)?;
+            let reply = if loaded.documents.iter().any(|doc| {
+                doc.get("from").is_some()
+                    && matches!(
+                        doc["kind"].as_str(),
+                        Some("Pool" | "Interface" | "Resource")
+                    )
+            }) {
+                let result = conduitd::client_api::fixture::local(
+                    &shell,
+                    "management.register.v1",
+                    conduitd::client_api::fixture::project_arguments(loaded),
+                )?;
+                let mut reply = result["structuredContent"].clone();
+                reply["accepted"] = json!(conduitd::author::succeeded(&result));
+                reply
+            } else {
+                shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":loaded,"request":{"sender":root,"caller":root,"conduit":conduit["id"],"target":conduit["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}), &MissingExecutor)?
+            };
             println!("{reply}");
             if reply["accepted"] != true {
                 return Err("register: project was rejected; see printed diagnostics and correct the project before retrying".into());

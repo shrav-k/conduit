@@ -108,6 +108,23 @@ pub(super) fn run(
     context: &Context,
     registration: Option<Registration<'_>>,
 ) -> Execution<conduit_controller::Transition> {
+    let (input, loaded) = project_input(base, file, files, spec, registration)?;
+    let mut transition = conduit_controller::step(state, input, context).map_err(controller)?;
+    if let Some(diagnostics) = transition.reply["diagnostics"].as_array_mut() {
+        for diagnostic in diagnostics {
+            loaded.locate_diagnostic(diagnostic);
+        }
+    }
+    Ok(transition)
+}
+
+pub(super) fn project_input(
+    base: &Path,
+    file: &str,
+    files: &BTreeMap<String, String>,
+    spec: &Specification,
+    registration: Option<Registration<'_>>,
+) -> Execution<(Input, conduit_loader::Project)> {
     let path = files.get(file).ok_or("undeclared context fixture")?;
     let fixture: Fixture = serde_json::from_value(read_fixture(&base.join(path), "/file")?)
         .map_err(|e| sanitize("/file", Fault::Json(e.classify())))?;
@@ -183,13 +200,7 @@ pub(super) fn run(
             project,
         }
     };
-    let mut transition = conduit_controller::step(state, input, context).map_err(controller)?;
-    if let Some(diagnostics) = transition.reply["diagnostics"].as_array_mut() {
-        for diagnostic in diagnostics {
-            loaded.locate_diagnostic(diagnostic);
-        }
-    }
-    Ok(transition)
+    Ok((input, loaded))
 }
 
 pub(super) fn builtin(spec: &Specification) -> Checked<Project> {

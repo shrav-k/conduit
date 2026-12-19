@@ -178,6 +178,7 @@ pub(super) fn preview(
         input,
         request.context,
         Some(Review {
+            unmatched_proof: false,
             verify: &mut |_, plan| {
                 resolved = Some(call.bind(plan));
                 Ok(None)
@@ -270,92 +271,113 @@ impl Writer<'_> {
         let bytes = self.store.committed_bytes();
         let ctx = request.context;
         let running = receiver.is_some();
-        let (reply, spent) = self.update_with_store(receiver, |trial, times, store| {
-            let state = &mut trial.state;
-            let input = input(state, &request, now, bytes, &call)?;
-            let mut checked = false;
-            let review = Review {
-                verify: &mut |s, plan| {
-                    checked = true;
-                    let mut verified = candidate.as_ref().and_then(|issued| {
-                        issued
-                            .at_dispatch(s, request.who, &call.bind(plan), now)
-                            .ok()
-                    });
-                    if request.operation.operation == "admit-machine.v1"
-                        && let Some(proof) = &mut verified
-                        && let Some(id) = plan.terms["inputs"]["action"].as_str()
-                        && let Some(reader) = &store.guest_reader
-                        && let Some(challenge) = HostChallenge::for_dispatch(s, id, &timestamp(now))
-                    {
-                        proof.live = reader.read(&challenge);
-                    }
-                    Ok(verified)
-                },
-            };
-            store.observe_resource_data(state);
-            let mut t = step_reviewed_with_source(
-                std::mem::take(state),
-                input,
-                ctx,
-                Some(review),
-                &mut exchange(&archive),
-            )?;
-            if t.external_intents
-                .iter()
-                .any(|v| v.get("secretBindings").is_some())
-            {
-                return Err(
-                    "SEC-016: a private implementation channel is required for this dispatch"
-                        .into(),
-                );
-            }
-            let repeat = t.decisions.iter().any(|d| d.action == "answer-repeat");
-            let pending = t.reply["pending"] == true;
-            if proof.is_some()
-                && !checked
-                && !repeat
-                && (pending || meta(&t.reply, ctx, "outcome").is_string())
-            {
-                return Err(NEED.into());
-            }
-            if !running && pending {
-                return Err("IFC-064: this request needs a running implementation".into());
-            }
-            let id = if pending {
-                &t.reply["invocation"]
-            } else {
-                meta(&t.reply, ctx, "invocation")
-            };
-            let mut spent = None;
-            if !repeat
-                && !meta(&t.reply, ctx, "reason").is_string()
-                && let Some(v) = t.state.invocations.iter_mut().find(|v| v["id"] == *id)
-            {
-                if let Some(saved) = call.correlation {
-                    v["correlation"] = json!(saved)
-                }
-                if pending {
-                    v["client_task"] = json!({"id":id,"owner":request.who.client(),"generation":0});
-                }
-                spent = v["approvalId"].as_str().map(str::to_owned);
-            }
-            if let Some(installed) = t.decisions.iter().find(|d| d.action == "install-archive") {
-                let digest = installed.facts["digest"]
-                    .as_str()
-                    .ok_or("PKG-004: missing digest")?;
-                store.keep_archive(
-                    &t.state,
-                    digest,
-                    archive
-                        .as_deref()
-                        .and_then(Reviewed::bytes)
-                        .ok_or("PKG-024: missing archive")?,
+        let (reply, spent, deliveries) =
+            self.update_with_store(receiver, |trial, times, store| {
+                let state = &mut trial.state;
+                let input = input(state, &request, now, bytes, &call)?;
+                let mut checked = false;
+                let review = Review {
+                    unmatched_proof: proof.is_some() && candidate.is_none(),
+                    verify: &mut |s, plan| {
+                        checked = true;
+                        let mut verified = candidate.as_ref().and_then(|issued| {
+                            issued
+                                .at_dispatch(s, request.who, &call.bind(plan), now)
+                                .ok()
+                        });
+                        if request.operation.operation == "admit-machine.v1"
+                            && let Some(proof) = &mut verified
+                            && let Some(id) = plan.terms["inputs"]["action"].as_str()
+                            && let Some(reader) = &store.guest_reader
+                            && let Some(challenge) =
+                                HostChallenge::for_dispatch(s, id, &timestamp(now))
+                        {
+                            proof.live = reader.read(&challenge);
+                        }
+                        Ok(verified)
+                    },
+                };
+                store.observe_resource_data(state);
+                let mut t = step_reviewed_with_source(
+                    std::mem::take(state),
+                    input,
+                    ctx,
+                    Some(review),
+                    &mut exchange(&archive),
                 )?;
-            }
-            stage(trial, times, t, now);
-            Ok((trial.reply.take(), spent))
-        })?;
+                if t.external_intents
+                    .iter()
+                    .any(|v| v.get("secretBindings").is_some())
+                {
+                    return Err(
+                        "SEC-016: a private implementation channel is required for this dispatch"
+                            .into(),
+                    );
+                }
+                let repeat = t.decisions.iter().any(|d| d.action == "answer-repeat");
+                let pending = t.reply["pending"] == true;
+                if proof.is_some()
+                    && !checked
+                    && !repeat
+                    && (pending || meta(&t.reply, ctx, "outcome").is_string())
+                {
+                    return Err(NEED.into());
+                }
+                if !running && pending {
+                    return Err("IFC-064: this request needs a running implementation".into());
+                }
+                let id = if pending {
+                    &t.reply["invocation"]
+                } else {
+                    meta(&t.reply, ctx, "invocation")
+                };
+                let mut spent = None;
+                if !repeat
+                    && !meta(&t.reply, ctx, "reason").is_string()
+                    && let Some(v) = t.state.invocations.iter_mut().find(|v| v["id"] == *id)
+                {
+                    if let Some(saved) = call.correlation {
+                        v["correlation"] = json!(saved)
+                    }
+                    if pending {
+                        v["client_task"] =
+                            json!({"id":id,"owner":request.who.client(),"generation":0});
+                    }
+                    spent = v["approvalId"].as_str().map(str::to_owned);
+                }
+                if let Some(installed) = t.decisions.iter().find(|d| d.action == "install-archive")
+                {
+                    let digest = installed.facts["digest"]
+                        .as_str()
+                        .ok_or("PKG-004: missing digest")?;
+                    store.keep_archive(
+                        &t.state,
+                        digest,
+                        archive
+                            .as_deref()
+                            .and_then(Reviewed::bytes)
+                            .ok_or("PKG-024: missing archive")?,
+                    )?;
+                }
+                let deliveries = if request.operation.operation == "approve-creation.v1"
+                    && let Some(id) = &spent
+                {
+                    invitation::created(
+                        &mut t.state,
+                        request.who,
+                        id,
+                        &t.reply["structuredContent"],
+                        &mut Draws::Live,
+                    )?
+                } else {
+                    vec![]
+                };
+                stage(trial, times, t, now);
+                Ok((trial.reply.take(), spent, deliveries))
+            })?;
+        for delivery in deliveries {
+            self.store.handoffs.publish(delivery, now);
+        }
         if let Some(id) = spent {
             self.store.confirmations.forget(&id);
         }

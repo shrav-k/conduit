@@ -364,7 +364,12 @@ fn founding_needs_both_guest_operations_and_binds_other_grants() {
                 .contains("CNF-001")
         );
     });
-    for op in ["admit-machine.v1", "refuse-machine.v1"] {
+    for op in [
+        "admit-machine.v1",
+        "refuse-machine.v1",
+        "propose-creation.v1",
+        "approve-creation.v1",
+    ] {
         let mut changed = expected.clone();
         let operations =
             changed.templates.get_mut("root-management").unwrap()["spec"]["operations"]

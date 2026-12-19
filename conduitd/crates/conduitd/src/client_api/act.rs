@@ -95,6 +95,7 @@ fn display(act: &Value, expires: Time) -> Result<(String, String)> {
                         | "target"
                         | "operations"
                         | "limits"
+                        | "operationLimits"
                         | "filters"
                         | "protocol"
                         | "expires"
@@ -123,6 +124,14 @@ fn display(act: &Value, expires: Time) -> Result<(String, String)> {
     if let Some(parts) = visible.get_mut("parts").and_then(Value::as_array_mut) {
         for part in parts {
             summarize(part);
+        }
+    }
+    if let Some(routes) = visible
+        .pointer_mut("/constraints/creation/routes")
+        .and_then(Value::as_object_mut)
+    {
+        for grant in routes.values_mut() {
+            grant_summary(grant);
         }
     }
     let terms = String::from_utf8(canonical(&visible)?).map_err(|_| NEED)?;
@@ -567,6 +576,12 @@ impl Pending {
         }
         if let Some(end) = act
             .pointer("/constraints/identity/invitation/expires")
+            .and_then(Value::as_str)
+        {
+            expires = expires.min(instant(end)?.with_timezone(&Utc));
+        }
+        if let Some(end) = act
+            .pointer("/constraints/creation/review/proposedTerms/expiry")
             .and_then(Value::as_str)
         {
             expires = expires.min(instant(end)?.with_timezone(&Utc));

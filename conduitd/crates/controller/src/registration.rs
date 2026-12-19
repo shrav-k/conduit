@@ -14,7 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "registration_values.rs"]
 mod installation_values;
 use installation_values::{ValueOrigins, ValueTrace};
-pub(crate) use installation_values::{placement_references, restricted_submission};
+pub(crate) use installation_values::{
+    placement_references, protected_inputs, restricted_submission,
+};
 
 #[path = "registration_grants.rs"]
 mod grant;
@@ -3755,9 +3757,97 @@ fn diagnostic_documents(
     documents
 }
 
+pub(crate) fn document_order(d: &Value) -> (String, String, String) {
+    (
+        d["kind"].to_string(),
+        d["metadata"]["name"].to_string(),
+        d.to_string(),
+    )
+}
+
 /// Resolve and stage a submission, also used for one-template replacement.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare(
+    t: &mut Transition,
+    snapshots: Vec<Snapshot>,
+    builtin: Project,
+    project: Project,
+    evidence: &Evidence,
+    request: &Request,
+    context: &Context,
+) -> Result<Option<crate::explain::Rejection>> {
+    resolve(
+        t,
+        snapshots,
+        builtin,
+        project,
+        evidence,
+        request,
+        context,
+        Mode::Direct,
+    )
+}
+
+enum Mode<'a> {
+    Direct,
+    Preview(&'a mut Vec<Value>),
+    Approved,
+}
+
+/// PRP-005. Only the proposal transition can publish this trial. Run every
+/// registrant check including placement as the Interface spending its grant.
+pub(super) fn approved(
+    t: &mut Transition,
+    project: Project,
+    evidence: &Evidence,
+    request: &Request,
+    c: &Context,
+) -> Result<Option<crate::explain::Rejection>> {
+    resolve(
+        t,
+        packages::catalog_entries(&t.state, t.state.preinstalled_snapshots.clone()),
+        c.builtin.clone().ok_or("built-in project absent")?,
+        project,
+        evidence,
+        request,
+        c,
+        Mode::Approved,
+    )
+}
+
+/// PRP-002. Resolve the same project on a disposable state. There is no
+/// registrant at proposal time. Neither the trial state nor its allocations
+/// can be committed by the caller. Approval must run registration anew.
+pub(crate) fn preview(
+    state: &State,
+    project: Project,
+    evidence: &Evidence,
+    request: &Request,
+    context: &Context,
+) -> Result<std::result::Result<Vec<Value>, crate::explain::Rejection>> {
+    let mut trial = Transition::empty(state.clone());
+    let mut members = Vec::new();
+    let rejection = resolve(
+        &mut trial,
+        packages::catalog_entries(state, state.preinstalled_snapshots.clone()),
+        context
+            .builtin
+            .clone()
+            .ok_or("built-in project missing at boundary")?,
+        project,
+        evidence,
+        request,
+        context,
+        Mode::Preview(&mut members),
+    )?;
+    if let Some(mut rejection) = rejection {
+        rejection.diagnostics = Some(trial.reply["diagnostics"].take());
+        return Ok(Err(rejection));
+    }
+    Ok(Ok(members))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve(
     t: &mut Transition,
     snapshots: Vec<Snapshot>,
     builtin: Project,
@@ -3765,7 +3855,9 @@ pub(crate) fn prepare(
     evidence: &Evidence,
     request: &Request,
     context: &Context,
+    mode: Mode<'_>,
 ) -> Result<Option<crate::explain::Rejection>> {
+    let registering = !matches!(mode, Mode::Preview(_));
     let root = t
         .state
         .objects
@@ -3774,7 +3866,8 @@ pub(crate) fn prepare(
         .ok_or("root absent")?;
     let root_own = root["id"] == request.sender && root["id"] == request.caller;
     // ACC-057 / SEC-008: authority precedes validation, including replacement.
-    if !root_own
+    if registering
+        && !root_own
         && let Some(subject) = restricted_submission(
             &t.state,
             &project.documents,
@@ -3799,7 +3892,8 @@ pub(crate) fn prepare(
         return Ok(Some(crate::explain::Rejection::new("refused", "ACC-057")));
     }
     // ACC-054 precedes every validation or conflict, even if catalog resolution fails.
-    if !root_own
+    if registering
+        && !root_own
         && project
             .documents
             .iter()
@@ -3807,14 +3901,16 @@ pub(crate) fn prepare(
     {
         return refuse_root_registration(t, evidence, request, &project.documents, context);
     }
-    if let Some(restriction) = reserved_submission(
-        &t.state,
-        &project.documents,
-        project.manifest.as_ref(),
-        snapshots.clone(),
-        context,
-        root_own,
-    ) {
+    if registering
+        && let Some(restriction) = reserved_submission(
+            &t.state,
+            &project.documents,
+            project.manifest.as_ref(),
+            snapshots.clone(),
+            context,
+            root_own,
+        )
+    {
         return refuse_reserved_registration(
             t,
             evidence,
@@ -3827,6 +3923,7 @@ pub(crate) fn prepare(
     // Preserve the submitted order for a refusal, even if other documents
     // cannot be expanded. Trial IDs and sorted positions are not evidence.
     let denied = placement_references(&project.documents)
+        .filter(|_| registering)
         .find_map(|reference| denied_machine(&t.state, reference, request))
         .map(|machine| (machine.clone(), json!({"documents":project.documents})));
     let reject_invalid = |t: &mut Transition, diagnostics| {
@@ -3836,13 +3933,7 @@ pub(crate) fn prepare(
         reject(t, diagnostics, evidence, request, context)
     };
     // Canonical traversal fixes allocations, diagnostics and nested names independently of file order.
-    project.documents.sort_by_key(|d| {
-        (
-            d["kind"].to_string(),
-            d["metadata"]["name"].to_string(),
-            d.to_string(),
-        )
-    });
+    project.documents.sort_by_key(document_order);
     let mut diagnostics = vec![];
     let mut named = BTreeMap::<(String, String), usize>::new();
     let mut clashing_containers = BTreeMap::new();
@@ -4152,7 +4243,7 @@ pub(crate) fn prepare(
     }
     keep_nested_inputs(&mut b, &mut resolved, &references)?;
     // ACC-054 / OPS-023: expansion must not make authority depend on valid targets.
-    if !root_own && b.objects.iter().any(|o| root_consumed(&b.state, o, root)) {
+    if registering && !root_own && b.objects.iter().any(|o| root_consumed(&b.state, o, root)) {
         return refuse_root_registration(t, evidence, request, &project.documents, context);
     }
     let mut all_resolved = b.state.objects.clone();
@@ -4205,7 +4296,8 @@ pub(crate) fn prepare(
         let resource = path
             .or(raw)
             .and_then(|p| reservation_object(&all_resolved, &p["target"]));
-        if let Some(resource) = resource
+        if registering
+            && let Some(resource) = resource
             && let Some(pool) = b.state.objects.iter().find(|pool| {
                 &pool["id"] == crate::access::id(&resource["owner"])
                     && pool["kind"] == "Pool"
@@ -4269,11 +4361,12 @@ pub(crate) fn prepare(
     if let Some((machine, args)) = denied {
         return refuse_placement(t, evidence, request, context, &machine, args);
     }
-    if let Some(machine) = resolved
-        .iter()
-        .filter_map(|o| o.get("machine"))
-        .find_map(|m| denied_machine(&t.state, m, request))
-        .cloned()
+    if registering
+        && let Some(machine) = resolved
+            .iter()
+            .filter_map(|o| o.get("machine"))
+            .find_map(|m| denied_machine(&t.state, m, request))
+            .cloned()
     {
         return refuse_placement(
             t,
@@ -4308,7 +4401,7 @@ pub(crate) fn prepare(
             .iter()
             .find_map(|id| crate::grants::blocked(&t.state, &sender, id, &request.operation))
     });
-    if let Some(path) = blocked {
+    if registering && let Some(path) = blocked {
         let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
         route["conduit"] = path["id"].clone();
         route["restriction"] = crate::grants::restriction_names(path, &request.operation);
@@ -4442,6 +4535,20 @@ pub(crate) fn prepare(
     if b.diagnostics.iter().any(|d| d["level"] == "error") {
         return reject(t, b.diagnostics, evidence, request, context);
     }
+    // Classify the resolved objects, including generated children. A
+    // template alone has no effect here. The legacy, unfounded vectors
+    // model already approved commits and have no client identity.
+    if matches!(mode, Mode::Direct)
+        && !matches!(t.state.trust, crate::authority::Trust::Empty)
+        && resolved.iter().any(crate::proposals::requires_approval)
+    {
+        let route = crate::explain::ids(request, json!({}));
+        end_request(t, evidence, &route, None, "refused", "PRP-001", context)?;
+        let diagnostic =
+            crate::explain::diagnostic(&t.state, &route, context, "refused", "PRP-001")?;
+        t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
+        return Ok(Some(crate::explain::Rejection::new("refused", "PRP-001")));
+    }
     // Nothing has been published before this point. The caller receives only this commit.
     let mut registered = b
         .templates
@@ -4555,6 +4662,10 @@ pub(crate) fn prepare(
             vec![id],
         ));
     }
+    if let Mode::Preview(members) = mode {
+        *members = b.state.objects.split_off(t.state.objects.len());
+        return Ok(None);
+    }
     // The staged Machine and its actual open default now have their final
     // identities. No other transition can see them until every check passes.
     for (object, machine) in placed {
@@ -4601,7 +4712,7 @@ pub(crate) fn prepare(
     batch.prepend(std::mem::take(&mut t.feed));
     t.feed = batch;
     t.state = b.state;
-    t.decisions.push(decision(
+    let mut commit = decision(
         "register-project-atomically",
         &[
             "SUB-001",
@@ -4682,8 +4793,12 @@ pub(crate) fn prepare(
             .iter()
             .filter_map(|o| o["id"].as_str().map(str::to_owned))
             .collect(),
-    ));
+    );
     t.reply = json!({"accepted":true,"objects":registered,"diagnostics":b.diagnostics});
+    if matches!(mode, Mode::Approved) {
+        commit.registration_diagnostics = Some(Box::new(t.reply["diagnostics"].take()));
+    }
+    t.decisions.push(commit);
     Ok(None)
 }
 fn invalid_registration_fault(diagnostic: &ReportedFault) -> bool {
@@ -4799,7 +4914,6 @@ pub(crate) fn config_references(
     Ok(collected.into_inner())
 }
 
-#[cfg(test)]
 /// OBJ-009: collect references through the same governing schemas as resolution.
 /// In particular, an author's ordinary kind/id configuration map is not a reference.
 pub(crate) fn object_references(

@@ -165,25 +165,119 @@ pub(super) fn issue(
         approval: approval.into(),
         delivered: false,
     };
-    a.invitations.insert(
-        digest(code.as_bytes()),
-        Invitation {
-            subject: m.subject.into(),
-            purpose: Purpose::EnrollClient,
-            expires: timestamp(expires),
-            challenge: None,
-            issuance: Some(binding),
-        },
-    );
+    let delivery = install(a, binding, m.subject, expires, code, previous)?;
     Ok((
         json!({"invitationId":id,"interfaceId":m.subject,"expires":timestamp(expires)}),
-        Handoff {
-            id,
-            code,
-            expires,
-            previous,
-        },
+        delivery,
     ))
+}
+
+fn install(
+    a: &mut Authority,
+    binding: Issuance,
+    subject: &str,
+    expires: Time,
+    code: Zeroizing<String>,
+    previous: Option<String>,
+) -> Result<Handoff> {
+    let id = binding.id.clone();
+    if a.invitations
+        .insert(
+            digest(code.as_bytes()),
+            Invitation {
+                subject: subject.into(),
+                purpose: Purpose::EnrollClient,
+                expires: timestamp(expires),
+                challenge: None,
+                issuance: Some(binding),
+            },
+        )
+        .is_some()
+    {
+        return Err("CLT-010: duplicate invitation verifier".into());
+    }
+    Ok(Handoff {
+        id,
+        code,
+        expires,
+        previous,
+    })
+}
+
+/// Stage only the verifier with the published Interface. The writer releases
+/// the private half after commit and drops it on every uncertain outcome.
+pub(super) fn created(
+    state: &mut State,
+    who: &Principal,
+    approval: &str,
+    reply: &Value,
+    draws: &mut Draws,
+) -> Result<Vec<Handoff>> {
+    let mut deliveries = vec![];
+    for item in reply["invitations"].as_array().into_iter().flatten() {
+        let subject = item["interface"].as_str().ok_or(DENIED)?;
+        let id = item["reference"].as_str().ok_or(DENIED)?;
+        let expires = instant(item["expiry"].as_str().ok_or(DENIED)?)?.with_timezone(&Utc);
+        let proposal = state
+            .pending_actions
+            .get(reply["proposalId"].as_str().ok_or(DENIED)?)
+            .ok_or(DENIED)?;
+        let answer = &proposal["action"]["answer"];
+        if answer["approvalId"] != approval
+            || answer["client"] != who.client()
+            || !live_interface(state, subject)
+            || !state.allocated_ids.insert(id.into())
+        {
+            return Err(DENIED.into());
+        }
+        let a = state.trust.active_mut()?;
+        let binding = Issuance {
+            id: id.into(),
+            installation: a.controller.clone(),
+            requester: who.client().into(),
+            generation: a.clients[who.client()].generation,
+            grant: answer["route"].as_str().ok_or(DENIED)?.into(),
+            approval: approval.into(),
+            delivered: false,
+        };
+        deliveries.push(install(
+            a,
+            binding,
+            subject,
+            expires,
+            Zeroizing::new(draws.nonce()?),
+            None,
+        )?);
+    }
+    Ok(deliveries)
+}
+
+fn creation_recipient(state: &State, who: &Principal, origin: &Issuance, i: &Invitation) -> bool {
+    live_interface(state, &i.subject)
+        && state.pending_actions.values().any(|p| {
+            let answer = &p["action"]["answer"];
+            p["action"]["kind"] == "creation"
+                && answer["value"] == "applied"
+                && answer["approvalId"] == origin.approval
+                && answer["actor"] == who.interface()
+                && answer["client"] == who.client()
+                && answer["route"] == origin.grant
+                && p["invitations"].as_array().is_some_and(|items| {
+                    items
+                        .iter()
+                        .any(|v| v["interface"] == i.subject && v["reference"] == origin.id)
+                })
+        })
+        && state.objects.iter().any(|p| {
+            p["id"] == origin.grant
+                && p["consumer"].get("id").unwrap_or(&p["consumer"]) == who.interface()
+                && p["open"] == true
+                && p["state"] == "ready"
+                && conduit_controller::grants::includes(
+                    p,
+                    &format!("{}#approve-creation.v1", conduit_controller::grants::CORE),
+                )
+        })
 }
 
 pub(super) fn current(a: &Authority, origin: &Issuance) -> bool {
@@ -206,12 +300,13 @@ fn delivery(
         || !current(a, origin)
         || origin.delivered != delivered
         || origin.requester != who.client()
-        || i.subject != who.interface()
         || origin.generation != a.clients[who.client()].generation
         || i.purpose != Purpose::EnrollClient
         || i.challenge.is_some()
         || now >= instant(&i.expires)?
-        || !current_management_grant(state, &i.subject, &origin.grant, OP)
+        || !(i.subject == who.interface()
+            && current_management_grant(state, &i.subject, &origin.grant, OP)
+            || creation_recipient(state, who, origin, i))
         || !state
             .objects
             .iter()

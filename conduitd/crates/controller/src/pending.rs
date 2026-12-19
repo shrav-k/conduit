@@ -120,7 +120,7 @@ fn legacy_ending<'a>(records: &'a [Value], id: &Value) -> Option<&'a Value> {
     })
 }
 
-fn agent_fleet<'a>(state: &'a State, id: &Value) -> Option<&'a str> {
+pub(super) fn agent_fleet<'a>(state: &'a State, id: &Value) -> Option<&'a str> {
     let agent = access::object_by_id(state, id)
         .filter(|object| object["kind"] == "Agent" && object.get("spec").is_none())?;
     let owner = access::object_by_id(state, &agent["owner"]).filter(|o| o["kind"] == "Fleet")?;
@@ -558,7 +558,7 @@ pub(crate) fn accepts_answer(kind: &Value, answer: &Value) -> bool {
         .any(|(k, a)| kind == *k && answer == *a)
 }
 
-fn expired_answer(action: &Value) -> Value {
+pub(crate) fn expired_answer(action: &Value) -> Value {
     json!({"value":"expired","at":action["expiry"]})
 }
 
@@ -639,14 +639,17 @@ pub(crate) fn record_answer(
     c: &Context,
     action: &Value,
 ) -> Result<()> {
-    requests::record(
-        t,
-        a,
-        c,
-        "pending-action-answered",
-        json!({"subject":action["subject"][0]["id"],"pendingAction":[action["id"]],
-            "answer":action,"invocation":action["answer"]["invocation"]}),
-    )
+    let mut data = json!({"subject":action["subject"][0]["id"],"pendingAction":[action["id"]],
+            "answer":action});
+    if let Some(id) = action["answer"].get("invocation") {
+        data["invocation"] = id.clone();
+        if action["kind"] == "creation"
+            && let Some(v) = t.state.invocations.iter().find(|v| v["id"] == *id)
+        {
+            crate::confirmation::attach_record(&mut data, v);
+        }
+    }
+    requests::record(t, a, c, "pending-action-answered", data)
 }
 
 fn is_interface(holder: &Value) -> bool {
@@ -769,7 +772,9 @@ fn is_raised_at_holder(action: &Value, holder: &Value, state: &State, context: &
     if crate::admission::machine_action(action) {
         return is_interface(holder) && is_root(holder, state, context);
     }
-    is_interface(holder)
+    // Neither generic scope nor root's answer.v1 authorizes a creation review.
+    action["kind"] != "creation"
+        && is_interface(holder)
         && (is_root(holder, state, context)
             || scope_contains_subject(action, holder, state, context))
 }
@@ -992,6 +997,35 @@ pub(crate) fn raised_view(
     time: &str,
     context: &Context,
 ) -> Result<Option<Value>> {
+    if action["kind"] == "creation" {
+        if !is_interface(holder) || action.get("answer").is_some() || !is_raised_at(action, time) {
+            return Ok(None);
+        }
+        let Some(subject) = access::object_by_id(state, &action["subject"][0]["id"]) else {
+            return Ok(None);
+        };
+        if !access::may_inspect_at(state, &holder["id"], subject, context, time)? {
+            return Ok(None);
+        }
+        // PND-019. The reader need not be a responder. Disclose neither
+        // the identity nor the number of eligible signers.
+        let available = state.trust.active().is_ok_and(|a| {
+            a.keys.values().any(|key| {
+                a.key_status(key) == "active"
+                    && access::object_by_id(state, &json!(key.interface)).is_some_and(|actor| {
+                        crate::proposals::inbox(state, context, actor, action, time).is_some()
+                    })
+            })
+        });
+        let phase = if available {
+            "pending"
+        } else {
+            "awaiting-enrollment"
+        };
+        return Ok(Some(
+            json!({"id":action["id"],"kind":"creation","subject":action["subject"],"expiry":action["expiry"],"state":phase}),
+        ));
+    }
     if is_raised_for(action, holder, state, time, context) {
         action_view(action, holder, state, context)
     } else {

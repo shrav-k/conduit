@@ -173,16 +173,29 @@ impl Fixture {
         manifest["implementations"]["relative"]["command"] = json!(["/unused-test-program"]);
         manifest["implementations"]["relative"]["environment"] = json!({"VISIBLE":"/binding"});
         let state = shell.state().unwrap();
-        let root = id(&shell, "root");
-        let route = state
-            .objects
-            .iter()
-            .find(|o| o["local_name"] == "management" && o["consumer"] == root)
+        if state.trust.active().is_ok() {
+            // The founded guest fixture needs signed creation of the provider
+            // Resource before the independent Machine admission (PRP-001).
+            let reply = conduitd::client_api::fixture::local(
+                &shell,
+                "management.register.v1",
+                json!({"manifest":manifest,"documents":documents}),
+            )
             .unwrap();
-        let reply = shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,
-            "project":{"manifest":manifest,"documents":documents,"directory":null},
-            "request":{"sender":root,"caller":root,"conduit":route["id"],"target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}), &MissingExecutor).unwrap();
-        assert_eq!(reply["accepted"], true, "{reply}");
+            assert_eq!(reply["isError"], false, "{reply}");
+            assert_eq!(reply["structuredContent"]["state"], "applied", "{reply}");
+        } else {
+            let root = id(&shell, "root");
+            let route = state
+                .objects
+                .iter()
+                .find(|o| o["local_name"] == "management" && o["consumer"] == root)
+                .unwrap();
+            let reply = shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,
+                "project":{"manifest":manifest,"documents":documents,"directory":null},
+                "request":{"sender":root,"caller":root,"conduit":route["id"],"target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}), &MissingExecutor).unwrap();
+            assert_eq!(reply["accepted"], true, "{reply}");
+        }
         let runner =
             Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
 

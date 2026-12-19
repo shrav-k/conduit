@@ -160,6 +160,37 @@ pub use request::setup;
 pub use request::{RESPONSE, activate, call, local, via_program};
 pub use request::{export, history, private_read, review_guest};
 
+/// Frame the entire project for the fixture client's proposal and signed approval.
+pub fn project_arguments(project: conduit_controller::packages::Project) -> Value {
+    let mut arguments = json!({"documents":project.documents});
+    if let Some(manifest) = project.manifest {
+        arguments["manifest"] = manifest;
+    }
+    arguments
+}
+
+/// S1 exceeds the IFC-070 prompt limit as one act. Approve the templates
+/// and owners first, then the Resources, Agents and their Conduits. The
+/// fixture client proposes and signs each submission on the management route.
+pub fn create_s1(shell: &Shell, project: conduit_controller::packages::Project) -> Result<()> {
+    let (owners, workloads): (Vec<_>, Vec<_>) = project.documents.into_iter().partition(|doc| {
+        doc.get("from").is_none()
+            || matches!(doc["kind"].as_str(), Some("Pool" | "Fleet"))
+            || doc["target"]["kind"] == "Pool"
+    });
+    for documents in [owners, workloads] {
+        let arguments = project_arguments(conduit_controller::packages::Project {
+            documents,
+            manifest: project.manifest.clone(),
+            directory: None,
+        });
+        let reply = local(shell, "management.register.v1", arguments)?;
+        assert_eq!(reply["isError"], false, "{reply}");
+        assert_eq!(reply["structuredContent"]["state"], "applied", "{reply}");
+    }
+    Ok(())
+}
+
 pub async fn current() -> Result<(std::path::PathBuf, crate::user_config::ControllerContext)> {
     use crate::user_config::{self, ClientEndpoint, ControllerContext};
     let file = user_config::directory()

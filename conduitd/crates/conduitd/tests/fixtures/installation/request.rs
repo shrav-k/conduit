@@ -265,6 +265,51 @@ impl Client<'_> {
         Reply::read(response).await
     }
     async fn operation(&mut self, tool: &str, args: &Value, key: Option<&str>) -> Result<Value> {
+        // The installation fixture builds approved commits. Walk the same two
+        // HTTP operations as a caller, including any separate value challenge.
+        // The controller still refuses direct publication in a founded store.
+        if tool == "management.register.v1"
+            && let Some(documents) = args["documents"].as_array()
+            && documents.iter().any(|d| {
+                d.get("from").is_some()
+                    && matches!(d["kind"].as_str(), Some("Pool" | "Interface" | "Resource"))
+            })
+        {
+            let mut draft = args.clone();
+            draft["action"] = json!("propose");
+            let interfaces = documents
+                .iter()
+                .enumerate()
+                .filter(|(_, doc)| doc["kind"] == "Interface" && doc.get("from").is_some())
+                .map(|(index, _)| {
+                    json!({"document":index,"steward":"root","lifetime":"shared",
+                    "invitation":{"purpose":"client","expiry":"2099-01-01T00:00:00Z"}})
+                })
+                .collect::<Vec<_>>();
+            if !interfaces.is_empty() {
+                draft["interfaces"] = json!(interfaces);
+            }
+            let proposal_key = key.map(|k| format!("{k}.proposal"));
+            let sent = self
+                .invoke(
+                    "management.propose-creation.v1",
+                    &draft,
+                    proposal_key.as_deref(),
+                )
+                .await?;
+            if sent["isError"] == true {
+                return Ok(sent);
+            }
+            let held = &sent["structuredContent"];
+            let approve = json!({"action":"approve","proposalId":held["proposalId"],"revision":held["revision"]});
+            return self
+                .invoke("management.approve-creation.v1", &approve, key)
+                .await;
+        }
+        self.invoke(tool, args, key).await
+    }
+
+    async fn invoke(&mut self, tool: &str, args: &Value, key: Option<&str>) -> Result<Value> {
         let (route, operation) = tool.split_once('.').ok_or("expected route.operation")?;
         let path = format!("/operations/{operation}");
         let mut wire = Wire {

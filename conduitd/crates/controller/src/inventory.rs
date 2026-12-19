@@ -25,8 +25,24 @@ pub(crate) fn controller_made(o: &Value, _c: &Context) -> bool {
             Some("default" | "first-start")
         )
 }
-/// One deterministic, domain-separated UUID per object. No clock or ambient ID source.
-/// Keeping this allocation separate leaves runner-supplied invocation/record IDs unchanged.
+/// Derive a single UUID per domain and source ID without consuming an
+/// allocation from the request that observes the change.
+pub(crate) fn derived_id(domain: &str, source: &Value) -> String {
+    let digest = Sha256::digest(format!("conduit:{domain}:v1:{source}"));
+    let mut bytes: [u8; 16] = digest[..16].try_into().unwrap();
+    bytes[6] = (bytes[6] & 15) | 0x80;
+    bytes[8] = (bytes[8] & 63) | 0x80;
+    let h: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
+}
+
 pub(crate) fn make(
     t: &mut Transition,
     c: &Context,
@@ -46,19 +62,7 @@ pub(crate) fn make(
     {
         return Ok(Some(old["id"].clone()));
     }
-    let digest = Sha256::digest(format!("conduit:tombstone:v1:{}", o["id"]));
-    let mut bytes: [u8; 16] = digest[..16].try_into().unwrap();
-    bytes[6] = (bytes[6] & 15) | 0x80;
-    bytes[8] = (bytes[8] & 63) | 0x80;
-    let h: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    let id = format!(
-        "{}-{}-{}-{}-{}",
-        &h[..8],
-        &h[8..12],
-        &h[12..16],
-        &h[16..20],
-        &h[20..]
-    );
+    let id = derived_id("tombstone", &o["id"]);
     if !t.state.allocated_ids.insert(id.clone()) {
         return Err("tombstone ID collision".into());
     }

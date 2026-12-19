@@ -1,6 +1,26 @@
 {
   "promises": [
     {
+      "id": "ACC-006",
+      "kind": "ahead-of-build",
+      "reason": "The creation and opening cases check an ordinary opening. Recheck current authorization after the supplying route ends, including embedded grants."
+    },
+    {
+      "id": "ACC-029",
+      "kind": "ahead-of-build",
+      "reason": "The direct opening cases check bound targets and operation names. Compare the same bounds for proposal grants with independent asks and expiry."
+    },
+    {
+      "id": "ACC-030",
+      "kind": "ahead-of-build",
+      "reason": "Compare the delegated access bound on an embedded opening and the onward expiry ceiling. Closing the authorizing route must leave grants already made in force."
+    },
+    {
+      "id": "ACC-044",
+      "kind": "ahead-of-build",
+      "reason": "The signed creation case links openings to the proposal. Check recorded ends for direct, delegated and default grants after purge."
+    },
+    {
       "id": "ACC-058",
       "kind": "ahead-of-build",
       "reason": "sectioned-consumes-asking tests translation only. Compare the complete reserved refusal and first text block for purge and contrast client exit after V-18a updates reservations. Check approval and installation refusals, duration, deadline, duplicates, withdrawal by ID alone and escalation without leaking target existence. For install.v1 compare the exact message and first text block, including \"If your task needs a package, attach the exact installation to a question for an Interface to sign (PRP-008), or say so in your reply.\" Test the login advice and coordinator routing including withheld targets, duplicate and withdrawn asks. Add a future response deadline and the alternatives of positive duration, exact grantEnd or neither to the request-access.v1 schema. Reject both together. Compare term as part of duplicate identity. At a two-hour ceiling distinguish one and three hours, exact duplicates, omitted end and action expiry without revealing a hidden target. V-37a adds satisfied and its tools list to the result schema. Verify only the new tool is listed, a repeat returns held, an unanswered duplicate keeps its ID, and the denial advice names the coordinator route."
@@ -9,6 +29,11 @@
       "id": "ACC-060",
       "kind": "unbuilt",
       "reason": "Check any fixed end at the boundary, including a grant from an ask. Verify refusal, omission from tools and decisions, expiry cause on inspection, no reopening, and the filesystem exception. For an explicit grantEnd require that exact instant, even for root. Recheck a shortened ceiling at opening, signed indefinite and sensitive grants, and closure without revival at expiry."
+    },
+    {
+      "id": "ACC-061",
+      "kind": "ahead-of-build",
+      "reason": "The signed creation case rejects a present end and opens a future grant. The creation tests compare an end at and beyond a delegated ceiling. Exercise direct, setup and nested openings, including indefinite defaults, repeats and expiry."
     },
     {
       "id": "ACC-062",

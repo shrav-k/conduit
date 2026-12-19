@@ -505,6 +505,44 @@ async fn private_pipe_rejects_admitted_client_material() {
     assert!(matches!(check("request"), ClientCredential));
 }
 
+// PRP-001 applies to the source Resource in this founded installation.
+fn claim_file(shell: &crate::Shell, peer: Peer) {
+    let (manifest, documents) = crate::tests::package_store_tests::install_file_source(shell);
+    let mut locked = shell.writer.lock().unwrap();
+    let mut w = Writer::new(&mut locked, Publisher::Shell(shell));
+    let who = authenticated_at(&mut w, "request", peer).unwrap();
+    let request = |operation| Confirmation {
+        context: &shell.context,
+        who: &who,
+        operation,
+        key: None,
+    };
+    let draft = signed_act::operation(
+        "propose-creation.v1",
+        json!({"action":"propose","manifest":manifest,"documents":documents}),
+    );
+    let sent = w.invoke(request(&draft), None, None, now(), None).unwrap();
+    let proposal = &sent["structuredContent"];
+    assert_eq!(proposal["state"], "pending", "{proposal}");
+    let approve = signed_act::operation(
+        "approve-creation.v1",
+        json!({"action":"approve","proposalId":proposal["proposalId"],"revision":proposal["revision"]}),
+    );
+    let issue = w.ask(request(&approve), now()).unwrap();
+    let answer = signed_act::answer(&issue, &key_id(&w, "first"), "first", "approve");
+    w.answer(&shell.context, &who, answer, now()).unwrap();
+    let reply = w
+        .invoke(
+            request(&approve),
+            signed_act::proof(&issue),
+            None,
+            now(),
+            None,
+        )
+        .unwrap();
+    assert_eq!(reply["structuredContent"]["state"], "applied", "{reply}");
+}
+
 // The synthetic executor serves the setup reserved by instances::running.
 fn running_source(shell: &crate::Shell) {
     let mut locked = shell.writer.lock().unwrap();
@@ -552,8 +590,8 @@ async fn package_source_signed_install_uses_the_reviewed_provider_bytes() {
             )
         }
     }
-    let (_dir, shell, mut ids, _) = serving_fixture().await;
-    crate::tests::package_store_tests::claim_file(&shell, &json!(ROOT));
+    let (_dir, shell, mut ids, peer) = serving_fixture().await;
+    claim_file(&shell, peer);
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../conformance/fixtures/install-archives/filesystem-0.1.1.tar.gz");
     let bytes = std::fs::read(&file).unwrap();
@@ -651,7 +689,7 @@ async fn package_source_signed_purge_preserves_a_pending_fetch() {
     };
 
     let (_dir, shell, ids, peer) = serving_fixture().await;
-    crate::tests::package_store_tests::claim_file(&shell, &json!(ROOT));
+    claim_file(&shell, peer);
     running_source(&shell);
     let ctx = &shell.context;
     let mut locked = shell.writer.lock().unwrap();

@@ -1,8 +1,8 @@
 [
   {
     "name": "founding",
-    "sha256": "2ed3213cc5d279dee2b2c6dc0b042e7da5df75835e6a72996e21c6a02146e5af",
-    "signature": "MEUCIGF-Garfkva81H4hsl9GVBnGiAfWfOiSX89_m6dJN3_7AiEAvjRw4UOndjmb_8GruHB0qeCceFhyyWskbY1DYK62yBc",
+    "sha256": "503447654b84ef6568cea3b8e861638cb68f55f6cbb460e351518383467e090e",
+    "signature": "MEUCIQCJ18Naplq2gdUpsuO3rfM9gRsgbx7Y-1ZagYr91TjQdwIgCwIZCBdTQKWjtpv-AAr17kHbqFWAjrIZQkSKqp9tg50",
     "signed": "console-founding.json",
     "terms": {
       "admission": {
@@ -41,7 +41,6 @@
             "github.com/shrav-k/conduit/core#set-up.v1",
             "github.com/shrav-k/conduit/core#retire.v1",
             "github.com/shrav-k/conduit/core#reconcile.v1",
-            "github.com/shrav-k/conduit/core#register-replacement.v1",
             "github.com/shrav-k/conduit/core#install.v1",
             "github.com/shrav-k/conduit/core#declare-lost.v1",
             "github.com/shrav-k/conduit/core#purge.v1",
@@ -108,7 +107,6 @@
           "open": true,
           "operations": [
             "github.com/shrav-k/conduit/core#register.v1",
-            "github.com/shrav-k/conduit/core#register-replacement.v1",
             "github.com/shrav-k/conduit/core#inspect.v1",
             "github.com/shrav-k/conduit/core#list.v1",
             "github.com/shrav-k/conduit/core#set-up.v1",

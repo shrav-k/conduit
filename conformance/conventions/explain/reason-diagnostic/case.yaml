@@ -232,7 +232,10 @@
             "diagnostics": [
               {
                 "level": "error",
-                "ruleId": "OPS-029"
+                "ruleId": "OPS-029",
+                "message": {
+                  "text": "Resource/missing does not exist. A closed Conduit and a removed object no longer exist."
+                }
               }
             ]
           },

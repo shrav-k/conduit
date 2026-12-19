@@ -614,21 +614,11 @@ impl Builder<'_> {
         parent: Option<(&Value, &str, &str)>,
     ) -> Checked<AppliedInputs> {
         let inherited = if let Some((parent, slot, local)) = parent {
-            let kept;
-            let origins =
-                if let Some(source) = parent["id"].as_str().and_then(|id| self.sources.get(id)) {
-                    &source.destinations
-                } else if self.trusted
-                    && let Some(origins) = parent.get("_value_origins")
-                {
-                    // TPL-113 / OBJ-010: a replacement reads only its holder's origins,
-                    // never the Resource or the name that originally supplied a value.
-                    kept = serde_json::from_value::<ValueOrigins>(origins.clone())
-                        .map_err(|_| fault("TPL-113", "invalid held value origins"))?;
-                    &kept
-                } else {
-                    &ValueOrigins::new()
-                };
+            let empty = ValueOrigins::new();
+            let origins = parent["id"]
+                .as_str()
+                .and_then(|id| self.sources.get(id))
+                .map_or(&empty, |source| &source.destinations);
             rebase(
                 origins,
                 &format!("/{slot}/{}", crate::schemas::token(local)),
@@ -671,20 +661,10 @@ impl Builder<'_> {
             if spec["inputs"].get(&name).is_none() {
                 let pointer = format!("/arguments/{}", crate::schemas::token(&name));
                 if let Some(origin) = affected(&inherited, &pointer) {
-                    if !self.trusted {
-                        return Err(origin.failure(
-                            "TPL-103",
-                            "the receiving argument names no declared input",
-                            Some(&pointer),
-                        ));
-                    }
                     return Err(origin.failure(
                         "TPL-103",
-                        &format!(
-                            "the current template {} declares no input {name}",
-                            definition.name
-                        ),
-                        Some("/inputs"),
+                        "the receiving argument names no declared input",
+                        Some(&pointer),
                     ));
                 }
                 return Err(fault("TPL-103", format!("undeclared argument {name}")));

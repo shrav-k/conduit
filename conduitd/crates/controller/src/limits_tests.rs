@@ -238,24 +238,17 @@ fn limits_status_outlasts_a_purge_and_takes_the_later_of_equal_times() {
         before["state"], "observed",
         "a's turns are shown in its status"
     );
-    let purged = root_call(
-        &state,
-        &c,
-        223,
-        "management.purge.v1",
-        json!({"before":"2026-11-21T13:04:00Z"}),
-    );
-    assert_eq!(purged.reply["isError"], false);
+    // Model a store whose observations outlived the underlying records.
+    let mut purged = state;
     assert!(
         purged
-            .state
             .records
             .iter()
-            .all(|record| record["data"].get("limits").is_none())
+            .any(|r| r["data"].get("limits").is_some())
     );
-    let reloaded: State =
-        serde_json::from_str(&serde_json::to_string(&purged.state).unwrap()).unwrap();
-    assert_eq!(reloaded, purged.state);
+    purged.records.clear();
+    let reloaded: State = serde_json::from_slice(&serde_json::to_vec(&purged).unwrap()).unwrap();
+    assert_eq!(reloaded, purged);
     assert_eq!(
         inspect(&reloaded, &c, 224, "workers", "Agent", "a")["limits"],
         before
@@ -624,25 +617,18 @@ fn limits_signals_keep_the_newest_value_other_than_null() {
         assert_eq!(statuses[1], baseline[1]);
     }
     let before = checked_limits(&state, &c);
-    let purged = root_call(
-        &state,
-        &c,
-        320,
-        "management.purge.v1",
-        json!({"before":"2026-11-21T13:08:00Z"}),
-    );
-    assert_eq!(purged.reply["isError"], false);
+    // Model a store whose observations outlived the underlying records.
+    let mut purged = state;
     assert!(
         purged
-            .state
             .records
             .iter()
-            .all(|r| r["data"].get("limits").is_none())
+            .any(|r| r["data"].get("limits").is_some())
     );
-    assert_eq!(checked_limits(&purged.state, &c), before);
-    let reloaded: State =
-        serde_json::from_slice(&serde_json::to_vec(&purged.state).unwrap()).unwrap();
-    assert_eq!(reloaded, purged.state);
+    purged.records.clear();
+    assert_eq!(checked_limits(&purged, &c), before);
+    let reloaded: State = serde_json::from_slice(&serde_json::to_vec(&purged).unwrap()).unwrap();
+    assert_eq!(reloaded, purged);
     assert_eq!(checked_limits(&reloaded, &c), before);
     for object in [&a, &b, subject(&reloaded, "Resource", "login")] {
         let later = limits::status(&reloaded, object, "2026-11-21T16:00:00Z", &c).unwrap();

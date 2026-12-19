@@ -201,7 +201,7 @@
     any of its parts has `destroysData: true` under CTR-002 or meets a conditional mark
     below. Otherwise set it to false. The mark on `purge.v1` applies even without parts.
     For `purge.v1` bind either the record cutoff (REC-004) or the retired Resource ID and
-    revision (LIF-035). Retirement including `retire-with-resources.v1`, reconciliation and
+    revision (LIF-035). Retirement, reconciliation and
     unregistration never authorize Resource erasure, even deferred. No destructive mark arises
     from those acts. LIF-035 refuses unregistration while data remains, even with a signature.
     For `set-secret.v1` mark irreversible replacement of the secret value (SEC-026).
@@ -209,7 +209,7 @@
     for a true mark. Never infer destruction from names, content, client assertions or
     `destructiveHint`.
   observable: >-
-    On removal of an Agent, including after `retire-with-agents.v1`, delete its temporary home
+    On removal of an Agent delete its temporary home
     without a hardware-held key (INST-009, LIF-035). Retirement of an idle Agent alone needs no
     signature. Ending running work still requires confirmation (CNF-012). Reconciling setup,
     open or retirement and removing an empty object require no hardware confirmation of erasure.

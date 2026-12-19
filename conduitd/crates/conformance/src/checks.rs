@@ -3,7 +3,7 @@ use super::*;
 
 // V-02 removed these promises while the controller still cites them in decisions.
 // The orders that delete that citing code shorten this list. Only decision checks use it.
-const DELETED_DECISION_PROMISES: &[&str] = &["LIF-009", "LIF-021", "LIF-029", "LIF-037"];
+const DELETED_DECISION_PROMISES: &[&str] = &["LIF-037"];
 
 fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Checked<()> {
     let rules = decision["promises"]
@@ -553,8 +553,7 @@ mod tests {
                 "MCH-015",
                 "CLT-011",
                 "IFC-016",
-                "IMP-008",
-                "LIF-035"
+                "IMP-008"
             ]
         );
         for (rule, cause) in pinned {
@@ -653,7 +652,7 @@ mod tests {
     #[test]
     fn first_text_checks_final_messages_and_excludes_non_requests() {
         let (checks, c) = fixture();
-        let mut actual = json!({"reply":{"isError":true,"_meta":{"test/outcome":"failed"},"content":[{"type":"text","text":"failed"}],"structuredContent":{"diagnostics":[{"ruleId":"LIF-021","level":"error","message":{"text":"final"}}]}}});
+        let mut actual = json!({"reply":{"isError":true,"_meta":{"test/outcome":"failed"},"content":[{"type":"text","text":"failed"}],"structuredContent":{"diagnostics":[{"ruleId":"LIF-020","level":"error","message":{"text":"final"}}]}}});
         assert_eq!(
             checks
                 .reply(&json!({"kind":"complete"}), &actual, &c)

@@ -5,6 +5,17 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+pub(crate) fn data(s: &State, o: &Value) -> Option<crate::ResourceData> {
+    if o["kind"] != "Resource" || o.get("spec").is_some() {
+        return None;
+    }
+    // A missing path after restart cannot undo committed ownership.
+    if o["status"]["removalBlocker"] == "resource-data" || !o["volume"].is_null() {
+        return Some(crate::ResourceData::Retained);
+    }
+    s.resource_data.get(o["id"].as_str()?).copied()
+}
+
 pub(crate) fn preflight(
     s: &State,
     o: &Value,
@@ -42,9 +53,7 @@ pub(crate) fn preflight(
     None
 }
 pub(crate) fn blocking_diagnostic(s: &State, route: &Value, rule: &str) -> Option<String> {
-    let reference = route["arguments"]
-        .get("object")
-        .or_else(|| route["arguments"].get("object"))?;
+    let reference = route["arguments"].get("object")?;
     let object = access::object(s, reference)?;
     let field = match rule {
         "LIF-020" => "owner",
@@ -162,15 +171,46 @@ fn close_ends(
     }
     Ok(())
 }
-pub(crate) fn remove(
+// LIF-024/028/035: confirmation closes consumer grants even when removal must wait.
+pub(crate) fn confirm(
     t: &mut Transition,
     a: &mut Allocation<'_>,
     c: &Context,
     i: usize,
     id: &Value,
 ) -> Result<()> {
+    let blocker = access::object_by_id(&t.state, id).and_then(|o| data(&t.state, o));
     access::keep_bound_targets(&mut t.state, c);
     close_ends(t, a, c, i, id, true)?;
+    if let Some(blocker) = blocker {
+        let object = t.state.objects.iter_mut().find(|o| o["id"] == *id).unwrap();
+        object["shutdown"] = json!("confirmed");
+        let reason = match blocker {
+            crate::ResourceData::Retained => "resource-data",
+            crate::ResourceData::Unknown => "unknown",
+        };
+        object["status"]["removalBlocker"] = json!(reason);
+        return event(
+            t,
+            a,
+            c,
+            i,
+            id,
+            "shutdown-confirmed",
+            json!({"shutdown":"confirmed","removalBlocker":reason}),
+        );
+    }
+    // Only positive evidence of a removed instance with a temporary home
+    // authorizes cleanup. The invocation outlives record purge and restart.
+    if access::object_by_id(&t.state, id).is_some_and(|o| {
+        o.get("spec").is_none()
+            && matches!(
+                o["kind"].as_str(),
+                Some("Agent" | "Interface" | "Hook" | "Machine")
+            )
+    }) {
+        t.state.invocations[i]["removed_temporary_home"] = id.clone();
+    }
     t.state.objects.retain(|o| o["id"] != *id);
     if let Some(id) = id.as_str() {
         t.state.machine_reports.remove(id);
@@ -213,6 +253,9 @@ pub(crate) fn execute(
         }
         return stop(t, a, c, i, o);
     }
+    if o["shutdown"] == "confirmed" {
+        return settle(t, a, c, i, o);
+    }
     let v = t.state.invocations[i].clone();
     // LIF-040: retrying shutdown is not another retirement, even after a lift.
     let tombstone = if o["state"] != "retired" {
@@ -231,12 +274,16 @@ pub(crate) fn execute(
     } else {
         vec![]
     };
+    let retained = data(&t.state, o) == Some(crate::ResourceData::Retained);
     let object = t
         .state
         .objects
         .iter_mut()
         .find(|x| x["id"] == o["id"])
         .unwrap();
+    if retained {
+        object["status"]["removalBlocker"] = json!("resource-data");
+    }
     object["state"] = json!("retired");
     object["shutdown"] = json!(shutdown);
     object["retirement"] = v["id"].clone();
@@ -255,26 +302,14 @@ pub(crate) fn execute(
         extra["pendingAction"] = json!(pending_ids);
     }
     if !notices.is_empty() {
-        let append_notices = |invocation: &mut Value| {
-            invocation
-                .as_object_mut()
-                .unwrap()
-                .entry("notices")
-                .or_insert_with(|| json!([]))
-                .as_array_mut()
-                .unwrap()
-                .extend(notices.iter().map(|id| json!(id)));
-        };
-        append_notices(&mut t.state.invocations[i]);
-        if let Some(parent_id) = v.get("cascade_parent") {
-            let parent = t
-                .state
-                .invocations
-                .iter_mut()
-                .find(|v| v["id"] == *parent_id)
-                .ok_or("cascade parent missing")?;
-            append_notices(parent);
-        }
+        t.state.invocations[i]
+            .as_object_mut()
+            .unwrap()
+            .entry("notices")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .unwrap()
+            .extend(notices.iter().map(|id| json!(id)));
         t.decisions.push(decision(
             "raise-notice",
             &["PND-001", "PND-007", "PND-012"],
@@ -402,8 +437,29 @@ fn settle(
     } else {
         "failed"
     };
-    if outcome == "succeeded" {
-        remove(t, a, c, i, &o["id"])?;
+    // Recheck the committed ID after a stop. A newly observed home defeats removal.
+    let observed = data(&t.state, o);
+    let blocked = v["retirement"]["unregister"] == true && observed.is_some();
+    let outcome = if blocked { "failed" } else { outcome };
+    // A home can first appear during the wait, even if the stop fails.
+    if outcome != "succeeded"
+        && observed == Some(crate::ResourceData::Retained)
+        && let Some(object) = t.state.objects.iter_mut().find(|x| x["id"] == o["id"])
+    {
+        object["status"]["removalBlocker"] = json!("resource-data");
+    }
+    if blocked {
+        event(
+            t,
+            a,
+            c,
+            i,
+            &o["id"],
+            "removal-blocked",
+            json!({"ruleId":"LIF-035"}),
+        )?;
+    } else if outcome == "succeeded" {
+        confirm(t, a, c, i, &o["id"])?;
     } else if let Some(object) = t.state.objects.iter_mut().find(|x| x["id"] == o["id"]) {
         object["shutdown"] = json!(if outcome == "unknown" || lost {
             "unknown"
@@ -421,9 +477,22 @@ fn settle(
         json!({"outcome":outcome,"parts":parts}),
     )?;
     t.state.invocations[i]["retirement"]["phase"] = json!("ended");
-    let cause = explain::settle_cause(&v, outcome, parts)?;
-    requests::finish(t, a, c, i, outcome, json!({}), json!([]), cause)?;
-    crate::cascade::child_ended(t, a, c, i)
+    let cause = if blocked {
+        let reason = if observed == Some(crate::ResourceData::Retained) {
+            "refused"
+        } else {
+            "unavailable"
+        };
+        Some(vec![explain::outcome_diagnostic(
+            &v,
+            outcome,
+            "LIF-035",
+            explain::cause(reason, "LIF-035")?,
+        )?])
+    } else {
+        explain::settle_cause(&v, outcome, parts)?
+    };
+    requests::finish(t, a, c, i, outcome, json!({}), json!([]), cause)
 }
 pub(crate) fn hook_ended(
     t: &mut Transition,
@@ -628,7 +697,7 @@ pub(crate) fn cancel(
 }
 
 // OPS-037 waits for no stop report. Keep its unknown effect and use OPS-022's
-// ordinary settlement; cascade::child_ended also settles the container here.
+// ordinary settlement.
 fn cut_stop(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
     let o = access::object(&t.state, &t.state.invocations[i]["object"])
         .ok_or("retirement object disappeared")?
@@ -716,59 +785,217 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn retirement_names_its_notices() {
-        for in_cascade in [false, true] {
-            let (mut t, c, evidence) = fixture(false, None);
-            let resource =
-                json!({"id":"x","kind":"Resource","name":"x","owner":"p","state":"ready"});
-            t.state.objects = vec![
-                resource.clone(),
-                json!({"id":"root","kind":"Interface","from":c.qualified("root")}),
-                json!({"id":"u","kind":"Interface"}),
-                json!({"id":"p","kind":"Pool","name":"p"}),
-                json!({"id":"f","kind":"Fleet","name":"f"}),
-                json!({"id":"agent","kind":"Agent","name":"agent","owner":"f"}),
-                json!({"id":"path","kind":"Conduit","name":"path","consumer":"agent","target":"x","open":true,"protocol":"mcp","operations":[]}),
-            ];
-            let mut retirement = json!({"id":"retire","attempt":1,"object":"x",
-                "state":"in-progress","sender":"u","caller":"u","target":"p",
-                "operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}}});
-            if in_cascade {
-                retirement["cascade_parent"] = json!("parent");
-            }
-            t.state.invocations = vec![
-                retirement,
-                json!({
-                    "id":"parent","state":"in-progress","cascade":{"advancing":true},
-                    "notices":["previous"]
-                }),
-            ];
-            let mut a = Allocation {
+    fn committed_home_survives_a_missing_observation_during_shutdown() {
+        let (mut t, c, evidence) = fixture(false, None);
+        t.state.objects[0]["kind"] = json!("Resource");
+        t.state
+            .resource_data
+            .insert("subject".into(), crate::ResourceData::Retained);
+        let object = t.state.objects[0].clone();
+        let mut a = Allocation {
+            evidence: &evidence,
+            cursor: 0,
+        };
+        execute(&mut t, &mut a, &c, 1, &object).unwrap();
+        t.state.resource_data.clear();
+        confirm(&mut t, &mut a, &c, 1, &json!("subject")).unwrap();
+        assert_eq!(
+            t.state.objects[0]["status"]["removalBlocker"],
+            "resource-data"
+        );
+    }
+
+    #[test]
+    fn confirmed_shutdown_has_no_second_hook_or_stop() {
+        let (mut t, c, evidence) = fixture(false, None);
+        t.state.objects[0]["kind"] = json!("Resource");
+        t.state.objects[0]["shutdown"] = json!("confirmed");
+        t.state.objects[0]["status"]["removalBlocker"] = json!("resource-data");
+        let object = t.state.objects[0].clone();
+        execute(
+            &mut t,
+            &mut Allocation {
                 evidence: &evidence,
                 cursor: 0,
-            };
-            execute(&mut t, &mut a, &c, 0, &resource).unwrap();
-            let ids = json!(["record-0"]);
-            let record = t
-                .records
-                .iter()
-                .find(|r| r["type"] == "object-change" && r["data"]["action"] == "retired")
+            },
+            &c,
+            1,
+            &object,
+        )
+        .unwrap();
+        assert!(t.external_intents.is_empty());
+        assert_eq!(t.state.objects[0], object);
+        assert_eq!(t.state.invocations[1]["state"], "succeeded");
+    }
+
+    #[test]
+    fn cleanup_requires_removal_of_an_object_with_a_temporary_home() {
+        for (kind, temporary) in [
+            ("Agent", true),
+            ("Interface", true),
+            ("Hook", true),
+            ("Machine", true),
+            ("Resource", false),
+            ("Pool", false),
+            ("Fleet", false),
+            ("Conduit", false),
+        ] {
+            for template in [false, true] {
+                let (mut t, c, evidence) = fixture(false, None);
+                t.state.objects[0]["kind"] = json!(kind);
+                if template {
+                    t.state.objects[0]["spec"] = json!({});
+                }
+                confirm(
+                    &mut t,
+                    &mut Allocation {
+                        evidence: &evidence,
+                        cursor: 0,
+                    },
+                    &c,
+                    1,
+                    &json!("subject"),
+                )
                 .unwrap();
-            assert_eq!(record["data"]["pendingAction"], ids);
-            assert_eq!(t.state.invocations[0]["notices"], ids);
-            let raised = t
-                .decisions
-                .iter()
-                .find(|d| d.action == "raise-notice")
-                .unwrap();
-            assert_eq!(raised.facts, json!({"actions":ids,"resource":"x"}));
-            if in_cascade {
                 assert_eq!(
-                    t.state.invocations[1]["notices"],
-                    json!(["previous", "record-0"])
+                    t.state.invocations[1]["removed_temporary_home"] == "subject",
+                    temporary && !template,
+                    "{kind}, template={template}"
                 );
             }
         }
+    }
+
+    #[test]
+    fn resource_shutdown_never_implies_erasure() {
+        use crate::ResourceData::{Retained, Unknown};
+        for (observed, expected) in [
+            (None, None),
+            (Some(Retained), Some("resource-data")),
+            (Some(Unknown), Some("unknown")),
+        ] {
+            let (mut t, c, evidence) = fixture(false, None);
+            t.state.objects[0]["kind"] = json!("Resource");
+            if let Some(data) = observed {
+                t.state.resource_data.insert("subject".into(), data);
+            }
+            confirm(
+                &mut t,
+                &mut Allocation {
+                    evidence: &evidence,
+                    cursor: 0,
+                },
+                &c,
+                1,
+                &json!("subject"),
+            )
+            .unwrap();
+            let resource = access::object_by_id(&t.state, &json!("subject"));
+            assert_eq!(
+                resource.map(|o| &o["status"]["removalBlocker"]),
+                expected.map(|e| json!(e)).as_ref()
+            );
+            if let Some(resource) = resource {
+                assert_eq!(resource["shutdown"], "confirmed");
+                assert_eq!(
+                    data(&State::default(), resource),
+                    observed.filter(|d| *d == Retained)
+                );
+                let route = json!({"operation":c.qualified("unregister.v1"),"arguments":{"object":{"kind":"Resource","name":"test"}}});
+                assert_eq!(
+                    lifecycle::preflight(&t.state, &route, &c).unwrap(),
+                    Some((
+                        if observed == Some(Retained) {
+                            "refused"
+                        } else {
+                            "unavailable"
+                        },
+                        "LIF-035"
+                    ))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn unregister_cannot_succeed_if_a_home_appeared_while_stopping() {
+        use crate::ResourceData::{Retained, Unknown};
+        for (observation, message) in [
+            (Retained, "purge.v1"),
+            (
+                Unknown,
+                "cannot check storage at a provider or on another Machine",
+            ),
+        ] {
+            let (mut t, c, evidence) = fixture(false, None);
+            t.state.objects[0]["kind"] = json!("Resource");
+            t.state.resource_data.insert("subject".into(), observation);
+            t.state.invocations[1]["operation"] = json!(c.qualified("unregister.v1"));
+            t.state.invocations[1]["retirement"] =
+                json!({"phase":"stop","parts":[],"unregister":true});
+            let object = t.state.objects[0].clone();
+            settle(
+                &mut t,
+                &mut Allocation {
+                    evidence: &evidence,
+                    cursor: 0,
+                },
+                &c,
+                1,
+                &object,
+            )
+            .unwrap();
+            assert_eq!(t.state.invocations[1]["state"], "failed");
+            assert_eq!(t.state.objects[0]["id"], "subject");
+            let diagnostic = &t.state.invocations[1]["cause"][0];
+            assert_eq!(diagnostic["ruleId"], "LIF-035");
+            let text = diagnostic["message"]["text"].as_str().unwrap();
+            assert!(text.contains(message), "{text}");
+            assert_eq!(text.contains("purge.v1"), observation == Retained);
+            t.state.resource_data.clear();
+            assert_eq!(
+                data(&t.state, &t.state.objects[0]),
+                (observation == Retained).then_some(Retained)
+            );
+        }
+    }
+
+    #[test]
+    fn retirement_names_its_notices() {
+        let (mut t, c, evidence) = fixture(false, None);
+        let resource = json!({"id":"x","kind":"Resource","name":"x","owner":"p","state":"ready"});
+        t.state.objects = vec![
+            resource.clone(),
+            json!({"id":"root","kind":"Interface","from":c.qualified("root")}),
+            json!({"id":"u","kind":"Interface"}),
+            json!({"id":"p","kind":"Pool","name":"p"}),
+            json!({"id":"f","kind":"Fleet","name":"f"}),
+            json!({"id":"agent","kind":"Agent","name":"agent","owner":"f"}),
+            json!({"id":"path","kind":"Conduit","name":"path","consumer":"agent","target":"x","open":true,"protocol":"mcp","operations":[]}),
+        ];
+        let retirement = json!({"id":"retire","attempt":1,"object":"x",
+                "state":"in-progress","sender":"u","caller":"u","target":"p",
+                "operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}}});
+        t.state.invocations = vec![retirement];
+        let mut a = Allocation {
+            evidence: &evidence,
+            cursor: 0,
+        };
+        execute(&mut t, &mut a, &c, 0, &resource).unwrap();
+        let ids = json!(["record-0"]);
+        let record = t
+            .records
+            .iter()
+            .find(|r| r["type"] == "object-change" && r["data"]["action"] == "retired")
+            .unwrap();
+        assert_eq!(record["data"]["pendingAction"], ids);
+        assert_eq!(t.state.invocations[0]["notices"], ids);
+        let raised = t
+            .decisions
+            .iter()
+            .find(|d| d.action == "raise-notice")
+            .unwrap();
+        assert_eq!(raised.facts, json!({"actions":ids,"resource":"x"}));
     }
 
     #[test]

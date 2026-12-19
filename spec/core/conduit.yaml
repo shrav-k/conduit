@@ -92,11 +92,9 @@ exports:
   - set-up.v1
   - retire.v1
   - reconcile.v1
-  - register-replacement.v1
   - install.v1
   - declare-lost.v1
   - purge.v1
-  - retire-with-resources.v1
   - open.v1
   - close.v1
   - setup-hook.v1
@@ -202,7 +200,6 @@ exports:
   - request-access.v1
   - withdraw-access-request.v1
   - access-request
-  - retire-with-agents.v1
   - root-pool
   - root-machine
   - pool-manage
@@ -210,12 +207,10 @@ exports:
   - fleet-manage
   - fleet-manage-own
   - fleet-view
-  - retire-pool
   - fleet.v1
   - fleet
   - pool
   - root-fleet
-  - retire-fleet
   - fleet-reference.v1
 
 implementations:
@@ -228,20 +223,17 @@ implementations:
       - github.com/shrav-k/conduit/core#set-up.v1
       - github.com/shrav-k/conduit/core#retire.v1
       - github.com/shrav-k/conduit/core#reconcile.v1
-      - github.com/shrav-k/conduit/core#register-replacement.v1
       - github.com/shrav-k/conduit/core#install.v1
       - github.com/shrav-k/conduit/core#declare-lost.v1
       - github.com/shrav-k/conduit/core#purge.v1
       - github.com/shrav-k/conduit/core#admit-client.v1
       - github.com/shrav-k/conduit/core#remove-client.v1
-      - github.com/shrav-k/conduit/core#retire-with-resources.v1
       - github.com/shrav-k/conduit/core#open.v1
       - github.com/shrav-k/conduit/core#close.v1
       - github.com/shrav-k/conduit/core#list.v1
       - github.com/shrav-k/conduit/core#lift.v1
       - github.com/shrav-k/conduit/core#request-access.v1
       - github.com/shrav-k/conduit/core#withdraw-access-request.v1
-      - github.com/shrav-k/conduit/core#retire-with-agents.v1
       - github.com/shrav-k/conduit/core#answer.v1
       - github.com/shrav-k/conduit/core#sign-in.v1
       - github.com/shrav-k/conduit/core#store-size.v1

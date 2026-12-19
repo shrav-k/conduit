@@ -1,6 +1,15 @@
 {
   "cases": [
     {
+      "id": "first-start-control",
+      "case": "conventions/first-start/control/case.yaml",
+      "promises": [
+        "OPS-020",
+        "REV-011",
+        "TPL-010"
+      ]
+    },
+    {
       "id": "first-start-controller-machine",
       "case": "conventions/first-start/controller-machine/case.yaml",
       "promises": [

@@ -492,9 +492,7 @@
     implementation answers a new attempt with a reason in place of an outcome, under IFC-026,
     having performed nothing, the repeat reports that reason and no outcome, and the
     invocation's outcome, and the outputs that the controller keeps for it, are as they were before
-    that attempt. A repeat may arrive through another Conduit than the earlier request did:
-    through the replacement of a closed declared Conduit, which keeps its local name and so its
-    tool names, or through another Conduit of the same consumer to the same target
+    that attempt. A repeat may arrive through another Conduit of the same consumer to the same target
     that lists the operation. OPS-008 does not put the Conduit in the scope of an idempotency
     key, so the request is a repeat all the same. From the new attempt on, the Conduit of that
     attempt is the one the invocation was dispatched through, and a close of it while the
@@ -625,7 +623,7 @@
     disclose a hidden name or its existence to a caller lacking authority.
   observable: >-
     Removed and unregistered objects are missing. This covers inspection, setup, retirement,
-    unregistration, loss, opening, closing, the declaring object of `register-replacement.v1`,
+    unregistration, loss, opening, closing,
     the template of `replace.v1` and the invocation of `reconcile.v1`. For an absent subject
     requiring management authority, a holder of only a Pool or Fleet grant receives refused.
     Management authority alone cannot inspect the member of a live owner (ACC-033). For a

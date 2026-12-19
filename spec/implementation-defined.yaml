@@ -5,12 +5,6 @@
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
-- id: DL1
-  subject: Order of a Pool's Resources or a Fleet's Agents
-  document: >-
-    The order in which `retire-with-resources.v1` retires a Pool's Resources, or
-    `retire-with-agents.v1` a Fleet's Agents, that depend on each other in a cycle, or not at all,
-    subject to LIF-020 and FLEET-016.
 - id: DL2
   subject: Dispatch records
   document: >-

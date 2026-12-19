@@ -165,6 +165,10 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
         "LGN-004",
         "Only an Interface acting on its own behalf may sign in with the required Conduit; a scoped Interface signs in only Agents of its scoped Fleets, and Resources remain root's; other consumers may not open a Conduit listing sign-in.",
     ),
+    (
+        "LIF-035",
+        "Have root erase Resource data with purge.v1 before unregistering.",
+    ),
     ("SEC-026", "Use the private secret write route as root."),
     (
         "SEC-007",
@@ -236,6 +240,10 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
         "Removal needs a client admitted under the named Interface.",
     ),
     (
+        "CNF-010",
+        "Purge requires root's hardware-held key. This controller cannot verify that signature. No data was erased.",
+    ),
+    (
         "REC-007",
         "A request is dispatched only once its record is kept; the controller could not keep it, and keeps it if its store can be written while it runs.",
     ),
@@ -269,14 +277,14 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
         "A request must meet the protocol and extension requirements.",
     ),
     (
-        "LIF-009",
-        "Replacement requires `nested` to name a declared Conduit whose object is retired or removed.",
-    ),
-    (
         "LIF-015",
         "Setup and change require an object that is not retired.",
     ),
     ("LIF-017", "Unregistering requires a retired object."),
+    (
+        "LIF-035",
+        "The controller cannot verify that this Resource has no data. It cannot check storage at a provider or on another Machine. For local storage, check the directory and retry.",
+    ),
     (
         "LIF-020",
         "Retiring a Pool or Fleet requires confirmed shutdown of every member.",
@@ -368,10 +376,6 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
     (
         "TPL-102",
         "Instantiation requires from to resolve to a template of the same kind.",
-    ),
-    (
-        "LIF-029",
-        "Replacing a declared Conduit requires its previous object to be retired.",
     ),
     ("OBJ-025", "An object name must be unique within its kind."),
     (
@@ -720,7 +724,6 @@ fn acc033_target(state: &State, route: &Value, c: &Context, tier: u8) -> String 
     let args = &route["arguments"];
     let op = route["operation"].as_str().unwrap_or("");
     match op.strip_prefix(&format!("{}#", c.core_package)) {
-        Some("register-replacement.v1") => "management".into(),
         Some("register.v1") => {
             if let Some(doc) = args["documents"]
                 .as_array()
@@ -806,7 +809,7 @@ fn acc033_target(state: &State, route: &Value, c: &Context, tier: u8) -> String 
                 _ => "management".into(),
             }
         }
-        Some("retire-with-resources.v1" | "retire-with-agents.v1" | "list.v1") => {
+        Some("list.v1") => {
             let target = access::object(state, &route["target"]);
             if target.is_some_and(|o| o["from"] == c.qualified("management")) {
                 return "management".into();
@@ -1109,10 +1112,6 @@ pub const OUTCOME_CAUSES: &[(&str, &str)] = &[
     (
         "IMP-007",
         "The invocation was in progress when the controller restarted.",
-    ),
-    (
-        "LIF-021",
-        "The cascade was cancelled and dispatched no further retirement.",
     ),
     (
         "OPS-007",
@@ -1458,7 +1457,6 @@ pub(crate) mod tests {
             "open.v1",
             "close.v1",
             "register.v1",
-            "register-replacement.v1",
             "reconcile.v1",
             "get-secret.v1",
             "reserved.v1",
@@ -1520,7 +1518,7 @@ pub(crate) mod tests {
         for consumer in ["root", "agent", "other"] {
             for target in ["management", "access"] {
                 state.objects.push(json!({"kind":"Conduit","id":format!("{consumer}-{target}"),"name":format!("{consumer}-{target}"),"consumer":consumer,"target":target,"local_name":target,"state":"ready","open":true,
-                    "protocol":"mcp","operations":[c.qualified("list.v1"),c.qualified("retire.v1"),c.qualified("register.v1"),c.qualified("register-replacement.v1"),c.qualified("reconcile.v1"),c.qualified("open.v1"),c.qualified("close.v1"),c.qualified("set-up.v1"),c.qualified("get-secret.v1"),c.qualified("reserved.v1")] }));
+                    "protocol":"mcp","operations":[c.qualified("list.v1"),c.qualified("retire.v1"),c.qualified("register.v1"),c.qualified("reconcile.v1"),c.qualified("open.v1"),c.qualified("close.v1"),c.qualified("set-up.v1"),c.qualified("get-secret.v1"),c.qualified("reserved.v1")] }));
             }
         }
         (state, c)
@@ -2924,7 +2922,7 @@ pub(crate) mod tests {
             ("register.v1", json!({}), "management", "management"),
             ("open.v1", json!({}), "access", "access"),
             (
-                "retire-with-resources.v1",
+                "list.v1",
                 json!({"object":{"kind":"Pool","name":"as-written"}}),
                 "owners",
                 "the named Pool as-written",
@@ -3239,49 +3237,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn pool_replacement_explains_the_missing_declaration() {
-        let (s, c) = fixture();
-        let access = crate::step(
-            &s,
-            crate::Input::Access {
-                evidence: evidence(),
-                request: request(
-                    "root",
-                    "management.register-replacement.v1",
-                    json!({"object":{"kind":"Pool","name":"owners"},"nested":"seat"}),
-                ),
-            },
-            &c,
-        )
-        .unwrap();
-        assert_eq!(access.reply["diagnostics"][0]["ruleId"], "LIF-009");
-        let result = crate::step(
-            &s,
-            crate::Input::Invoke {
-                evidence: evidence(),
-                key: None,
-                archive: None,
-                request: request(
-                    "root",
-                    "management.register-replacement.v1",
-                    json!({"object":{"kind":"Pool","name":"owners"},"nested":"seat"}),
-                ),
-            },
-            &c,
-        )
-        .unwrap();
-        let diagnostic = &result.reply["structuredContent"]["diagnostics"][0];
-        assert_eq!(diagnostic["ruleId"], "LIF-009");
-        assert!(
-            diagnostic["message"]["text"]
-                .as_str()
-                .unwrap()
-                .contains("nested")
-        );
-        assert!(result.external_intents.is_empty());
-    }
-
-    #[test]
     fn reconciliation_description_follows_authorizing_target_and_retired_fallback() {
         let (mut state, c) = fixture();
         state
@@ -3386,48 +3341,39 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn replacing_live_declared_conduit_returns_conflict_diagnostic_and_record() {
-        let (mut state, c) = fixture();
-        state
-            .objects
-            .iter_mut()
-            .find(|o| o["id"] == "other")
-            .unwrap()["conduits"] = json!({"channel":{}});
-        state.objects.push(
-            json!({"kind":"Conduit","id":"channel-id","name":"channel","state":"ready",
-            "nested":{"parent":"other","slot":"conduits","name":"channel"}}),
-        );
-        let result = crate::step(
-            &state,
-            crate::Input::Invoke {
-                evidence: evidence(),
-                key: None,
-                archive: None,
-                request: request(
-                    "root",
-                    "management.register-replacement.v1",
-                    json!({"object":{"kind":"Interface","name":"other"},"nested":"channel"}),
-                ),
-            },
-            &c,
-        )
-        .unwrap();
-        assert_eq!(result.reply["_meta"]["test/reason"], "conflict");
-        assert_eq!(
-            result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
-            "LIF-029"
-        );
-        assert!(
-            result.reply["content"][0]["text"]
-                .as_str()
+    fn removed_exports_cannot_dispatch_through_held_contracts() {
+        let old = [
+            "register-replacement.v1",
+            "retire-with-resources.v1",
+            "retire-with-agents.v1",
+        ];
+        let (mut state, mut c) = fixture_with_operations(&old);
+        c.builtin = Some(crate::packages::Project {
+            manifest: Some(json!({"exports":["list.v1"]})),
+            documents: vec![],
+            directory: None,
+        });
+        for name in old {
+            let op = c.qualified(name);
+            item_mut(&mut state, "root-management")["operations"]
+                .as_array_mut()
                 .unwrap()
-                .contains("LIF-029")
-        );
-        assert!(result.records.iter().any(|r| r["type"] == "request-ended"
-            && r["data"]["reason"] == "conflict"
-            && r["data"]["ruleId"] == "LIF-029"));
-        assert!(result.external_intents.is_empty());
+                .push(json!(op));
+            let view = access::PublicationView::new(&state, &c);
+            let (published, _) =
+                schemas::publish(&view, "root", "root-management", &op, &c).unwrap();
+            assert!(published["tool"].is_null(), "{published}");
+            let r = request("root", &format!("management.{name}"), json!({}));
+            let mut t = transition(state.clone());
+            crate::requests::invoke(&mut t, &evidence(), &r, None, &c).unwrap();
+            assert!(t.reply.to_string().contains("ACC-001"), "{}", t.reply);
+            assert!(t.external_intents.is_empty());
+            assert_eq!(state.objects, t.state.objects);
+            assert_eq!(state.invocations, t.state.invocations);
+            assert!(t.records.iter().all(|r| r["data"]["event"] != "dispatched"));
+        }
     }
+
     #[test]
     fn held_offer_skew_is_unavailable_but_a_missing_contract_omits_the_tool() {
         let (mut state, c) = fixture();
@@ -3604,29 +3550,5 @@ pub(crate) mod tests {
                 assert!(t.external_intents.is_empty());
             }
         }
-    }
-
-    #[test]
-    fn pool_cannot_route_register_replacement() {
-        let (mut state, c) = fixture();
-        state.objects.push(json!({"kind":"Conduit","name":"pool","id":"pool","local_name":"pool","consumer":"root","target":"owners","protocol":"mcp","operations":[c.qualified("register-replacement.v1")],"open":true,"state":"ready"}));
-        let mut t = transition(state);
-        access::decide(
-            &mut t,
-            &evidence(),
-            &request(
-                "root",
-                "pool.register-replacement.v1",
-                json!({"object":"other"}),
-            ),
-            &c,
-        )
-        .unwrap();
-        assert_eq!(
-            t.reply["diagnostics"][0]["ruleId"], "ACC-033",
-            "{}",
-            t.reply
-        );
-        assert!(t.external_intents.is_empty());
     }
 }

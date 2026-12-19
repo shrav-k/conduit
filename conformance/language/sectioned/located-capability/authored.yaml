@@ -6,4 +6,4 @@ interfaces:
       view:
         to: {kind: Pool, name: core}
         protocol: mcp
-        operations: [github.com/shrav-k/conduit/core#retire-with-agents.v1]
+        operations: [github.com/shrav-k/conduit/core#close.v1]

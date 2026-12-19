@@ -1,0 +1,2 @@
+- Removed: register-replacement.v1, retire-with-resources.v1, retire-with-agents.v1 and their dedicated grants and ordering choice (D-49).
+- Changed: of the controller's operations, only purge.v1 erases data. Retirement and reconciliation preserve Resource data and unregistration refuses while it remains (owner, 2026-12-15).

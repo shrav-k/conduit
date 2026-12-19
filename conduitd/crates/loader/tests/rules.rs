@@ -37,7 +37,7 @@ fn defined() -> BTreeSet<String> {
 fn every_rule_cited_is_defined() {
     let defined = defined();
     assert!(
-        defined.contains("SCH-001") && defined.contains("DL1"),
+        defined.contains("SCH-001") && defined.contains("DL2"),
         "the IDs were read"
     );
     for rule in rules::ALL {

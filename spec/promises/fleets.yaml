@@ -73,7 +73,7 @@
     At registration the controller makes and opens one default Conduit from root to the
     new Pool or Fleet. Use `root-pool` or `root-fleet` respectively. Both list exactly
     `register.v1`, `inspect.v1`, `list.v1`, `set-up.v1`, `retire.v1`, `reconcile.v1`,
-    `sign-in.v1` and `answer.v1`, plus `register-replacement.v1` for Pools alone.
+    `sign-in.v1` and `answer.v1`.
     For `core` use FST-002's declared grant. Include the mandatory default in signed
     creation terms even for delegated approval. No request closes it (ACC-024).
     Target retirement closes it (CON-008). Apply CNF-006's compromise closure to affected
@@ -85,7 +85,7 @@
     check nor leave tombstones (LIF-041, LIF-040). A local name collision with an unclosed
     root Conduit reports invalid and registers nothing (IFC-014). Name the clash and identify
     the other Conduit only with inspection authority (ACC-033). ACC-054 protects root.
-    Neither list includes cascades or acting for a Fleet. Capability additions never
+    Neither list includes acting for a Fleet. Capability additions never
     widen them.
 
 - id: FLEET-006
@@ -252,8 +252,8 @@
   when: >-
     An Agent or its Fleet retires.
   then: >-
-    Before retiring a Fleet require confirmed Agent shutdown (LIF-020), including within
-    `retire-with-agents.v1`. Check authority and confirmation for every effect before retiring
+    Before retiring a Fleet require confirmed Agent shutdown (LIF-020).
+    Check authority and confirmation for every effect before retiring
     its Hooks and Fleet-scoped Interfaces and closing their grants. Preserve shared Interfaces
     (CLT-007, PRP-006). Sign retirement of an Interface with clients and termination of
     running work. Idle retirement alone is unsigned (CNF-012).

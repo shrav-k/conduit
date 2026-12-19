@@ -15,7 +15,6 @@ pub mod access;
 pub mod archives;
 mod assignment;
 pub mod authority;
-mod cascade;
 mod client_ids;
 mod clients;
 pub mod confirmation;
@@ -108,6 +107,9 @@ pub struct Context {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {
+    /// LIF-035: writer observations for this transition only. Never accepted on the wire.
+    #[serde(skip)]
+    pub resource_data: BTreeMap<String, ResourceData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopState>,
     #[serde(default)]
@@ -151,6 +153,12 @@ pub struct State {
     pub installed_packages: Vec<archives::InstalledPackage>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preinstalled_snapshots: Vec<packages::Snapshot>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceData {
+    Retained,
+    Unknown,
 }
 
 fn first_epoch() -> u64 {
@@ -229,6 +237,7 @@ impl State {
             invocations,
             installed_packages: _,
             preinstalled_snapshots,
+            resource_data: _,
         } = self;
         #[derive(Serialize)]
         struct StateRef<'a, P> {
@@ -761,6 +770,7 @@ pub fn step_reviewed(
     }
     let completion = completion_caller(&state, &input);
     let mut transition = step_body(state, input, context, review)?;
+    transition.state.resource_data.clear();
     // MCH-036: stamp all six Executor instructions before the Shell commits.
     // A waiting provider call already has its original epoch.
     if !transition.external_intents.is_empty() {

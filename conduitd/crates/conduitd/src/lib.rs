@@ -887,10 +887,11 @@ impl Shell {
             }
             let parsed: Input = serde_json::from_value(input.clone())
                 .map_err(|e| format!("embedding input: {e}"))?;
-            let state = match state.take() {
+            let mut state = match state.take() {
                 Some(state) => state,
                 None => self.replay_held(store.read()?.state, held)?,
             };
+            store.observe_resource_data(&mut state);
             match conduit_controller::step_owned(state, parsed, &self.context) {
                 Ok(t) => {
                     if kind == "invoke"

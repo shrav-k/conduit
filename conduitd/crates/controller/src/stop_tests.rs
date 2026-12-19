@@ -481,7 +481,7 @@ fn stop_grace_end_cuts_calls_as_cancel_ends_them() {
 
 #[test]
 fn stop_grace_end_settles_retirements_without_a_report() {
-    for phase in ["stop", "hook", "container", "waiting"] {
+    for phase in ["stop", "hook", "waiting"] {
         let (mut state, c) = case_state(13);
         // The scripted run needs the Agent whose Type names a Machine.
         let object = subject(&state, "Agent", "agent-b")["id"].clone();
@@ -494,13 +494,9 @@ fn stop_grace_end_settles_retirements_without_a_report() {
             .unwrap();
         subject["state"] = json!("retired");
         subject["resolved_implementations"] = json!({"test":{"item":{"command":["scripted"]}}});
-        let mut retirement = json!({"id":"retirement","attempt":1,"object":object,"target":target,"sender":root,"caller":root,"state":"in-progress","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}},"retirement":{"phase":if matches!(phase,"container" | "waiting") {"stop"} else {phase},"parts":[]}});
+        let mut retirement = json!({"id":"retirement","attempt":1,"object":object,"target":target,"sender":root,"caller":root,"state":"in-progress","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}},"retirement":{"phase":if phase=="waiting" {"stop"} else {phase},"parts":[]}});
         if phase == "waiting" {
             retirement["provider_wait"] = json!({"restart":"restart","intent":{"epoch":1,"kind":"provider-call","operation":c.qualified("stop.v1"),"invocation":"retirement","provider":"runtime","subject":object,"inputs":{}}});
-        }
-        if phase == "container" {
-            retirement["cascade_parent"] = json!("container");
-            state.invocations.push(json!({"id":"container","attempt":1,"object":target,"target":target,"sender":root,"caller":root,"state":"in-progress","operation":c.qualified("retire-with-agents.v1"),"cascade":{"phase":"members","parts":[{"id":object,"kind":"Agent","name":"a","status":"in-progress","invocation":"retirement"}]}}));
         }
         state.invocations.push(retirement);
         let stopped = cut(&ask(&state, &c).state, &c);
@@ -520,21 +516,14 @@ fn stop_grace_end_settles_retirements_without_a_report() {
         for reply in &stopped.request_replies {
             assert_eq!(
                 reply.reply["_meta"][format!("{}outcome", c.meta_prefix)],
-                if reply.invocation == "container" {
-                    "failed"
-                } else {
-                    "unknown"
-                }
+                "unknown"
             );
             assert_eq!(
                 reply.reply["structuredContent"]["diagnostics"][0]["ruleId"],
                 "OPS-037"
             );
         }
-        assert_eq!(
-            stopped.reply["cut"].as_array().unwrap().len(),
-            if phase == "container" { 2 } else { 1 }
-        );
+        assert_eq!(stopped.reply["cut"].as_array().unwrap().len(), 1);
         assert_eq!(stopped.records.last().unwrap()["data"]["phase"], "stopped");
         let late = input(
             &stopped.state,

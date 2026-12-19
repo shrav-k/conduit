@@ -296,9 +296,6 @@
               "name": "core.reconcile.v1"
             },
             {
-              "name": "core.register-replacement.v1"
-            },
-            {
               "name": "core.register.v1"
             },
             {
@@ -339,9 +336,6 @@
             },
             {
               "name": "management.reconcile.v1"
-            },
-            {
-              "name": "management.register-replacement.v1"
             },
             {
               "name": "management.register.v1"

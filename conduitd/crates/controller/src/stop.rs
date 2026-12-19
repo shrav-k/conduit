@@ -85,16 +85,13 @@ pub(crate) fn ask(
             .iter()
             .enumerate()
             .filter_map(|(i, v)| {
-                let part = ["setup_parent", "cascade_parent", "serving"]
-                    .iter()
-                    .any(|key| {
-                        v[*key].is_string()
-                            && t.state
-                                .invocations
-                                .iter()
-                                .any(|p| p["id"] == v[*key] && p["state"] == "in-progress")
-                    })
-                    || work(&t.state, &v["sender"], None);
+                let part = ["setup_parent", "serving"].iter().any(|key| {
+                    v[*key].is_string()
+                        && t.state
+                            .invocations
+                            .iter()
+                            .any(|p| p["id"] == v[*key] && p["state"] == "in-progress")
+                }) || work(&t.state, &v["sender"], None);
                 (v["state"] == "in-progress"
                     && (v["discovery"] == "pending"
                         || v.get("guard_wait").is_some()
@@ -137,17 +134,13 @@ pub(crate) fn ask(
             .copied()
             .filter(|&i| {
                 let v = &t.state.invocations[i];
-                [
-                    &v["setup_parent"],
-                    &v["cascade_parent"],
-                    &v["secret_read"]["run"],
-                ]
-                .iter()
-                .all(|parent| {
-                    !in_progress
-                        .iter()
-                        .any(|&p| t.state.invocations[p]["id"] == **parent)
-                })
+                [&v["setup_parent"], &v["secret_read"]["run"]]
+                    .iter()
+                    .all(|parent| {
+                        !in_progress
+                            .iter()
+                            .any(|&p| t.state.invocations[p]["id"] == **parent)
+                    })
             })
             .collect();
         if roots.is_empty() {
@@ -224,7 +217,7 @@ pub(crate) fn ask(
 }
 
 // A stop held behind provider recovery has not been sent yet. Preserve that
-// required intent when cancellation drops the wait, including a cascade's parts.
+// required intent when cancellation drops the wait.
 pub(crate) fn take_waiting_stop(t: &mut Transition, i: usize, c: &Context) -> Option<Value> {
     if !cutting(&t.state)
         || t.state.invocations[i]["retirement"]["phase"] != "stop"

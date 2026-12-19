@@ -1609,7 +1609,37 @@
             ]
           }
         },
-        "external_intents": []
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "ruleId": "ACC-054",
+              "consumer": "00000000-0000-4000-a001-000000000012",
+              "reason": "refused",
+              "dispatched": false
+            },
+            "id": "00000000-0000-4000-a012-000000000001",
+            "epoch": 1,
+            "source": "urn:conduit:first-build",
+            "specversion": "1.0",
+            "time": "2026-11-21T12:00:00Z"
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "ACC-054",
+              "consumer": "00000000-0000-4000-a001-000000000012"
+            },
+            "id": "00000000-0000-4000-a012-000000000002",
+            "epoch": 1,
+            "source": "urn:conduit:first-build",
+            "specversion": "1.0",
+            "time": "2026-11-21T12:00:00Z"
+          }
+        ]
       }
     },
     {

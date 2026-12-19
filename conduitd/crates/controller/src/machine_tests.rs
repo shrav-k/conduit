@@ -1083,15 +1083,11 @@ fn legacy_machine_only_recovers_facts_with_an_original_clock() {
     old.objects[1]["status"] = input.clone();
     old.machine_reports.clear();
     let first = old.records[0]["time"].clone();
-    // Purge is the first write to a store that has not been inspected since upgrade.
-    let purged = call(
-        &old,
-        &c,
-        30,
-        "management.purge.v1",
-        json!({"before":"2026-11-30T12:00:00Z"}),
-    );
+    // The first write after upgrade must recover the clock before any
+    // later loss of registration history. Do not inspect the Machine first.
+    let mut purged = call(&old, &c, 30, "management.list.v1", json!({"kind":"Pool"}));
     assert_eq!(purged.reply["isError"], false);
+    purged.state.records.retain(|r| r["time"] != first);
     assert!(!purged.state.records.iter().any(|r| r["time"] == first));
     let view = inspect(&purged.state, &c, "local");
     assert_eq!(view["status"]["facts"]["hostname"], input["hostname"]);

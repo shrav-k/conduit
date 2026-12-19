@@ -1195,7 +1195,7 @@ fn named_reference(operation: &Value, arguments: &Value, c: &Context) -> Option<
     let (key, fixed_kind) = match core_op {
         "inspect.v1" | "unregister.v1" => ("object", "Object"),
         "replace.v1" => ("template", "Object"),
-        "set-up.v1" | "retire.v1" | "register-replacement.v1" => ("object", "Object"),
+        "set-up.v1" | "retire.v1" => ("object", "Object"),
         "sign-in.v1" => ("object", "Object"),
         "open.v1" | "close.v1" => ("conduit", "Conduit"),
         "declare-lost.v1" => ("machine", "Machine"),
@@ -2162,6 +2162,12 @@ fn invoke_inner(
         ));
         return end(t, a, c, &route, Some(outcome), None, Some(&old["id"]));
     }
+    // CNF-010: a store without active trust cannot verify hardware approval.
+    // A retained reply above performs no new erasure.
+    if op == c.qualified("purge.v1") && !matches!(t.state.trust, crate::authority::Trust::Active(_))
+    {
+        return reject(t, a, c, &route, "unavailable", "CNF-010", None, None);
+    }
     if redispatch
         && assignment.is_some()
         && let Err((reason, rule)) =
@@ -2289,15 +2295,9 @@ fn invoke_inner(
         && (op == c.qualified("admit-client.v1") || op == c.qualified("remove-client.v1"))
     {
         return reject(t, a, c, &route, "refused", "CNF-001", None, None);
-    } else if let Some(mut plan) = crate::confirmation::resolve(
-        &t.state,
-        c,
-        &route,
-        &contract,
-        key.as_deref(),
-        review.as_ref().map(|r| r.homes),
-        &values,
-    )? {
+    } else if let Some(mut plan) =
+        crate::confirmation::resolve(&t.state, c, &route, &contract, key.as_deref(), &values)?
+    {
         if installation.is_some() {
             plan.terms["constraints"]["destructiveOperations"] = json!(destructive);
         }
@@ -2344,83 +2344,7 @@ fn invoke_inner(
             Some(json!([hold.diagnostic])),
         );
     }
-    if op == c.qualified("register-replacement.v1") {
-        let parent = access::object(&t.state, &route["arguments"]["object"])
-            .ok_or("replacement parent absent")?
-            .clone();
-        // DL6 / LIF-041: include tombstones so the trial rejects the same replacements
-        // as dispatch, without copying records, invocations or package file contents.
-        let mut trial = Transition {
-            state: State {
-                objects: t.state.objects.clone(),
-                allocated_ids: t.state.allocated_ids.clone(),
-                tombstones: t.state.tombstones.clone(),
-                installed_packages: t
-                    .state
-                    .installed_packages
-                    .iter()
-                    .map(|p| crate::archives::InstalledPackage {
-                        package: p.package.clone(),
-                        files: Default::default(),
-                        programs: p.programs.clone(),
-                    })
-                    .collect(),
-                preinstalled_snapshots: t.state.preinstalled_snapshots.clone(),
-                ..State::default()
-            },
-            decisions: vec![],
-            records: vec![],
-            external_intents: vec![],
-            reply: Value::Null,
-            request_replies: vec![],
-            input_required: vec![],
-            validated_reason: None,
-        };
-        let mut allocation = Allocation {
-            evidence: a.evidence,
-            cursor: a.cursor,
-        };
-        let result = crate::registration::replacement(
-            &mut trial,
-            &mut allocation,
-            c,
-            &parent,
-            &route["arguments"]["nested"],
-        )?;
-        if let Some(rule) = result["rule"].as_str() {
-            reject_diagnostics(
-                t,
-                a,
-                c,
-                &route,
-                if rule == "LIF-041" {
-                    "conflict"
-                } else {
-                    "invalid"
-                },
-                rule,
-                None,
-                None,
-                result.get("diagnostics").cloned().or_else(|| {
-                    result["message"].as_str().map(|message| {
-                        json!([
-                            {"ruleId":rule,"level":"error","message":{"text":message}}
-                        ])
-                    })
-                }),
-            )?;
-            if rule == "LIF-041" {
-                t.reply["structuredContent"]["diagnostics"] =
-                    json!([crate::inventory::diagnostic(
-                        &t.state,
-                        &route["caller"],
-                        &result["tombstone"],
-                        c
-                    )]);
-            }
-            return Ok(());
-        }
-    }
+
     let id = match &previous {
         Some(p) => p["id"].clone(),
         None => json!(a.next(&mut t.state)?),
@@ -2481,14 +2405,11 @@ fn invoke_inner(
     {
         invocation["asked_login"] = json!(login);
     }
-    // Keep the caller's spelling for outcome diagnostics. A cascade names its container
-    // through the tool. Resolved target metadata and arguments stay private.
+    // Keep only the caller's spelling in outcome diagnostics.
     let tool = &request.tool;
     let subject =
         if let Some(reference) = named_reference(&route["operation"], &request.arguments, c) {
             format!("{reference} via tool {tool}")
-        } else if crate::cascade::handles(op, c) {
-            format!("the container named by tool {tool}")
         } else {
             format!("tool {tool}")
         };
@@ -2689,7 +2610,7 @@ fn invoke_inner(
         if t.state.invocations[reconciled]["operation"] == c.qualified("retire.v1") {
             let object = t.state.invocations[reconciled]["object"].clone();
             if access::object(&t.state, &object).is_some() {
-                crate::retirement::remove(t, a, c, i, &object)?;
+                crate::retirement::confirm(t, a, c, i, &object)?;
             }
         }
         compact_ended_invocation(&mut t.state.invocations[reconciled], c);
@@ -4196,9 +4117,6 @@ pub(crate) fn cancel_with_allocation(
         ));
         return Ok(());
     }
-    if t.state.invocations[i].get("cascade").is_some() {
-        return crate::cascade::cancel(t, a, c, i);
-    }
     if t.state.invocations[i].get("setup").is_some()
         || t.state.invocations[i].get("retirement").is_some()
     {
@@ -5328,7 +5246,9 @@ mod tests {
                 "failed" => {
                     "sha256:78f0e13bcbc11b8e361cb353d58a6de770a2c08f7437092296a813f7427d5e9c"
                 }
-                _ => "sha256:1e636dcd3322f34544672c0bbe180ed633d5b6c4d82e4798e3f6d3cc3550f4ee",
+                // Only the unknown invocation still holds the core contracts.
+                // Its baseline excludes the deleted replacement operation.
+                _ => "sha256:2402bf3e41775ed7a1b54e0d719691ce1d05d589c8e3c877aa840bd7a6f81e98",
             };
             held_copy_baseline(
                 outcome,

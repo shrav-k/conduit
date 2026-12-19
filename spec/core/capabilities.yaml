@@ -17,7 +17,7 @@
 #                         `reconcile.v1`)
 #   pool-management.v1    ACC-033 (what is authorized against a Pool, reconciling an
 #                         invocation of an operation of a Resource it owns among it),
-#                         ACC-028 (a Pool's own operations), LIF-020, LIF-035, CTR-004 (a
+#                         ACC-028 (a Pool's own operations), CTR-004 (a
 #                         Type of the family Pool that does not offer it is rejected, so
 #                         every Pool offers it)
 #   runtime-provider.v1   CTR-016, PRV-006, PRV-009 (earlier runtime operations),
@@ -50,8 +50,7 @@
 # authorized against `management` in its place: inspecting a Resource the Pool owns, and
 # reconciling an invocation. `inspect.v1` or `reconcile.v1` is then requested through a
 # Conduit to `management` that lists it. No other request is authorized against a retired
-# Pool: `retire-with-resources.v1`, which is in `pool-management.v1` alone and has no input,
-# is not asked of one, and a retired Pool whose shutdown is not confirmed is retired again
+# Pool. A retired Pool whose shutdown is not confirmed is retired again
 # with `retire.v1` through `management` (LIF-026). No Resource is registered into a retired
 # Pool. The document is rejected (POOL-004) and registration reports invalid (OBJ-023).
 # Standing: draft specification; see spec/README.md for status and coverage.
@@ -63,9 +62,8 @@ kind: Capability
 metadata:
   name: object-management.v1
   description: >-
-    What the `management` Resource offers: registering, replacing and unregistering objects;
-    asking for a new declared Conduit whose object is retired or has
-    been removed; inspecting what is not a Resource, or is a Resource whose Pool is retired;
+    What the `management` Resource offers: registering and unregistering objects and replacing templates;
+    inspecting what is not a Resource, or is a Resource whose Pool is retired;
     setting up and retiring what is not a Resource; reconciling an invocation that it
     authorized, an invocation of an operation of an Agent, an Interface or a Pool, an invocation
     of a Resource whose Pool is retired, or an invocation whose object no longer exists;
@@ -84,7 +82,6 @@ spec:
   - github.com/shrav-k/conduit/core#set-up.v1
   - github.com/shrav-k/conduit/core#retire.v1
   - github.com/shrav-k/conduit/core#reconcile.v1
-  - github.com/shrav-k/conduit/core#register-replacement.v1
   - github.com/shrav-k/conduit/core#install.v1
   - github.com/shrav-k/conduit/core#declare-lost.v1
   - github.com/shrav-k/conduit/core#purge.v1
@@ -136,8 +133,7 @@ metadata:
   description: >-
     What every Pool offers: registering a Resource into it; inspecting, setting up and
     retiring the Resources it owns; reconciling an invocation
-    that it authorized, or an invocation of an operation of a Resource it owns, a control among them;
-    and retiring it together with those Resources. A Type of the family Pool that does not list this
+    that it authorized, or an invocation of an operation of a Resource it owns, a control among them. A Type of the family Pool that does not list this
     capability under `offers` is rejected when its package is installed or its project is submitted.
 
     list.v1 lists only Resources the actor may inspect (OPS-036). Reconciliation by a holder other
@@ -145,11 +141,9 @@ metadata:
 spec:
   operations:
   - github.com/shrav-k/conduit/core#register.v1
-  - github.com/shrav-k/conduit/core#register-replacement.v1
   - github.com/shrav-k/conduit/core#inspect.v1
   - github.com/shrav-k/conduit/core#set-up.v1
   - github.com/shrav-k/conduit/core#retire.v1
-  - github.com/shrav-k/conduit/core#retire-with-resources.v1
   - github.com/shrav-k/conduit/core#reconcile.v1
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#sign-in.v1
@@ -233,8 +227,7 @@ metadata:
   description: >-
     What every Fleet offers: registering an Agent into it with management authority too; listing,
     inspecting, setting up and retiring its Agents; reconciling invocations it authorized or dispatched
-    to its Agents; and retiring it with its Agents. Ownership permits no use of an Agent. No register-replacement
-    operation is included (ACC-033, FLEET-004, OPS-019).
+    to its Agents. Ownership permits no use of an Agent (ACC-033, FLEET-004, OPS-019).
 spec:
   operations:
   - github.com/shrav-k/conduit/core#register.v1
@@ -242,7 +235,6 @@ spec:
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#set-up.v1
   - github.com/shrav-k/conduit/core#retire.v1
-  - github.com/shrav-k/conduit/core#retire-with-agents.v1
   - github.com/shrav-k/conduit/core#reconcile.v1
   - github.com/shrav-k/conduit/core#sign-in.v1
   - github.com/shrav-k/conduit/core#answer.v1

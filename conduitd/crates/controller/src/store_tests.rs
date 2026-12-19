@@ -331,15 +331,14 @@ fn protected_store_obeys_pool_scope_and_kind() {
         "refused",
         "ACC-033",
     );
-    let s = ok(register(
-        &s,
-        &c,
-        json!([{"apiVersion":API,"kind":"Conduit","metadata":{"name":"sweep"},"from":c.qualified("retire-pool"),"consumer":root(),"target":{"kind":"Pool","name":"core"}}]),
-    ));
-    let s = ok(call(&s, &c, "access.open.v1", json!({"conduit":"sweep"})));
     denied(
         &s,
-        call(&s, &c, "sweep.retire-with-resources.v1", json!({})),
+        call(
+            &s,
+            &c,
+            "management.retire.v1",
+            json!({"object":{"kind":"Pool","name":"core"}}),
+        ),
         "refused",
         "LIF-034",
     );

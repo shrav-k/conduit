@@ -645,14 +645,12 @@ impl Exchange<'_> {
         }
         // Only a plan actually presented by the controller can be signed.
         // Discard the preview when a root grant opening needs approval.
-        let homes = BTreeSet::new();
         let mut plan = None;
         let preview = step_reviewed(
             state.clone(),
             input.clone(),
             self.context,
             Some(Review {
-                homes: &homes,
                 verify: &mut |_, resolved| {
                     plan = Some(resolved.clone());
                     Ok(None)
@@ -671,7 +669,6 @@ impl Exchange<'_> {
             input,
             self.context,
             Some(Review {
-                homes: &homes,
                 verify: &mut |s, resolved| {
                     answer
                         .issued

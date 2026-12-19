@@ -1499,19 +1499,12 @@ mod tests {
                 json!({"invocation":"prior","occurred":true,"checked":"receipt"}),
                 empty.clone(),
             ),
-            (
-                "register-replacement",
-                json!({"object":{"kind":"Agent","name":"worker"},"nested":"access"}),
-                json!({"object":{"kind":"Conduit","name":"access","id":"new","revision":"one"},
-                    "diagnostics":diagnostics}),
-            ),
             ("declare-lost", json!({"machine":"worker"}), empty.clone()),
             (
                 "purge",
                 json!({"before":"2026-01-01T00:00:00Z"}),
                 empty.clone(),
             ),
-            ("retire-with-resources", empty.clone(), empty.clone()),
             ("open", route.clone(), empty.clone()),
             ("close", route, empty.clone()),
             (
@@ -1537,7 +1530,6 @@ mod tests {
                 json!({"action":"ask"}),
                 empty.clone(),
             ),
-            ("retire-with-agents", empty.clone(), empty.clone()),
             (
                 "answer",
                 json!({"action":"ask","answer":"no"}),

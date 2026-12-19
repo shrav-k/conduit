@@ -890,21 +890,56 @@ impl Store {
         sweep_run_leftovers(&self.cleanup);
     }
 
+    /// Under the writer lock, just before stepping. Inspect directory entries only.
+    pub fn observe_resource_data(&self, state: &mut State) {
+        Self::observe_resource_data_at(&self.directory, state);
+    }
+
+    pub(crate) fn observe_resource_data_at(directory: &std::path::Path, state: &mut State) {
+        use conduit_controller::ResourceData::{Retained, Unknown};
+        let root = directory.join("objects");
+        let available = fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir());
+        let local = state.objects.iter().find(|m| {
+            m["kind"] == "Machine" && m["first_start"] == true && m.get("spec").is_none()
+        });
+        for o in &state.objects {
+            if o["kind"] != "Resource" || o.get("spec").is_some() {
+                continue;
+            }
+            let Some(id) = o["id"].as_str() else { continue };
+            // A local lookup says nothing about storage on another Machine or at a provider.
+            let local_only = o["runtime"].is_null()
+                && o.get("machine").is_none_or(|m| {
+                    local.is_some_and(|machine| machine["id"] == *m.get("id").unwrap_or(m))
+                });
+            let data = if available && Uuid::parse_str(id).is_ok() {
+                match fs::symlink_metadata(root.join(id)) {
+                    Ok(m) if m.is_dir() => Retained,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound && local_only => continue,
+                    _ => Unknown,
+                }
+            } else {
+                Unknown
+            };
+            state.resource_data.insert(id.to_owned(), data);
+        }
+    }
+
     pub fn clean_state_directories(&self, state: &State) -> Result<()> {
         let root = self.directory.join("objects");
         private_directory(&root)?;
+        // Never infer ownership from an absent object. Retry only committed temporary home removals.
         for entry in fs::read_dir(&root).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
             let name = entry.file_name();
             let Some(id) = name.to_str() else { continue };
             if Uuid::parse_str(id).is_ok()
-                && !state
-                    .objects
+                && !state.objects.iter().any(|o| o["id"] == id)
+                && state
+                    .invocations
                     .iter()
-                    .any(|o| o["id"] == id && o.get("spec").is_none())
+                    .any(|v| v["removed_temporary_home"] == id)
             {
-                // Never inspect contents. remove_dir_all does not follow symlinks.
-                // Failed deletes are retried on every commit and store reopen.
                 let _ = fs::remove_dir_all(entry.path());
             }
         }

@@ -521,6 +521,21 @@ steps:
       isError: true
       _meta: {io.github.shrav-k.conduit/outcome: failed, io.github.shrav-k.conduit/invocation: $retry}
     external_intents: []
+# OPS-024 recognizes the repeat through either Conduit. Only the original assignment
+# permits a new attempt, even though both grants name the same consumer and target.
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: first.turn.v1, arguments: {message: work}}
+    key: retry
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000054000001, 00000000-0000-4000-a018-000054000002]
+  expect:
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    record_facts:
+    - {type: access-decision, data: {permitted: false, dispatched: false, ruleId: ACC-001, idempotencyKey: retry}}
+    - {type: request-ended, data: {reason: refused, idempotencyKey: retry}}
+    external_intents: []
 - input:
     kind: invoke
     request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: second.turn.v1, arguments: {message: work}}
@@ -529,8 +544,8 @@ steps:
       time: '2098-12-31T23:59:00Z'
       ids: [00000000-0000-4000-a018-000021000001, 00000000-0000-4000-a018-000021000002, 00000000-0000-4000-a018-000021000003, 00000000-0000-4000-a018-000021000004, 00000000-0000-4000-a018-000021000005]
   expect:
-    reply: {pending: true}
-    external_intents: [{call: {method: server/discover}}]
+    reply: {pending: true, invocation: $retry, attempt: 2}
+    external_intents: [{invocation: $retry, attempt: 2, call: {method: server/discover}}]
 - input:
     kind: complete
     invocation: $retry

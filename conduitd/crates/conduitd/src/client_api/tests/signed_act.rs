@@ -188,14 +188,14 @@ fn decision_uses_installed_marks_and_checks_grant_ceiling() {
     let mut ctx = console::tests::context();
     let mut parent = Requirement::controller(&ctx, "renew-codes.v1").unwrap();
     assert!(!parent.signed());
-    let remove = |resource_data, ends_work| Effect::Retirement {
-        resource_data,
+    let remove = |has_clients, ends_work| Effect::Retirement {
         ends_work,
-        has_clients: false,
+        has_clients,
     };
     assert!(!parent.with(remove(false, false)).unwrap().signed());
     assert!(parent.with(remove(false, true)).unwrap().signed());
-    assert!(parent.with(remove(true, false)).unwrap().hardware());
+    let clients = parent.with(remove(true, false)).unwrap();
+    assert!(clients.signed() && !clients.hardware() && !clients.destroys_data());
     assert!(parent.with(Effect::SecretReplacement).unwrap().hardware());
     for (root, sensitive, expires, expected) in [
         (false, false, Some(now()), Some(false)),
@@ -602,6 +602,97 @@ fn every_resolved_member_contributes_to_the_signed_act() {
         );
         assert_eq!(lab.state().invocations.len(), 1);
     })
+}
+
+#[test]
+fn client_retirement_preserves_the_home_and_refuses_unregister_before_review() {
+    on_store(|lab, ctx| {
+        let id = uuid::Uuid::new_v4().to_string();
+        let home = lab.directory.path().join("objects").join(&id);
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        w.update(|state| {
+            let pool = state
+                .objects
+                .iter()
+                .find(|o| o["kind"] == "Pool" && o["name"] == "core")
+                .unwrap()["id"]
+                .clone();
+            state.allocated_ids.insert(id.clone());
+            state.objects.push(
+                json!({"kind":"Resource","id":id,"name":"kept","owner":{"kind":"Pool","id":pool},
+                "state":"registered","revision":"current"}),
+            );
+            Ok(())
+        })
+        .unwrap();
+        crate::store::private_directory(&home).unwrap();
+        let object = json!({"kind":"Resource","name":"kept"});
+        let mut retire = operation("retire.v1", json!({"object":object}));
+        retire.route = "core".into();
+        let reply = w
+            .invoke(request(ctx, &who, &retire), None, None, now(), None)
+            .unwrap();
+        assert_eq!(
+            dispatch::meta(&reply, ctx, "outcome"),
+            "succeeded",
+            "{reply}"
+        );
+        lab.reopen();
+        let state = lab.state();
+        let kept = state.objects.iter().find(|o| o["id"] == id).unwrap();
+        assert_eq!(kept["state"], "retired");
+        assert_eq!(kept["shutdown"], "confirmed");
+        assert_eq!(kept["status"]["removalBlocker"], "resource-data");
+        let mut w = lab.writer();
+        let who = authenticated(&mut w, "primary").unwrap();
+        let unregister = operation(
+            "unregister.v1",
+            json!({"object":object,"revision":"current"}),
+        );
+        let req = || request(ctx, &who, &unregister);
+        assert!(w.ask(req(), now()).unwrap_err().starts_with("LIF-035"));
+        let reply = w.invoke(req(), None, None, now(), None).unwrap();
+        assert_eq!(dispatch::meta(&reply, ctx, "reason"), "refused");
+        let diagnostic = &reply["structuredContent"]["diagnostics"][0];
+        assert_eq!(diagnostic["ruleId"], "LIF-035");
+        assert!(
+            diagnostic["message"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("purge.v1")
+        );
+        for (args, reason, rule) in [
+            (
+                json!({"resourceId":"missing","revision":"current"}),
+                "invalid",
+                "OPS-029",
+            ),
+            (
+                json!({"resourceId":id,"revision":"old"}),
+                "conflict",
+                "REV-002",
+            ),
+            (
+                json!({"resourceId":id,"revision":"current"}),
+                "unavailable",
+                "LIF-035",
+            ),
+        ] {
+            let purge = operation("purge.v1", args);
+            let reply = w
+                .invoke(request(ctx, &who, &purge), None, None, now(), None)
+                .unwrap();
+            assert_eq!(dispatch::meta(&reply, ctx, "reason"), reason, "{reply}");
+            assert_eq!(reply["structuredContent"]["diagnostics"][0]["ruleId"], rule);
+        }
+        let after = lab.state();
+        assert_eq!(after.invocations, state.invocations);
+        assert_eq!(after.objects, state.objects);
+        assert_eq!(after.record_gaps, state.record_gaps);
+        assert!(home.is_dir());
+    });
 }
 
 #[test]

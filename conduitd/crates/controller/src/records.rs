@@ -76,6 +76,37 @@ pub(crate) fn preflight(
         return Ok(Some(rejection));
     }
     let args = &route["arguments"];
+    // The Resource form must never reach record removal. Resolve only the
+    // authorized immutable ID, after the repeat decision (OPS-029, LIF-035).
+    if route["operation"] == c.qualified("purge.v1")
+        && let Some(id) = args.get("resourceId")
+    {
+        let Some(resource) = access::object_by_id(s, id) else {
+            return Ok(Some(PreflightRejection::new("invalid", "OPS-029")));
+        };
+        let (reason, rule, why) =
+            if resource["kind"] != "Resource" || resource.get("spec").is_some() {
+                ("invalid", "LIF-035", "The ID must name a Resource object.")
+            } else if resource["state"] != "retired" {
+                (
+                    "conflict",
+                    "LIF-035",
+                    "Retire the Resource before erasing its data.",
+                )
+            } else if resource["revision"] != args["revision"] {
+                return Ok(Some(PreflightRejection::new("conflict", "REV-002")));
+            } else {
+                (
+                    "unavailable",
+                    "LIF-035",
+                    "Resource erasure awaits provider cleanup in V-16t. No data was erased.",
+                )
+            };
+        let mut rejection = PreflightRejection::new(reason, rule);
+        rejection.diagnostics = Some(json!([{"ruleId":rule,"level":"error",
+            "message":{"text":format!("purge.v1 reports {reason} under {rule}: {why}")}}]));
+        return Ok(Some(rejection));
+    }
     if route["operation"] == c.qualified("answer.v1") {
         let time = &a.evidence.time;
         let id = args["action"].as_str().ok_or("answer action has no ID")?;
@@ -96,7 +127,7 @@ pub(crate) fn preflight(
                     )
                 } else {
                     format!(
-                        "{tool} reports invalid under PND-009: answer.v1 answers a setup action only dismissed; a further set-up.v1 answers it retried, and retire.v1 or a cascade's retirement answers it retired."
+                        "{tool} reports invalid under PND-009: answer.v1 answers a setup action only dismissed; a further set-up.v1 answers it retried, and retire.v1 answers it retired."
                     )
                 },
             )
@@ -1437,7 +1468,6 @@ mod answer_tests {
             "inspect.v1",
             "purge.v1",
             "retire.v1",
-            "retire-with-resources.v1",
             "set-up.v1",
         ];
         let operations: Vec<_> = names.iter().map(|name| c.qualified(name)).collect();
@@ -1571,7 +1601,8 @@ mod answer_tests {
         contracts.get_mut("type.v1").unwrap()["spec"]["offers"] = json!(["#object-management.v1"]);
         c.builtin = Some(packages::Project {
             manifest: Some(json!({"address":c.core_package,"version":"1.0.0",
-                "exports":["qualified-reference.v1"],"implementations":{"controller":{"implements":[]}}})),
+                "exports":["qualified-reference.v1","register.v1","replace.v1"],
+                "implementations":{"controller":{"implements":operations}}})),
             documents: contracts.values().cloned().collect(),
             directory: None,
         });
@@ -1720,11 +1751,7 @@ mod answer_tests {
 
     fn notice_fixture() -> (State, Context) {
         let (mut state, c) = setup_fixture();
-        let operations = [
-            c.qualified("inspect.v1"),
-            c.qualified("retire.v1"),
-            c.qualified("retire-with-resources.v1"),
-        ];
+        let operations = [c.qualified("inspect.v1"), c.qualified("retire.v1")];
         state.objects.extend([
             json!({"id":"shared","kind":"Resource","name":"shared","state":"ready","owner":"owners",
                 "type":c.qualified("type.v1"),"config":{},"machine":"machine",
@@ -1747,69 +1774,63 @@ mod answer_tests {
 
     #[test]
     fn keyed_retirement_retries_keep_their_notices() {
-        for (tool, arguments) in [
-            (
-                "pool.retire.v1",
-                json!({"object":{"kind":"Resource","name":"shared"}}),
-            ),
-            ("pool.retire-with-resources.v1", json!({})),
-        ] {
-            let (state, c) = notice_fixture();
-            let retire = |state, step| {
-                invoke(
-                    state,
-                    &c,
-                    step,
-                    NOW,
-                    ("other", tool),
-                    arguments.clone(),
-                    Some("retirement-key"),
-                )
-            };
-            let stop = |pending: &Transition, report_step: u32, outcome: &str| {
-                assert_eq!(pending.reply["pending"], true, "{}", pending.reply);
-                assert_eq!(pending.external_intents.len(), 1);
-                assert_eq!(
-                    pending.external_intents[0]["operation"],
-                    c.qualified("stop.v1")
-                );
-                crate::step(
-                    &pending.state,
-                    Input::SetupReport {
-                        evidence: evidence(report_step, NOW),
-                        invocation: pending.external_intents[0]["invocation"]
-                            .as_str()
-                            .unwrap()
-                            .into(),
-                        report: crate::lifecycle::Report::Stop {
-                            extension_rejected: false,
-                            outcome: outcome.into(),
-                        },
-                    },
-                    &c,
-                )
-                .unwrap()
-            };
-
-            let first = retire(&state, 1);
-            let failed = stop(&first, 2, "failed");
-            assert_eq!(failed.reply["_meta"]["test/outcome"], "failed");
-            let notice = failed.state.pending_actions.keys().next().unwrap();
-            let notices = json!([notice]);
-            assert_eq!(failed.reply["_meta"]["test/pendingAction"], notices);
-
-            let retry = retire(&failed.state, 3);
-            assert_eq!(retry.reply["invocation"], first.reply["invocation"]);
-            let ended = stop(&retry, 4, "succeeded");
-            assert_eq!(ended.reply["_meta"]["test/outcome"], "succeeded");
+        let tool = "pool.retire.v1";
+        let arguments = json!({"object":{"kind":"Resource","name":"shared"}});
+        let (state, c) = notice_fixture();
+        let retire = |state, step| {
+            invoke(
+                state,
+                &c,
+                step,
+                NOW,
+                ("other", tool),
+                arguments.clone(),
+                Some("retirement-key"),
+            )
+        };
+        let stop = |pending: &Transition, report_step: u32, outcome: &str| {
+            assert_eq!(pending.reply["pending"], true, "{}", pending.reply);
+            assert_eq!(pending.external_intents.len(), 1);
             assert_eq!(
-                ended.reply["_meta"]["test/invocation"],
-                first.reply["invocation"]
+                pending.external_intents[0]["operation"],
+                c.qualified("stop.v1")
             );
-            assert_eq!(ended.reply["_meta"]["test/pendingAction"], notices);
-            assert_eq!(ended.state.pending_actions, failed.state.pending_actions);
-            assert!(!retry.decisions.iter().any(|d| d.action == "raise-notice"));
-        }
+            crate::step(
+                &pending.state,
+                Input::SetupReport {
+                    evidence: evidence(report_step, NOW),
+                    invocation: pending.external_intents[0]["invocation"]
+                        .as_str()
+                        .unwrap()
+                        .into(),
+                    report: crate::lifecycle::Report::Stop {
+                        extension_rejected: false,
+                        outcome: outcome.into(),
+                    },
+                },
+                &c,
+            )
+            .unwrap()
+        };
+
+        let first = retire(&state, 1);
+        let failed = stop(&first, 2, "failed");
+        assert_eq!(failed.reply["_meta"]["test/outcome"], "failed");
+        let notice = failed.state.pending_actions.keys().next().unwrap();
+        let notices = json!([notice]);
+        assert_eq!(failed.reply["_meta"]["test/pendingAction"], notices);
+
+        let retry = retire(&failed.state, 3);
+        assert_eq!(retry.reply["invocation"], first.reply["invocation"]);
+        let ended = stop(&retry, 4, "succeeded");
+        assert_eq!(ended.reply["_meta"]["test/outcome"], "succeeded");
+        assert_eq!(
+            ended.reply["_meta"]["test/invocation"],
+            first.reply["invocation"]
+        );
+        assert_eq!(ended.reply["_meta"]["test/pendingAction"], notices);
+        assert_eq!(ended.state.pending_actions, failed.state.pending_actions);
+        assert!(!retry.decisions.iter().any(|d| d.action == "raise-notice"));
     }
 
     #[test]

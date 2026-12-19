@@ -3126,7 +3126,8 @@ mod tests {
         let catalog = Catalog::new(core.clone(), vec![], &c.core_package).unwrap();
         for (name, expected) in [
             ("retire.v1", false),
-            ("retire-with-agents.v1", false),
+            ("unregister.v1", false),
+            ("reconcile.v1", false),
             ("purge.v1", true),
         ] {
             let op = core

@@ -74,22 +74,15 @@ pub(crate) fn handles(op: &str, c: &Context) -> bool {
         "open.v1",
         "close.v1",
         "lift.v1",
-        "register-replacement.v1",
     ]
     .iter()
     .any(|n| op == c.qualified(n))
-        || crate::cascade::handles(op, c)
 }
 fn named<'a>(s: &'a State, route: &Value, c: &Context) -> Option<&'a Value> {
-    if crate::cascade::handles(route["operation"].as_str().unwrap_or(""), c) {
-        return access::object(s, &route["target"]);
-    }
     if route["operation"] == c.qualified("lift.v1") {
         return access::object(s, &route["target"]);
     }
-    let key = if route["operation"] == c.qualified("unregister.v1") {
-        "object"
-    } else if route["operation"] == c.qualified("open.v1")
+    let key = if route["operation"] == c.qualified("open.v1")
         || route["operation"] == c.qualified("close.v1")
     {
         "conduit"
@@ -116,7 +109,7 @@ pub(crate) fn preflight(
     c: &Context,
 ) -> Result<Option<(&'static str, &'static str)>> {
     let op = route["operation"].as_str().unwrap_or("");
-    if !handles(op, c) && op != c.qualified("retire.v1") {
+    if !handles(op, c) {
         return Ok(None);
     }
     if op == c.qualified("lift.v1") {
@@ -169,23 +162,10 @@ pub(crate) fn preflight(
     {
         return Ok(Some(("conflict", "CON-031")));
     }
-    if op == c.qualified("register-replacement.v1") {
-        let n = route["arguments"]["nested"].as_str().unwrap_or("");
-        if o["kind"] == "Pool"
-            || o["first_start"] == true
-            || o.get("spec").is_some()
-            || o["conduits"].get(n).is_none()
-        {
-            return Ok(Some(("invalid", "LIF-009")));
-        }
-        if s.objects.iter().any(|v| {
-            v["nested"]["parent"] == o["id"]
-                && v["nested"]["slot"] == "conduits"
-                && v["nested"]["name"] == n
-                && v["state"] != "retired"
-        }) {
-            return Ok(Some(("conflict", "LIF-029")));
-        }
+    if op == c.qualified("unregister.v1")
+        && crate::retirement::data(s, o) == Some(crate::ResourceData::Retained)
+    {
+        return Ok(Some(("refused", "LIF-035")));
     }
     if retire || op == c.qualified("unregister.v1") {
         if let Some(reason) = crate::retirement::preflight(s, o, !retire) {
@@ -195,8 +175,12 @@ pub(crate) fn preflight(
             return Ok(Some(("conflict", "REV-002")));
         }
     }
-    if busy(s, &o["id"], route.get("cascade_parent")) {
+    if busy(s, &o["id"], None) {
         return Ok(Some(("conflict", "REV-014")));
+    }
+    // Uncertainty is ordinary unavailability, after expected ID, revision and exclusion.
+    if op == c.qualified("unregister.v1") && crate::retirement::data(s, o).is_some() {
+        return Ok(Some(("unavailable", "LIF-035")));
     }
     if setup && machine_unready(s, o).is_some() {
         return Ok(Some(("unavailable", "MCH-009")));
@@ -245,12 +229,6 @@ pub(crate) fn execute(
     c: &Context,
     i: usize,
 ) -> Result<()> {
-    if crate::cascade::handles(
-        t.state.invocations[i]["operation"].as_str().unwrap_or(""),
-        c,
-    ) {
-        return crate::cascade::begin(t, a, c, i);
-    }
     let v = t.state.invocations[i].clone();
     let route = json!({"operation":v["operation"],"arguments":v["arguments"]});
     if v["operation"] == c.qualified("lift.v1") {
@@ -350,31 +328,6 @@ pub(crate) fn execute(
             &o["id"],
         );
         return requests::finish(t, a, c, i, "succeeded", json!({}), json!([]), None);
-    }
-    if op == c.qualified("register-replacement.v1") {
-        let outputs = crate::registration::replacement(t, a, c, &o, &v["arguments"]["nested"])?;
-        if let Some(rule) = outputs["rule"].as_str() {
-            // Validation precedes dispatch in the public wrapper (see replacement preflight).
-            return Err(format!("replacement was not validated: {rule}"));
-        }
-        change(
-            t,
-            a,
-            c,
-            i,
-            &outputs["object"]["id"],
-            "registered",
-            json!({"state":"registered"}),
-        )?;
-        cite(
-            t,
-            "register-nested-replacement",
-            &[
-                "LIF-008", "LIF-009", "TPL-102", "TPL-120", "OBJ-003", "ACC-033",
-            ],
-            &outputs["object"]["id"],
-        );
-        return requests::finish(t, a, c, i, "succeeded", outputs, json!([]), None);
     }
     t.state.invocations[i]["setup"] = json!({"phase":"declarations","parts":[],"cursor":0});
     cite(

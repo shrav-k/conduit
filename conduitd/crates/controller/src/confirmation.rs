@@ -16,7 +16,6 @@ pub enum Effect {
     Signed,
     RootKey,
     Retirement {
-        resource_data: bool,
         ends_work: bool,
         has_clients: bool,
     },
@@ -75,11 +74,9 @@ impl Requirement {
             Effect::RootKey => self.root_key = true,
             Effect::SecretReplacement => self.destroys = true,
             Effect::Retirement {
-                resource_data,
                 ends_work,
                 has_clients,
             } => {
-                self.destroys |= resource_data;
                 self.signature |= ends_work || has_clients;
             }
             Effect::Grant {
@@ -144,7 +141,6 @@ pub type Verify<'a> = dyn FnMut(&State, &Resolved) -> Result<Option<Verified>> +
 /// Physical facts are observed under the same writer as dispatch. No
 /// clearance is carried in the JSON representation of an Input.
 pub struct Review<'a> {
-    pub homes: &'a BTreeSet<String>,
     pub verify: &'a mut Verify<'a>,
 }
 
@@ -158,20 +154,11 @@ fn fingerprint(v: &Value) -> Result<String> {
     ))
 }
 
-fn retirement(
-    state: &State,
-    subject: &Value,
-    homes: Option<&BTreeSet<String>>,
-    ctx: &Context,
-) -> Result<(Requirement, Value)> {
+fn retirement(state: &State, subject: &Value, ctx: &Context) -> Result<(Requirement, Value)> {
     let a = state.trust.active()?;
     let id = subject["id"]
         .as_str()
         .ok_or("LIF-031: missing retirement identity")?;
-    let resource = subject["kind"] == "Resource" && subject.get("spec").is_none();
-    let deletes = resource
-        && (homes.is_none_or(|h| h.contains(id))
-            || subject.get("volume").is_some_and(|v| !v.is_null()));
     let clients = subject["kind"] == "Interface"
         && a.clients.values().any(|c| !c.removed && c.interface == id);
     let mut work: Vec<_> = state
@@ -190,13 +177,12 @@ fn retirement(
         work.push(json!({"running":running}));
     }
     let requirement = Requirement::controller(ctx, "retire.v1")?.with(Effect::Retirement {
-        resource_data: deletes,
         ends_work: !work.is_empty(),
         has_clients: clients,
     })?;
     Ok((
         requirement,
-        json!({"object":reference(subject),"deletesResourceData":deletes,
+        json!({"object":reference(subject),"deletesResourceData":false,
         "endsWork":work,"endsAdmissions":clients}),
     ))
 }
@@ -239,7 +225,6 @@ pub(crate) fn resolve(
     route: &Value,
     contract: &Value,
     key: Option<&str>,
-    homes: Option<&BTreeSet<String>>,
     values: &[Value],
 ) -> Result<Option<Resolved>> {
     let Trust::Active(a) = &state.trust else {
@@ -305,46 +290,29 @@ pub(crate) fn resolve(
                 }
             }
         }
-        Some(
-            "retire.v1"
-            | "unregister.v1"
-            | "retire-with-resources.v1"
-            | "retire-with-agents.v1"
-            | "reconcile.v1",
-        ) => {
-            let mut subjects = vec![];
-            if crate::cascade::handles(op, ctx) {
-                let family = if target["kind"] == "Pool" {
-                    "Resource"
-                } else {
-                    "Agent"
-                };
-                subjects.extend(state.objects.iter().filter(|o| {
-                    o["kind"] == family
-                        && o.get("spec").is_none()
-                        && access::id(&o["owner"]) == &target["id"]
-                        && o["shutdown"] != "confirmed"
-                }));
-                subjects.push(target);
-            } else if core == Some("reconcile.v1") {
-                if let Some(previous) = state.invocations.iter().find(|v| {
+        Some("retire.v1" | "unregister.v1" | "reconcile.v1") => {
+            let subject = if core == Some("reconcile.v1") {
+                let previous = state.invocations.iter().find(|v| {
                     v["id"] == args["invocation"] && v["operation"] == ctx.qualified("retire.v1")
-                }) {
+                });
+                if let Some(previous) = previous {
                     constraints["retirement"] = json!({"invocation":previous["id"],"attempt":previous["attempt"],
                         "object":previous["object"],"revision":previous["revision"]});
-                    subjects.push(
+                    Some(
                         access::object_by_id(state, &previous["object"])
                             .ok_or("OPS-029: retirement subject absent")?,
-                    );
+                    )
+                } else {
+                    None
                 }
             } else {
-                subjects.push(
+                Some(
                     access::object(state, &args["object"])
                         .ok_or("OPS-029: retirement subject absent")?,
-                );
-            }
-            for object in subjects {
-                let (part, terms) = retirement(state, object, homes, ctx)?;
+                )
+            };
+            if let Some(object) = subject {
+                let (part, terms) = retirement(state, object, ctx)?;
                 required.include(part);
                 targets.push(reference(object));
                 parts.push(terms);

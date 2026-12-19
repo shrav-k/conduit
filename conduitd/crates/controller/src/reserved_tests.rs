@@ -553,24 +553,6 @@ fn reserved_conduit_refused_at_registration() {
         "invalid"
     );
     assert_ne!(diagnostic(&t)["ruleId"], "ACC-032");
-    let mut s = s;
-    let worker = subject(&s, "Agent", "worker")["id"].clone();
-    for o in &mut s.objects {
-        if o["nested"]["parent"] == worker {
-            o["state"] = json!("retired");
-        }
-        if o["kind"] == "Conduit" && o["name"] == "repo-status" && o.get("spec").is_some() {
-            o["spec"]["operations"] = json!([format!("{ADDRESS}#commit.v1")]);
-        }
-    }
-    let t = root_call(
-        &s,
-        &c,
-        120,
-        "management.register-replacement.v1",
-        json!({"object":{"kind":"Agent","name":"worker"},"nested":"repo"}),
-    );
-    refused(&s, &t, Some("/objects/worker/conduits/repo"));
 }
 
 fn worker_path(s: &State) -> Value {

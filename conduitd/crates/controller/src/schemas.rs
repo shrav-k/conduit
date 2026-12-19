@@ -1339,6 +1339,16 @@ pub(crate) fn publication_omission(
     operation: &str,
     context: &Context,
 ) -> Result<Option<(&'static str, &'static str)>> {
+    // A stored grant and its held contracts can outlive a built-in export.
+    if let Some((address, name)) = operation.split_once('#')
+        && address == context.core_package
+        && let Some(manifest) = context.builtin.as_ref().and_then(|p| p.manifest.as_ref())
+        && !manifest["exports"]
+            .as_array()
+            .is_some_and(|exports| exports.iter().any(|v| v == name))
+    {
+        return Ok(Some(("NAM-023", "refused")));
+    }
     if operation == context.qualified("set-secret.v1") {
         return Ok(Some(("SEC-026", "refused")));
     }

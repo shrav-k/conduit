@@ -182,6 +182,43 @@ fn context() -> Context {
 }
 
 #[test]
+fn default_grants_and_offered_operations_are_separate() {
+    let c = context();
+    let doc = |name: &str| {
+        c.builtin
+            .as_ref()
+            .unwrap()
+            .documents
+            .iter()
+            .find(|d| d["metadata"]["name"] == name)
+            .unwrap()
+    };
+    let expected = [
+        "register.v1",
+        "inspect.v1",
+        "list.v1",
+        "set-up.v1",
+        "retire.v1",
+        "reconcile.v1",
+        "sign-in.v1",
+        "answer.v1",
+    ]
+    .map(|op| format!("{}#{op}", c.core_package));
+    for template in ["root-pool", "root-fleet"] {
+        assert_eq!(doc(template)["spec"]["operations"], json!(expected));
+    }
+    for offer in ["pool-management.v1", "fleet-management.v1"] {
+        let operations = doc(offer)["spec"]["operations"].as_array().unwrap();
+        assert_eq!(operations.len(), expected.len());
+        assert!(expected.iter().all(|op| operations.contains(&json!(op))));
+    }
+    for name in ["root-management", "object-management.v1"] {
+        let operations = doc(name)["spec"]["operations"].as_array().unwrap();
+        assert!(operations.contains(&json!(format!("{}#purge.v1", c.core_package))));
+    }
+}
+
+#[test]
 fn every_controller_operation_is_executable_or_unfinished_with_its_order() {
     // MAN-012: the shell accounts for every operation implemented by the core's controller item.
     let context = context();
@@ -367,6 +404,59 @@ fn commit_measures_one_line_per_commit() {
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[1]["input"], "recover");
     check_keys(&lines[1], Some("openMicros"));
+}
+
+#[test]
+fn missing_local_directory_does_not_prove_remote_storage_empty() {
+    let temp = temporary();
+    let shell = open(temp.path());
+    let writer = shell.writer.lock().unwrap();
+    let mut state = State::default();
+    let id = "00000000-0000-4000-8000-000000000099";
+    store::private_directory(&writer.store.directory.join("objects")).unwrap();
+    state
+        .objects
+        .push(json!({"kind":"Machine","first_start":true,"id":"local"}));
+    state.objects.push(json!({"kind":"Resource","id":id}));
+    for (placement, runtime, uncertain) in [
+        ("local", Value::Null, false),
+        ("remote", Value::Null, true),
+        ("local", json!({"id":"provider"}), true),
+    ] {
+        state.objects[1]["machine"] = json!({"kind":"Machine","id":placement});
+        state.objects[1]["runtime"] = runtime;
+        state.resource_data.clear();
+        writer.store.observe_resource_data(&mut state);
+        assert_eq!(
+            state.resource_data.get(id).copied(),
+            uncertain.then_some(conduit_controller::ResourceData::Unknown),
+            "{placement}"
+        );
+    }
+}
+
+#[test]
+fn only_positive_cleanup_evidence_allows_deletion() {
+    let temp = temporary();
+    let shell = open(temp.path());
+    let writer = shell.writer.lock().unwrap();
+    let mut state = State::default();
+    let id = "00000000-0000-4000-8000-000000000099";
+    let home = writer.store.directory.join("objects").join(id);
+    store::private_directory(home.parent().unwrap()).unwrap();
+    store::private_directory(&home).unwrap();
+    state.objects.push(json!({"id":id,"kind":"Resource"}));
+    writer.store.observe_resource_data(&mut state);
+    assert_eq!(
+        state.resource_data[id],
+        conduit_controller::ResourceData::Retained
+    );
+    state.objects.clear();
+    writer.store.clean_state_directories(&state).unwrap();
+    assert!(home.exists());
+    state.invocations.push(json!({"removed_temporary_home":id}));
+    writer.store.clean_state_directories(&state).unwrap();
+    assert!(!home.exists());
 }
 
 #[test]
@@ -2080,7 +2170,6 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
                 "set-up",
                 "retire",
                 "reconcile",
-                "register-replacement",
                 "install",
                 "declare-lost",
                 "purge",
@@ -2095,7 +2184,6 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
             "core",
             vec![
                 "register",
-                "register-replacement",
                 "inspect",
                 "list",
                 "set-up",
@@ -2339,6 +2427,25 @@ fn assert_record_fault_reply(shell: &Shell, reply: &Value, field: &str, expected
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0]["ruleId"], "REC-007");
     assert_eq!(diagnostics[0]["level"], "error");
+}
+
+#[test]
+fn failed_retirement_commit_keeps_the_resource_and_home_on_reopen() {
+    let temp = temporary();
+    let shell = established(temp.path());
+    let id = actor(&shell, "shared");
+    let marker = shell.state_directory(&id).unwrap().join("synthetic");
+    fs::write(&marker, b"kept").unwrap();
+    let before = shell.state().unwrap().objects.clone();
+    let mut request = invoke(&shell, "root", "root-workspace.retire.v1", None);
+    request["request"]["arguments"] = json!({"object":{"kind":"Resource","name":"shared"}});
+    fail_writes(&shell, store::WriteFault::Write, 2);
+    let reply = shell.submit(request, &MissingExecutor).unwrap();
+    assert_record_fault_reply(&shell, &reply, "reason", "unavailable");
+    drop(shell);
+    let shell = open(temp.path());
+    assert!(shell.state().unwrap().objects == before);
+    assert_eq!(fs::read(marker).unwrap(), b"kept");
 }
 
 #[test]
@@ -3890,6 +3997,29 @@ fn epoch_fences_both_kinds_and_is_durable_without_renewal_commits() {
     assert!(crate::runner::Runner::for_test(&shell, "no-guard".into()).is_err());
 }
 
+// Reproduce an earlier store whose registration records are already gone.
+// Only the fixture writer changes history. No controller request authorizes this.
+fn without_registration_history(shell: &Shell, before: &str) {
+    let writer = shell.writer.lock().unwrap();
+    let mut stored = writer.store.read().unwrap();
+    let mut removed = vec![];
+    let cutoff = chrono::DateTime::parse_from_rfc3339(before).unwrap();
+    stored.state.records.retain(|r| {
+        let keep =
+            chrono::DateTime::parse_from_rfc3339(r["time"].as_str().unwrap()).unwrap() >= cutoff;
+        if !keep {
+            removed.push(json!({"id":r["id"],"source":r["source"]}));
+        }
+        keep
+    });
+    assert!(!removed.is_empty());
+    stored
+        .state
+        .record_gaps
+        .push(json!({"cause":"purged","before":before,"records":removed}));
+    writer.store.write(&stored).unwrap();
+}
+
 #[test]
 fn machine_reports_survive_reopen_without_upgrading_old_stores_or_grants() {
     use conduit_controller::{Evidence, machines};
@@ -3965,16 +4095,7 @@ fn machine_reports_survive_reopen_without_upgrading_old_stores_or_grants() {
         assert_eq!(condition["source"], "urn:conduit:first-start");
         assert_eq!(&condition["lastHeartbeatTime"], original_time);
     }
-    let purge = shell
-        .submit(
-            invoke(
-                "management.purge.v1",
-                json!({"before":"9999-01-01T00:00:00Z"}),
-            ),
-            &MissingExecutor,
-        )
-        .unwrap();
-    assert_eq!(purge["isError"], false);
+    without_registration_history(&shell, "9999-01-01T00:00:00Z");
     assert!(
         !shell
             .state()
@@ -4324,12 +4445,7 @@ mod machine_history {
         let temp = temporary();
         let shell = start(temp.path());
         check_unknown(&shell, 3);
-        call(
-            &shell,
-            &at(10),
-            "management.purge.v1",
-            json!({"before":"2026-11-30T12:00:00Z"}),
-        );
+        without_registration_history(&shell, "2026-11-30T12:00:00Z");
         assert!(
             !shell
                 .state()

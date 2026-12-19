@@ -1389,14 +1389,13 @@ expiry. Reconciliation uses current ACC-033 authority and records checked eviden
 
 Dispatch, parameter-header repair and cancellation return intents only; the shell must
 persist state and records before carrying them out. Control reconciliation now uses REV-010 and current Pool/Fleet authority (ACC-033);
-setup/open reconciliation remains unfinished. Pool and Fleet retirement cascades use
-[cascade.rs](crates/controller/src/cascade.rs), under LIF-020, FLEET-016 and REV-014. Records purge is
+setup/open reconciliation remains unfinished. Records purge is
 described under I2-08 below. The old core-tier request cases were retired (D-07). The
 [finding log](https://github.com/shrav-k/conduit/blob/f1cb473493fbb7b8667686d6fdf639ae96579ec3/docs/proposals/first-build/log-increment-2.md#i2-06-request-endings-work-order-015)
 records the admin’s narrowing of header repair and the return-review regressions.
 
 I2-07 adds the pure `lifecycle` module. `invoke` now carries out `set-up.v1`,
-`open.v1`, `close.v1` and `register-replacement.v1` through the same access and
+`open.v1` and `close.v1` through the same access and
 invocation index. Setup stores its parts with its invocation. Declared opens are
 separate invocations, with the sending object's authority and the
 original caller; runner actions are intents, not requests through invented Conduits.
@@ -1412,11 +1411,8 @@ belong to the shell. Hook invocations have no Conduit and use a stable per-objec
 
 Closing removes the Conduit immediately and records the consumer's lost reach without
 changing its lifecycle or revision. Pending results still complete through their retained
-invocation; later requests check access again. An explicit nested replacement reuses the
-registration resolver with trusted frozen references and the referenced template's current
-definition. Preinstalled catalog snapshots are retained in state for that validation;
-actor-authored resolved references remain invalid. Replacement registers a new identity
-and opens nothing. Full inspection is described under I2-08 below. General retirement and
+invocation; later requests check access again. Actor-authored resolved references remain
+invalid. Full inspection is described under I2-08 below. General retirement and
 lifecycle reconciliation were outside I2-07's setup/open/close slice; as of 2026-11-10,
 [Change a serving project](#change-a-serving-project) describes the public retirement paths
 added by order 025. Lifecycle reconciliation remains unfinished.
@@ -1430,18 +1426,22 @@ without request route metadata. Replacement configuration accepts references fro
 registration while actor-authored IDs remain rejected.
 
 I2-08 completes the records of registration and provider completion, adds `inspect.v1`,
-root-only `purge.v1`, revision-checked `replace.v1` and values-only `register.v1` through the
-invocation boundary. Replacement uses registration's resolver with the new project's
+revision-checked `replace.v1` and values-only `register.v1` through the invocation boundary.
+Replacement uses registration's resolver with the new project's
 contracts and manifest; it preserves the template ID and every old object's held context.
 An equal replacement preserves its revision. Expected IDs are checked after authority and
 input validity, with both IDs in a conflict diagnostic. The E08 fixture explicitly models a
 trusted broker's onward request; its approval logic is provider evidence, not a controller policy.
 
+Root can purge records with `purge.v1` and a `before` cutoff. The client API requires
+hardware confirmation even when no records match (CNF-010). Without active trust the
+controller reports unavailable before dispatch. No refusal creates a gap.
+
 `export-records` is the profile's explicit record export boundary. It returns the exact ordered
 CloudEvents, `gaps` and `complete`. Its optional `unreadable` IDs simulate a temporarily
-unreadable range without deleting it. Purge keeps a permanent `object-change` certificate with
-`action: records-purged`, the cutoff and the IDs and sources removed. Later purges preserve
-certificates. Inspection includes the resolved declaration, packages, lifecycle and observed
+unreadable range without deleting it. Record purge keeps permanent `object-change`
+certificates with `action: records-purged`, the cutoff and the IDs and sources removed.
+Inspection includes the resolved declaration, packages, lifecycle and observed
 status, conditions, the complete `unreconciled` list from invocation state, and all matching
 records in source order. `recordGaps` and `recordsComplete` report omissions conservatively:
 a known gap in the single record source is shown even if its object association was lost.
@@ -1630,16 +1630,19 @@ registry implementation, which this build refuses to run under D-51. Its
 pins and form. Existing objects keep the versions they resolved; history keeps 0.1.0.
 
 `replace` reads the selected template from the directory and submits it with that project's
-manifest/contracts at its inspected revision. To apply a changed declared Conduit to an
-existing consumer, explicitly close its old nested Conduit, request `register-replacement.v1`
-and open the new Conduit (or set up the consumer), using `call`. The local tool names stay the
-same. Other holders keep their old definitions until their own replacement.
+manifest/contracts at its inspected revision. Existing objects keep their held definitions.
+Closing a declared Conduit or lifting its tombstone never recreates it.
 
-In this build, `retire` closes target Conduits at once and stops the run. Successful
-shutdown removes the object automatically. `unregister` removes templates and retired
-objects with unconfirmed shutdown at their current revision. It reports conflict for a
-live object. Both preserve records. The [lifecycle contract](../spec/conventions/lifecycle.yaml)
-(LIF-035) requires a retired Resource with data to remain inspectable even after shutdown
-is confirmed. Unregistration must refuse until root erases the data with `purge.v1`.
+`retire` closes target Conduits at once and stops the run. Confirmed shutdown removes an
+eligible object. A Resource with retained data stays retired. Inspection shows its shutdown
+and removal blocker separately. `unregister` removes templates and eligible retired objects at
+their current revision. It refuses while Resource data remains (LIF-035). Only `purge.v1`
+can erase that data. Resource purge by ID and revision awaits V-16t.
+The controller cannot verify storage at a provider or on another Machine until V-22
+supplies that proof. A Resource whose storage is uncertain stays retired and blocks
+retirement and unregistration of its Machine (MCH-006), even after a loss declaration.
+Retirement and unregistration preserve records. The local runner removes temporary homes
+only after a committed removal identifies the Agent, Interface, Hook or Machine by ID.
+It leaves unrecognized directories alone.
 
 A missing serving controller makes every command above exit nonzero.

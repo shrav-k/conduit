@@ -380,6 +380,16 @@
           "structuredContent": {
             "declared": {
               "from": "@core#root-pool",
+              "operations": [
+                "@core#register.v1",
+                "@core#inspect.v1",
+                "@core#list.v1",
+                "@core#set-up.v1",
+                "@core#retire.v1",
+                "@core#reconcile.v1",
+                "@core#sign-in.v1",
+                "@core#answer.v1"
+              ],
               "consumer": {
                 "kind": "Interface",
                 "id": "$root"

@@ -9,7 +9,7 @@
 # The three declared Conduits of FST-002 are not written here: they belong to the
 # template `root`, and are made with it (CON-002): management from root-management,
 # access from root-access and core from root-pool, targeting Pool core. Their provenance
-# cause is first-start. Root has no cascade tool (FLEET-005).
+# cause is first-start.
 # The controller names a unique SPIFFE trust domain at first start and records trustDomain in
 # core status (FST-007); this is controller state, never a field of an object document.
 #

@@ -148,8 +148,7 @@ spec:
           - example.org/files#directory.read.v1
           - example.org/review-desk#mirror.sync.v1
 ---
-# A runtime provider: a Resource of a type that offers `runtime-provider.v1`. An object
-# names it in its standard argument `runtime` (PRV-006).
+# The host role supervises this Machine provider (MCH-019).
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Resource
 metadata:

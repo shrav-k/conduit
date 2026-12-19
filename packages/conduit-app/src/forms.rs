@@ -297,30 +297,58 @@ impl Builder<'_> {
                     return Err(Local::Schema);
                 }
                 if let Some(branches) = map.remove("oneOf") {
-                    let mut sets = Vec::new();
-                    for b in branches.as_array().ok_or(Local::Schema)? {
-                        if b.as_object().is_none_or(|m| m.len() != 1) {
+                    let names = |value: &Value| -> Result<Vec<String>, Local> {
+                        let set: Vec<String> =
+                            serde_json::from_value(value.clone()).map_err(|_| Local::Schema)?;
+                        if set.is_empty() || set.iter().any(|n| !props.contains_key(n)) {
                             return Err(Local::Schema);
                         }
-                        let set: Vec<String> = serde_json::from_value(b["required"].clone())
-                            .map_err(|_| Local::Schema)?;
-                        if set.is_empty()
-                            || set.iter().any(|n| !props.contains_key(n))
-                            || sets.contains(&set)
+                        Ok(set)
+                    };
+                    let mut sets = Vec::new();
+                    let mut has_exclusion = false;
+                    for b in branches.as_array().ok_or(Local::Schema)? {
+                        let branch = b.as_object().ok_or(Local::Schema)?;
+                        if branch
+                            .keys()
+                            .any(|k| !matches!(k.as_str(), "required" | "not"))
                         {
+                            return Err(Local::Schema);
+                        }
+                        if let Some(excluded) = branch.get("not") {
+                            if excluded.as_object().is_none_or(|m| m.len() != 1) {
+                                return Err(Local::Schema);
+                            }
+                            names(&excluded["required"])?;
+                            has_exclusion = true;
+                        }
+                        let set = names(&b["required"])?;
+                        if sets.contains(&set) {
                             return Err(Local::Schema);
                         }
                         sets.push(set);
                     }
-                    exclusive_sets = Some(sets);
+                    // The page can express only positive groups. The descriptor
+                    // checks the full oneOf, including exclusions, after binding.
+                    if !has_exclusion {
+                        exclusive_sets = Some(sets);
+                    }
                 }
                 let mut fields = Vec::new();
                 for (key, sub) in props {
+                    // Instance inspection is a separate selector. It has no
+                    // page field and must not renumber the bound object form.
+                    if self.inspect && depth == 0 && key == "instance" {
+                        continue;
+                    }
                     let mut field = self.field(key, required.contains(key), sub, depth + 1)?;
                     if self.inspect && depth == 0 {
                         match key.as_str() {
                             "expectedId" => continue,
-                            "object" => field.control = Control::Selection,
+                            "object" => {
+                                field.required = true;
+                                field.control = Control::Selection;
+                            }
                             _ => return Err(Local::Schema),
                         }
                     }

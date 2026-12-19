@@ -18,8 +18,8 @@ everything the promises say it exports, and everything first start needs.
 | File | Holds |
 | --- | --- |
 | [conduit.yaml](conduit.yaml) | The package's manifest: its address, its version, its exports and its one implementation, the controller itself |
-| [operations.yaml](operations.yaml) | The Operation contracts: the store read, every management verb, the setup, retire and sign-in hooks and the guard hook, the operations that the controller invokes by provider calls, and the one operation of a secret Resource |
-| [capabilities.yaml](capabilities.yaml) | The Capability contracts: what `management`, `access`, `store`, Pools and Fleets offer, and the four provider capabilities: a runtime provider, the machine provider, a package-source provider and a secret Resource |
+| [operations.yaml](operations.yaml) | The Operation contracts: the store read, every management verb, the setup, retire and sign-in hooks and the guard hook, the operations that the controller invokes by provider calls, and both operations of a secret Resource |
+| [capabilities.yaml](capabilities.yaml) | The Capability contracts: what `management`, `access`, `store`, Pools and Fleets offer, and the three provider capabilities: a Machine provider, a package-source provider and a secret Resource |
 | [types.yaml](types.yaml) | The Type contracts: the basic Interface, Pool and Fleet types, and the types of a computer, of a value, of `management`, `access` and `store` |
 | [requirements.yaml](requirements.yaml) | The bound of a right to open |
 | [references.yaml](references.yaml) | The reference schemas: the Schema contracts that make a value a reference (OBJ-021), a secret reference among them (SEC-001). Each also accepts the resolved form `{kind, id}`, which only the controller writes |
@@ -201,13 +201,6 @@ no such Conduit. The read takes `{}` and returns only `stateBytes`, `warningAtBy
 | `model-account-hook.v1` | No capability: required by a signIn Type | The controller, as a part of sign-in or setup | LGN-001, LGN-005 |
 | `sign-out-hook.v1` | No capability: required by a signIn Type | The controller, as a part of sign-in or setup | LGN-001, LGN-005 |
 | `guard-hook.v1` | No capability: required by a Type stating `signIn` and `guard` | The controller alone, as its own invocation of a login Resource, through no Conduit, for a call that waits under LGN-006 | LGN-002, LGN-010, LGN-006 |
-| `run.v1` | `runtime-provider.v1` | The controller, by a provider call | INST-001, SEC-025, INST-003, IFC-057, IFC-059, IFC-060 |
-| `run.v2` | No capability: required by a runtime provider's type | The controller, by a provider call | CTR-016, INST-001, INST-004 |
-| `stop.v1` | `runtime-provider.v1` | The controller, by a provider call | INST-002, INST-005, INST-008, LIF-036 |
-| `inspect-run.v1` | `runtime-provider.v1` | The controller, by a provider call | PRV-009, INST-008, IFC-060, IFC-017 |
-| `start-instance.v1` | `machine-provider.v1` | The controller, by a provider call | INST-001, INST-004, INST-008 |
-| `inspect-instance.v1` | `machine-provider.v1` | The controller, by a provider call | INST-008, OBS-003 |
-| `stop-instance.v1` | `machine-provider.v1` | The controller, by a provider call | INST-002, INST-005, INST-008, LIF-036 |
 | `list-machines.v1` | `machine-provider.v1` | The controller, by a provider call | MCH-021 |
 | `enroll.v1` | No capability | The controller, by provider call within root's enrollment | ENR-002, IFC-055 |
 | `accept-machine.v1` | No capability | The controller, by provider call within root's admission | MCH-018, IFC-055 |
@@ -220,12 +213,12 @@ No Operation contract states a default implementation (CTR-002), and `controller
 of these operations (MAN-012, SEC-020). A template selects each implementation it needs,
 or its Type's default does (TPL-004). A provider call is not a request: no Conduit permits it, no access
 decision is made for it, and it is recorded (IFC-055). So no Conduit lists an operation of
-`runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` (CON-034). A Conduit may
+`machine-provider.v1` or `package-source.v1` (CON-034). A Conduit may
 list `get-secret.v1`, and only the root Interface opens one, for a Resource
 (SEC-008); no actor's request for it is dispatched and no tool is presented for it (SEC-007,
 IFC-012). None of the provider operations, nor `get-secret.v1`, states an `effect`, apart
-from the start and stop operations of both provider interfaces and the three enrollment
-provider operations (ENR-002, MCH-018, ENR-008).
+from start-instance.v1, stop-instance.v1 and the three enrollment provider operations (ENR-002, MCH-018,
+ENR-008).
 
 ### How to read the columns
 
@@ -465,71 +458,30 @@ only the intervention. Look for `turnStatus` on the original end (REC-010).
 
 ## Providers
 
-A provider is a Resource whose type offers one of the four provider capabilities, and no other
-of them (CTR-016): `runtime-provider.v1` runs an object's implementation item, stops it and
-reports its state on the earlier runtime interface. `machine-provider.v1` reports Machine
-facts and starts, inspects and stops Instances by ID (INST-008).
-`package-source.v1` fetches archives for the URL schemes it claims, and
-`secret.v1`, which the type of a secret Resource offers, reads or replaces the secret
-that the Resource's locator names. The user picks one by registering a
-Resource of its type. An Agent or a Resource names the runtime provider that runs it in its
-standard argument `runtime` (PRV-006); the machine provider and the package-source providers
-are owned by `core`, at most one machine provider and one package-source provider for each
-scheme (PRV-013). A package-source provider claims the schemes it was made with for its whole
-life, because its type lists no control whose `changes` reaches `/schemes` (PRV-016): a
-provider that is to claim other schemes is a new object, which PRV-013 admits as it admits
-any. The controller's own runner, its own machine provider and its own `https:` and
-`file:` fetching serve where no provider of a kind does (MCH-020); they are part of the controller
-and are not selected as an implementation, so `controller` states none of them.
+A provider is a Resource offering exactly one provider capability (CTR-016).
+A Machine provider reports Machines and serves the three Instance operations. A package
+source fetches archives for its URL schemes. A secret Resource reads or replaces the value at its configured locator. Its placement
+selects the store program and neither operation creates an Instance (SEC-005).
+The controller alone invokes provider operations (IFC-055, CON-034, PKG-020).
 
-Start an Instance only on its Machine. Do not duplicate a possibly live Instance. A call
-that starts nothing keeps and delivers no secrets or identity (INST-001, INST-004, SEC-025).
-A stop settles pending starts and the whole unit for that Instance ID (INST-010). A contract
-may require all owed stops on the Machine to complete before a new start (INST-005). A Resource Type offering a provider capability states
-`machine` under CTR-016. MCH-019 governs the Machine's own provider program, which is
-never placed by a document. The controller asks no runtime provider other than its own runner to run a `command` item
-whose program is a relative path, except for a package's relative command item, which
-another runtime provider runs through `run.v2` (CTR-016). Its own runner passes a process
-the variables `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER` of the controller's environment
-or, on an operating system on which a process needs others in their place, such as Windows,
-those that DL16 names, each only where its value does not begin with `()`; the further variables that a
-list set on the runner names; and what the item binds or `identity` gives, which wins; and
-nothing else of the controller's environment (INST-006). A runtime provider is given, in `run.v1`'s
-`identity`, what the run needs to reach the controller and prove which object it is, under names
-fixed for every controller: the variables `CONDUIT_URL`, the controller's address, and
-`CONDUIT_IDENTITY_DIR`, a directory, and in that directory the files `ca.crt` and `jwks.json`,
-the trust bundle, `controller-id`, the controller's credential ID, `token`, a token in the form of a
-JWT-SVID, and, where the forms of proof of DL13 need them or a gate stands before the run,
-`tls.crt` and `tls.key`, a certificate in the form of an X509-SVID and its private key
-(IFC-057).
-It carries them, and the run's secrets, to the run's machine only over a connection that
-authenticates that machine and keeps them confidential, which its contract names, and keeps
-them as it keeps a secret's value (SEC-025, IFC-057); the controller's own runner delivers them in
-the same way. A credential lasts as long as its object, and nothing renews it in this version
-(DL13). No template selects an item that binds either variable in its `environment` (MAN-018).
-The server of every run that a runtime provider makes stands behind its gate, which admits a
-request only with the proof of an enforcement point, in this version the controller, and keeps
-everything else on the run's machine from the server; the controller sends nothing to the run's
-`url`, or to the latest one that `inspect-run.v1` reported, until what answers there has proved
-by TLS, with the run's certificate, that it serves the object (IFC-059, IFC-060, IFC-017).
-The controller's own runner reaches its process over stdio, and no gate stands before it.
+Placement selects the runner. The controller computer's role starts native programs.
+A guest requires a ready Machine, the runtime identity confirmed at admission and the
+core Pool's Machine provider (MCH-019, MCH-026, PRV-013). The role supervises that
+provider in its own directory. The provider has no workload Instance or placement launch.
+A configuration change is visible on the next call. A change of program waits for every
+live Instance on the provider to end.
 
-The earlier `run.v1`, `run.v2`, `stop.v1` and `inspect-run.v1` interface uses object IDs.
-For an Instance use the Instance, object and Machine IDs (INST-008). A provider that receives
-a stop it cannot carry out owes it durably across restarts, retirement and removal. It must
-act only on the named Instance once able (INST-005). An unresolved stop blocks reuse and
-new starts for that object, even on a running report. Require proof of absence or that the
-stop had no effect and can no longer take effect. A last stop at unregistration can fail
-or never arrive. The controller requests none after removal (LIF-036).
+The controller commits the Instance and its placement before launch. The provider receives
+the program selected from the held contract, separate gate and workload identities, and
+only the guest's own reported facts (INST-001, IFC-057). The role pins the Instance's
+leaf and checks it before using a returned URL, including a URL learned on inspection
+(IFC-060). Loss of the session proves no program end. A replacement session must inspect
+the same ID before reuse. A failed inspection records its outcome without supplying a state.
 
-Only INST-007 permits a fresh attempt without a request. End affected nonterminal Instances
-before provider reports. Make one attempt per eligible nonretired Resource. Apply INST-001
-before a fresh start, checking the original sender's placement grant and making fresh
-reads for the original setup caller.
-Never restart an Agent or replay a request this way (IMP-007, SEC-011). A
-provider call declares Conduit's extension (IFC-055, IFC-037), so no plain implementation
-implements an operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`
-(PKG-020).
+A stop names the original Instance, object and Machine (INST-008). An owed stop survives
+restart (INST-005). A provider never restarts the Instance on its own (PRV-010).
+After controller boot a Resource may get one fresh attempt through the original sender's
+current placement grant. Reads for the attempt require a private receiver (INST-007, SEC-025).
 
 The secret Resource's Type offers only `secret.v1`. Its schema describes the fixed
 locator. It lists no controls and selects both operations on one program (SEC-005).
@@ -629,7 +581,6 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `access-control.v1` | Capability | OPS-019, ACC-006, ACC-012, ACC-033 |
 | `store-status.v1` | Capability | FST-008 |
 | `pool-management.v1` | Capability | OPS-019, ACC-033, ACC-028, CTR-004 |
-| `runtime-provider.v1` | Capability | CTR-016, PRV-006, INST-001 |
 | `machine-provider.v1` | Capability | CTR-016, PRV-013, MCH-021 |
 | `package-source.v1` | Capability | CTR-016, PRV-016, PRV-017 |
 | `secret.v1` | Capability | SEC-002, SEC-005, CTR-016 |
@@ -647,10 +598,6 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `close.v1` | Operation | ACC-012 |
 | `setup-hook.v1` | Operation | LIF-045, TPL-003 |
 | `retire-hook.v1` | Operation | LIF-046, TPL-003 |
-| `run.v1` | Operation | INST-001, SEC-025, IFC-057, IFC-059, IFC-060 |
-| `run.v2` | Operation | CTR-016, INST-001, INST-004 |
-| `stop.v1` | Operation | INST-002, INST-005, INST-008, LIF-036 |
-| `inspect-run.v1` | Operation | PRV-009, INST-008, IFC-017 |
 | `list-machines.v1` | Operation | MCH-021 |
 | `fetch-package.v1` | Operation | PRV-017 |
 | `set-secret.v1` | Operation | SEC-005, SEC-006, SEC-026 |
@@ -683,7 +630,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `evidence-item.v1` | Schema | PND-004, MCH-016: kind, value, where and proves; fingerprint has 6 to 8 characters |
 | `refusal.v1` | Schema | ACC-056: the two disclosure tiers |
 | `diagnostic.v1` | Schema | IFC-025, OBJ-008, PKG-006: SARIF 2.1.0's `result`, reduced |
-| `condition.v1` | Schema | LIF-011, OBS-002, PRV-009 |
+| `condition.v1` | Schema | LIF-011, OBS-002, INST-016 |
 | `record.v1` | Schema | REC-002, REC-010, LIF-013 |
 | `usage.v1` | Schema | LGN-007: what one call's model work used, by client and model |
 | `limit-report.v1` | Schema | LGN-008: the usage limits one call's client reported |
@@ -718,7 +665,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `template-input.v1` | Schema of a document's part | TPL-121 |
 | `implementation-map.v1` | Schema of a document's part | TPL-003 |
 | `template-controls.v1` | Schema of a document's part | TPL-010 |
-| `object-document.v1` | Schema of a document | OBJ-013, PRV-006 |
+| `object-document.v1` | Schema of a document | OBJ-013, PRV-013 |
 | `template-reference.v1` | Schema of a document's part | TPL-125, TPL-102, FST-005 |
 | `declared-conduit.v1` | Schema of a document's part | OBJ-014 |
 | `value-entries.v1` | Schema of a document's part | TPL-103, OBJ-009 |
@@ -800,7 +747,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
   conformance vectors: what a vector compares fixes the shape.
 - How a diagnostic names a document or an object beyond the JSON Pointer of its logical
   location, and the `source` and `type` of a record's CloudEvent: a controller names them.
-- What the controller puts in `run.v1`'s `identity` beyond the names that
+- What the controller puts in `start-instance.v1`'s `identity` beyond the names that
   [spec/names.yaml](../names.yaml) fixes: whether it gives `tls.crt` and `tls.key` to a run on
   its own runner, under the forms of proof the controller offers, the ID by which a credential
   names the object, and where the keys that sign it are held. They belong to the controller's

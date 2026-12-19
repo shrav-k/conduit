@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "IFC-060",
+      "kind": "no-input",
+      "reason": "The case language cannot admit a guest or start a real provider child. Drive the real guest TLS gate on a Docker host. Compare the Instance pin before and after inspection as in repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf."
+    }
+  ]
+}

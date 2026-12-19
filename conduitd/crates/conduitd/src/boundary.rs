@@ -99,6 +99,7 @@ pub fn context(repository: &Path) -> Result<Context> {
             .ok_or("missing metadata prefix")?
             .into(),
         templates,
+        own_launch_receiver: false,
         record_source: profile["DL8"]["source"]
             .as_str()
             .ok_or("missing record source")?

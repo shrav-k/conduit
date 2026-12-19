@@ -239,7 +239,9 @@ fn identity_positions_are_closed_in_preparation_and_dispatch() {
             ],
             "/report" => vec![
                 json!({"kind":"epoch-refused"}),
-                json!({"kind":"stop","outcome":"succeeded"}),
+                json!({"kind":"start-instance","object":"o","machine":"m","outcome":"succeeded","instance":"i"}),
+                json!({"kind":"inspect-instance","object":"o","machine":"m","instance":"i","state":"running"}),
+                json!({"kind":"stop-instance","object":"o","machine":"m","instance":"i","outcome":"succeeded"}),
             ],
             "/evidence" => vec![input["evidence"].clone()],
             _ => vec![

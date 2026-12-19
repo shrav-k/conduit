@@ -9,7 +9,6 @@ pub struct Writer {
     // MCH-036: opening an absent store must not advance role evidence.
     pub(super) creation_fence: Option<machine::Fence>,
     pub(super) waiters: BTreeMap<(String, u64), Vec<Weak<ReplyCell>>>,
-    pub(super) read_values: BTreeMap<String, zeroize::Zeroizing<String>>,
     // REC-007: the replied-to steps waiting for the next state write.
     pub(super) held_records: VecDeque<RecordFault>,
     pub(super) open_micros: Option<u64>,
@@ -29,7 +28,6 @@ impl Writer {
             store,
             creation_fence,
             waiters: BTreeMap::new(),
-            read_values: BTreeMap::new(),
             held_records: VecDeque::new(),
             open_micros,
             unwritten: 0,
@@ -41,7 +39,6 @@ impl Writer {
 pub(super) struct Intent {
     pub(super) permit: Option<Permit>,
     pub(super) descriptor: Value,
-    pub(super) secrets: Option<Wiped>,
     pub(super) from_record_fault: bool,
     _issued: (),
 }
@@ -72,10 +69,10 @@ impl Publisher<'_> {
         writer: &mut Writer,
         mut t: Transition,
         from_record_fault: bool,
-        publish: impl FnOnce(&mut Writer, &mut Transition) -> Result<(T, Vec<Option<Wiped>>)>,
+        publish: impl FnOnce(&mut Writer, &mut Transition) -> Result<T>,
     ) -> Result<(T, Vec<Intent>)> {
         let reserved = writer.reserve(&t);
-        let (result, bindings) = match publish(writer, &mut t) {
+        let result = match publish(writer, &mut t) {
             Ok(published) => published,
             Err(error) => {
                 match self {
@@ -92,17 +89,14 @@ impl Publisher<'_> {
                 return Err(error);
             }
         };
-        assert_eq!(bindings.len(), t.external_intents.len());
         let intents = t
             .external_intents
             .into_iter()
-            .zip(bindings)
-            .map(|(descriptor, secrets)| {
+            .map(|descriptor| {
                 let permit =
                     dispatch_key(&descriptor).and_then(|key| writer.reservations.issue(key));
                 Intent {
                     descriptor,
-                    secrets,
                     permit,
                     from_record_fault,
                     _issued: (),
@@ -111,40 +105,6 @@ impl Publisher<'_> {
             .collect();
         Ok((result, intents))
     }
-}
-
-pub(super) fn bindings(writer: &mut Writer, descriptors: &[Value]) -> Result<Vec<Option<Wiped>>> {
-    descriptors
-        .iter()
-        .map(|descriptor| {
-            let secrets = if let Some(bindings) = descriptor.get("secretBindings") {
-                // The launch's copy of each value is cleared on every exit from here.
-                let mut secrets = Wiped::new(bindings.clone());
-                let mut used = BTreeSet::new();
-                for map in secrets.as_object_mut().unwrap().values_mut() {
-                    for value in map.as_object_mut().unwrap().values_mut() {
-                        let id = value.as_str().ok_or("missing secret read ID")?;
-                        used.insert(id.to_owned());
-                        *value = json!(
-                            writer
-                                .read_values
-                                .get(id)
-                                .ok_or("secret read value unavailable")?
-                                .as_str()
-                        );
-                    }
-                }
-                for id in used {
-                    writer.read_values.remove(&id);
-                }
-                Some(secrets)
-            } else {
-                None
-            };
-
-            Ok(secrets)
-        })
-        .collect()
 }
 
 pub(super) fn notices(

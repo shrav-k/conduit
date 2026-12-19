@@ -3,6 +3,8 @@ mod conduitd_support;
 #[allow(dead_code)]
 #[path = "../src/fixtures.rs"]
 mod fixtures;
+#[path = "conduitd_support/instance.rs"]
+mod instance;
 mod wait_support;
 use conduitd::{Config, Execution, Executor, MissingExecutor, Shell, boundary, runner::Runner};
 use serde_json::{Value, json};
@@ -235,6 +237,15 @@ fn scripted_server() {
     let root = PathBuf::from(std::env::var("TEST_ROOT").unwrap());
     let mode = fs::read_to_string(root.join("mode")).unwrap();
     fs::write(root.join("pid"), std::process::id().to_string()).unwrap();
+    if mode == "exit-at-stop" {
+        let release = root.join("exit-now");
+        std::thread::spawn(move || {
+            while !release.exists() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::process::exit(0);
+        });
+    }
     if mode == "trap-term" {
         // The handler only sets an atomic flag; ordinary thread code writes the file.
         unsafe {
@@ -309,7 +320,7 @@ fn scripted_server() {
             "initialize" => {
                 json!({"protocolVersion":value["params"]["protocolVersion"],"serverInfo":{"name":"test","version":"1"},"capabilities":{"tools":{}}})
             }
-            "server/discover" if mode == "discovery-v0" || mode == "cut-provider" => {
+            "server/discover" if mode == "discovery-v0" => {
                 json!({"capabilities":{"extensions":{
                     "io.github.shrav-k.conduit/implementation-interface":{"revision":"v0"}
                 }}})
@@ -337,7 +348,7 @@ fn scripted_server() {
                         root.join("release").exists()
                     });
                 }
-                if mode == "hang" || mode == "cancel" || mode == "cut-provider" {
+                if mode == "hang" || mode == "cancel" {
                     held_id = value["id"].clone();
                     continue;
                 }
@@ -653,6 +664,56 @@ fn deferred_setup_and_dispatch_reenter_the_completion_executor() {
 }
 
 #[test]
+fn retirement_waiting_for_stop_settles_after_real_exit() {
+    struct BeforeStop<'a>(&'a Runner, &'a Shell, &'a Path);
+    impl Executor for BeforeStop<'_> {
+        fn builtin_runner(
+            &self,
+            intent: &Value,
+            identity: Option<&conduitd::RunIdentity>,
+        ) -> conduitd::Result<Execution> {
+            if intent["operation"]
+                .as_str()
+                .unwrap()
+                .ends_with("#stop-instance.v1")
+            {
+                let instance = &intent["inputs"]["instance"];
+                fs::write(self.2.join("shared/exit-now"), b"").unwrap();
+                until("exit committed before stop", || {
+                    self.1.state().unwrap().records.iter().any(|r| {
+                        r["data"]["instance"] == *instance && r["data"]["endCause"] == "exited"
+                    })
+                });
+            }
+            self.0.builtin_runner(intent, identity)
+        }
+    }
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(parent.path(), Config::default());
+    register(&shell, parent.path(), false, "exit-at-stop");
+    let runner = new_runner(&shell);
+    establish(&shell, &runner);
+    let subject = id(&shell, "shared");
+    let reply = invoke(
+        &shell,
+        &BeforeStop(&runner, &shell, parent.path()),
+        "root",
+        "root-workspace.retire.v1",
+        json!({"object":{"kind":"Resource","name":"shared"}}),
+    );
+    assert_eq!(outcome(&shell, &reply), "succeeded", "{reply}");
+    let state = shell.state().unwrap();
+    let ends: Vec<_> = state
+        .records
+        .iter()
+        .filter(|r| r["subject"] == subject && r["data"]["endCause"].is_string())
+        .collect();
+    assert_eq!(ends.len(), 1);
+    assert_eq!(ends[0]["data"]["endCause"], "exited");
+    assert_eq!(ends[0]["data"]["exitCode"], 0);
+}
+
+#[test]
 fn runner_exit_observes_owned_runs_as_stopped() {
     let parent = tempfile::tempdir().unwrap();
     let shell = open(parent.path(), Config::default());
@@ -662,42 +723,14 @@ fn runner_exit_observes_owned_runs_as_stopped() {
     assert_eq!(runner.running_count(), 2);
     drop(runner);
     for name in ["shared", "history"] {
-        let reply = invoke(
-            &shell,
-            &MissingExecutor,
-            "root",
-            "root-workspace.inspect.v1",
-            json!({"object":{"kind":"Resource","name":name}}),
-        );
-        assert_eq!(outcome(&shell, &reply), "succeeded");
-        let current = reply["structuredContent"]["status"]["conditions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["type"] == "running")
-            .unwrap();
-        assert_eq!(current["reason"], "run-stopped");
-        assert_eq!(current["status"], "false");
-        assert_eq!(reply["structuredContent"]["status"]["state"], "ready");
-        let state = shell.state().unwrap();
-        let object = state
-            .objects
-            .iter()
-            .find(|o| o["name"] == name && o.get("spec").is_none())
-            .unwrap();
-        let row = conduitd::author::inspection_row(&state.objects, object, reply.clone());
-        let ended = row["pastConditions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["condition"]["reason"] == "run-running")
-            .unwrap();
-        assert_eq!(ended["endedAt"], current["lastTransitionTime"]);
-        assert!(ended["endedAt"].is_string());
+        let at = shutdown_evidence(&shell, name).expect("confirmed teardown");
+        chrono::DateTime::parse_from_rfc3339(&at).unwrap();
     }
 }
 
-fn running_condition(shell: &Shell, name: &str) -> Value {
+// Shutdown records whether group absence was confirmed. The next boot owns the
+// controller-restarted end and the authorization to restore a Resource.
+fn shutdown_evidence(shell: &Shell, name: &str) -> Option<String> {
     let reply = invoke(
         shell,
         &MissingExecutor,
@@ -706,13 +739,38 @@ fn running_condition(shell: &Shell, name: &str) -> Value {
         json!({"object":{"kind":"Resource","name":name}}),
     );
     assert_eq!(outcome(shell, &reply), "succeeded");
-    reply["structuredContent"]["status"]["conditions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["type"] == "running")
-        .unwrap()
-        .clone()
+    teardown_evidence(
+        &reply["structuredContent"]["status"],
+        &id(shell, name),
+        &shell.state().unwrap().records,
+    )
+}
+
+fn teardown_evidence(status: &Value, object: &str, records: &[Value]) -> Option<String> {
+    assert_eq!(status["state"], "ready");
+    assert!(
+        !status["conditions"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|c| c["type"] == "running"))
+    );
+    let current = &status["instance"];
+    assert_eq!(current["state"], "unknown");
+    assert_eq!(current["object"], object);
+    assert_eq!(current["source"], current["machine"]);
+    assert!(current.get("endCause").is_none());
+    let mut observed = records.iter().filter(|r| {
+        r["data"]["instance"] == current["id"]
+            && r["subject"] == current["object"]
+            && r["data"]["machine"] == current["machine"]
+    });
+    assert!(
+        observed.clone().any(|r| r["data"]["state"] == "running"
+            && r["time"].as_str() <= current["observedAt"].as_str())
+    );
+    let event = observed.find(|r| r["data"]["action"] == "instance-teardown")?;
+    let absent = event["data"]["groupAbsent"].as_bool().unwrap();
+    assert!(!observed.any(|r| r["data"]["action"] == "instance-teardown"));
+    absent.then(|| event["time"].as_str().unwrap().to_owned())
 }
 
 #[test]
@@ -744,12 +802,8 @@ fn shutdown_reports_a_run_that_traps_term_stopped_after_kill() {
             std::io::Error::last_os_error().raw_os_error(),
             Some(libc::ESRCH)
         );
-        let current = running_condition(&shell, name);
-        assert_eq!(current["status"], "false");
-        assert_eq!(current["reason"], "run-stopped");
-        let transitioned =
-            chrono::DateTime::parse_from_rfc3339(current["lastTransitionTime"].as_str().unwrap())
-                .unwrap();
+        let at = shutdown_evidence(&shell, name).expect("confirmed teardown after KILL");
+        let transitioned = chrono::DateTime::parse_from_rfc3339(&at).unwrap();
         assert!(transitioned.timestamp_millis() >= (before + grace).timestamp_millis());
     }
     assert!(runner.diagnostics().is_empty());
@@ -774,9 +828,7 @@ fn shutdown_reports_a_run_that_exits_on_term_before_the_grace() {
     runner.shutdown();
     assert!(started.elapsed() < Duration::from_secs(60));
     for name in ["shared", "history"] {
-        let current = running_condition(&shell, name);
-        assert_eq!(current["status"], "false");
-        assert_eq!(current["reason"], "run-stopped");
+        assert!(shutdown_evidence(&shell, name).is_some());
     }
     assert!(runner.diagnostics().is_empty());
 }
@@ -797,7 +849,7 @@ impl Drop for EscapedFixtures {
 }
 
 #[test]
-fn shutdown_submits_nothing_for_a_group_not_seen_absent() {
+fn shutdown_bars_restart_for_a_group_not_seen_absent() {
     let parent = tempfile::tempdir().unwrap();
     let shell = open(
         parent.path(),
@@ -814,9 +866,7 @@ fn shutdown_submits_nothing_for_a_group_not_seen_absent() {
     let diagnostics = runner.diagnostics();
     assert_eq!(diagnostics.len(), 2);
     for name in ["shared", "history"] {
-        let current = running_condition(&shell, name);
-        assert_eq!(current["status"], "true");
-        assert_eq!(current["reason"], "run-running");
+        assert!(shutdown_evidence(&shell, name).is_none());
         let expected = format!(
             "the run of object {} was not seen to end within 3 seconds of KILL, so its stop was not recorded",
             id(&shell, name),
@@ -828,6 +878,156 @@ fn shutdown_submits_nothing_for_a_group_not_seen_absent() {
     }
     runner.shutdown();
     assert_eq!(runner.diagnostics(), diagnostics);
+    let starts = || {
+        shell
+            .state()
+            .unwrap()
+            .records
+            .iter()
+            .filter(|r| r["data"]["action"] == "instance-state" && r["data"]["state"] == "starting")
+            .count()
+    };
+    let before = starts();
+    conduitd::store_checks::boot(&shell).unwrap();
+    assert!(
+        conduitd::store_checks::boot(&shell)
+            .unwrap_err()
+            .contains("INST-007")
+    );
+    for name in ["shared", "history"] {
+        let reply = shell
+            .submit(
+                json!({"kind":"restart-resource","object":id(&shell,name)}),
+                &runner,
+            )
+            .unwrap();
+        assert_eq!(reply["outcome"], "unavailable", "{reply}");
+        assert_eq!(reply["diagnostics"][0]["ruleId"], "INST-001");
+        assert!(
+            reply["diagnostics"][0]["message"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("stop to settle")
+        );
+    }
+    assert!(conduit_controller::instances::pending(&shell.state().unwrap()).is_empty());
+    assert_eq!(starts(), before);
+}
+
+// The same admitted executable must request setup and inspection (IFC-022).
+// Check both prior runs before testing their one restart attempt (INST-007).
+fn prepare_serve(store: &Path) -> Value {
+    let prepared = conduitd_support::command(store, "prepare", &[])
+        .output()
+        .unwrap();
+    assert!(
+        prepared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&prepared.stderr)
+    );
+    let replies: Vec<Value> = String::from_utf8(prepared.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for reply in &replies {
+        assert_eq!(
+            reply["_meta"]["io.github.shrav-k.conduit/outcome"], "succeeded",
+            "{reply}"
+        );
+    }
+    let state = conduitd::store_checks::committed_document(store);
+    for name in ["shared", "history"] {
+        let object = state["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["kind"] == "Resource" && o["name"] == name && o.get("spec").is_none())
+            .unwrap();
+        let inspection = replies
+            .iter()
+            .map(|reply| &reply["structuredContent"])
+            .find(|body| body["id"] == object["id"])
+            .expect("signed Resource inspection after teardown");
+        teardown_evidence(
+            &inspection["status"],
+            object["id"].as_str().unwrap(),
+            state["records"].as_array().unwrap(),
+        )
+        .expect("confirmed teardown before restart");
+        fs::remove_file(store.parent().unwrap().join(name).join("pid")).unwrap();
+    }
+    state
+}
+
+// A missing request produces no reply. In particular, setup opens the S1
+// Agents' Conduits (CON-004) even though neither has a program (INST-012).
+fn assert_serve_setups(state: &Value) {
+    let objects = state["objects"].as_array().unwrap();
+    let invocations = state["invocations"].as_array().unwrap();
+    let mut missing = Vec::new();
+    for (kind, name) in [
+        ("Pool", "workspace"),
+        ("Fleet", "s1"),
+        ("Resource", "shared"),
+        ("Resource", "history"),
+        ("Agent", "agent-a"),
+        ("Agent", "agent-b"),
+    ] {
+        let object = objects
+            .iter()
+            .find(|o| o["kind"] == kind && o["name"] == name && o.get("spec").is_none())
+            .unwrap_or_else(|| panic!("missing {kind}/{name} after preparation"));
+        let id = object["id"].as_str().unwrap();
+        if !invocations.iter().any(|v| {
+            v["object"] == id
+                && v["operation"] == "github.com/shrav-k/conduit/core#set-up.v1"
+                && v["state"] == "succeeded"
+        }) {
+            missing.push(name);
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "missing successful signed setup for {missing:?}"
+    );
+}
+
+fn assert_serve_boot(shell: &Shell, first: Option<&str>) {
+    let state = shell.state().unwrap();
+    let pending = conduit_controller::instances::pending(&state);
+    assert_eq!(pending.len(), usize::from(first.is_some()));
+    for name in ["shared", "history", "agent-a", "agent-b"] {
+        let object = id(shell, name);
+        let rows: Vec<_> = state
+            .records
+            .iter()
+            .filter(|r| r["subject"] == object && r["data"]["action"] == "instance-state")
+            .map(|r| &r["data"])
+            .collect();
+        let starts: Vec<_> = rows
+            .iter()
+            .filter(|r| r["state"] == "starting")
+            .map(|r| &r["instance"])
+            .collect();
+        if name.starts_with("agent-") {
+            assert!(starts.is_empty());
+            continue;
+        }
+        let restarted = first.is_none_or(|x| x == name);
+        assert_eq!(pending.contains(&object), !restarted);
+        assert_eq!(starts.len(), 1 + usize::from(restarted), "{name}");
+        let ends: Vec<_> = rows
+            .iter()
+            .filter(|r| r["state"] == "ended" || r["state"] == "lost")
+            .collect();
+        assert_eq!(ends.len(), 1, "{name}");
+        assert_eq!(ends[0]["instance"], *starts[0]);
+        assert_eq!(ends[0]["endCause"], "controller-restarted");
+        if restarted {
+            assert_ne!(starts[0], starts[1]);
+        }
+    }
 }
 
 #[test]
@@ -852,17 +1052,10 @@ fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
     .unwrap();
     register_with_history(&shell, parent.path(), false, "normal", true);
     drop(shell);
-    let prepared = conduitd_support::command(&store, "prepare", &[])
-        .output()
-        .unwrap();
-    assert!(
-        prepared.status.success(),
-        "{}",
-        String::from_utf8_lossy(&prepared.stderr)
-    );
+    let prepared = prepare_serve(&store);
+    assert_serve_setups(&prepared);
     for name in ["shared", "history"] {
         let dir = parent.path().join(name);
-        fs::remove_file(dir.join("pid")).unwrap();
         fs::write(dir.join("mode"), "no-initialize").unwrap();
     }
     struct Server(std::process::Child);
@@ -938,6 +1131,7 @@ fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
         Some(&parent.path().join("config")),
     )
     .unwrap();
+    assert_serve_boot(&shell, Some(first));
     assert!(
         shell
             .state()
@@ -1021,6 +1215,57 @@ fn keyed_commands_read_discovery_once_per_run_and_withhold_undeclared_calls() {
 }
 
 #[test]
+fn no_workload_dispatch_to_an_ended_instance() {
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(parent.path(), Config::default());
+    register(&shell, parent.path(), false, "normal");
+    let runner = new_runner(&shell);
+    establish(&shell, &runner);
+    let key =
+        instance::instruction(&shell, &id(&shell, "shared"), "inspect")["instanceKey"].clone();
+    let before = call_count(parent.path());
+    // The peer stays open until shutdown, as when transport cleanup lags the end.
+    let result = shell
+        .submit(
+            json!({"kind":"instance-observed", "key":key, "observation":{
+                "state":"ended", "end":{"endCause":"exited","exitCode":0}
+            }}),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(result["accepted"], true);
+    let inspection = invoke(
+        &shell,
+        &runner,
+        "root",
+        "root-workspace.inspect.v1",
+        json!({"object":{"kind":"Resource","name":"shared"}}),
+    );
+    let k = &inspection["structuredContent"]["status"]["instance"];
+    assert_eq!(k["id"], key["instance"]);
+    assert_eq!(k["state"], "ended");
+    let reply = invoke(
+        &shell,
+        &runner,
+        "agent-b",
+        "project.file.read.v1",
+        json!({"path":"hello.txt"}),
+    );
+    let after = call_count(parent.path());
+    runner.shutdown();
+    assert_eq!(
+        after,
+        before,
+        "unexpected wire dispatch after end, outcome {}",
+        outcome(&shell, &reply)
+    );
+    assert_eq!(
+        reply["structuredContent"]["diagnostics"][0]["ruleId"], "INST-004",
+        "{reply}"
+    );
+}
+
+#[test]
 fn plain_wire_environment_workdir_records_and_restart() {
     let parent = tempfile::tempdir().unwrap();
     let shell = open(parent.path(), Config::default());
@@ -1041,10 +1286,11 @@ fn plain_wire_environment_workdir_records_and_restart() {
             .get("past_conditions")
             .is_none()
     );
-    assert_eq!(
-        inspection["structuredContent"]["status"]["conditions"][0]["reason"],
-        "run-running"
-    );
+    let current = &inspection["structuredContent"]["status"]["instance"];
+    assert_eq!(current["state"], "running");
+    assert_eq!(current["object"], id(&shell, "shared"));
+    assert!(current["id"].is_string() && current["observedAt"].is_string());
+    assert_eq!(current["source"], current["machine"]);
     let reply = invoke(
         &shell,
         &runner,
@@ -1150,9 +1396,9 @@ fn plain_wire_environment_workdir_records_and_restart() {
     drop(runner);
     let shell = open(parent.path(), Config::default());
     let runner = new_runner(&shell);
-    let inspect = json!({"epoch":1,"kind":"builtin-runner","subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = instance::instruction(&shell, &id(&shell, "shared"), "inspect");
     assert!(
-        matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="stopped")
+        matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="gone")
     );
     assert_eq!(
         outcome(&shell, &setup(&shell, &runner, "shared")),
@@ -1176,6 +1422,63 @@ fn plain_wire_environment_workdir_records_and_restart() {
     assert_eq!(outcome(&shell, &retired), "succeeded", "{retired}");
     // LIF-035 preserves Resource data until a confirmed purge.
     assert!(state_dir.is_dir());
+    let object = json!({"kind":"Resource","name":"shared"});
+    let inspected = invoke(
+        &shell,
+        &runner,
+        "root",
+        "root-workspace.inspect.v1",
+        json!({"object":object}),
+    );
+    let status = &inspected["structuredContent"]["status"];
+    assert_eq!(status["state"], "retired", "{inspected}");
+    assert_eq!(status["shutdown"], "confirmed", "{inspected}");
+    assert_eq!(status["removalBlocker"], "resource-data", "{inspected}");
+    assert_eq!(
+        status["removal"],
+        "removal waits for a hardware-key erasure"
+    );
+    assert_eq!(status["instance"]["endCause"], "retired");
+    let revision = shell
+        .state()
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| o["id"] == id(&shell, "shared"))
+        .unwrap()["revision"]
+        .clone();
+    let before_unregister = shell.state().unwrap().records.len();
+    let removed = invoke(
+        &shell,
+        &runner,
+        "root",
+        "management.unregister.v1",
+        json!({"object":object,"revision":revision}),
+    );
+    assert_eq!(
+        removed["_meta"][format!("{}reason", shell.context.meta_prefix)],
+        "refused",
+        "{removed}"
+    );
+    assert_eq!(
+        removed["structuredContent"]["diagnostics"][0]["ruleId"],
+        "LIF-035"
+    );
+    assert!(
+        removed["structuredContent"]["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("purge.v1")
+    );
+    assert!(
+        shell
+            .state()
+            .unwrap()
+            .records
+            .iter()
+            .skip(before_unregister)
+            .all(|r| r["type"] != "invocation-dispatched" && r["type"] != "provider-call")
+    );
     assert_eq!(
         fs::read_to_string(state_dir.join("synthetic-state")).unwrap(),
         "persists"
@@ -1561,9 +1864,20 @@ fn deadlines_exit_repair_write_and_cancel() {
             usize::from(mode.starts_with("repair"))
         );
         if mode == "exit" {
-            let intent = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
-            assert!(
-                matches!(runner.builtin_runner(&intent,None).unwrap(),Execution::SetupReport(v) if v["state"]=="stopped")
+            let intent = instance::instruction(&shell, &id(&shell, "shared"), "inspect");
+            // The transport can close before the guard is reaped. Wait for
+            // absence of this reservation, not merely completion of the call.
+            until(
+                "exit inspection confirms the original Instance gone",
+                || {
+                    let Execution::SetupReport(report) =
+                        runner.builtin_runner(&intent, None).unwrap()
+                    else {
+                        panic!("missing inspection after exit");
+                    };
+                    assert_eq!(report["instance"], intent["inputs"]["instance"]);
+                    report["state"] == "gone"
+                },
             );
         }
     }
@@ -1708,7 +2022,9 @@ fn a_killed_run_leaves_nothing_after_the_next_open() {
         fs::create_dir(store.join("work").join(name)).unwrap();
     }
     let objects = entry_names(&store.join("objects"));
-    let _shell = open(parent.path(), Config::default());
+    let shell = open(parent.path(), Config::default());
+    assert!(old_identity.exists());
+    conduitd::store_checks::boot(&shell).unwrap();
     for name in ["runs", "work", "run-groups", "http-bridges"] {
         assert!(
             !entry_names(&store.join(name))
@@ -1770,14 +2086,14 @@ fn a_running_runs_directories_are_never_removed() {
     drop(second);
     let groups = parent.path().join("store/run-groups");
     let count = entry_names(&groups).len();
-    let stop = json!({"epoch":1,"subject":id(&shell,"history"),"operation":format!("{}#stop.v1",shell.context.core_package)});
+    let stop = instance::instruction(&shell, &id(&shell, "history"), "stop");
     runner.builtin_runner(&stop, None).unwrap();
     until(
         "a_running_runs_directories_are_never_removed: stopped run's directories and group removal",
         || history.iter().all(|path| !path.exists()) && entry_names(&groups).len() == count - 1,
     );
     assert!(shared.iter().all(|path| path.exists()));
-    let inspect = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = instance::instruction(&shell, &id(&shell, "shared"), "inspect");
     assert!(
         matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="running")
     );
@@ -1810,7 +2126,7 @@ fn replaced_run_entry_never_removes_a_live_runs_work() {
     fs::write(live.join("marker"), b"live run").unwrap();
     fs::rename(&ended, ended.parent().unwrap().join("kept-ended")).unwrap();
     fs::rename(&live, &ended).unwrap();
-    let stop = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#stop.v1",shell.context.core_package)});
+    let stop = instance::instruction(&shell, &id(&shell, "shared"), "stop");
     runner.builtin_runner(&stop, None).unwrap();
     until(
         "replaced_run_entry_never_removes_a_live_runs_work: stopped run's group removal",
@@ -1820,7 +2136,7 @@ fn replaced_run_entry_never_removes_a_live_runs_work() {
         ended.join("marker").exists(),
         "stopping one run removed a live run's replacement work directory"
     );
-    let inspect = json!({"epoch":1,"subject":id(&shell,"history"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = instance::instruction(&shell, &id(&shell, "history"), "inspect");
     assert!(
         matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="running")
     );
@@ -1869,9 +2185,9 @@ fn killed_controller_ends_run_and_descendant_and_does_not_pass_token() {
     }
     let shell = open(parent.path(), Config::default());
     let runner = new_runner(&shell);
-    let inspect = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = instance::instruction(&shell, &id(&shell, "shared"), "inspect");
     assert!(
-        matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="stopped")
+        matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="gone")
     );
 }
 
@@ -1996,21 +2312,8 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
     .unwrap();
     register_with_history(&shell, parent.path(), false, mode, true);
     drop(shell);
-    let prepared = conduitd_support::command(&store, "prepare", &[])
-        .output()
-        .unwrap();
-    assert!(
-        prepared.status.success(),
-        "{}",
-        String::from_utf8_lossy(&prepared.stderr)
-    );
-    for reply in String::from_utf8(prepared.stdout).unwrap().lines() {
-        let reply: Value = serde_json::from_str(reply).unwrap();
-        assert_eq!(
-            reply["_meta"]["io.github.shrav-k.conduit/outcome"], "succeeded",
-            "{reply}"
-        );
-    }
+    let prepared = prepare_serve(&store);
+    assert_serve_setups(&prepared);
 
     let ready_path = parent.path().join("ready.jsonl");
     let stop_log = parent.path().join("stop.log");
@@ -2150,6 +2453,7 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
         Some(&parent.path().join("config")),
     )
     .unwrap();
+    assert_serve_boot(&shell, None);
     let state = shell.state().unwrap();
     let records: Vec<_> = state
         .records
@@ -2209,200 +2513,6 @@ fn serve_grace_end_cuts_the_hanging_call_by_timer_or_second_signal() {
         assert!(!status.success());
         assert!(!store.exists());
     }
-}
-
-#[test]
-fn graceful_stop_delivers_cut_retirement_to_runtime_provider() {
-    struct HoldHook<'a>(&'a Runner, std::sync::atomic::AtomicBool);
-    impl Executor for HoldHook<'_> {
-        fn builtin_runner(
-            &self,
-            intent: &Value,
-            identity: Option<&conduitd::RunIdentity>,
-        ) -> conduitd::Result<Execution> {
-            self.0.builtin_runner(intent, identity)
-        }
-        fn provider_call(
-            &self,
-            intent: &Value,
-            identity: Option<&conduitd::RunIdentity>,
-        ) -> conduitd::Result<Execution> {
-            if ["run.v1", "run.v2"].iter().any(|name| {
-                intent["operation"]
-                    .as_str()
-                    .unwrap()
-                    .ends_with(&format!("#{name}"))
-            }) {
-                self.1.store(true, std::sync::atomic::Ordering::SeqCst);
-                Ok(Execution::SetupReport(
-                    json!({"kind":"run","outcome":"succeeded","url":"https://agent.example.test/mcp"}),
-                ))
-            } else if intent["operation"]
-                .as_str()
-                .unwrap()
-                .ends_with("#inspect-run.v1")
-            {
-                Ok(Execution::SetupReport(
-                    json!({"kind":"inspect-run","state":if self.1.load(std::sync::atomic::Ordering::SeqCst) { "running" } else { "stopped" }}),
-                ))
-            } else {
-                self.0.provider_call(intent, identity)
-            }
-        }
-        fn dispatch(&self, _: &Value) -> conduitd::Result<Execution> {
-            Ok(Execution::Deferred)
-        }
-        fn cancel_setup_parts(&self, intent: &Value) -> conduitd::Result<Execution> {
-            self.0.cancel_setup_parts(intent)
-        }
-        fn cancel(&self, intent: &Value) -> conduitd::Result<Execution> {
-            self.0.cancel(intent)
-        }
-    }
-    let temp = tempfile::tempdir().unwrap();
-    fs::write(temp.path().join("mode"), "cut-provider").unwrap();
-    let shell = open(
-        temp.path(),
-        Config {
-            controller_https_url: Some("https://controller.example.test/mcp".into()),
-            pass_environment: vec!["CARGO_MANIFEST_DIR".into()],
-            ..Config::default()
-        },
-    );
-    shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
-    let base = fixtures::cases().join("conventions/setup/review-relative-provider");
-    let mut documents: Value =
-        serde_json::from_slice(&fs::read(base.join("documents.json")).unwrap()).unwrap();
-    let hook = format!("{}#retire-hook.v1", shell.context.core_package);
-    for doc in documents.as_array_mut().unwrap() {
-        match doc["metadata"]["name"].as_str().unwrap() {
-            "provider.v1" => {
-                doc["spec"]["schema"] = json!({"type":"object","properties":{"root":{"type":"string"}},"required":["root"]})
-            }
-            "provider-template" => doc["spec"]["config"] = json!({"root":temp.path()}),
-            "test.v1" => {
-                doc["spec"]["requires"] = json!([hook]);
-                doc["spec"]["implementation"][&hook] = json!("#relative");
-            }
-            _ => {}
-        }
-    }
-    let mut manifest = boundary::value(&base.join("manifest.json")).unwrap();
-    manifest["implementations"]["relative"]["implements"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!(hook));
-    manifest["implementations"]["relative"]["command"] = json!([std::env::current_exe().unwrap()]);
-    manifest["implementations"]["provider-server"]["command"] = json!([
-        std::env::current_exe().unwrap(),
-        "--exact",
-        "scripted_server",
-        "--ignored",
-        "--nocapture"
-    ]);
-    manifest["implementations"]["provider-server"]["environment"] = json!({"TEST_ROOT":"/root"});
-    let root = id(&shell, "root");
-    let state = shell.state().unwrap();
-    let route = state
-        .objects
-        .iter()
-        .find(|o| o["local_name"] == "management" && o["consumer"] == root)
-        .unwrap();
-    let reply = shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":{"manifest":manifest,"documents":documents,"directory":null},"request":{"sender":root,"caller":root,"conduit":route["id"],"target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}), &MissingExecutor).unwrap();
-    assert_eq!(reply["accepted"], true, "{reply}");
-    let runner = new_runner(&shell);
-    let executor = HoldHook(&runner, std::sync::atomic::AtomicBool::new(false));
-    for (tool, kind, name) in [
-        ("core.set-up.v1", "Resource", "provider"),
-        ("management.set-up.v1", "Fleet", "s1"),
-        ("s1.set-up.v1", "Agent", "a"),
-    ] {
-        let ticket = shell
-            .begin(
-                input(
-                    &shell,
-                    "root",
-                    tool,
-                    json!({"object":{"kind":kind,"name":name}}),
-                ),
-                &executor,
-            )
-            .unwrap();
-        until(
-            "graceful_stop_delivers_cut_retirement_to_runtime_provider: setup reply",
-            || ticket.try_reply().unwrap().is_some(),
-        );
-        assert_eq!(
-            outcome(&shell, &ticket.try_reply().unwrap().unwrap()),
-            "succeeded",
-            "setup {name}: {}",
-            ticket.try_reply().unwrap().unwrap()["structuredContent"]["diagnostics"]
-        );
-    }
-    let retirement = shell
-        .begin(
-            input(
-                &shell,
-                "root",
-                "s1.retire.v1",
-                json!({"object":{"kind":"Agent","name":"a"}}),
-            ),
-            &executor,
-        )
-        .unwrap();
-    assert!(retirement.try_reply().unwrap().is_none());
-    shell
-        .submit(json!({"kind":"stop","means":"token"}), &executor)
-        .unwrap();
-    let cut = shell
-        .submit(json!({"kind":"stop","graceEnded":true}), &executor)
-        .unwrap();
-    assert_eq!(cut["stopped"], true);
-    assert_eq!(
-        outcome(&shell, &retirement.try_reply().unwrap().unwrap()),
-        "unknown"
-    );
-    until(
-        "graceful_stop_delivers_cut_retirement_to_runtime_provider: stop.v1 call on the wire",
-        || {
-            lines(&temp.path().join("wire.jsonl"))
-                .iter()
-                .any(|v| v["method"] == "tools/call" && v["params"]["name"] == "stop.v1")
-        },
-    );
-    let settled = shell.state().unwrap();
-    let stop_records: Vec<_> = settled
-        .records
-        .iter()
-        .filter(|record| {
-            record["type"] == "provider-call"
-                && record["data"]["invocation"] == retirement.invocation().unwrap()
-                && record["data"]["operation"] == format!("{}#stop.v1", shell.context.core_package)
-        })
-        .collect();
-    assert_eq!(stop_records.len(), 2, "cut provider stop must be recorded");
-    assert_eq!(stop_records[0]["data"]["phase"], "made");
-    assert_eq!(stop_records[1]["data"]["phase"], "ended");
-    assert_eq!(stop_records[1]["data"]["outcome"], "unknown");
-    shell
-        .setup_report(
-            retirement.invocation().unwrap(),
-            json!({"kind":"stop","outcome":"succeeded"}),
-            &executor,
-        )
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(shell.state().unwrap()).unwrap(),
-        serde_json::to_value(settled).unwrap()
-    );
-    runner.shutdown();
-    assert_eq!(
-        lines(&temp.path().join("wire.jsonl"))
-            .iter()
-            .filter(|v| v["method"] == "tools/call" && v["params"]["name"] == "stop.v1")
-            .count(),
-        1
-    );
 }
 
 #[test]
@@ -2637,9 +2747,9 @@ fn disconnected_native_run_keeps_ownership_until_absent() {
     setup(&shell, &runner, "shared");
     assert_eq!(fs::read_to_string(root.join("pid")).unwrap(), pid);
     assert_eq!(runner.test_instance(&object), Some(first));
-    let inspect = json!({"epoch":1,"kind":"builtin-runner","subject":object,"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = instance::instruction(&shell, &id(&shell, "shared"), "inspect");
     assert!(
-        matches!(runner.builtin_runner(&inspect,None),Ok(Execution::SetupReport(r)) if r["state"]!="stopped")
+        matches!(runner.builtin_runner(&inspect,None),Ok(Execution::SetupReport(r)) if r["state"]=="unknown")
     );
 }
 
@@ -2760,7 +2870,8 @@ fn verify_stop_while_starting() {
         pid.is_some()
     });
     let pid = pid.unwrap();
-    let stop = json!({"epoch":1,"kind":"builtin-runner","invocation":"stop-pending","subject":id(&shell,"shared"),"operation":format!("{}#stop.v1",shell.context.core_package)});
+    let mut stop = instance::instruction(&shell, &id(&shell, "shared"), "stop");
+    stop["invocation"] = json!("stop-pending");
     let success = matches!(runner.builtin_runner(&stop,None),Ok(Execution::SetupReport(r)) if r["outcome"]=="succeeded");
 
     let alive = unsafe { libc::kill(pid, 0) } == 0;
@@ -2809,13 +2920,9 @@ fn verify_fault_cancellation_epoch() {
         .unwrap();
     let iid = ticket.invocation().unwrap().to_owned();
     let state = shell.state().unwrap();
-    let entry = state.invocations.iter().find(|v| v["id"] == iid).unwrap();
-
-    let report = if entry["setup"]["run_phase"] == "run" {
-        json!({"kind":"run","outcome":"succeeded"})
-    } else {
-        json!({"kind":"inspect-run","state":"stopped"})
-    };
+    let mut report = instance::instruction(&shell, &id(&shell, "shared"), "start")["inputs"].take();
+    report["kind"] = json!("start-instance");
+    report["outcome"] = json!("succeeded");
     let report=serde_json::from_value::<conduit_controller::Input>(json!({"kind":"setup-report","invocation":iid,"report":report,"evidence":{"ids": (0..100).map(|_|uuid::Uuid::new_v4().to_string()).collect::<Vec<_>>(),"time":"2026-12-14T12:00:00Z"}})).unwrap();
     let trial = conduit_controller::step(&state, report.clone(), &shell.context).unwrap();
     let fault = conduit_controller::RecordFault::from_trial(report, &trial, false).unwrap();

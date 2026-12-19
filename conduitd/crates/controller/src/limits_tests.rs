@@ -147,7 +147,7 @@ fn finish_call(call: &Transition, c: &Context, serial: u32, report: &Value) -> T
         c,
         serial,
         &call.reply["invocation"],
-        json!({"resultType":"complete","isError":false,"structuredContent":{},
+        json!({"content":[],"resultType":"complete","isError":false,"structuredContent":{},
                "_meta":{format!("{}outcome", c.meta_prefix):"succeeded", KEY:report}}),
     )
 }

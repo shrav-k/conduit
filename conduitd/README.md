@@ -496,7 +496,7 @@ The current intent producers are [requests.rs](crates/controller/src/requests.rs
 | dispatch | invocation, attempt, target, held implementation and tools/call | complete with same invocation/attempt |
 | refresh-tools-and-call | Same fields; one permitted header/tool refresh and safe resend within the attempt | complete |
 | builtin-runner | operation, invocation, caller, subject, inputs; inspect, run or stop | setup-report |
-| provider-call | Same fields plus provider, config and revision; selected runtime provider | setup-report |
+| provider-call | Same fields plus provider, config and revision; Machine provider selected by placement | setup-report |
 | connect | part, invocation, subject and selected implementation | setup-report connected with the matching part |
 | cancel | invocation and attempt; notify an already-ended invocation | No settling completion |
 | cancel-setup-parts | invocation and subject; cancel outstanding parts, begin none later | No settling completion |
@@ -514,9 +514,10 @@ completions do not change a settled or cancelled outcome.
 Plain content survives successful replay; nonplain envelopes/outputs are validated. A plain
 -32602 is failed only with no effect, control or model work, unknown otherwise. Only the safe
 category gets one -32020 repair; an effectful call is not implicitly sent again.
-[`Report`](crates/controller/src/lifecycle.rs) is inspect-run/state, run/outcome/url?, stop/outcome
-or connected/part/outcome. Correlate it with the outstanding phase; ended plans ignore late
-reports. Run success needs a provider URL where required. Cancellation confirmation is
+[`Report`](crates/controller/src/lifecycle.rs) correlates a start, inspection or stop with
+its Instance, object and Machine. A late reply can settle the waiting part without replacing
+the Instance's end. A late start counts as successful only if the Instance was seen running.
+Cancellation confirmation is
 trusted evidence, not the caller’s assertion that an effect failed.
 
 ### Identity and the shell
@@ -524,17 +525,11 @@ trusted evidence, not the caller’s assertion that an effect failed.
 A run intent’s identity is a descriptor, with materializeFor, environmentNames and fileNames
 read from the current run contract. The core creates no credential or directory. The shell’s
 [`materialize_identity`](crates/conduitd/src/lib.rs) constructs the actual identity environment
-and files through its authority, for the named object. The address and token audience follow
-the runner: the loopback URL for the controller’s own runner, the fixed `https` URL for a runtime
-provider. `materialize_provider_identity` gives no identity without that second address.
-An active installation issues no store-owner helper token. For provider runs,
-`ca.crt` holds the store’s root followed by the additional stored roots; own-runner runs get
-the store’s root alone. For each provider start the authority issues a new key and
-certificate naming the object. It keeps the SHA-256 digest of the DER leaf as a private
-pin for the machine role. The legacy provider receives `tls.crt` and `tls.key` in the
-same file map as `ca.crt`, `jwks.json`, `controller-id` and `token`. The gate-only
-delivery of the TLS pair comes with `start-instance.v1`.
-Keep credentials and pins out of decisions and records. The contract supplies the names.
+and files through its authority for the named object. An active installation issues no store-owner helper token. Native runs and local helpers use
+the loopback URL. The provider token's audience is the controller credential ID. The
+controller serves only its loopback listener. It leaves obsolete listener files in the store
+and reports that the owner may remove them. The provider handoff still requires the matching
+runtime provider kit. Credentials stay out of decisions and records.
 
 The shell loads bytes, supplies time/IDs and provider/process observations, owns durable
 state/record publication, timers, output expiry, restart recovery, process supervision,
@@ -754,20 +749,18 @@ child serves `start-instance.v1`, `inspect-instance.v1` and `stop-instance.v1` p
 The role checks the committed runtime identity against the admission and sends it as
 `runtimeIdentity` on each call. The provider must check the connected runtime (MCH-026).
 The [Docker package](../packages/docker/README.md#not-yet-conforming) still needs that check.
-The child serves the provider revision it started with. Once the provider object changes
-or another provider replaces it, the role refuses Instance calls with "Machine provider
-changed" until the role restarts (MCH-019, PRV-013). V-16a adds the bounded handover.
-The role sends no `facts`, so the provider selects the Machine by its ID.
+A configuration-only change keeps the child. Each call sends the current configuration
+and revision and, when available, the guest's reported hostname and labels. A program
+change or replacement waits for all live Instances to end. The role closes the old
+child's input, waits up to the shutdown grace and ends any remaining process group.
 If that same program also implements an unrelated operation, authorized clients can
 call it through a Conduit while the child is attached.
 A guest receives four workload files and no controller address. A separate gate receives
 the TLS key. The role keeps the certificate pin from the original start for that Instance.
-Without the pin it refuses to open a bridge (IFC-060). The installed-child tests supply
-synthetic reservations. Controller setup
-still uses the earlier selector until V-16a. It cannot launch the migrated Docker package.
+Without the pin it refuses to open a bridge (IFC-060). The controller selects these calls by placement. Until V-13d supplies guest admission,
+tests use a typed admission at the role boundary. A registered guest alone cannot start.
 
-The shell calls a runtime provider's `run.v1`, `run.v2`, `stop.v1` and `inspect-run.v1`
-through its session on the controller's own runner. Only a matching, accepted reply can
+Only a matching, accepted reply can
 settle a call. An incomplete tool result or a malformed reply followed by EOF leaves the
 outcome unknown and supplies no observation. On every HTTPS connection, before sending
 even MCP initialization, the private bridge checks the gate's chain against the
@@ -784,9 +777,8 @@ If TLS proof fails, the part is unavailable under IFC-060 and IFC-017. If proof 
 and MCP initialization fails, the part is unavailable under IFC-017. Both preserve
 the provider's running report. A provider whose
 discovery lacks Conduit's extension receives no call, and the part reports unavailable with
-the missing extension named. The controller restarts an eligible provider before a call after
-reopening the store. If an older store cannot establish that the provider's run ended at controller
-shutdown, the provider needs explicit setup. Package-relative `command` items stay on the controller's
+the missing extension named. After a lost session, inspection of the same Instance must precede reuse.
+Package-relative `command` items stay on the controller's
 own runner under INST-001. Secrets for runs on providers and the controller's own inspections
 remain unserved. The base S1 fixture used above has no executable Agent;
 [live S1](examples/s1/README.md) supplies the real-client wrappers instead.
@@ -796,11 +788,8 @@ directory, a process group, a lifetime guard and one MCP session with no Roots c
 Dropping the runner or killing the controller ends the group and its descendants. Relative
 commands run from one read-only copy of the package's files per digest, checked before each
 run; absolute commands run as given, and bare program names use the permitted PATH.
-The legacy launch contract still requires the controller's HTTPS address and uses
-it as the provider workload's token audience until `start-instance.v1`. The library
-supports that second address. No startup-file key or command-line option enables it
-in this build, so a provider launch without it fails before the provider call.
-The HTTPS connection from the bridge to the gate is separate.
+Native workloads use the local controller address. Guest launches carry no controller
+address. The HTTPS connection from the bridge to the gate is separate.
 
 ### Machine reports and readiness
 
@@ -846,11 +835,9 @@ Both `conduitd run` and local `conduit register` attach the
 [machine role](crates/conduitd/src/machine/mod.rs) to the controller before setup.
 It provides the computer's native runs without fetching a provider package. Each
 run gets a time-ordered UUID and its own MCP session and discovery result. This
-includes a Resource serving secrets and an object serving as a runtime provider.
-A bridge belongs to the Instance it reaches. A repeated start can return the
-running Instance. The role accepts only that Instance's leaf or the pending
-start's leaf and locks the session to the one proved. The running Instance
-keeps its ID, start time and original identity when its leaf answers. Inspection
+includes a Resource serving secrets. A Machine provider child is supervised separately.
+A bridge belongs to the Instance it reaches. A repeated start for that ID keeps the
+original pin, ID, start time and identity. Inspection
 always proves that one leaf again, even at a cached address. A changed URL or
 a new bridge can serve the same Instance. A failed proof disables the route.
 An end or replacement removes the old binding. After controller restart the role
@@ -876,11 +863,24 @@ their end. The controller still serves its own operations. Conduits keep their
 state, so a close remains effective through renewal. A new lease permits work
 again. Run setup again for an ended Instance. Renewal never restarts it.
 
-Separately, daemon startup requests setup for registered objects and ready objects
-with a runnable command or package. Explicit Instance start and durable Instance
-history come with V-16a. V-14 adds the grants for local request decisions, immediate
-delivery of closes and inspection. Today the controller checks access and the
-role checks its lease at execution.
+The controller assigns each start a durable UUIDv7 and records it before handing it
+to the machine role. Inspect the object for `status.instance` or pass the ID or its
+current label as `instance` to `inspect.v1` through the same owner. An uncertain
+outcome holds the slot. A later report must name the same Instance.
+
+On boot the controller ends the built-in role's live Instances with
+`controller-restarted`. This includes guests that default to this computer as host.
+An independent machine role keeps supervising its own Instances. Only a nonretired
+Resource whose live Instance ended at this boot can receive a restart attempt.
+An interrupted automatic attempt stays spent. Agents wait for setup.
+
+Each Instance keeps its ordered events under its original ID. On reopen the controller
+replays them and checks the stored state. A stop reply cannot change a recorded exit.
+An owed stop or uncertain cleanup can still block a new start after an end. The role
+must confirm absence for that same Instance. Disconnecting masks live status as
+`unknown`. An ordinary stop or inspection still waiting for dispatch is withheld.
+Unregistration asks the original provider for one last stop for each retained Instance
+ID, including ended and lost Instances. A declared Machine loss never redirects a stop.
 
 Native work runs with networking on and without a confirmation step. The role
 reads the Type of the stored controller Machine. A computer must declare isolation
@@ -937,16 +937,16 @@ The store's `StateBackend` interface supplies the validated marker. Its `StateWr
 reads and commits the encoded State document and its output retention times together.
 The file backend uses atomic, fsynced writes, skipping commits that change nothing.
 The shared store retains the writer lock, cache, kept archives and
-files beside the state. The wrapper contains `format: conduit-store-file/6`, `epoch: 1`,
+files beside the state. The wrapper contains `format: conduit-store-file/7`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
 With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
 document and times in `state.db`, mode 0600, created whole by its first commit; a commit
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
-pairs say `epoch: 1` and `controllerDocumentVersion: 6`. Both the controller and the CLI
+pairs say `epoch: 1` and `controllerDocumentVersion: 7`. Both the controller and the CLI
 refuse a different marker or format by name before recovery, including stores made before
-Machines, the founding Resource `store`, protocol grants or placement history. Version 5 keeps
-the placement and last launch with the setup so recovery can check the original sender.
+Machines, the founding Resource `store`, protocol grants or placement history. Version 6 keeps
+the Instance history, runtime pins and teardown evidence alongside the last launch.
 Initialize a new empty directory with `conduitd controller init`. Creation also refuses an
 orphan `state.db-wal` or `state.db-journal` that is nonempty, linked or not a regular file
 because it could replace the first committed state (D-36).
@@ -1401,13 +1401,16 @@ separate invocations, with the sending object's authority and the
 original caller; runner actions are intents, not requests through invented Conduits.
 A failed required part stops later parts and leaves successful earlier parts in place.
 
-`setup-report` supplies an outstanding inspection or run completion. The
-built-in runner uses `builtin-runner` intents; a selected runtime uses `provider-call`
-intents. Run inspection precedes a new run; a running report asks for none and an unknown
-report makes the part unavailable. The hook waits for the run. Run inputs contain configuration bindings
-and an opaque identity materialization descriptor whose required names come from the
-supplied core contract. Credential materialization, authentication, connections and processes
-belong to the shell. Hook invocations have no Conduit and use a stable per-object key.
+`setup-report` completes a start, inspection or stop. The built-in runner receives
+the Instance, object and Machine IDs. An empty history permits a first start after
+placement. Reuse inspects the current ID. A missing ID in a start reply leaves the
+Instance unknown. The role materializes native identity only after commit and a
+currency check. For a launch that needs its own secret, the controller checks access to
+each Resource. Without a private delivery channel the run part ends unavailable (SEC-025,
+LIF-044) before any read, provider restart or launch. The diagnostic names the bindings
+and routes. Retirement stops a Resource while preserving its home. Its status says
+“removal waits for a hardware-key erasure” and unregister refuses under LIF-035.
+Hardware authorization belongs to purge. Empty removal needs no erasure signature.
 
 Closing removes the Conduit immediately and records the consumer's lost reach without
 changing its lifecycle or revision. Pending results still complete through their retained
@@ -1419,10 +1422,8 @@ added by order 025. Lifecycle reconciliation remains unfinished.
 
 Setup propagates hook reasons and cancellation outcomes and collects every dispatched part
 after retirement. Required parts prevented by retirement count as unsuccessful; no later
-part starts. Running observations upsert complete `condition.v1` values and retain transition
-times until status changes. Selected runtime calls reject retained relative-program
-provenance before dispatching `run.v1`, and their records use the provider's own projection
-without request route metadata. Replacement configuration accepts references frozen by
+part starts. Instance observations record the reported state and time. Inspection masks
+live status as unknown while the Machine is unavailable. Replacement configuration accepts references frozen by
 registration while actor-authored IDs remain rejected.
 
 I2-08 completes the records of registration and provider completion, adds `inspect.v1`,
@@ -1492,11 +1493,14 @@ For a ready Resource with a program, recovery uses the sender and caller of the 
 last started it, even when that setup retried an earlier key. Once a later launch may have
 taken effect, recovery cannot use the earlier setup. Until the guard process exists,
 a refused or failed native launch leaves the earlier proof valid. That proof also holds
-if the guard reports that it could not start the program. Without such a report, a failed
+if the guard returns the reserved program-not-started status before execution.
+That proof alone never authorizes restarting an already ended Instance. Without such a report, a failed
 MCP initialization leaves the launch uncertain, even if the runner stops the process
 or its lease ends.
 If proof is incomplete or the sender lacks a current Machine grant,
-recovery refuses the start. Requests waiting for the same provider share that attempt.
+recovery refuses the start. A fresh private read uses native store discovery.
+A secret store has no Instance to restart (SEC-005). A retained waiter can still
+report the refusal of the runnable Resource setup it depended on.
 An explicit setup during a restart reports conflict (REV-014). Wait for the restart to end
 before requesting setup again. After an uncertain launch, request explicit setup with
 current Machine permission.

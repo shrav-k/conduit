@@ -13,7 +13,7 @@ const STALE: &str =
 const GUEST: &str = "Machine is not an admitted guest of this host (MCH-019, CTR-019). Use the computer's own role for a native Machine.";
 const PLACEMENT: &str =
     "Subject is not placed on this Machine (MCH-001). Check the committed object and Machine.";
-const CHANGED: &str = "Machine provider changed (MCH-019, PRV-013). Restart the machine role to supervise the new provider.";
+const CHANGED: &str = "Machine provider changed (MCH-019, PRV-013). Stop the live Instances before changing provider programs.";
 const INVALID: &str =
     "Unsafe launch binding (IFC-057, SEC-025). Remove reserved names and private inputs.";
 const AMBIGUOUS: &str = "Provider result uncertain (OPS-007, INST-008). Inspect this ID, or stop it to settle (INST-005), before further work.";
@@ -64,13 +64,13 @@ pub struct Report {
     binding: Committed,
 }
 pub struct Provider<'a> {
-    runner: &'a Runner,
+    inner: &'a Arc<Inner>,
     session: Arc<Session>,
     admission: Admission,
     binding: Committed,
 }
 type Waiters = Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>;
-/// The child serves one provider revision for one role generation and epoch, never one Instance.
+/// The child serves one provider program for one role generation and epoch, never one Instance.
 #[derive(Clone, PartialEq, Eq)]
 struct ChildBinding {
     provider: String,
@@ -88,19 +88,32 @@ impl From<&Committed> for ChildBinding {
         }
     }
 }
-// A live child keeps serving the revision it started with until the role restarts.
+// A changed binding requires a handover check. A config-only revision can reuse the program.
 fn supervised_refusal(old: &ChildBinding, new: &Committed) -> Option<&'static str> {
     if old.generation != new.generation || old.epoch != new.epoch {
         Some(STALE)
-    } else if old.provider != new.provider || old.revision != new.revision {
+    } else if old.provider != new.provider {
         Some(CHANGED)
     } else {
         None
     }
 }
+// A revision can change just the configuration. Compare the resolved
+// program separately, and fence replacement until all owners have left.
+fn can_replace(live: BTreeSet<String>) -> Result<()> {
+    if live.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{CHANGED} Instances {}",
+        live.into_iter().collect::<Vec<_>>().join(", ")
+    ))
+}
+
 pub(super) struct Supervised {
     binding: ChildBinding,
     session: Arc<Session>,
+    program: Value,
 }
 impl Drop for Supervised {
     fn drop(&mut self) {
@@ -109,12 +122,15 @@ impl Drop for Supervised {
 }
 struct Session {
     discovered: Mutex<BTreeSet<Attempt>>,
+    reinspect: Mutex<BTreeSet<String>>,
     attempts: Mutex<HashMap<String, Committed>>,
+    active: Mutex<HashMap<String, Committed>>,
+    draining: Arc<AtomicBool>,
     // Only the new Instance receives the candidate leaf. A retry returning
     // an incumbent must keep using the leaf from its original start (IFC-060).
     pins: Mutex<HashMap<String, Pin>>,
     closed: Arc<AtomicBool>,
-    writer: AsyncMutex<ChildStdin>,
+    writer: AsyncMutex<Option<ChildStdin>>,
     pending: Waiters,
     group: Arc<ProcessGroup>,
     timeout: Duration,
@@ -173,27 +189,31 @@ impl Session {
         home: &Path,
         env: &BTreeMap<String, String>,
         timeout: Duration,
-        launch: Launch,
+        (launch, setup): (Launch, &str),
     ) -> Result<Self> {
         let (mut child, group, _) = inner.spawn(
             program,
             args,
             home,
             env,
-            ("machine-provider", None, launch),
+            (setup, None, launch),
             SpawnMode::Standard,
         )?;
-        let writer = AsyncMutex::new(child.stdin.take().ok_or(UNAVAILABLE)?);
+        let writer = AsyncMutex::new(Some(child.stdin.take().ok_or(UNAVAILABLE)?));
         let reader = BufReader::new(child.stdout.take().ok_or(UNAVAILABLE)?);
         let pending = Waiters::default();
         let waiters = pending.clone();
         let closed = Arc::<AtomicBool>::default();
         let eof = closed.clone();
+        let draining = Arc::<AtomicBool>::default();
+        let closing = draining.clone();
         tokio::spawn(async move {
             Self::read_replies(reader, &waiters).await;
             eof.store(true, Ordering::Release);
             waiters.lock().unwrap().clear();
-            let _ = child.kill().await;
+            if !closing.load(Ordering::Acquire) {
+                let _ = child.kill().await;
+            }
             let _ = child.wait().await;
         });
         let session = Self {
@@ -203,6 +223,9 @@ impl Session {
             timeout,
             closed,
             discovered: Default::default(),
+            draining,
+            active: Default::default(),
+            reinspect: Default::default(),
             attempts: Default::default(),
             pins: Default::default(),
         };
@@ -218,6 +241,8 @@ impl Session {
             .writer
             .lock()
             .await
+            .as_mut()
+            .ok_or(UNAVAILABLE)?
             .write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n")
             .await
             .map_err(|_| UNAVAILABLE)?;
@@ -238,12 +263,16 @@ impl Session {
         bytes.push(b'\n');
         self.pending.lock().unwrap().insert(id.clone(), send);
         let result = tokio::time::timeout(self.timeout, async {
-            let mut stream = self.writer.lock().await;
+            let mut writer = self.writer.lock().await;
+            let stream = writer.as_mut().ok_or(UNAVAILABLE)?;
+            if self.closed.load(Ordering::Acquire) || self.draining.load(Ordering::Acquire) {
+                return Err(UNAVAILABLE.into());
+            }
             before()?;
             stream.write_all(&bytes).await.map_err(|_| UNAVAILABLE)?;
             stream.flush().await.map_err(|_| UNAVAILABLE)?;
             drop(bytes);
-            drop(stream);
+            drop(writer);
             receive.await.map_err(|_| UNAVAILABLE.to_owned())
         })
         .await;
@@ -439,11 +468,6 @@ pub(crate) fn safe_bindings(
         match v {
             Value::String(s) => {
                 s.contains(&shell.config.controller_url)
-                    || shell
-                        .config
-                        .controller_https_url
-                        .as_ref()
-                        .is_some_and(|url| !url.is_empty() && s.contains(url))
                     || shell.client_credential(state, s)
                     || s.contains("PRIVATE KEY-----")
                     || s.contains("BEGIN CERTIFICATE")
@@ -469,6 +493,13 @@ pub(crate) fn safe_bindings(
     }
     Ok((env, arguments))
 }
+fn check_program(item: &Value) -> Result<()> {
+    if item["plain"] == true || item.get("command").is_none() {
+        return Err("Machine provider needs a command item (MCH-019). Select an item that is not plain and starts by command for start-instance.v1.".into());
+    }
+    Ok(())
+}
+
 fn provider<'a>(state: &'a State, shell: &Shell, id: &str, revision: &str) -> Result<&'a Value> {
     let op = format!("{}#start-instance.v1", shell.context.core_package);
     state
@@ -539,24 +570,28 @@ impl Runner {
         binding: Committed,
         admission: Admission,
     ) -> Result<Provider<'_>> {
-        let shell = self.inner.shell.upgrade().ok_or(UNAVAILABLE)?;
-        check(&self.inner, &shell, &binding, &admission)?;
+        self.inner.attach(binding, admission)
+    }
+}
+impl Inner {
+    fn attach(self: &Arc<Self>, binding: Committed, admission: Admission) -> Result<Provider<'_>> {
+        let _attach = self.machine_attach.lock().unwrap();
+        let shell = self.shell.upgrade().ok_or(UNAVAILABLE)?;
+        check(self, &shell, &binding, &admission)?;
         let state = shell.state()?;
         let p = provider(&state, &shell, &binding.provider, &binding.revision)?;
         let selection = &p["resolved_implementations"]
             [format!("{}#start-instance.v1", shell.context.core_package)];
         let item = &selection["item"];
-        if item["plain"] == true || item.get("command").is_none() {
-            return Err("Machine provider needs a command item (MCH-019). Select an item that is not plain and starts by command for start-instance.v1.".into());
-        }
-        if p.get("machine").is_some() || p.get("runtime").is_some() {
+        check_program(item)?;
+        if p.get("machine").is_some() {
             return Err(
                 "Machine provider needs a private role child (MCH-019). Remove document placement."
                     .into(),
             );
         }
         let (mut env, _) = safe_bindings(&shell, &state, &p["config"], item)?;
-        let home = self.inner.directory.join("providers");
+        let home = self.directory.join("providers");
         private_directory(&home)?;
         let home = home.join(
             Uuid::parse_str(&binding.provider)
@@ -566,41 +601,85 @@ impl Runner {
         private_directory(&home)?;
         env.insert("CONDUIT_HOME".into(), home.to_string_lossy().into());
         env.insert("CONDUIT_ISOLATION".into(), "none".into());
-        let (program, args) = self.inner.command(item, &binding.provider, &state)?;
-        let mut child = self.inner.machine_child.lock().unwrap();
-        if let Some(old) = child.as_ref()
-            && !old.session.closed.load(Ordering::Acquire)
-        {
-            if let Some(refused) = supervised_refusal(&old.binding, &binding) {
-                return Err(refused.into());
+        let (program, args) = self.command(item, &binding.provider, &state)?;
+        let selected = json!({"program":program,"args":args,"item":item});
+        let old = {
+            let mut child = self.machine_child.lock().unwrap();
+            if let Some(old) = child.as_mut() {
+                let refusal = supervised_refusal(&old.binding, &binding);
+                if refusal == Some(STALE) {
+                    return Err(STALE.into());
+                }
+                if old.binding.provider == binding.provider && old.program == selected {
+                    if !old.session.closed.load(Ordering::Acquire) {
+                        old.binding.revision = binding.revision.clone();
+                        return Ok(Provider {
+                            inner: self,
+                            session: old.session.clone(),
+                            admission,
+                            binding,
+                        });
+                    }
+                } else {
+                    let mut live = conduit_controller::instances::live_for_provider(
+                        &state,
+                        &old.binding.provider,
+                    )
+                    .into_iter()
+                    .map(|k| k.instance)
+                    .collect::<BTreeSet<_>>();
+                    live.extend(old.session.active.lock().unwrap().keys().cloned());
+                    can_replace(live)?;
+                }
             }
-            return Ok(Provider {
-                runner: self,
-                session: old.session.clone(),
-                admission,
-                binding,
-            });
+            child.take()
+        };
+        let mut retained = None;
+        if let Some(old) = old {
+            if old.binding.provider == binding.provider && old.program == selected {
+                retained = Some((
+                    old.session.pins.lock().unwrap().clone(),
+                    old.session.active.lock().unwrap().clone(),
+                ));
+            }
+            self.handle
+                .block_on(old.session.close(shell.config.stop_grace));
         }
-        child.take();
-        let session = Arc::new(self._runtime.block_on(Session::open(
-            &self.inner,
+        let session = Arc::new(self.handle.block_on(Session::open(
+            self,
             &program,
             &args,
             &home,
             &env,
             shell.config.initialize_timeout,
-            Launch::MachineProvider,
+            (Launch::MachineProvider, "machine-provider"),
         ))?);
-        *child = Some(Supervised {
+        if let Some((pins, active)) = retained {
+            session
+                .reinspect
+                .lock()
+                .unwrap()
+                .extend(active.keys().cloned());
+            *session.pins.lock().unwrap() = pins;
+            *session.active.lock().unwrap() = active;
+        }
+        check(self, &shell, &binding, &admission)?;
+        *self.machine_child.lock().unwrap() = Some(Supervised {
+            program: selected,
             binding: ChildBinding::from(&binding),
             session: session.clone(),
         });
         Ok(Provider {
-            runner: self,
+            inner: self,
             session,
             admission,
             binding,
         })
+    }
+}
+impl Report {
+    fn completion(self, bridge: Option<&str>) -> Value {
+        json!({"kind":"provider-reply","record":self.record,"observation":self.observation,"bridge":bridge})
     }
 }
 impl Provider<'_> {
@@ -612,13 +691,25 @@ impl Provider<'_> {
         {
             return Err(STALE.into());
         }
-        check(&self.runner.inner, shell, b, &self.admission)?;
-        let mut attempts = self.session.attempts.lock().unwrap();
-        if attempts
-            .entry(b.attempt.clone())
-            .or_insert_with(|| b.clone())
-            != b
+        check(self.inner, shell, b, &self.admission)?;
+        if !self
+            .inner
+            .machine_child
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|child| Arc::ptr_eq(&child.session, &self.session))
         {
+            return Err(STALE.into());
+        }
+        let mut attempts = self.session.attempts.lock().unwrap();
+        let attempt = attempts
+            .entry(b.attempt.clone())
+            .or_insert_with(|| b.clone());
+        if attempt.revision != b.revision {
+            attempt.revision = b.revision.clone();
+        }
+        if attempt != b {
             return Err(STALE.into());
         }
         Ok(())
@@ -647,7 +738,7 @@ impl Provider<'_> {
                     && v["state"] != "retired"
             })
             .ok_or(PLACEMENT)?;
-        if subject["machine"]["id"] != b.machine || subject.get("runtime").is_some() {
+        if subject["machine"]["id"] != b.machine {
             return Err(PLACEMENT.into());
         }
         let selected = subject["resolved_implementations"]
@@ -693,7 +784,16 @@ impl Provider<'_> {
     }
     /// Blocks; never call from an async context.
     pub fn call(&self, b: &Committed, op: Operation, enclosing: Option<Enclosing<'_>>) -> Report {
-        let mut data = json!({"instance":b.instance,"machine":b.machine,"provider":b.provider,"attempt":b.attempt,"operation":self.runner.inner.shell.upgrade().map(|s|format!("{}#{}",s.context.core_package,op.name()))});
+        self.call_checked(b, op, enclosing, || Ok(()))
+    }
+    fn call_checked(
+        &self,
+        b: &Committed,
+        op: Operation,
+        enclosing: Option<Enclosing<'_>>,
+        claim: impl FnOnce() -> Result<()>,
+    ) -> Report {
+        let mut data = json!({"instance":b.instance,"machine":b.machine,"provider":b.provider,"attempt":b.attempt,"operation":self.inner.shell.upgrade().map(|s|format!("{}#{}",s.context.core_package,op.name()))});
         if let Some(e) = &enclosing {
             data["invocation"] = json!(e.invocation);
             if let Some(caller) = e.caller {
@@ -702,9 +802,9 @@ impl Provider<'_> {
         }
         let sent = AtomicBool::new(false);
         let result = self
-            .runner
-            ._runtime
-            .block_on(self.exchange(b, op, enclosing, &sent));
+            .inner
+            .handle
+            .block_on(self.exchange(b, op, enclosing, &sent, claim));
         let observation = record_answer(result, sent.load(Ordering::Acquire), &mut data);
         Report {
             record: json!({"type":"provider-call","subject":b.object,"data":data}),
@@ -718,8 +818,9 @@ impl Provider<'_> {
         op: Operation,
         enclosing: Option<Enclosing<'_>>,
         sent: &AtomicBool,
+        claim: impl FnOnce() -> Result<()>,
     ) -> Result<Reply> {
-        let shell = self.runner.inner.shell.upgrade().ok_or(UNAVAILABLE)?;
+        let shell = self.inner.shell.upgrade().ok_or(UNAVAILABLE)?;
         self.check(&shell, b)?;
         let c = &shell.context;
         let name = op.name();
@@ -752,6 +853,9 @@ impl Provider<'_> {
             }
         }
         let mut input = json!({"instance":b.instance,"object":b.object,"machine":b.machine,"runtimeIdentity":b.runtime});
+        if let Some(facts) = conduit_controller::machines::guest_facts(&state, &b.machine) {
+            input["facts"] = facts;
+        }
         let candidate = if op == Operation::Start {
             Some(self.launch(&shell, &state, b, &mut input)?)
         } else {
@@ -775,6 +879,14 @@ impl Provider<'_> {
             .session
             .rpc("tools/call", params, || {
                 self.check(&shell, b)?;
+                claim()?;
+                if op == Operation::Start {
+                    self.session
+                        .active
+                        .lock()
+                        .unwrap()
+                        .insert(b.instance.clone(), b.clone());
+                }
                 sent.store(true, Ordering::Release);
                 Ok(())
             })
@@ -788,7 +900,19 @@ impl Provider<'_> {
             |v| valid("outputSchema", v),
             || self.check(&shell, b),
         )?;
+        if !reply.stale
+            && ((op == Operation::Start && reply.outcome == "failed")
+                || reply
+                    .observation
+                    .as_ref()
+                    .is_some_and(|obs| obs["state"] == "stopped"))
+        {
+            self.session.active.lock().unwrap().remove(&b.instance);
+        }
         if let Some(observation) = &reply.observation {
+            if op == Operation::Inspect && observation["state"] == "running" {
+                self.session.reinspect.lock().unwrap().remove(&b.instance);
+            }
             let mut pins = self.session.pins.lock().unwrap();
             if let Some(pin) = candidate
                 && observation["existing"] == false
@@ -859,6 +983,7 @@ impl Reply {
     fn record(&self, data: &mut Value) {
         data["outcome"] = json!(self.outcome);
         if self.stale {
+            data["stale"] = json!(true);
             data["reason"] = json!(match self.reason {
                 Some(reason) => format!("{reason} {STALE}"),
                 None => STALE.to_owned(),
@@ -874,19 +999,16 @@ impl Reply {
 
 // Only recognized causes select local wording. Never copy child text or arbitrary metadata.
 fn failure(cause: Option<&str>) -> &'static str {
+    if let Some((_, _, text)) = conduit_controller::lifecycle::UNSUPPORTED_FORMS
+        .iter()
+        .find(|(id, _, _)| Some(*id) == cause)
+    {
+        return text;
+    }
     match cause {
         Some("input") => "Invalid call (IFC-055). Check the operation schema and committed IDs.",
         Some("metadata") => {
             "Invalid metadata (IFC-055). Refresh the provider object, configuration and revision."
-        }
-        Some("command") => {
-            "Unsupported command (INST-003). Select a provider supporting commands on this Machine."
-        }
-        Some("package") => {
-            "Unsupported package or transport (INST-003). Select a compatible provider."
-        }
-        Some("archive") => {
-            "Unsupported packaged program (INST-003). Select a provider that accepts installed archives."
         }
         Some("identity") => {
             "Invalid identity (IFC-057). Check the subject, audience and separate recipients."
@@ -943,20 +1065,19 @@ fn interpret(
         });
     }
     let r = &answer["result"];
-    if !super::provider::complete_tool_result(r)
-        || r["_meta"].get(format!("{prefix}reason")).is_some()
-    {
+    let typed = super::provider::tool_result(r).ok_or(AMBIGUOUS)?;
+    if r["_meta"].get(format!("{prefix}reason")).is_some() {
         return Err(AMBIGUOUS.into());
     }
-    let output = &r["structuredContent"];
+    let output = typed.structured_content.unwrap_or(&Value::Null);
     let outcome = match (
         r["_meta"][format!("{prefix}outcome")].as_str(),
-        r.get("isError"),
+        typed.is_error,
     ) {
-        (Some("succeeded"), None | Some(Value::Bool(false))) => "succeeded",
+        (Some("succeeded"), None | Some(false)) => "succeeded",
         // IFC-009 and OPS-007. Only success requires outputs. A failure's structured
         // content (including diagnostics) supplies neither an observation nor a cause.
-        (Some("failed"), Some(Value::Bool(true))) => {
+        (Some("failed"), Some(true)) => {
             return Ok(Reply {
                 outcome: "failed",
                 observation: None,
@@ -965,10 +1086,10 @@ fn interpret(
                 rejected_extension: false,
             });
         }
-        (Some("unknown"), Some(Value::Bool(true))) if output.is_null() => {
+        (Some("unknown"), Some(true)) if output.is_null() => {
             return Err(AMBIGUOUS.into());
         }
-        (Some("unknown"), Some(Value::Bool(true))) if op == Operation::Stop => "unknown",
+        (Some("unknown"), Some(true)) if op == Operation::Stop => "unknown",
         _ => return Err(AMBIGUOUS.into()),
     };
     if !valid(output)
@@ -1026,11 +1147,13 @@ impl Provider<'_> {
         name: &str,
         arguments: Value,
     ) -> Result<Value> {
-        let inner = &self.runner.inner;
+        let inner = self.inner;
         let shell = inner.shell.upgrade().ok_or(UNAVAILABLE)?;
         self.check(&shell, b)?;
         let observation = report.observation.as_ref().ok_or(AMBIGUOUS)?;
-        if report.binding != *b
+        if self.session.closed.load(Ordering::Acquire)
+            || self.session.reinspect.lock().unwrap().contains(&b.instance)
+            || report.binding != *b
             || observation["instance"] != b.instance
             || report.record["subject"] != b.object
             || report.record["data"]["machine"] != b.machine
@@ -1041,11 +1164,13 @@ impl Provider<'_> {
         let url = observation["url"]
             .as_str()
             .filter(|u| loopback_gate(u))
-            .ok_or(UNAVAILABLE)?;
+            .ok_or("The running Instance supplied no URL to prove (IFC-060).")?;
         let pin = self.session.pins.lock().unwrap().get(&b.instance).cloned()
             .ok_or("No gate certificate is bound to this Instance (IFC-060). Inspect the original start.")?;
         let parent = inner.directory.join("http-bridges");
-        private_directory(&parent)?;
+        private_directory(&parent).map_err(
+            |_| "The bridge could not be started (IFC-017). Check the private directory.",
+        )?;
         let directory = super::provider::BridgeDirectory(parent.join(Uuid::new_v4().to_string()));
         private_directory(&directory.0)?;
         crate::store::atomic_write(&directory.0, "pin", pin.line().as_bytes())?;
@@ -1059,7 +1184,7 @@ impl Provider<'_> {
             ),
             ("CONDUIT_ISOLATION".into(), self.admission.isolation.clone()),
         ]);
-        self.runner._runtime.block_on(async {
+        self.inner.handle.block_on(async {
             let session = Session::open(
                 inner,
                 &inner.guard,
@@ -1067,9 +1192,9 @@ impl Provider<'_> {
                 &inner.directory,
                 &env,
                 shell.config.initialize_timeout,
-                Launch::Bridge,
+                (Launch::Bridge,report.record["data"]["invocation"].as_str().unwrap_or("bridge")),
             )
-            .await?;
+            .await.map_err(|_|"The gate could not be reached or proved (IFC-017, IFC-060). Check the Instance endpoint.")?;
             let result = session
                 .rpc(
                     "tools/call",
@@ -1086,6 +1211,389 @@ impl Provider<'_> {
     }
 }
 
+impl Session {
+    async fn close(&self, grace: Duration) -> bool {
+        self.draining.store(true, Ordering::Release);
+        let clean = tokio::time::timeout(grace, async {
+            // AsyncWrite shutdown can leave a pipe descriptor open. Give
+            // the child EOF before waiting for a clean exit.
+            drop(self.writer.lock().await.take());
+            super::provider::bridge_exit_status(&self.group).await
+        })
+        .await
+            == Ok(Some(0));
+        self.group.stop();
+        clean
+    }
+
+    // Lease expiry authorizes only cleanup of the original binding. Neither
+    // discovery nor the stop can open a new session or start another unit.
+    async fn cleanup(&self, shell: &Shell, b: &Committed) -> Result<()> {
+        let c = &shell.context;
+        let state = shell.state()?;
+        let p = provider(&state, shell, &b.provider, &b.revision)?;
+        let op = Operation::Stop;
+        let prefix = &c.meta_prefix;
+        let ext = format!("{prefix}implementation-interface");
+        let mut meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{&ext:{"revision":"v0"}}}});
+        let current = || {
+            if shell.epoch()? == b.epoch && !self.closed.load(Ordering::Acquire) {
+                Ok(())
+            } else {
+                Err(STALE.to_owned())
+            }
+        };
+        require_interface(
+            &self
+                .rpc("server/discover", json!({"_meta":meta}), current)
+                .await?,
+            &ext,
+        )?;
+        meta[format!("{prefix}object")] = json!(b.provider);
+        meta[format!("{prefix}operation")] = json!(format!("{}#{}", c.core_package, op.name()));
+        meta[format!("{prefix}revision")] = json!(b.revision);
+        meta[format!("{prefix}config")] = p["config"].clone();
+        let mut input = json!({"object":b.object,"machine":b.machine,"instance":b.instance,"runtimeIdentity":b.runtime});
+        if let Some(facts) = conduit_controller::machines::guest_facts(&state, &b.machine) {
+            input["facts"] = facts;
+        }
+        let mut call = json!({"kind":"role-provider-stop","subject":b.object,"target":b.provider,"instance":b.instance});
+        // An exit can precede cleanup. Keep receipts for the original
+        // binding even when its program is no longer live (INST-005).
+        let tracked =
+            conduit_controller::instances::recorded_key(&state, &b.instance).is_some_and(|k| {
+                k.object == b.object
+                    && k.machine == b.machine
+                    && k.provider == b.provider
+                    && k.runtime.as_ref() == Some(&b.runtime)
+                    && k.epoch == b.epoch
+                    && k.placement == b.attempt
+            });
+        let answer = self
+            .rpc(
+                "tools/call",
+                json!({"name":op.name(),"arguments":input,"_meta":meta}),
+                || {
+                    current()?;
+                    if tracked {
+                        shell.submit(call.clone(), &crate::MissingExecutor)?;
+                    }
+                    Ok(())
+                },
+            )
+            .await;
+        let schema =
+            &c.core_environment.scopes["core"].contracts[op.name()]["spec"]["outputSchema"];
+        let result = answer.and_then(|answer| {
+            answered(
+                &answer,
+                prefix,
+                op,
+                b,
+                |v| {
+                    c.core_environment
+                        .valid("core", schema, v, &c.core_package)
+                        .unwrap_or(false)
+                },
+                current,
+            )
+        });
+        let mut data = json!({});
+        call["outputs"] = record_answer(result, true, &mut data).unwrap_or_else(|| json!({}));
+        call["outcome"] = data["outcome"].clone();
+        call["reason"] = data["reason"].clone();
+        call["extensionRejected"] = json!(data["extensionRevision"] == "v0");
+        if tracked {
+            shell.submit(call, &crate::MissingExecutor)?;
+        }
+        Ok(())
+    }
+}
+
+impl Inner {
+    // Loss of the provider stream does not end a guest. A fresh role
+    // observation must re-establish the route before any workload call.
+    // Pin the child before taking the shell writer, as in dispatch completion.
+    // The writer checks the route while deciding the workload claim.
+    pub(super) fn guest_route<'a>(
+        &'a self,
+        key: &'a conduit_controller::instances::Key,
+    ) -> impl Fn() -> bool + 'a {
+        let child = key
+            .runtime
+            .as_ref()
+            .map(|_| self.machine_child.lock().unwrap());
+        move || {
+            child.as_ref().is_none_or(|slot| {
+                slot.as_ref().is_some_and(|child| {
+                    child.binding.provider == key.provider
+                        && !child.session.closed.load(Ordering::Acquire)
+                        && !child
+                            .session
+                            .reinspect
+                            .lock()
+                            .unwrap()
+                            .contains(&key.instance)
+                        && child
+                            .session
+                            .pins
+                            .lock()
+                            .unwrap()
+                            .contains_key(&key.instance)
+                })
+            })
+        }
+    }
+
+    pub(super) fn is_provider_group(&self, group: &Arc<ProcessGroup>) -> bool {
+        self.machine_child
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|child| Arc::ptr_eq(&child.session.group, group))
+    }
+
+    pub(super) async fn finish_provider(&self, lapse: bool) {
+        let child = self.machine_child.lock().unwrap().take();
+        let Some(child) = child else { return };
+        let Some(shell) = self.shell.upgrade() else {
+            return;
+        };
+        let session = &child.session;
+        let grace = shell.config.stop_grace;
+        let keys = shell
+            .state()
+            .map(|s| conduit_controller::instances::live_for_provider(&s, &child.binding.provider))
+            .unwrap_or_default();
+        if lapse {
+            let active = session
+                .active
+                .lock()
+                .unwrap()
+                .values()
+                .cloned()
+                .collect::<Vec<_>>();
+            let _ = tokio::time::timeout(grace.min(Duration::from_secs(3)), async {
+                for b in active {
+                    let _ = session.cleanup(&shell, &b).await;
+                }
+            })
+            .await;
+        }
+        let clean = session.close(grace).await;
+        for key in keys {
+            let report = if lapse && clean {
+                let observation = json!({"state":"ended","end":{"endCause":"lease-ended"}});
+                json!({"kind":"instance-observed","key":key,"observation":observation})
+            } else {
+                json!({"kind":"instance-teardown","key":key,"groupAbsent":clean})
+            };
+            if shell.submit(report, &crate::MissingExecutor).is_err() {
+                self.errors.lock().unwrap().push(format!("Instance {} shutdown evidence could not be committed (MCH-033). Inspect the Machine provider.",key.instance));
+            }
+        }
+    }
+
+    pub(super) fn provider_later(
+        self: &Arc<Self>,
+        intent: &Value,
+        generation: u64,
+    ) -> Result<Execution> {
+        let shell = self.shell.upgrade().ok_or(UNAVAILABLE)?;
+        let key = instance_key(intent)?;
+        let operation = string(intent, "operation")?;
+        let Some(op) = [Operation::Start, Operation::Inspect, Operation::Stop]
+            .into_iter()
+            .find(|op| operation == format!("{}#{}", shell.context.core_package, op.name()))
+        else {
+            return Ok(Execution::Missing);
+        };
+        let state = shell.state()?;
+        let unavailable = || {
+            Execution::SetupReport(
+                json!({"kind":"provider-call-unavailable","operation":operation}),
+            )
+        };
+        let Some(machine) = state
+            .objects
+            .iter()
+            .find(|o| o["kind"] == "Machine" && o["id"] == key.machine)
+        else {
+            return Ok(unavailable());
+        };
+        let Some(pin) = conduit_controller::machines::admitted_runtime(&state, &key.machine) else {
+            return Ok(unavailable());
+        };
+        let Some(isolation) =
+            conduit_controller::machines::guest_isolation(machine, &shell.context.core_package)
+        else {
+            return Ok(unavailable());
+        };
+        if key.runtime.as_deref() != Some(pin) || key.provider != intent["provider"] {
+            return Ok(unavailable());
+        }
+        let host = state
+            .objects
+            .iter()
+            .find(|o| o["kind"] == "Machine" && o["first_start"] == true)
+            .ok_or(GUEST)?;
+        let admission = Admission {
+            machine: key.machine.clone(),
+            host: string(host, "id")?.into(),
+            runtime: pin.into(),
+            isolation: isolation.into(),
+            platform: string(machine, "platform")?.into(),
+        };
+        let binding = Committed {
+            object: key.object.clone(),
+            instance: key.instance.clone(),
+            provider: key.provider.clone(),
+            revision: string(intent, "revision")?.into(),
+            machine: key.machine.clone(),
+            runtime: key.runtime.clone().unwrap(),
+            epoch: intent["epoch"].as_u64().ok_or(STALE)?,
+            generation,
+            attempt: key.placement.clone(),
+        };
+        let start = {
+            let mut runs = self.runs.lock().unwrap();
+            if op == Operation::Stop {
+                if !runs.matches_unit(&key.object, &key.instance) {
+                    return Ok(unavailable());
+                }
+                if let Some(old) = runs.invalidate(&key.object)
+                    && let Some(group) = old.initializing.get()
+                {
+                    group.stop();
+                }
+                if let Some(run) = runs.remove(&key.object) {
+                    run.group.stop();
+                }
+            }
+            let Ok(start) = runs.reserve_on(key.clone(), generation, isolation) else {
+                return Ok(unavailable());
+            };
+            start
+        };
+        let send = if op == Operation::Stop {
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.provider_stops
+                .lock()
+                .unwrap()
+                .push((intent.clone(), rx));
+            Some(tx)
+        } else {
+            None
+        };
+        let this = self.clone();
+        let intent = intent.clone();
+        self.handle.spawn_blocking(move || {
+            let setup = intent["invocation"].as_str().unwrap_or_default();
+            let operation = &intent["operation"];
+            let mut veto = false;
+            let mut claimed = false;
+            let complete = || -> Result<Value> {
+                let provider = this.attach(binding.clone(), admission)?;
+                let enclosing = intent.get("caller").map(|caller| Enclosing {
+                    invocation: setup,
+                    caller: caller.as_str(),
+                });
+                let claim = || {
+                    if op != Operation::Stop
+                        && this.cancelled_setups.lock().unwrap().contains(setup)
+                    {
+                        return Err(STALE.into());
+                    }
+                    if !this.cut_retirement_stop(&intent) {
+                        let ready = json!({"kind":"provider-call-ready","operation":operation,"placement":intent["placement"]});
+                        let accepted = shell
+                            .setup_report(setup, ready, &crate::MissingExecutor)?
+                            .try_reply()?
+                            .ok_or(STALE)?;
+                        veto = accepted["placementLost"] == true;
+                        if accepted["accepted"] != true {
+                            return Err(STALE.into());
+                        }
+                    }
+                    claimed = true;
+                    if let Some(sent) = send {
+                        let _ = sent.send(());
+                    }
+                    Ok(())
+                };
+                let response = provider.call_checked(&binding, op, enclosing, claim);
+                if !claimed {
+                    return Err(response.record["data"]["reason"]
+                        .as_str()
+                        .unwrap_or(UNAVAILABLE)
+                        .into());
+                }
+                let mut bridge = None;
+                if let Some(obs) = response.observation.as_ref() {
+                    if obs["state"] == "running" {
+                        let pin = provider
+                            .session
+                            .pins
+                            .lock()
+                            .unwrap()
+                            .get(&binding.instance)
+                            .cloned();
+                        let status = this.handle.block_on(this.inspect_bridge(
+                            &start,
+                            setup,
+                            obs["url"].as_str(),
+                            operation.as_str().unwrap(),
+                            pin,
+                            &start.label(),
+                        ));
+                        bridge = match status {
+                            super::provider::BridgeStart::Reached => None,
+                            super::provider::BridgeStart::Unproved => Some("IFC-060"),
+                            super::provider::BridgeStart::Uninitialized => Some("IFC-017"),
+                        };
+                    } else if obs["state"] == "stopped" {
+                        let mut runs = this.runs.lock().unwrap();
+                        if runs.reserved(&start) {
+                            runs.providers.remove(&key.object);
+                            if let Some(run) = runs.remove(&key.object) {
+                                run.group.stop();
+                            }
+                        }
+                    }
+                }
+                Ok(response.completion(bridge))
+            };
+            let report = complete().unwrap_or_else(|e| {
+                this.errors
+                    .lock()
+                    .unwrap()
+                    .push(format!("{}: {e}", start.label()));
+                if veto {
+                    json!({"kind":"placement-lost","placement":key.placement})
+                } else {
+                    json!({"kind":"provider-call-unavailable","operation":operation})
+                }
+            });
+            let executor = this
+                .completion_executor
+                .lock()
+                .unwrap()
+                .as_ref()
+                .and_then(Weak::upgrade);
+            if let Err(e) = this.report_start(
+                &shell,
+                start,
+                setup,
+                report,
+                None,
+                executor.as_deref().unwrap_or(&this),
+            ) {
+                this.errors.lock().unwrap().push(e);
+            }
+        });
+        Ok(Execution::Deferred)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1276,6 +1784,113 @@ mod tests {
     fn classify(v: Value) -> Value {
         classify_for(Operation::Start, v)
     }
+    // One runner mapping test. Use the actual K reader, including the
+    // post-answer stale check. A lost reservation cannot turn these into
+    // starts, erase a definite failure or give a failed inspection a state.
+    #[test]
+    fn runtime_provider_autonomous_stop_keeps_the_failure_after_lease_loss() {
+        let prefix = "io.github.shrav-k.conduit/";
+        for (op, mode, outcome, rejected, stale) in [
+            (
+                Operation::Inspect,
+                "inspect-unknown",
+                "unknown",
+                false,
+                false,
+            ),
+            (
+                Operation::Inspect,
+                "inspect-known-unknown",
+                "succeeded",
+                false,
+                false,
+            ),
+            (
+                Operation::Inspect,
+                "inspect-known-unknown",
+                "succeeded",
+                false,
+                true,
+            ),
+            (
+                Operation::Inspect,
+                "inspect-sampling",
+                "failed",
+                false,
+                false,
+            ),
+            (
+                Operation::Start,
+                "inspect-other-revision",
+                "failed",
+                true,
+                false,
+            ),
+            (Operation::Stop, "inspect-failed", "failed", false, true),
+            (
+                Operation::Stop,
+                "inspect-other-revision",
+                "failed",
+                true,
+                true,
+            ),
+        ] {
+            let b = test_binding();
+            let answer = inspection::answer(mode, prefix, true);
+            let result = answered(
+                &answer,
+                prefix,
+                op,
+                &b,
+                |o| o["state"].is_string(),
+                || if stale { Err(STALE.to_owned()) } else { Ok(()) },
+            );
+            let operation = format!("test.core#{}", op.name());
+            let mut data = json!({"operation":operation,"provider":b.provider,"machine":b.machine,"instance":b.instance,"attempt":b.attempt});
+            let observation = record_answer(result, true, &mut data);
+            let record = json!({"type":"provider-call","subject":b.object,"data":data});
+            let report = Report {
+                record: record.clone(),
+                observation,
+                binding: b,
+            };
+            let input = report.completion(None);
+            assert_eq!(input["record"], record);
+            assert_eq!(input["record"]["data"]["operation"], operation);
+            assert_eq!(input["record"]["data"]["outcome"], outcome);
+            assert_eq!(
+                input["record"]["data"].get("extensionRevision").is_some(),
+                rejected
+            );
+            assert_eq!(
+                data.get("extensionRevision"),
+                rejected.then_some(&json!("v0"))
+            );
+            if stale {
+                assert!(data["reason"].as_str().unwrap().contains("MCH-036"));
+            }
+            if outcome == "succeeded" && !stale {
+                assert_eq!(input["observation"]["state"], "unknown");
+            } else {
+                assert!(input["observation"].is_null());
+            }
+        }
+    }
+
+    #[test]
+    fn machine_provider_requires_a_command_item() {
+        for item in [
+            json!({"plain":true,"command":["private"]}),
+            json!({"package":{}}),
+        ] {
+            let why = check_program(&item).unwrap_err();
+            assert!(
+                why.contains("command item")
+                    && why.contains("MCH-019")
+                    && why.contains("start-instance.v1")
+            );
+        }
+    }
     fn test_binding() -> Committed {
         Committed {
             object: "o".into(),
@@ -1321,7 +1936,14 @@ mod tests {
         }
     }
 
-    // A live child keeps its provider revision: a change names itself, staleness stays stale.
+    // Config-only changes keep the live child. Program identity is checked at attach.
+    #[test]
+    fn machine_provider_change_waits_for_no_live_instance() {
+        assert!(can_replace(BTreeSet::new()).is_ok());
+        let reason = can_replace(BTreeSet::from(["one".into(), "two".into()])).unwrap_err();
+        assert!(reason.contains("PRV-013") && reason.contains("one, two"));
+    }
+
     #[test]
     fn a_changed_provider_is_not_reported_stale() {
         let old = ChildBinding::from(&test_binding());
@@ -1339,8 +1961,12 @@ mod tests {
         for (i, change) in changed.into_iter().enumerate() {
             let mut b = test_binding();
             change(&mut b);
-            let expected = if i < 2 { CHANGED } else { STALE };
-            assert_eq!(supervised_refusal(&old, &b), Some(expected));
+            let expected = match i {
+                0 => Some(CHANGED),
+                1 => None,
+                _ => Some(STALE),
+            };
+            assert_eq!(supervised_refusal(&old, &b), expected);
         }
     }
 
@@ -1403,6 +2029,14 @@ mod tests {
             assert!(data["reason"].as_str().unwrap().contains("INST-003"));
             assert!(!data.to_string().contains("private child text"));
         }
+    }
+
+    #[test]
+    fn null_structured_failure_is_uncertain_for_both_readers() {
+        let mut v = failed_reply();
+        v["result"]["structuredContent"] = Value::Null;
+        assert!(super::super::provider::tool_result(&v["result"]).is_none());
+        assert_eq!(classify(v)["outcome"], "unknown");
     }
 
     #[test]

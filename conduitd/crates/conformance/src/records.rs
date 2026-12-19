@@ -129,7 +129,7 @@ pub(super) fn transition(
             return Err("REC-001: refused access lacks its reason".into());
         }
         if r["type"] == "provider-call" {
-            for f in ["invocation", "target", "operation"] {
+            for f in ["target", "operation"] {
                 if !data[f].is_string() {
                     return Err(problem(
                         "REC-002",
@@ -138,9 +138,13 @@ pub(super) fn transition(
                     ));
                 }
             }
-            if ["run.v1", "run.v2", "stop.v1", "inspect-run.v1"]
-                .iter()
-                .any(|n| data["operation"] == format!("{}#{n}", context.core_package))
+            if [
+                "start-instance.v1",
+                "stop-instance.v1",
+                "inspect-instance.v1",
+            ]
+            .iter()
+            .any(|n| data["operation"] == format!("{}#{n}", context.core_package))
                 && !r["subject"].is_string()
             {
                 return Err("REC-002: provider run record lacks CloudEvent subject".into());
@@ -441,6 +445,7 @@ mod tests {
             core_package: "test.core".into(),
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
+            own_launch_receiver: false,
             record_source: "urn:test".into(),
             core_environment: conduit_controller::schemas::Environment {
                 scopes: BTreeMap::new(),

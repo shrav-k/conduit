@@ -80,7 +80,6 @@ exports:
   - store-status.v1
   - pool-management.v1
   - machine-placement.v1
-  - runtime-provider.v1
   - machine-provider.v1
   - package-source.v1
   - secret.v1
@@ -99,10 +98,6 @@ exports:
   - close.v1
   - setup-hook.v1
   - retire-hook.v1
-  - run.v1
-  - run.v2
-  - stop.v1
-  - inspect-run.v1
   - list-machines.v1
   - start-instance.v1
   - inspect-instance.v1
@@ -129,6 +124,7 @@ exports:
   - object.v1
   - diagnostic.v1
   - condition.v1
+  - instance-status.v1
   - record.v1
   - usage.v1
   - limit-report.v1

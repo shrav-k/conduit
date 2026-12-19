@@ -50,18 +50,16 @@ machine: local
 arguments:
   path: /tmp/scratch
 ---
-# This runtime provider runs on the controller's own Machine, here `local` (MCH-019).
+# This Machine provider runs on the controller's own Machine, here `local` (MCH-019).
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Resource
 metadata:
   name: docker
 from: docker-context
-owner: team
-machine: local
+owner: core
 arguments:
   context: desktop-linux
 ---
-# The Agent names the runtime provider that runs it for its whole life (PRV-006).
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Agent
 metadata:
@@ -69,7 +67,6 @@ metadata:
 from: reviewer
 owner: reviewers
 machine: {kind: Machine, name: local}
-runtime: docker
 arguments:
   checkout: {kind: Resource, name: checkout}
 ---

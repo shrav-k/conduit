@@ -1,5 +1,7 @@
 //! Tracker roles through the controller, with a fresh loopback stand-in and store.
 mod conduitd_support;
+#[path = "conduitd_support/launch.rs"]
+mod launch;
 mod package_target;
 mod wait_support;
 
@@ -17,8 +19,8 @@ use futures_util::StreamExt;
 use package_target::package_target_dir;
 use rmcp::{
     ClientHandler, RoleClient, ServiceExt,
-    model::{CallToolRequestParams, ClientConfig, ProtocolVersion},
-    service::{NotificationContext, RunningService, ServiceError},
+    model::{ClientConfig, ProtocolVersion},
+    service::{NotificationContext, RunningService},
     transport::{
         StreamableHttpClientTransport, streamable_http_client::StreamableHttpClientTransportConfig,
     },
@@ -396,11 +398,6 @@ fn secret_conduit(name: &str, operations: &[&str], requirement: Option<Value>) -
     }
     doc("Conduit", name, json!({"spec":spec}))
 }
-fn filter(issues: &[&str], deadline: DateTime<Utc>) -> Value {
-    json!({"requirement":format!("{RULES}#issue-scope.v1"),
-        "arguments":{"issues":issues,"deadline":deadline.to_rfc3339()}})
-}
-
 fn private_file(path: &Path, value: &str) {
     OpenOptions::new()
         .write(true)
@@ -545,6 +542,8 @@ impl Tracker {
             doc("Pool", "tracker-pool-template", json!({"spec":{
                 "type":format!("{CORE}#pool.v1")}})),
             doc("Pool", "tracker-pool", json!({"from":"tracker-pool-template"})),
+            doc("Conduit","pool-management",json!({"spec":{"protocol":"mcp","operations":[format!("{CORE}#set-up.v1")]}})),
+            doc("Conduit","tracker-admin",json!({"from":"pool-management","consumer":named("Interface","root"),"target":named("Pool","tracker-pool")})),
             doc("Resource","login",json!({"from":"login-template","owner":"tracker-pool","machine":"local"})),
             doc("Resource","team",json!({"from":"team-template","owner":"tracker-pool","machine":"local","arguments":{"source":{"kind":"Resource","name":"login"}}})),
         ]).await;
@@ -650,12 +649,12 @@ impl Tracker {
         }
         h.start().await;
         // An active restart never authorizes new work. Ask through the
-        // admitted client after the restart so each launch happens once.
+        // admitted client after the restart. Leave team for the single
+        // SEC-010 refusal below since it has no private launch receiver.
         for (kind, name) in [
             ("Pool", "tracker-pool"),
             ("Fleet", "tracker-fleet"),
             ("Resource", "login"),
-            ("Resource", "team"),
             ("Agent", "worker"),
             ("Agent", "coordinator"),
         ] {
@@ -876,27 +875,6 @@ impl Tracker {
             .map(|t| t.name.into_owned())
             .collect()
     }
-    async fn call(&self, agent: &Session, tool: &str, args: Value) -> Result<Value, Value> {
-        let request = CallToolRequestParams::new(tool.to_owned())
-            .with_arguments(args.as_object().unwrap().clone());
-        match wait_support::future(
-            &format!("Agent {tool} reply"),
-            wait_support::HANG,
-            agent.call_tool(request),
-        )
-        .await
-        {
-            Ok(result) => {
-                self.audit.value(&result, "Agent MCP result");
-                Ok(serde_json::to_value(result).unwrap())
-            }
-            Err(ServiceError::McpError(error)) => {
-                self.audit.value(&error, "Agent MCP error");
-                Err(serde_json::to_value(error).unwrap())
-            }
-            Err(_) => panic!("Agent call failed at the transport"),
-        }
-    }
     async fn control(&self, path: &str, body: Option<Value>) -> Value {
         let url = format!("{}{path}", self.control_url);
         let request = match body {
@@ -973,7 +951,13 @@ impl Tracker {
         assert_eq!(read["consumer"], team["id"]);
         assert_eq!(read["target"], login["id"]);
         assert_eq!(read["caller"], self.object("Interface", "root")["id"]);
-        assert_eq!(read["outcome"], "succeeded");
+        assert_eq!(read["dispatched"], false);
+        assert_eq!(read["ruleId"], "SEC-025");
+        assert!(
+            !records
+                .iter()
+                .any(|r| r["subject"] == team["id"] && r["data"]["action"] == "instance-state")
+        );
         assert!(read.get("inputs").is_none() && read.get("outputs").is_none());
         self.assert_secret_route(read);
         self.stop(true).await;
@@ -1026,44 +1010,6 @@ impl Tracker {
         );
         assert_eq!(read["conduit"], route["id"]);
     }
-
-    fn recorded(&self, since: usize, agent: &str, operation: &str, reason: Option<&str>) {
-        let records = self.records();
-        let caller = self.object("Agent", agent)["id"].clone();
-        let ends: Vec<_> = records[since..]
-            .iter()
-            .filter(|r| r["type"] == "request-ended" && r["data"]["caller"] == caller)
-            .collect();
-        assert_eq!(ends.len(), 1, "each Agent request must be recorded");
-        let data = &ends[0]["data"];
-        if let Some(reason) = reason {
-            assert_eq!(data["reason"], reason);
-            assert!(data.get("outcome").is_none());
-        } else {
-            assert_eq!(data["outcome"], "succeeded");
-        }
-        assert!(
-            data["operation"] == format!("{RULES}#{operation}"),
-            "request record must name the requested tracker operation"
-        );
-        if reason == Some("refused") && data["ruleId"] == "ACC-001" {
-            assert!(
-                data["tool"] == format!("tracker.{operation}"),
-                "pre-dispatch refusal record must name the requested tool"
-            );
-        }
-    }
-}
-
-fn issue(value: &Value, id: &str) -> Value {
-    assert_eq!(
-        meta(value, "outcome"),
-        "succeeded",
-        "issue call result: {value}"
-    );
-    let issue = value["structuredContent"]["issue"].clone();
-    assert_eq!(issue["identifier"], id);
-    issue
 }
 
 #[tokio::test]
@@ -1082,114 +1028,27 @@ async fn tracker_worker_and_coordinator_share_one_login() {
     for operation in ["create-issue.v1", "close-issue.v1"] {
         assert!(coordinator_tools.contains(&format!("tracker.{operation}")));
     }
-    let before = h.records().len();
-    let result = h
-        .call(
-            &worker,
-            "tracker.comment-issue.v1",
-            json!({"issue":"SYN-1","body":"Worker progress"}),
-        )
-        .await
-        .unwrap();
-    issue(&result, "SYN-1");
-    h.recorded(before, "worker", "comment-issue.v1", None);
-    // Read back through the unfiltered coordinator to prove the stand-in changed.
-    let before = h.records().len();
-    let result = h
-        .call(
-            &coordinator,
-            "tracker.read-issue.v1",
-            json!({"issue":"SYN-1"}),
-        )
-        .await
-        .unwrap();
-    issue(&result, "SYN-1");
-    assert!(
-        result["structuredContent"]["issue"]["comments"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|comment| comment["body"] == "Worker progress")
-    );
-    h.recorded(before, "coordinator", "read-issue.v1", None);
-
-    let count = h.count().await;
-    let before = h.records().len();
-    let refused = h
-        .call(
-            &worker,
-            "tracker.comment-issue.v1",
-            json!({"issue":"SYN-2","body":"Outside scope"}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(meta(&refused, "reason"), "refused");
-    assert_eq!(
-        meta(&refused, "restriction"),
-        filter(&["SYN-1"], h.deadline)
-    );
-    assert_eq!(refused["isError"], true);
-    assert!(refused["_meta"].get(format!("{META}outcome")).is_none());
-    assert!(refused["structuredContent"].get("issue").is_none());
-    assert_eq!(h.count().await, count);
-    h.recorded(before, "worker", "comment-issue.v1", Some("refused"));
-
-    for (operation, arguments) in [
-        ("create-issue.v1", json!({"title":"Worker cannot create"})),
-        (
-            "close-issue.v1",
-            json!({"issue":"SYN-1","resolution":"completed"}),
-        ),
+    let open = h
+        .root("access.open.v1", json!({"conduit":"tracker-admin"}))
+        .await;
+    assert!(conduitd::author::succeeded(&open), "{open}");
+    for (tool, kind, name) in [
+        ("management.set-up.v1", "Pool", "tracker-pool"),
+        ("tracker-admin.set-up.v1", "Resource", "login"),
     ] {
-        let before = h.records().len();
-        let tool = format!("tracker.{operation}");
-        let error = h.call(&worker, &tool, arguments).await.unwrap_err();
-        check_refused(&error, &tool);
-        eprintln!("worker {operation}: {}", error["message"]);
-        assert_eq!(h.count().await, count);
-        h.recorded(before, "worker", operation, Some("refused"));
-        assert!(
-            !h.records()[before..]
-                .iter()
-                .any(|r| r["type"] == "invocation-dispatched"),
-            "unlisted worker operation was dispatched"
-        );
+        let result = h.root(tool, json!({"object":named(kind,name)})).await;
+        assert!(conduitd::author::succeeded(&result), "{result}");
     }
-    let before = h.records().len();
-    let created = h
-        .call(
-            &coordinator,
-            "tracker.create-issue.v1",
-            json!({"title":"Coordinator issue"}),
+    let result = h
+        .root(
+            "tracker-admin.set-up.v1",
+            json!({"object":named("Resource","team")}),
         )
-        .await
-        .unwrap();
-    let new_issue = issue(&created, "SYN-3");
-    assert_eq!(new_issue["closed"], false);
-    h.recorded(before, "coordinator", "create-issue.v1", None);
-    let before = h.records().len();
-    let closed = h
-        .call(
-            &coordinator,
-            "tracker.close-issue.v1",
-            json!({"issue":new_issue["identifier"],"resolution":"completed"}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(issue(&closed, "SYN-3")["closed"], true);
-    h.recorded(before, "coordinator", "close-issue.v1", None);
-    drop((worker, coordinator));
+        .await;
+    assert!(!conduitd::author::succeeded(&result));
+    launch::assert_withheld(&h.state(), &result, "team", "LINEAR_API_KEY", "login");
+    assert_eq!(h.count().await, 0);
+    drop(worker);
+    drop(coordinator);
     h.finish().await;
-}
-
-fn check_refused(error: &Value, tool: &str) {
-    assert_eq!(error["code"], -32602);
-    assert_eq!(error["data"][format!("{META}reason")], "refused");
-    assert_eq!(
-        error["message"],
-        format!(
-            "No tool named {tool} is presented to this object. {tool} is refused under ACC-001: No open Conduit from the caller to the target as named lists the operation."
-        )
-    );
-    assert!(error.get("result").is_none());
 }

@@ -1278,7 +1278,17 @@ mod tests {
                 .library
                 .contract(&format!("output.{export}"))
                 .unwrap();
-            let required = schema["required"].as_array().unwrap();
+            // Object and Instance inspections have distinct required members.
+            let required = if export == "inspect.v1" && input.get("object").is_some() {
+                schema["oneOf"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find_map(|branch| branch["required"].as_array())
+            } else {
+                schema["required"].as_array()
+            }
+            .unwrap_or_else(|| panic!("{export} lacks required output members"));
             assert!(!required.is_empty(), "{export} needs a missing-member case");
             for member in required {
                 let member = member.as_str().unwrap();
@@ -1598,14 +1608,6 @@ mod tests {
         let fixtures = [
             ("setup-hook.v1", json!({}), json!({})),
             ("retire-hook.v1", json!({}), json!({})),
-            ("run.v1", run, json!({"url":url})),
-            ("run.v2", installed, json!({"url":url})),
-            ("stop.v1", target.clone(), json!({})),
-            (
-                "inspect-run.v1",
-                target,
-                json!({"state":"running","url":url}),
-            ),
             (
                 "start-instance.v1",
                 start,
@@ -1727,6 +1729,46 @@ mod tests {
         ] {
             assert!(decode(body.as_bytes()).is_none());
         }
+    }
+
+    #[test]
+    fn instance_projection_on_both_descriptors() {
+        let mut row = json!({"id":"run","label":"worker@lab","machine":"lab","object":"worker",
+            "startedAt":"2026-12-01T00:00:00Z","state":"running","isolation":"isolated"});
+        let check = |op: &str, args: Value, value: Value| {
+            let call = Descriptor::core(op)
+                .unwrap()
+                .prepare("management", &serde_json::to_vec(&args).unwrap())
+                .unwrap();
+            (call.decode)(&serde_json::to_vec(&value).unwrap()).is_some()
+        };
+        // Only an ended Instance can carry exit facts.
+        for valid in [true, false] {
+            if !valid {
+                row["exitCode"] = json!(0);
+            }
+            assert_eq!(
+                check("inspect.v1", json!({"instance":"run"}), row.clone()),
+                valid
+            );
+            assert_eq!(
+                check(
+                    "list.v1",
+                    json!({}),
+                    json!({"objects":[{"kind":"Agent","name":"worker","id":"worker","state":"ready","template":false,"instance":row}],"packages":[],"tombstones":[]})
+                ),
+                valid
+            );
+        }
+        assert!(
+            Descriptor::core("inspect.v1")
+                .unwrap()
+                .prepare(
+                    "management",
+                    br#"{"instance":"run","object":{"kind":"Agent","name":"worker"}}"#
+                )
+                .is_err()
+        );
     }
 
     #[test]

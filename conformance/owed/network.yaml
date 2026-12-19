@@ -46,6 +46,11 @@
       "reason": "V-17d checks the sole pre-Network route and refusal of all other pairs. Network must prove private cross-Machine entry through the controller to the bound CLI before opening each additional pair. Recheck admission, placement and handoff and refuse unproved routes."
     },
     {
+      "id": "MCH-011",
+      "kind": "ahead-of-build",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-16a owes its case. The report case preserves lifecycle on lost reachability. Compare terminal and nonterminal Instances on provider disappearance and disconnection. Check unavailable dispatch and the last stop exception."
+    },
+    {
       "id": "MCH-013",
       "kind": "unbuilt",
       "reason": "Verify root signature for join issuance and the join's enrollment ID instead of the join line in the ordinary result."
@@ -104,6 +109,11 @@
       "id": "MCH-035",
       "kind": "unbuilt",
       "reason": "A machine role's return, with its key, platform and epoch checked and its Instances reconciled by ID, is unbuilt; it needs a standalone machine role, and its case comes with it."
+    },
+    {
+      "id": "OBS-003",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: setup-review-conditions-builtin, setup-review-conditions-provider. With MCH-011, disconnect a Machine after placement and contrast loss of reachability and signed loss. Check withheld dispatch and the last unregister stop, unknown nonterminal Instances on it and its guests, last successful times or no time, unchanged placement and lifecycle, final states, an unaffected sibling and restored reporting. Retain V-39's condition and limits checks."
     }
   ]
 }

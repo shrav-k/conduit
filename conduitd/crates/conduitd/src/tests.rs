@@ -50,15 +50,29 @@ fn wait_names_what_it_waited_for() {
 
 #[test]
 fn wait_kills_a_child_at_its_bound() {
-    let mut child = Command::new("sleep").arg("3600").spawn().unwrap();
+    use std::io::Read;
+    use std::os::{fd::OwnedFd, unix::net::UnixStream};
+
+    // Give the sleeper its own output handles. A surviving writer must fail
+    // this test even if the test runner never reports a capture leak.
+    let (mut reader, writer) = UnixStream::pair().unwrap();
+    reader.set_nonblocking(true).unwrap();
+    let mut child = Command::new("sleep")
+        .arg("3600")
+        .stdin(Stdio::null())
+        .stdout(OwnedFd::from(writer.try_clone().unwrap()))
+        .stderr(OwnedFd::from(writer))
+        .spawn()
+        .unwrap();
     let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         wait_support::child("a sleeping test child", Duration::ZERO, &mut child);
     }))
     .unwrap_err();
     let text = wait_panic_text(panic);
     assert!(text.contains("waited 0 s for a sleeping test child"));
-    assert!(text.contains("child exit state:"));
+    assert!(text.contains("child exit state: Ok("), "{text}");
     assert!(child.try_wait().unwrap().is_some());
+    assert_eq!(reader.read(&mut [0]).expect("child output still open"), 0);
 }
 
 #[test]
@@ -178,7 +192,9 @@ fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 fn context() -> Context {
-    boundary::context(&repository()).unwrap()
+    let mut context = boundary::context(&repository()).unwrap();
+    context.own_launch_receiver = true;
+    context
 }
 
 #[test]
@@ -609,7 +625,13 @@ impl Scripted {
         Ok(if next["kind"] == "complete" {
             Execution::Complete(next["completion"].clone())
         } else {
-            Execution::SetupReport(next["report"].clone())
+            let mut report = next["report"].clone();
+            if report["kind"] == "start-instance" {
+                assert_eq!(intent["inputs"]["object"], report["object"]);
+                assert_eq!(intent["inputs"]["machine"], report["machine"]);
+                report["instance"] = intent["inputs"]["instance"].clone();
+            }
+            Execution::SetupReport(report)
         })
     }
 }
@@ -623,7 +645,10 @@ impl Executor for Scripted {
     fn builtin_runner(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
         assert_eq!(
             identity.is_some(),
-            intent["operation"].as_str().unwrap().ends_with("#run.v1")
+            intent["operation"]
+                .as_str()
+                .unwrap()
+                .ends_with("#start-instance.v1")
         );
         self.answer(intent)
     }
@@ -637,7 +662,7 @@ fn established(path: &Path) -> Shell {
     establish(open(path))
 }
 fn establish(shell: Shell) -> Shell {
-    establish_steps(shell, 13)
+    establish_steps(shell, 11)
 }
 fn establish_steps(shell: Shell, count: usize) -> Shell {
     // DL2: only tests that inspect transitions retain the test trace.
@@ -905,7 +930,7 @@ fn missing_executor_is_reported_to_core() {
         reply["_meta"][format!("{}outcome", shell.context.meta_prefix)],
         "unknown"
     );
-    let run = json!({"kind":"builtin-runner","operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let run = json!({"kind":"builtin-runner","operation":format!("{}#inspect-instance.v1",shell.context.core_package)});
     assert!(
         matches!(missing(&run,&shell.context).unwrap(),Execution::SetupReport(v) if v["state"] == "unknown")
     );
@@ -1250,7 +1275,7 @@ pub(crate) fn filtered_read(shell: &Shell, key: &str) -> Value {
     request
 }
 fn filter_refusal(shell: &Shell) -> Value {
-    json!({"kind":"result","result":{"isError":true,"_meta":{
+    json!({"kind":"result","result":{"content":[],"isError":true,"_meta":{
         format!("{}reason",shell.context.meta_prefix):"refused",
         format!("{}restriction",shell.context.meta_prefix):filter()
     }}})
@@ -1261,7 +1286,7 @@ fn complete_read(shell: &Shell, ticket: &Ticket, attempt: u64, text: &str) {
             ticket.invocation().unwrap(),
             attempt,
             json!({"kind":"result","result":{
-                "isError":false,"structuredContent":{"text":text},
+                "content":[],"isError":false,"structuredContent":{"text":text},
                 "_meta":{format!("{}outcome",shell.context.meta_prefix):"succeeded"}
             }}),
             &MissingExecutor,
@@ -1483,9 +1508,7 @@ fn retention_preserves_age_on_rejection_and_expires_pending_previous_outputs() {
 }
 
 fn descriptor(shell: &Shell, object: &str) -> Value {
-    let run = &shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]["inputSchema"]
-        ["properties"]["identity"]["properties"];
-    json!({"materializeFor":object,"environmentNames":run["environment"]["required"],"fileNames":run["files"]["required"]})
+    shell.context.identity_descriptor(&json!(object)).unwrap()
 }
 
 #[test]
@@ -2103,8 +2126,8 @@ fn killed_after_send_before_completion_commit() {
 
 #[path = "server_tests.rs"]
 mod http;
-#[path = "https_tests.rs"]
-mod https_tests;
+#[path = "loopback_tests.rs"]
+mod loopback_tests;
 
 #[test]
 fn generated_trust_domain_survives_restart() {
@@ -2737,7 +2760,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         discoveries: AtomicUsize,
         inspections: AtomicUsize,
         reads: AtomicUsize,
-        consumer_runs: AtomicUsize,
+        starts: AtomicUsize,
         withheld: String,
         fault: SecretReadFault,
     }
@@ -2785,7 +2808,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                     assert_eq!(intent["call"]["params"]["name"], "get-secret.v1");
                     let previous = self.reads.fetch_add(1, Ordering::SeqCst);
                     if self.fault == SecretReadFault::CloseDuringRead
-                        || self.fault == SecretReadFault::RestartCloseDuringRead && previous == 1
+                        || self.fault == SecretReadFault::RestartCloseDuringRead && previous == 0
                     {
                         let grant = self
                             .shell
@@ -2826,8 +2849,8 @@ fn secret_read_record_fault(fault: SecretReadFault) {
 
         fn builtin_runner(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
             let core = &self.shell.context.core_package;
-            let inspect = format!("{core}#inspect-run.v1");
-            let run = format!("{core}#run.v1");
+            let inspect = format!("{core}#inspect-instance.v1");
+            let run = format!("{core}#start-instance.v1");
             if intent["operation"] == inspect {
                 if self.inspections.fetch_add(1, Ordering::SeqCst) == 0
                     && matches!(
@@ -2838,15 +2861,14 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                     fail_writes(self.shell, store::WriteFault::Write, 1);
                 }
                 return Ok(Execution::SetupReport(
-                    json!({"kind":"inspect-run","state":"stopped"}),
+                    json!({"kind":"inspect-instance","instance":intent["inputs"]["instance"],"machine":intent["inputs"]["machine"],"object":intent["inputs"]["object"],"state":"running"}),
                 ));
             }
             assert_eq!(intent["operation"], run);
-            if intent["subject"] != self.store_id {
-                self.consumer_runs.fetch_add(1, Ordering::SeqCst);
-            }
+            assert_ne!(intent["subject"], self.store_id);
+            self.starts.fetch_add(1, Ordering::SeqCst);
             Ok(Execution::SetupReport(
-                json!({"kind":"run","outcome":"succeeded"}),
+                json!({"kind":"start-instance","outcome":"succeeded","machine":intent["inputs"]["machine"],"object":intent["inputs"]["object"],"instance":intent["inputs"]["instance"]}),
             ))
         }
     }
@@ -2886,7 +2908,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         discoveries: AtomicUsize::new(0),
         inspections: AtomicUsize::new(0),
         reads: AtomicUsize::new(0),
-        consumer_runs: AtomicUsize::new(0),
+        starts: AtomicUsize::new(0),
         withheld: if let SecretReadFault::AgentToken(newline) = fault {
             let mut value = shell
                 .authority
@@ -2914,11 +2936,37 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             &probe,
         )
     };
+    let replace_source = |value: Value| {
+        let writer = shell.writer.lock().unwrap();
+        let mut stored = writer.store.read().unwrap();
+        let old = std::mem::replace(
+            &mut stored
+                .state
+                .objects
+                .iter_mut()
+                .find(|o| o["name"] == "consumer")
+                .unwrap()["config"]["source"],
+            value,
+        );
+        writer.store.write(&stored).unwrap();
+        old
+    };
+    let restarting = matches!(
+        fault,
+        SecretReadFault::RestartCloseDuringRead | SecretReadFault::RestartCloseAfterRun
+    );
+    let source = (restarting || fault == SecretReadFault::InspectConsumer)
+        .then(|| replace_source(Value::Null));
     let result = if fault == SecretReadFault::InspectProvider {
+        assert_eq!(setup("fixture-provider").unwrap()["isError"], false);
         setup("fixture-provider")
     } else {
         assert_eq!(setup("fixture-secret").unwrap()["isError"], false);
         assert_eq!(probe.inspections.load(Ordering::SeqCst), 0);
+        if fault == SecretReadFault::InspectConsumer {
+            assert_eq!(setup("consumer").unwrap()["isError"], false);
+            replace_source(source.clone().unwrap());
+        }
         *shell.trace.lock().unwrap() = Some(Vec::new());
         setup("consumer")
     };
@@ -2928,6 +2976,18 @@ fn secret_read_record_fault(fault: SecretReadFault) {
     ) {
         assert_eq!(result.unwrap()["isError"], false);
         let consumer = locator("consumer");
+        let sent = fault == SecretReadFault::RestartCloseAfterRun;
+        if !sent {
+            replace_source(source.unwrap());
+        }
+        shell.boot().unwrap();
+        let dep = shell
+            .submit(
+                json!({"kind":"restart-resource","object":probe.store_id}),
+                &probe,
+            )
+            .unwrap();
+        assert_eq!(dep["skipped"], true, "{dep}");
         let s = shell.state().unwrap();
         let setup = s
             .invocations
@@ -2936,7 +2996,6 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             .unwrap();
         let restart = json!({"kind":"restart-resource","object":consumer});
         let reply = shell.submit(restart.clone(), &probe).unwrap();
-        let sent = fault == SecretReadFault::RestartCloseAfterRun;
         if sent {
             assert_eq!(reply["outcome"], "succeeded", "{reply}");
             let grant = &s
@@ -2957,12 +3016,13 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             assert!(reply.to_string().contains("CON-036"), "{reply}");
         }
         assert_eq!(shell.submit(restart, &probe).unwrap()["skipped"], true);
-        assert_eq!(probe.reads.load(Ordering::SeqCst), 2);
-        assert_eq!(
-            probe.consumer_runs.load(Ordering::SeqCst),
-            1 + usize::from(sent)
+        assert_eq!(probe.reads.load(Ordering::SeqCst), usize::from(!sent));
+        assert_eq!(probe.starts.load(Ordering::SeqCst), 1 + usize::from(sent));
+        assert!(
+            !serde_json::to_string(shell.state().unwrap().as_ref())
+                .unwrap()
+                .contains("synthetic-secret")
         );
-        assert!(shell.writer.lock().unwrap().read_values.is_empty());
         let after = shell.state().unwrap();
         let records = &after.records[s.records.len()..];
         let placements = records
@@ -2981,17 +3041,19 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                         == format!("{}#get-secret.v1", shell.context.core_package)
             })
             .collect::<Vec<_>>();
-        assert_eq!(reads.len(), 1);
-        let read = &reads[0]["data"]["invocation"];
-        assert_ne!(setup["id"], p["invocation"]);
-        for kind in ["access-decision", "invocation-ended", "request-ended"] {
-            let r = records
-                .iter()
-                .find(|r| r["type"] == kind && &r["data"]["invocation"] == read)
-                .unwrap();
-            assert_eq!(r["data"]["consumer"], consumer);
-            assert_eq!(r["data"]["serving"], setup["id"]);
-            assert_eq!(r["data"]["caller"], root);
+        assert_eq!(reads.len(), usize::from(!sent));
+        if !sent {
+            let read = &reads[0]["data"]["invocation"];
+            assert_ne!(setup["id"], p["invocation"]);
+            for kind in ["access-decision", "invocation-ended", "request-ended"] {
+                let r = records
+                    .iter()
+                    .find(|r| r["type"] == kind && &r["data"]["invocation"] == read)
+                    .unwrap();
+                assert_eq!(r["data"]["consumer"], consumer);
+                assert_eq!(r["data"]["serving"], setup["id"]);
+                assert_eq!(r["data"]["caller"], root);
+            }
         }
         assert_eq!(
             records.iter().any(|r| r["type"] == "request-ended"
@@ -3011,8 +3073,12 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         let reply = result.unwrap();
         assert!(reply.to_string().contains("CON-036"), "{reply}");
         assert_eq!(probe.reads.load(Ordering::SeqCst), 1);
-        assert_eq!(probe.consumer_runs.load(Ordering::SeqCst), 0);
-        assert!(shell.writer.lock().unwrap().read_values.is_empty());
+        assert_eq!(probe.starts.load(Ordering::SeqCst), 0);
+        assert!(
+            !serde_json::to_string(shell.state().unwrap().as_ref())
+                .unwrap()
+                .contains("synthetic-secret")
+        );
         let s = shell.state().unwrap();
         let consumer = locator("consumer");
         let records = &s.records;
@@ -3050,8 +3116,15 @@ fn secret_read_record_fault(fault: SecretReadFault) {
     );
     let token = matches!(fault, SecretReadFault::AgentToken(_));
     assert_eq!(probe.reads.load(Ordering::SeqCst), usize::from(token));
-    assert_eq!(probe.consumer_runs.load(Ordering::SeqCst), 0);
-    assert!(shell.writer.lock().unwrap().read_values.is_empty());
+    assert_eq!(
+        probe.starts.load(Ordering::SeqCst),
+        usize::from(inspect_fault)
+    );
+    assert!(
+        !serde_json::to_string(shell.state().unwrap().as_ref())
+            .unwrap()
+            .contains("synthetic-secret")
+    );
     let context = shell.context.clone();
     let withheld = probe.withheld.clone();
     let trace = serde_json::to_string(&*shell.trace.lock().unwrap()).unwrap();
@@ -3400,66 +3473,64 @@ fn a_commit_whose_outcome_is_unknown_stops_the_controller() {
 }
 
 // A deferred setup report arrives from the runner after the caller has started waiting.
-fn unknown_deferred_setup(registration: bool, defer_run: bool) {
+fn unknown_deferred_setup(explicit: bool, start: bool) {
     use std::sync::mpsc;
     let config = Config {
         store: Some(crate::StoreKind::Sqlite),
         ..Config::default()
     };
-    struct Setup {
-        started: mpsc::Sender<String>,
-        defer_run: bool,
-    }
+    struct Setup(mpsc::Sender<Value>);
     impl Executor for Setup {
         fn builtin_runner(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
-            let operation = intent["operation"].as_str().unwrap();
-            if self.defer_run && operation.ends_with("#inspect-run.v1") {
-                return Ok(Execution::SetupReport(
-                    json!({"kind":"inspect-run","state":"stopped"}),
-                ));
-            }
-            if operation.ends_with(if self.defer_run {
-                "#run.v1"
-            } else {
-                "#inspect-run.v1"
-            }) {
-                self.started
-                    .send(intent["invocation"].as_str().unwrap().to_owned())
-                    .unwrap();
-                return Ok(Execution::Deferred);
-            }
-            Ok(Execution::Missing)
+            self.0.send(intent.clone()).unwrap();
+            Ok(Execution::Deferred)
         }
     }
     let temp = temporary();
-    // The S1 fixture has registered the project and opened root-workspace at step four.
+    // Step five opens the Pool. Step seven also gives shared a live Instance.
     let shell = Arc::new(establish_steps(
         Shell::open(temp.path(), context(), config).unwrap(),
-        4,
+        if explicit && start { 5 } else { 7 },
     ));
+    if !explicit {
+        shell.boot().unwrap();
+    }
     let (started, waiting) = mpsc::channel();
     let (done, finish) = mpsc::channel();
     let setup = shell.clone();
     let worker = std::thread::spawn(move || {
-        let state = setup.state().unwrap();
+        let executor = Setup(started);
         let shutdown = tokio_util::sync::CancellationToken::new();
-        let result = daemon::set_up_objects(
-            &setup,
-            &Setup { started, defer_run },
-            registration.then_some(state.objects.as_slice()),
-            (!registration).then_some(&shutdown),
-        );
+        let result = if explicit {
+            setup.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":actor(&setup,"root")},
+               "tool":"root-workspace.set-up.v1","arguments":{"object":{"kind":"Resource","name":"shared"}}}}),&executor).map(|_|true)
+        } else {
+            daemon::set_up_objects(&setup, &executor, None, Some(&shutdown))
+        };
         done.send(result).unwrap();
     });
-    let id = waiting
+    let intent = waiting
         .recv_timeout(Duration::from_secs(15))
         .expect("setup never deferred");
-    fail_writes(&shell, store::WriteFault::AtCommit, 1);
-    let report = if defer_run {
-        json!({"kind":"run","outcome":"failed"})
+    let id = intent["invocation"].as_str().unwrap().to_owned();
+    let k = &intent["inputs"];
+    let mut report = if start {
+        json!({"kind":"start-instance","outcome":"failed"})
     } else {
-        json!({"kind":"inspect-run","state":"stopped"})
+        json!({"kind":"inspect-instance","state":"unknown"})
     };
+    assert_eq!(
+        intent["operation"],
+        format!(
+            "{}#{}.v1",
+            shell.context.core_package,
+            report["kind"].as_str().unwrap()
+        )
+    );
+    for field in ["object", "machine", "instance"] {
+        report[field] = k[field].clone();
+    }
+    fail_writes(&shell, store::WriteFault::AtCommit, 1);
     let error = shell
         .setup_report(&id, report, &MissingExecutor)
         .err()
@@ -3475,12 +3546,12 @@ fn unknown_deferred_setup(registration: bool, defer_run: bool) {
 
 #[test]
 fn unknown_deferred_setup_stops_startup() {
-    unknown_deferred_setup(false, false);
     unknown_deferred_setup(false, true);
 }
 
 #[test]
-fn unknown_deferred_setup_stops_registration() {
+fn unknown_deferred_setup_stops_explicit_start_and_inspection() {
+    unknown_deferred_setup(true, false);
     unknown_deferred_setup(true, true);
 }
 
@@ -3547,7 +3618,7 @@ mod parity {
             measures: 0,
         };
         let fixture = case();
-        let expected: Vec<_> = fixture["steps"].as_array().unwrap()[..13]
+        let expected: Vec<_> = fixture["steps"].as_array().unwrap()[..11]
             .iter()
             .map(|step| step["input"]["kind"].as_str().unwrap())
             .collect();
@@ -3727,7 +3798,7 @@ mod parity {
         installed["source"] = json!("installed-archive");
         let at = "2026-12-13T00:00:00.000Z";
         let mut document = json!({
-            "stop":"asked","started":true,
+            "stop":"asked","started":true,"instances":{"rows":{},"highWater":null},
             "objects":[{"id":"o-1","kind":"Agent"},{"id":"o-2","kind":"Resource"},
                 {"id":"o-core","kind":"Pool","name":"core",
                  "status":{"trustDomain":"fixture.example","epoch":1}}],
@@ -3965,7 +4036,7 @@ fn epoch_fences_both_kinds_and_is_durable_without_renewal_commits() {
             .unwrap_err()
             .contains("MCH-036")
     );
-    let inspect = json!({"epoch":1,"operation":"test#inspect-run.v1","subject":"test"});
+    let inspect = json!({"epoch":1,"operation":"test#inspect-instance.v1","subject":"test"});
     assert!(
         matches!(runner.builtin_runner(&inspect,None),Err(reason) if reason.contains("MCH-036"))
     );
@@ -4933,15 +5004,15 @@ fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
             if intent["operation"]
                 .as_str()
                 .unwrap()
-                .ends_with("#inspect-run.v1")
+                .ends_with("#inspect-instance.v1")
             {
                 return Ok(Execution::SetupReport(
-                    json!({"kind":"inspect-run","state":"stopped"}),
+                    json!({"kind":"inspect-instance","instance":intent["inputs"]["instance"],"machine":intent["inputs"]["machine"],"object":intent["inputs"]["object"],"state":"running"}),
                 ));
             }
             self.0.fetch_add(1, Ordering::SeqCst);
             Ok(Execution::SetupReport(
-                json!({"kind":"run","outcome":"succeeded"}),
+                json!({"kind":"start-instance","outcome":"succeeded","machine":intent["inputs"]["machine"],"object":intent["inputs"]["object"],"instance":intent["inputs"]["instance"]}),
             ))
         }
     }
@@ -4982,9 +5053,9 @@ fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
             "demo.set-up.v1",
             json!({"object":{"kind":"Resource","name":"fixture-provider"}}),
         );
-        let inspect = shell.commit(setup.clone()).unwrap();
-        let id = inspect.intents[0].descriptor["invocation"].clone();
-        let queued=shell.commit(json!({"kind":"setup-report","invocation":id,"report":{"kind":"inspect-run","state":"stopped"}})).unwrap();
+        let queued = shell.commit(setup.clone()).unwrap();
+        let id = queued.intents[0].descriptor["invocation"].clone();
+        assert!(queued.intents[0].descriptor["inputs"]["instance"].is_string());
         assert_eq!(queued.intents.len(), 1);
         let close = || {
             let reply = shell
@@ -5049,14 +5120,14 @@ fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
                 .any(|o| o["id"] == grant["id"])
         );
         if close_first {
-            let reply = shell.submit(setup, &executor).unwrap();
+            let explicit = || shell.submit(setup.clone(), &executor).unwrap();
+            let reply = explicit();
             assert!(reply.to_string().contains("CON-036"), "{reply}");
-            // The explicit registration branch in main passes a list.
-            // It cannot use the permission held when the list was built.
-            let new = [json!({"id":subject})];
-            let explicit = || daemon::set_up_objects(&shell, &executor, Some(&new), None);
-            let error = explicit().unwrap_err();
-            assert!(error.contains("CON-036"), "{error}");
+            // Registration and the daemon's ordinary sweep cannot start a runnable object.
+            assert!(
+                daemon::set_up_objects(&shell, &executor, Some(&[json!({"id":subject})]), None)
+                    .unwrap()
+            );
             assert_eq!(executor.0.load(Ordering::SeqCst), 0);
             let api = &spec.names().api_version;
             let register = invoke(
@@ -5083,7 +5154,7 @@ fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
                 )
                 .unwrap();
             assert_eq!(opened["isError"], false, "{opened}");
-            assert!(explicit().unwrap());
+            assert_eq!(explicit()["isError"], false);
             let state = shell.state().unwrap();
             let path = state
                 .objects
@@ -5101,6 +5172,7 @@ fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
             assert_eq!(placement["data"]["consumer"], root);
             assert_eq!(placement["data"]["setup"], placement["data"]["invocation"]);
         } else {
+            shell.boot().unwrap();
             let restart = json!({"kind":"restart-resource","object":subject});
             let rejected = shell.submit(restart.clone(), &executor).unwrap();
             assert!(rejected.to_string().contains("CON-036"), "{rejected}");
@@ -5141,15 +5213,15 @@ fn placement_daemon_sweep_restores_only_attributed_ready_resources_once() {
             if intent["operation"]
                 .as_str()
                 .unwrap()
-                .ends_with("#inspect-run.v1")
+                .ends_with("#inspect-instance.v1")
             {
                 return Ok(Execution::SetupReport(
-                    json!({"kind":"inspect-run","state":"stopped"}),
+                    json!({"kind":"inspect-instance","instance":intent["inputs"]["instance"],"machine":intent["inputs"]["machine"],"object":intent["inputs"]["object"],"state":"running"}),
                 ));
             }
             self.0.lock().unwrap().push(intent["subject"].clone());
             Ok(Execution::SetupReport(
-                json!({"kind":"run","outcome":"succeeded"}),
+                json!({"kind":"start-instance","outcome":"succeeded","machine":intent["inputs"]["machine"],"object":intent["inputs"]["object"],"instance":intent["inputs"]["instance"]}),
             ))
         }
     }
@@ -5159,8 +5231,8 @@ fn placement_daemon_sweep_restores_only_attributed_ready_resources_once() {
     let shared = actor(&shell, "shared");
     let history = actor(&shell, "history");
     let agent = actor(&shell, "agent-b");
-    // Give the ready Agent a runnable implementation and erase exactly
-    // one Resource's placement as in a pre-upgrade controller document.
+    // The boot set grants one attempt. Without the original placement
+    // history the controller cannot prove the sender and must refuse it.
     {
         let writer = shell.writer.lock().unwrap();
         let mut stored = writer.store.read().unwrap();
@@ -5177,6 +5249,7 @@ fn placement_daemon_sweep_restores_only_attributed_ready_resources_once() {
     }
     drop(shell);
     let shell = reopen();
+    shell.boot().unwrap();
     let runner = Recovery::default();
     let before = shell.state().unwrap().records.len();
     assert!(!daemon::set_up_objects(&shell, &runner, None, None).unwrap());

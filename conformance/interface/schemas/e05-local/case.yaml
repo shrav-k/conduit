@@ -355,6 +355,16 @@
               "name": "management.unregister.v1"
             },
             {
+              "name": "use.marked.v1",
+              "description": "Local path tool\n\nTarget: Resource target, of Type example.org/e05/main#subject.v1.\n\nA Resource for testing local paths.",
+              "annotations": {
+                "readOnlyHint": true,
+                "idempotentHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
+              }
+            },
+            {
               "name": "use.test.v1",
               "description": "Local path tool\n\nTarget: Resource target, of Type example.org/e05/main#subject.v1.\n\nA Resource for testing local paths.",
               "annotations": {
@@ -370,6 +380,52 @@
           {
             "tool": "use.test.v1",
             "operation": "example.org/e05/main#test.v1",
+            "inputSchema": [
+              {
+                "value": {
+                  "path": "x"
+                },
+                "valid": true
+              },
+              {
+                "value": {
+                  "path": ""
+                },
+                "valid": false
+              },
+              {
+                "value": {
+                  "path": 3
+                },
+                "valid": false
+              }
+            ],
+            "outputSchema": [
+              {
+                "value": {
+                  "path": "x"
+                },
+                "valid": true
+              },
+              {
+                "value": {
+                  "path": ""
+                },
+                "valid": false
+              },
+              {
+                "value": {
+                  "path": 3
+                },
+                "valid": false
+              }
+            ],
+            "copy_count": 1,
+            "scope": "snapshot-0"
+          },
+          {
+            "tool": "use.marked.v1",
+            "operation": "example.org/e05/main#marked.v1",
             "inputSchema": [
               {
                 "value": {

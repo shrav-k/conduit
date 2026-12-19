@@ -412,7 +412,15 @@
         "external_intents": [],
         "record_facts": [],
         "required_promises": [],
-        "stateUnchanged": true
+        "stateUnchanged": true,
+        "absent": [
+          {
+            "text": "#run.v1",
+            "under": [
+              "/reply"
+            ]
+          }
+        ]
       }
     },
     {

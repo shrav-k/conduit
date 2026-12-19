@@ -1,6 +1,16 @@
 {
   "promises": [
     {
+      "id": "INST-005",
+      "kind": "unbuilt",
+      "reason": "Lose a stop reply and preserve the block across restarts even with no proof of receipt. Contrast outstanding debt with positive proof of absence or of no effect. Check durable fulfillment by the original provider on the same ID after removal, no effect on a successor and a separate Machine-wide start restriction where promised."
+    },
+    {
+      "id": "INST-009",
+      "kind": "unbuilt",
+      "reason": "Prove that a real provider volume survives a second Instance and restart, remains separate from another object and is removed only with authorized removal."
+    },
+    {
       "id": "INST-020",
       "kind": "unbuilt",
       "reason": "A provider's maximum lifetime and the end cause `expired` are unbuilt; the docker provider's lifetime default builds them, and its case comes with it."

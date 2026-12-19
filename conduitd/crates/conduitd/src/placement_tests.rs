@@ -7,15 +7,56 @@ fn data(file: &str) -> Value {
     serde_json::from_slice(&fs::read(repository().join("conduitd").join(file)).unwrap()).unwrap()
 }
 fn with_evidence(n: usize, mut inp: Value) -> Value {
-    inp["evidence"] = json!({"time":format!("2026-12-10T10:{n:02}:00Z"),
+    inp["evidence"] = json!({"time":format!("2026-12-10T10:{:02}:00Z", n%60),
     "ids":(0..250).map(|i|format!("00000000-0000-4000-a015-{n:06}{i:06}")).collect::<Vec<_>>(),
     "revisions":(0..60).map(|i|format!("r{n}-{i}")).collect::<Vec<_>>(),
     "suffixes":(0..60).map(|i|format!("{n:02}{i:03}")).collect::<Vec<_>>()});
     inp
 }
+fn keyed(s: &State, mut input: Value) -> Value {
+    let kind = &input["report"]["kind"];
+    if kind == "start-instance" || kind == "inspect-instance" {
+        let v = s
+            .invocations
+            .iter()
+            .find(|v| v["id"] == input["invocation"])
+            .unwrap();
+        let k = &serde_json::to_value(&s.instances).unwrap()["rows"]
+            [v["instance"].as_str().unwrap()]["key"];
+        for field in ["instance", "object", "machine"] {
+            if input["report"].get(field).is_none() {
+                input["report"][field] = k[field].clone();
+            }
+        }
+        // The authority fixture supplies a role result for the claimed attempt.
+        if v["provider_call"]["made"] == true {
+            let r = &input["report"];
+            let out = r["outcome"].as_str().unwrap_or("succeeded");
+            let state = r["state"].as_str().unwrap_or("running");
+            let op = &v["provider_call"]["operation"];
+            input["report"] = json!({"kind":"provider-reply","record":{"type":"provider-call","subject":k["object"],"data":{"operation":op,"instance":k["instance"],"machine":k["machine"],"provider":k["provider"],"attempt":k["placement"],"outcome":out}},
+               "bridge":r["bridge"],"observation":if out=="succeeded"{json!({"instance":k["instance"],"state":state,"url":"https://provider.test/mcp"})}else{Value::Null}});
+        }
+    }
+    input
+}
+fn stopped(id: &Value) -> Value {
+    report(id, json!({"kind":"inspect-instance","state":"gone"}))
+}
+fn sweep_stopped(c: &Context, s: &State, subject: &Value, n: usize) -> Transition {
+    go(c, s, n, json!({"kind":"restart-resource","object":subject}))
+}
+fn reboot(c: &Context, s: &State, n: usize) -> Transition {
+    let rec = go(c, s, n, json!({"kind":"recover"}));
+    go(c, &rec.state, n + 60, json!({"kind":"controller-boot"}))
+}
 fn go(c: &Context, s: &State, n: usize, inp: Value) -> Transition {
-    step(s, serde_json::from_value(with_evidence(n, inp)).unwrap(), c)
-        .unwrap_or_else(|e| panic!("step {n}: {e}"))
+    step(
+        s,
+        serde_json::from_value(with_evidence(n, keyed(s, inp))).unwrap(),
+        c,
+    )
+    .unwrap_or_else(|e| panic!("step {n}: {e}"))
 }
 fn req(actor: &Value, tool: &str, args: Value) -> Value {
     json!({"kind":"invoke","request":{"identity":{"kind":"object","id":actor},"tool":tool,"arguments":args}})
@@ -48,20 +89,17 @@ pub(super) fn provider_project() -> Value {
     .unwrap();
     // SEC-005 stores have no Instance. Exercise launch and recovery with
     // a separate native provider in the same Pool as the read fixture.
-    let base = "crates/conduitd/tests/fixtures/cases/conventions/setup/review-relative-provider";
-    let manifest = data(&format!("{base}/manifest.json"));
-    let docs = data(&format!("{base}/documents.json"));
     project.manifest.as_mut().unwrap()["implementations"]["provider-server"] =
-        manifest["implementations"]["provider-server"].clone();
-    let mut provider = docs[5].clone();
-    provider["metadata"]["name"] = json!("fixture-provider");
-    provider["owner"] = json!("demo");
-    let mut template = docs[4].clone();
-    template["metadata"]["name"] = json!("fixture-provider-t");
-    provider["from"] = json!("fixture-provider-t");
-    project
-        .documents
-        .extend([docs[3].clone(), template, provider]);
+        json!({"implements":["#probe.v1"],"command":["fixture-provider"]});
+    project.documents.extend([
+        json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Type",
+            "metadata":{"name":"provider.v1"},"spec":{"family":"Resource",
+            "machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},
+            "schema":{"type":"object"},"protocols":{"mcp":{}},"offers":["#probe-capability.v1"],
+            "implementation":{"#probe.v1":"#provider-server"}}}),
+        json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Resource","metadata":{"name":"fixture-provider-t"},"spec":{"type":"#provider.v1"}}),
+        json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Resource","metadata":{"name":"fixture-provider"},"from":"fixture-provider-t","owner":"demo","machine":"local"}),
+    ]);
     json!({"manifest":project.manifest,"documents":project.documents})
 }
 fn fixture() -> (Context, State, Value) {
@@ -95,9 +133,6 @@ fn store_setup() -> Value {
 fn report(id: &Value, r: Value) -> Value {
     json!({"kind":"setup-report","invocation":id,"report":r})
 }
-fn stopped(id: &Value) -> Value {
-    report(id, json!({"kind":"inspect-run","state":"stopped"}))
-}
 fn setup(who: &Value, key: &str) -> Value {
     let mut req = req(
         who,
@@ -108,26 +143,40 @@ fn setup(who: &Value, key: &str) -> Value {
     req
 }
 fn run(c: &Context, s: &State, n: usize, who: &Value, key: &str, outcome: &str) -> (State, Value) {
-    let inspect = go(c, s, n, setup(who, key));
+    let first = go(c, s, n, setup(who, key));
+    assert_eq!(first.external_intents.len(), 1, "{}", first.reply);
+    let id = &first.external_intents[0]["invocation"];
+    let launch = if first.external_intents[0]["operation"]
+        == format!("{}#inspect-instance.v1", c.core_package)
+    {
+        let k = &first.external_intents[0]["inputs"];
+        go(
+            c,
+            &first.state,
+            n + 1,
+            report(
+                id,
+                json!({"kind":"inspect-instance","state":"gone","instance":k["instance"],"object":k["object"],"machine":k["machine"]}),
+            ),
+        )
+    } else {
+        first.clone()
+    };
+    assert_eq!(launch.external_intents.len(), 1, "{}", launch.reply);
+    let start = &launch.external_intents[0];
     assert_eq!(
-        inspect.external_intents.len(),
-        1,
-        "inspect {n}: {}",
-        inspect.reply
+        start["operation"],
+        format!("{}#start-instance.v1", c.core_package)
     );
-    let id = &inspect.external_intents[0]["invocation"];
-    let launch = go(c, &inspect.state, n + 1, stopped(id));
-    assert_eq!(
-        launch.external_intents.len(),
-        1,
-        "run {n}: {}",
-        launch.reply
-    );
+    let k = &start["inputs"];
     let t = go(
         c,
         &launch.state,
         n + 2,
-        report(id, json!({"kind":"run","outcome":outcome})),
+        report(
+            id,
+            json!({"kind":"start-instance","outcome":outcome,"instance":k["instance"],"object":k["object"],"machine":k["machine"]}),
+        ),
     );
     assert_eq!(
         t.state.invocations.iter().find(|v| v["id"] == *id).unwrap()["state"],
@@ -153,23 +202,43 @@ fn reload(s: &State) -> State {
 
 fn restart(c: &Context, s: &State, w: &Value) -> Transition {
     let recovered = go(c, &reload(s), 20, json!({"kind":"recover"}));
-    sweep_stopped(c, &recovered.state, w, 21)
+    let boot = go(c, &recovered.state, 21, json!({"kind":"controller-boot"}));
+    go(
+        c,
+        &boot.state,
+        22,
+        json!({"kind":"restart-resource","object":w}),
+    )
 }
-fn sweep_stopped(c: &Context, s: &State, w: &Value, n: usize) -> Transition {
-    let sweep = go(c, s, n, json!({"kind":"restart-resource","object":w}));
-    if sweep.external_intents.is_empty() {
-        return sweep;
-    }
-    assert_eq!(sweep.external_intents.len(), 1);
-    let inspect = &sweep.external_intents[0];
-    assert!(
-        inspect["operation"]
-            .as_str()
-            .unwrap()
-            .ends_with("#inspect-run.v1")
+
+#[test]
+fn reopen_between_boot_and_restart_makes_exactly_one_attempt() {
+    let (c, s, w) = fixture();
+    let (s, setup) = run(&c, &s, 5, &root(), "first", "succeeded");
+    let first = reboot(&c, &s, 8);
+    assert_eq!(
+        conduit_controller::instances::pending(&first.state),
+        [w.as_str().unwrap()]
     );
-    go(c, &sweep.state, n + 1, stopped(&inspect["invocation"]))
+
+    // Persist the first boot before the sweep. Restart opens that store,
+    // runs recovery and boots again before trying the Resource.
+    let attempt = restart(&c, &first.state, &w);
+    check_restart(
+        &attempt,
+        &w,
+        Authority::Permit(&root(), &setup),
+        "second boot",
+    );
+    assert!(conduit_controller::instances::pending(&attempt.state).is_empty());
+
+    // A crash before the start reply still leaves the attempt spent.
+    let again = reboot(&c, &reload(&attempt.state), 30);
+    let spent = sweep_stopped(&c, &again.state, &w, 31);
+    assert!(spent.external_intents.is_empty());
+    assert_eq!(spent.reply["skipped"], true);
 }
+
 fn placement(t: &Transition) -> &Value {
     &t.records
         .iter()
@@ -194,14 +263,8 @@ fn tier_one_setup_preserves_the_supplied_reference() {
     let s = t.state;
     let input = setup(&y, "test");
     let named = &input["request"]["arguments"]["object"];
-    let inspect = go(&c, &s, 6, input.clone());
-    assert_eq!(inspect.external_intents.len(), 1, "{}", inspect.reply);
-    let t = go(
-        &c,
-        &inspect.state,
-        7,
-        stopped(&inspect.external_intents[0]["invocation"]),
-    );
+    let t = go(&c, &s, 6, input.clone());
+    assert!(t.external_intents.is_empty());
     assert_eq!(placement(&t)["ruleId"], "CON-036");
     let d = t.reply["structuredContent"]["diagnostics"]
         .as_array()
@@ -237,19 +300,15 @@ fn disclose(c: &Context, v: &Value) -> Value {
 fn discover_read(c: &Context, s: &State, n: usize) -> Transition {
     let mut input = setup(&root(), "consumer");
     input["request"]["arguments"]["object"]["name"] = json!("consumer");
-    let t = go(c, s, n, input);
-    assert_eq!(t.external_intents.len(), 1, "{}", t.reply);
-    go(
-        c,
-        &t.state,
-        n + 1,
-        stopped(&t.external_intents[0]["invocation"]),
-    )
+    go(c, s, n, input)
 }
 // Preserve the outstanding read waiter's placement checks separately from
 // SEC-005 store discovery. Only the runnable provider has a restart ledger.
 fn consumer_setup(c: &Context, s: &State, n: usize) -> Transition {
-    let mut t = discover_read(c, s, n);
+    attach_waiter(c, s, n, discover_read(c, s, n))
+}
+
+fn attach_waiter(c: &Context, s: &State, n: usize, mut t: Transition) -> Transition {
     assert_eq!(t.external_intents.len(), 1, "{}", t.reply);
     let discovery = t.external_intents.pop().unwrap();
     assert_eq!(discovery["call"]["method"], "server/discover");
@@ -324,10 +383,10 @@ fn secret_read_rechecks_placement_before_grants_after_discovery() {
 }
 
 #[test]
-fn secret_read_reports_restart_refusals_and_placement_remedies() {
+fn persisted_waiter_reports_role_and_placement_remedies() {
     let (c, s, _) = fixture();
     let (s, _) = run(&c, &s, 2, &root(), "provider", "succeeded");
-    let recovered = go(&c, &s, 5, json!({"kind":"recover"}));
+    let recovered = reboot(&c, &s, 5);
     let t = consumer_setup(&c, &recovered.state, 6);
     let restart = &t.external_intents[0]["invocation"];
     let read = &t
@@ -361,13 +420,13 @@ fn secret_read_reports_restart_refusals_and_placement_remedies() {
             &c,
             &reload(&failed),
             8,
-            report(restart, json!({"kind":"run","outcome":"failed"})),
+            report(restart, json!({"kind":"start-instance","outcome":"failed"})),
         );
         assert_stopped_read(
             &end,
             read,
             rule,
-            "explicit provider setup with Machine permission",
+            "explicit setup of that Resource with Machine permission",
         );
     }
 }
@@ -415,40 +474,86 @@ fn secret_read_reports_private_delivery_and_explicit_role_refusal_without_restar
 }
 
 #[test]
-fn rec002_reread_names_the_setup() {
+fn epoch_refused_secret_read_explains_the_epoch_to_the_setup() {
     let (c, s, _) = fixture();
     let (s, _) = run(&c, &s, 2, &root(), "provider", "succeeded");
+    let discovery = discover_read(&c, &s, 5);
+    let read = &discovery.external_intents[0]["invocation"];
+    let dispatched = go(&c, &discovery.state, 6, disclose(&c, read));
+    assert_eq!(
+        dispatched.external_intents[0]["call"]["method"],
+        "tools/call"
+    );
+    for phase in [&discovery, &dispatched] {
+        let t = go(
+            &c,
+            &phase.state,
+            7,
+            json!({"kind":"complete","invocation":read,"attempt":1,"completion":{"kind":"epoch-refused"}}),
+        );
+        assert!(t.external_intents.is_empty());
+        assert!(t.records.iter().any(|r| r["type"] == "request-ended"
+            && r["data"]["invocation"] == *read
+            && r["data"]["ruleId"] == "ACC-001"));
+        let reply = t.reply.to_string();
+        assert!(
+            reply.contains("MCH-036") && reply.contains("Restore the current store"),
+            "{reply}"
+        );
+        assert!(!reply.contains("lease expired"));
+    }
+}
+
+#[test]
+fn rec002_reread_names_the_setup() {
+    let (c, s, _) = fixture();
+    let (mut s, _) = run(&c, &s, 2, &root(), "provider", "succeeded");
+    // Start with a null reference. The next start must re-read the current
+    // configuration and retain the setup's identity on the new read.
+    let source = s
+        .objects
+        .iter_mut()
+        .find(|o| o["name"] == "consumer")
+        .unwrap()["config"]["source"]
+        .take();
     let t = discover_read(&c, &s, 5);
     let k = placement(&t)["setup"].clone();
     let w = placement(&t)["object"].clone();
-    let read = &t.external_intents[0]["invocation"];
-    let d = go(&c, &t.state, 7, disclose(&c, read));
-    assert_eq!(d.external_intents[0]["call"]["method"], "tools/call");
-    let v = go(
+    let inputs = &t.external_intents[0]["inputs"];
+    let mut r = go(
         &c,
-        &d.state,
-        8,
-        completed(
-            read,
-            json!({"content":[],"structuredContent":{"value":"synthetic"},"_meta":{format!("{}outcome",c.meta_prefix):"succeeded"}}),
+        &t.state,
+        6,
+        report(
+            &k,
+            json!({"kind":"start-instance","outcome":"succeeded","instance":inputs["instance"],"object":w,"machine":inputs["machine"]}),
         ),
     );
-    assert_eq!(v.external_intents[0]["invocation"], k);
-    let r = go(
-        &c,
-        &v.state,
-        9,
-        report(&k, json!({"kind":"run","outcome":"succeeded"})),
-    );
     assert_eq!(r.reply["isError"], false);
-    let sweep = go(
+    r.state.objects.iter_mut().find(|o| o["id"] == w).unwrap()["config"]["source"] = source;
+    let provider = r
+        .state
+        .objects
+        .iter()
+        .find(|o| o["name"] == "fixture-secret")
+        .unwrap()["id"]
+        .clone();
+    let boot = go(&c, &r.state, 7, json!({"kind":"controller-boot"}));
+    let dep = go(
         &c,
-        &r.state,
+        &boot.state,
+        8,
+        json!({"kind":"restart-resource","object":provider}),
+    );
+    assert_eq!(dep.reply["skipped"], true);
+    assert!(dep.external_intents.is_empty());
+    let b = go(
+        &c,
+        &dep.state,
         10,
         json!({"kind":"restart-resource","object":w}),
     );
-    let j = &sweep.external_intents[0]["invocation"];
-    let b = go(&c, &sweep.state, 11, stopped(j));
+    let j = &placement(&b)["invocation"];
     let p = placement(&b);
     assert_eq!(p["setup"], k);
     assert!(p.get("serving").is_none());
@@ -595,8 +700,7 @@ fn keyed_placement_keeps_the_supplied_key() {
     let (c, s, _) = fixture();
     let inspect = go(&c, &s, 2, setup(&root(), "kept"));
     let id = &inspect.external_intents[0]["invocation"];
-    let launch = go(&c, &inspect.state, 3, stopped(id));
-    let p = placement(&launch);
+    let p = placement(&inspect);
     assert_eq!(p["invocation"], *id);
     assert!(
         inspect
@@ -622,13 +726,8 @@ fn root_denial_identifies_authorizing_target_and_existing_paths() {
         "github.com/shrav-k/conduit/core#inspect.v1",
         "github.com/shrav-k/conduit/core#list.v1"
     ]);
-    let inspect = go(&c, &s, 2, setup(&root(), "test"));
-    let denied = go(
-        &c,
-        &inspect.state,
-        7,
-        stopped(&inspect.external_intents[0]["invocation"]),
-    );
+    let denied = go(&c, &s, 2, setup(&root(), "test"));
+    assert!(denied.external_intents.is_empty());
     let d = denied.reply["structuredContent"]["diagnostics"]
         .as_array()
         .unwrap()
@@ -692,15 +791,12 @@ fn incomplete_ledger_only_consumes_one_attempt_across_sweep_and_waiter() {
     let (c, s, w) = fixture();
     let (mut s, k) = run(&c, &s, 2, &root(), "provider", "succeeded");
     let v = s.invocations.iter_mut().find(|v| v["id"] == k).unwrap();
-    v.as_object_mut().unwrap().remove("placement");
+    v["placement"]
+        .as_object_mut()
+        .unwrap()
+        .remove("conduitRevision");
     v["setup"].as_object_mut().unwrap().remove("parts");
-    let r = go(&c, &s, 5, json!({"kind":"recover"}));
-    let sweep = go(
-        &c,
-        &r.state,
-        6,
-        json!({"kind":"restart-resource","object":w}),
-    );
+    let sweep = restart(&c, &s, &w);
     assert_eq!(placement(&sweep)["ruleId"], "CON-036");
     assert!(sweep.external_intents.is_empty());
     let wait = consumer_setup(&c, &reload(&sweep.state), 7);
@@ -752,46 +848,46 @@ fn newer_unknown_start_must_not_borrow_old_proof() {
 #[test]
 fn marker_only_is_not_two_restarts() {
     let (c, s, w) = fixture();
-    let inspect = go(&c, &s, 2, setup(&root(), "already-running"));
+    let (mut s, setup_id) = run(&c, &s, 2, &root(), "already-running", "succeeded");
+    let inspect = go(&c, &s, 5, setup(&root(), "reuse"));
+    let k = &inspect.external_intents[0]["inputs"];
     let seen = go(
         &c,
         &inspect.state,
-        3,
+        6,
         report(
             &inspect.external_intents[0]["invocation"],
-            json!({"kind":"inspect-run","state":"running"}),
+            json!({"kind":"inspect-instance","state":"running","object":w,"instance":k["instance"],"machine":k["machine"]}),
         ),
     );
     assert_eq!(seen.reply["isError"], false);
-    let (s, _) = run(&c, &seen.state, 4, &root(), "uncertain", "unknown");
-    let r = go(&c, &s, 7, json!({"kind":"recover"}));
+    assert!(seen.external_intents.is_empty());
+    s = seen.state;
+    s.invocations
+        .iter_mut()
+        .find(|v| v["id"] == setup_id)
+        .unwrap()["secret_provider_run"] = json!("restart-needed");
+    // Neither a marker nor recovery grants a restart. Only boot can grant one.
+    let recovered = go(&c, &s, 7, json!({"kind":"recover"}));
     let sweep = go(
         &c,
-        &r.state,
+        &recovered.state,
         8,
         json!({"kind":"restart-resource","object":w}),
     );
-    assert_eq!(placement(&sweep)["ruleId"], "CON-036");
+    assert_eq!(sweep.reply, json!({"skipped":true}));
     assert!(sweep.external_intents.is_empty());
-    let wait = consumer_setup(&c, &reload(&sweep.state), 9);
-    assert!(wait.external_intents.is_empty());
-    assert!(wait.reply.to_string().contains("CON-036"), "{}", wait.reply);
-    let decisions: Vec<_> = wait
-        .state
-        .records
-        .iter()
-        .filter(|r| {
-            r["type"] == "access-decision"
-                && r["data"]["object"] == w
-                && r["data"]["placement"].is_string()
-                && r["data"]["ruleId"] == "CON-036"
-        })
-        .collect();
-    assert_eq!(
-        decisions.len(),
-        1,
-        "a marker with no proof must not fund two automatic attempts"
+    let real = restart(&c, &sweep.state, &w);
+    assert_eq!(placement(&real)["setup"], setup_id);
+    assert_eq!(real.external_intents.len(), 1);
+    let repeat = go(
+        &c,
+        &reload(&real.state),
+        23,
+        json!({"kind":"restart-resource","object":w}),
     );
+    assert_eq!(repeat.reply, json!({"skipped":true}));
+    assert!(repeat.external_intents.is_empty());
 }
 fn viewer_project() -> Value {
     let api = "github.com/shrav-k/conduit/v0";
@@ -858,6 +954,11 @@ fn actual_close_after_keyed_retry() {
     );
 }
 
+fn retained_sender(s: &State, setup: &Value) {
+    let launch = &s.invocations.iter().find(|v| v["id"] == *setup).unwrap()["lastLaunch"];
+    assert_eq!(launch.get("supersededBy"), Some(&Value::Null));
+}
+
 #[test]
 fn later_failed_setup_is_not_new_proof() {
     let (c, s, w) = fixture();
@@ -865,8 +966,9 @@ fn later_failed_setup_is_not_new_proof() {
     let (s, k) = run(&c, &s, 5, &root(), "one", "succeeded");
     let (s, _) = run(&c, &s, 8, &y, "failed", "failed");
     let t = restart(&c, &s, &w);
-    assert_eq!(placement(&t)["setup"], k);
-    assert_eq!(t.external_intents.len(), 1);
+    // A definite non-start restores the previous proof, never the new sender.
+    retained_sender(&s, &k);
+    check_restart(&t, &w, Authority::NoRestart, "failed replacement");
 }
 
 #[test]
@@ -886,7 +988,11 @@ fn placement_own_runner_checks_again_after_identity_before_spawn() {
             intent: &Value,
             identity: Option<&RunIdentity>,
         ) -> super::Result<Execution> {
-            if intent["operation"].as_str().unwrap().ends_with("#run.v1") {
+            if intent["operation"]
+                .as_str()
+                .unwrap()
+                .ends_with("#start-instance.v1")
+            {
                 assert!(identity.is_some());
                 let reply = self.shell.submit(self.close.clone(), &MissingExecutor)?;
                 assert_eq!(reply["isError"], false, "{reply}");
@@ -943,25 +1049,50 @@ fn placement_own_runner_checks_again_after_identity_before_spawn() {
         && r["data"]["ruleId"] == "CON-036"));
 }
 
-// Model a second Resource using the same provider as a runtime. The two
+// Model a second Resource dependent on the same secret provider. The two
 // waiter invocations themselves are always created by ordinary requests.
-fn add_runtime_subject(s: &mut State, w: &Value) {
+fn add_dependent(s: &mut State, w: &Value) {
+    assert!(
+        s.objects
+            .iter()
+            .any(|o| o["id"] == *w && o["name"] == "fixture-provider")
+    );
+    let store = &s
+        .objects
+        .iter()
+        .find(|o| o["name"] == "fixture-secret")
+        .unwrap()["id"];
     let mut subject = s
         .objects
         .iter()
         .find(|o| o["name"] == "consumer")
         .unwrap()
         .clone();
+    let mut path = s
+        .objects
+        .iter()
+        .find(|o| {
+            o["consumer"].get("id").unwrap_or(&o["consumer"]) == &subject["id"]
+                && o["target"].get("id").unwrap_or(&o["target"]) == store
+        })
+        .unwrap()
+        .clone();
     subject["id"] = json!("00000000-0000-4000-a015-000000000091");
-    subject["name"] = json!("using-runtime");
-    subject["runtime"] = w.clone();
+    subject["name"] = json!("using-provider");
+    path["id"] = json!("00000000-0000-4000-a015-000000000094");
+    path["name"] = json!("dependent-read");
+    path["state"] = json!("ready");
+    path["open"] = json!(true);
+    path["nested"]["parent"] = subject["id"].clone();
+    path["consumer"] = subject["id"].clone();
+    s.objects.push(path);
     s.objects.push(subject);
 }
 
 fn call_waiter(c: &Context, s: &State, n: usize) -> Transition {
-    let mut request = setup(&root(), "runtime");
-    request["request"]["arguments"]["object"]["name"] = json!("using-runtime");
-    go(c, s, n, request)
+    let mut request = setup(&root(), "dependent");
+    request["request"]["arguments"]["object"]["name"] = json!("using-provider");
+    attach_waiter(c, s, n, go(c, s, n, request))
 }
 
 #[test]
@@ -969,7 +1100,7 @@ fn denied_sweep_consumes_one_restart_for_real_call_and_read_after_reload() {
     let (c, s, w) = fixture();
     let (s, y) = authored(&c, &s);
     let (mut s, setup) = run(&c, &s, 5, &y, "provider", "succeeded");
-    add_runtime_subject(&mut s, &w);
+    add_dependent(&mut s, &w);
     let closed = go(
         &c,
         &s,
@@ -994,7 +1125,8 @@ fn denied_sweep_consumes_one_restart_for_real_call_and_read_after_reload() {
                 consumer_setup(&c, &s, n)
             };
             assert!(t.external_intents.is_empty());
-            assert!(t.reply.to_string().contains("CON-036"), "{}", t.reply);
+            let rule = "CON-036";
+            assert!(t.reply.to_string().contains(rule), "{}", t.reply);
             assert!(!t.reply.to_string().contains("sender-local"));
             assert_eq!(
                 t.state
@@ -1014,11 +1146,24 @@ fn denied_sweep_consumes_one_restart_for_real_call_and_read_after_reload() {
 
 #[test]
 fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
-    let (c, s, w) = fixture();
+    let (c, mut s, w) = fixture();
+    // Hold the program before reserving its first Instance. Its source is
+    // null until boot, so only the subsequent attempt needs another read.
+    let provider = s.objects.iter_mut().find(|o| o["id"] == w).unwrap();
+    for implementation in provider["resolved_implementations"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+    {
+        if implementation["item"].is_object() {
+            implementation["item"]["environment"] = json!({"TEST_VALUE":"/source"});
+        }
+    }
     let (s, k) = run(&c, &s, 2, &root(), "provider", "succeeded");
-    let mut s = go(&c, &s, 5, json!({"kind":"recover"})).state;
-    add_runtime_subject(&mut s, &w);
-    // Give the runtime a dependency on a second store. Clone the binding and grant.
+    let recovered = go(&c, &s, 4, json!({"kind":"recover"}));
+    let mut s = go(&c, &recovered.state, 5, json!({"kind":"controller-boot"})).state;
+    // With the legacy runtime selector gone, use two independent consumers.
+    // The controller test also exercises a provider call alongside a read.
     let mut backend = s
         .objects
         .iter()
@@ -1038,6 +1183,22 @@ fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
         })
         .unwrap()
         .clone();
+    let mut other = s
+        .objects
+        .iter()
+        .find(|o| o["id"] == *consumer)
+        .unwrap()
+        .clone();
+    other["name"] = json!("second-consumer");
+    other["id"] = json!("00000000-0000-4000-a015-000000000091");
+    let mut other_read = path.clone();
+    other_read["id"] = json!("00000000-0000-4000-a015-000000000094");
+    other_read["name"] = json!("second-read");
+    other_read["state"] = json!("ready");
+    other_read["open"] = json!(true);
+    other_read["consumer"] = other["id"].clone();
+    other_read["nested"]["parent"] = other["id"].clone();
+    s.objects.extend([other, other_read]);
     path["id"] = json!("00000000-0000-4000-a015-000000000093");
     path["name"] = json!("backend-read");
     path["open"] = json!(true);
@@ -1047,22 +1208,23 @@ fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
     s.objects.iter_mut().find(|o| o["id"] == w).unwrap()["config"] =
         json!({"source":{"kind":"Resource","id":backend["id"]}});
     s.objects.extend([backend, path]);
-    s.invocations.iter_mut().find(|v| v["id"] == k).unwrap()["setup"]["item"]["item"]["environment"] =
-        json!({"TEST_VALUE":"/source"});
-    for call_first in [true, false] {
-        let waiter = |s, n, call| {
-            if call {
-                call_waiter(&c, s, n)
+
+    for second_first in [true, false] {
+        let waiter = |s, n, second| {
+            if second {
+                let mut request = setup(&root(), "second");
+                request["request"]["arguments"]["object"]["name"] = json!("second-consumer");
+                attach_waiter(&c, s, n, go(&c, s, n, request))
             } else {
                 consumer_setup(&c, s, n)
             }
         };
-        let first = waiter(&s, 6, call_first);
+        let first = waiter(&s, 6, second_first);
         assert_eq!(first.external_intents.len(), 1, "{}", first.reply);
         let read = &first.external_intents[0]["invocation"];
         let d = go(&c, &first.state, 8, disclose(&c, read));
         assert_eq!(d.external_intents[0]["call"]["method"], "tools/call");
-        let second = waiter(&d.state, 9, !call_first);
+        let second = waiter(&d.state, 9, !second_first);
         assert!(second.external_intents.is_empty(), "{}", second.reply);
         let restarts: Vec<_> = second
             .state
@@ -1072,19 +1234,15 @@ fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
             .collect();
         assert_eq!(restarts.len(), 1);
         let restart = &restarts[0]["id"];
-        assert!(
+        assert_eq!(restarts[0]["provider_restart"]["setup"], k);
+        assert_eq!(
             second
                 .state
                 .invocations
                 .iter()
-                .any(|v| &v["secret_read"]["restart"] == restart)
-        );
-        assert!(
-            second
-                .state
-                .invocations
-                .iter()
-                .any(|v| &v["provider_wait"]["restart"] == restart)
+                .filter(|v| &v["secret_read"]["restart"] == restart)
+                .count(),
+            2
         );
         blocked_setup(&c, &second.state, 11, &root());
         // Simulate a superseded source during the read, with the grant intact.
@@ -1199,7 +1357,7 @@ fn cancel_in_flight_cannot_restore_previous_sender() {
     assert_eq!(placement(&launch)["consumer"], y);
     assert_eq!(
         launch.external_intents[0]["operation"],
-        format!("{}#run.v1", c.core_package)
+        format!("{}#start-instance.v1", c.core_package)
     );
     let t = go(
         &c,
@@ -1215,54 +1373,13 @@ fn cancel_in_flight_cannot_restore_previous_sender() {
     check_recovery(&restart(&c, &s, &w), &k, id);
 }
 
-// Use the provider fixture's manifest with a Resource under demo, so the daemon can sweep it.
+// Authority is independent of transport. The typed guest transition tests
+// cover selection and reservation. Here, split the pending claim from emission
+// on a real Resource, without creating a fake admission in either store.
 fn runtime_fixture() -> (Context, State, Value, Value) {
-    let (c, s, _) = fixture();
+    let (c, s, w) = fixture();
     let (s, y) = authored(&c, &s);
-    let base = "crates/conduitd/tests/fixtures/cases/conventions/setup/review-relative-provider";
-    let mut manifest = data(&format!("{base}/manifest.json"));
-    manifest["implementations"]["relative"]["command"] = json!(["/fixture/program"]);
-    let mut docs = data(&format!("{base}/documents.json"));
-    docs[0]["spec"]["family"] = json!("Resource");
-    docs[0]["spec"]["protocols"] = json!({"mcp":{}});
-    docs[1]["kind"] = json!("Resource");
-    docs[2]["kind"] = json!("Resource");
-    docs[2]["owner"] = json!("demo");
-    docs.as_array_mut().unwrap().pop();
-    let t = go(
-        &c,
-        &s,
-        5,
-        req(
-            &root(),
-            "management.register.v1",
-            json!({"manifest":manifest,"documents":docs}),
-        ),
-    );
-    assert_eq!(t.reply["isError"], false, "{}", t.reply);
-    let w = t.state.objects.iter().find(|o| o["name"] == "a").unwrap()["id"].clone();
-    let inspect = go(
-        &c,
-        &t.state,
-        6,
-        req(
-            &root(),
-            "core.set-up.v1",
-            json!({"object":{"kind":"Resource","name":"provider"}}),
-        ),
-    );
-    assert_eq!(inspect.external_intents.len(), 1, "{}", inspect.reply);
-    let setup = &inspect.external_intents[0]["invocation"];
-    let run = go(&c, &inspect.state, 7, stopped(setup));
-    assert_eq!(run.external_intents.len(), 1, "{}", run.reply);
-    let t = go(
-        &c,
-        &run.state,
-        8,
-        report(setup, json!({"kind":"run","outcome":"succeeded"})),
-    );
-    assert_eq!(t.reply["isError"], false, "{}", t.reply);
-    (c, t.state, w, y)
+    (c, s, w, y)
 }
 fn made(c: &Context, t: &Transition, n: usize) -> State {
     let intent = &t.external_intents[0];
@@ -1280,8 +1397,7 @@ fn made(c: &Context, t: &Transition, n: usize) -> State {
     r.state
 }
 fn runtime_launch(c: &Context, s: &State, n: usize, actor: &Value, key: &str) -> (State, Value) {
-    let mut request = setup(actor, key);
-    request["request"]["arguments"]["object"]["name"] = json!("a");
+    let request = setup(actor, key);
     let (launch, id) = runtime_queue(c, s, n, request);
     (made(c, &launch, n + 3), id)
 }
@@ -1290,11 +1406,28 @@ fn runtime_queue(c: &Context, s: &State, n: usize, request: Value) -> (Transitio
     let inspect = go(c, s, n, request);
     assert_eq!(inspect.external_intents.len(), 1, "{}", inspect.reply);
     let id = &inspect.external_intents[0]["invocation"];
-    let launch = go(c, &made(c, &inspect, n + 1), n + 2, stopped(id));
+    let mut launch = if inspect.external_intents[0]["operation"]
+        == format!("{}#inspect-instance.v1", c.core_package)
+    {
+        go(c, &inspect.state, n + 2, stopped(id))
+    } else {
+        inspect.clone()
+    };
+    let intent = &mut launch.external_intents[0];
+    intent["kind"] = json!("provider-call");
+    let k = &intent["instanceKey"];
+    for v in &mut launch.state.invocations {
+        if v["lastLaunch"]["supersededBy"] == k["placement"] {
+            v["lastLaunch"]["supersededBy"] = Value::Null;
+        }
+        if v["id"] == *id {
+            v["provider_call"] = json!({"operation":intent["operation"],"instance":k["instance"],"machine":k["machine"],"attempt":k["placement"],"target":k["provider"],"subject":k["object"],"caller":actor,"invocation":id,"arguments":{},"revision":launch.state.objects.iter().find(|o|o["id"]==k["provider"]).unwrap()["revision"]});
+        }
+    }
     assert_eq!(placement(&launch)["consumer"], actor);
     assert_eq!(
         launch.external_intents[0]["operation"],
-        format!("{}#run.v1", c.core_package)
+        format!("{}#start-instance.v1", c.core_package)
     );
     (launch, id.clone())
 }
@@ -1307,7 +1440,7 @@ fn bridge(kind: &str) {
         13,
         report(
             &k,
-            json!({"kind":"run","outcome":"succeeded","url":"https://provider.test/mcp"}),
+            json!({"kind":"start-instance","outcome":"succeeded","url":"https://provider.test/mcp"}),
         ),
     );
     assert_eq!(t.reply["isError"], false, "{}", t.reply);
@@ -1318,7 +1451,7 @@ fn bridge(kind: &str) {
         18,
         report(
             &later,
-            json!({"kind":kind,"operation":format!("{}#run.v1", c.core_package)}),
+            json!({"kind":"start-instance","bridge":kind,"outcome":"succeeded"}),
         ),
     );
     let v = t
@@ -1330,48 +1463,22 @@ fn bridge(kind: &str) {
     assert_eq!(v["setup"]["run_effect_observed"], true);
     assert_eq!(v["state"], "unknown");
     let s = close_viewer(&c, &t.state, 19);
-    let recovered = go(&c, &reload(&s), 20, json!({"kind":"recover"}));
+    let recovered = reboot(&c, &reload(&s), 20);
     let sweep = go(
         &c,
         &recovered.state,
         21,
         json!({"kind":"restart-resource","object":w}),
     );
-    if sweep.external_intents.is_empty() {
-        return check_recovery(&sweep, &k, &later);
-    }
-    let sweep = if sweep.external_intents[0]["kind"] == "builtin-runner" {
-        let intent = &sweep.external_intents[0];
-        assert_ne!(intent["subject"], w);
-        assert_eq!(intent["operation"], format!("{}#run.v1", c.core_package));
-        go(
-            &c,
-            &sweep.state,
-            22,
-            report(
-                &intent["invocation"],
-                json!({"kind":"run","outcome":"succeeded"}),
-            ),
-        )
-    } else {
-        sweep
-    };
-    assert_eq!(sweep.external_intents[0]["subject"], w);
-    let t = go(
-        &c,
-        &made(&c, &sweep, 23),
-        24,
-        stopped(&sweep.external_intents[0]["invocation"]),
-    );
-    check_recovery(&t, &k, &later);
+    check_recovery(&sweep, &k, &later);
 }
 #[test]
 fn run_then_bridge_uninitialized() {
-    bridge("provider-bridge-uninitialized");
+    bridge("IFC-055");
 }
 #[test]
 fn run_then_endpoint_unproved() {
-    bridge("provider-run-unproved");
+    bridge("IFC-060");
 }
 
 fn blocked_setup(c: &Context, s: &State, n: usize, who: &Value) {
@@ -1391,7 +1498,7 @@ fn later_launch_supersedes_pending_sweep() {
     let (c, s, w) = fixture();
     let (s, y) = authored(&c, &s);
     let (s, _) = run(&c, &s, 5, &root(), "earlier", "succeeded");
-    let r = go(&c, &reload(&s), 8, json!({"kind":"recover"}));
+    let r = reboot(&c, &reload(&s), 8);
     let sweep = go(
         &c,
         &r.state,
@@ -1400,7 +1507,7 @@ fn later_launch_supersedes_pending_sweep() {
     );
     assert_eq!(
         sweep.external_intents[0]["operation"],
-        format!("{}#inspect-run.v1", c.core_package)
+        format!("{}#start-instance.v1", c.core_package)
     );
     let sweep_id = &sweep.external_intents[0]["invocation"];
     blocked_setup(&c, &sweep.state, 10, &y);
@@ -1449,24 +1556,19 @@ fn queued_sweep_run_loses_currency_on_new_success() {
         29,
         report(
             &intent["invocation"],
-            json!({"kind":"run","outcome":"succeeded"}),
+            json!({"kind":"start-instance","outcome":"succeeded"}),
         ),
     );
     assert_eq!(late.reply["ignored"], true);
     assert!(late.external_intents.is_empty());
-    let r = go(&c, &reload(&late.state), 30, json!({"kind":"recover"}));
+    let r = reboot(&c, &reload(&late.state), 30);
     let sweep = go(
         &c,
         &r.state,
         31,
         json!({"kind":"restart-resource","object":w}),
     );
-    let denied = go(
-        &c,
-        &sweep.state,
-        32,
-        stopped(&sweep.external_intents[0]["invocation"]),
-    );
+    let denied = sweep;
     assert_eq!(placement(&denied)["setup"], later);
     check_recovery(&denied, &k, &later);
 }
@@ -1495,7 +1597,7 @@ fn interrupted_run_cannot_lend_older_authority_to_a_call_or_read() {
     let (c, s, w) = fixture();
     let (s, y) = authored(&c, &s);
     let (mut s, _) = run(&c, &s, 5, &root(), "earlier", "succeeded");
-    add_runtime_subject(&mut s, &w);
+    add_dependent(&mut s, &w);
     let inspect = go(&c, &s, 8, setup(&y, "later"));
     let id = &inspect.external_intents[0]["invocation"];
     let launch = go(&c, &inspect.state, 9, stopped(id));
@@ -1506,7 +1608,7 @@ fn interrupted_run_cannot_lend_older_authority_to_a_call_or_read() {
         json!({"kind":"cancel","invocation":id}),
     );
     let s = close_viewer(&c, &cancelled.state, 11);
-    let r = go(&c, &reload(&s), 12, json!({"kind":"recover"}));
+    let r = reboot(&c, &reload(&s), 12);
     for call_first in [true, false] {
         let mut s = r.state.clone();
         for (n, call) in [(13, call_first), (15, !call_first)] {
@@ -1575,7 +1677,13 @@ fn unrecorded_run_result_cannot_restore_previous_sender() {
 }
 
 fn lose_run_result(c: &Context, state: State, id: &Value) -> State {
-    let input = with_evidence(10, report(id, json!({"kind":"run","outcome":"succeeded"})));
+    let input = with_evidence(
+        10,
+        keyed(
+            &state,
+            report(id, json!({"kind":"start-instance","outcome":"succeeded"})),
+        ),
+    );
     let trial = step(&state, serde_json::from_value(input.clone()).unwrap(), c).unwrap();
     let fault = conduit_controller::RecordFault::from_trial(
         serde_json::from_value(input).unwrap(),
@@ -1593,7 +1701,7 @@ fn explicit_setup_already_in_progress_blocks_recovery_in_either_waiter_order() {
     let (c, s, w) = fixture();
     let (s, y) = authored(&c, &s);
     let (mut s, _) = run(&c, &s, 5, &root(), "earlier", "succeeded");
-    add_runtime_subject(&mut s, &w);
+    add_dependent(&mut s, &w);
     let recovered = go(&c, &s, 8, json!({"kind":"recover"}));
     let inspect = go(&c, &recovered.state, 9, setup(&y, "later"));
     let id = &inspect.external_intents[0]["invocation"];
@@ -1621,15 +1729,16 @@ fn explicit_setup_already_in_progress_blocks_recovery_in_either_waiter_order() {
                     "{}",
                     t.reply
                 );
-                if !call {
-                    let read = &t
-                        .state
-                        .invocations
-                        .iter()
-                        .find(|v| v.get("secret_read").is_some())
-                        .unwrap()["id"];
-                    assert_stopped_read(&t, read, "REV-014", "already being set up or changed");
-                }
+                let read = &t
+                    .state
+                    .invocations
+                    .iter()
+                    .find(|v| {
+                        v.get("secret_read").is_some()
+                            && !s.invocations.iter().any(|old| old["id"] == v["id"])
+                    })
+                    .unwrap()["id"];
+                assert_stopped_read(&t, read, "REV-014", "already being set up or changed");
                 assert!(
                     !t.state
                         .invocations
@@ -1657,8 +1766,8 @@ fn only_a_definite_non_start_releases_the_previous_proof() {
     ] {
         let end = go(&c, &launch.state, 10, report(id, result));
         let t = restart(&c, &end.state, &w);
-        assert_eq!(placement(&t)["setup"], k);
-        assert_eq!(t.external_intents.len(), 1);
+        retained_sender(&end.state, &k);
+        check_restart(&t, &w, Authority::NoRestart, "definite non-start");
     }
     // A *different* failed placement cannot lift the earlier uncertainty.
     let unknown = go(
@@ -1668,7 +1777,16 @@ fn only_a_definite_non_start_releases_the_previous_proof() {
         json!({"kind":"cancel","invocation":id}),
     );
     let (s, _) = run(&c, &unknown.state, 11, &root(), "failed", "failed");
-    check_recovery(&restart(&c, &s, &w), &k, id);
+    assert_eq!(
+        s.invocations.iter().find(|v| v["id"] == k).unwrap()["lastLaunch"]["supersededBy"],
+        placement(&launch)["placement"]
+    );
+    check_restart(
+        &restart(&c, &s, &w),
+        &w,
+        Authority::NoRestart,
+        "failed after uncertainty",
+    );
     let (s, next) = run(&c, &s, 14, &y, "explicit", "succeeded");
     let t = restart(&c, &s, &w);
     assert_eq!(placement(&t)["setup"], next);
@@ -1686,11 +1804,10 @@ fn provider_claim_separates_unsent_from_uncertain_runs() {
         13,
         report(
             &k,
-            json!({"kind":"run","outcome":"succeeded","url":"https://provider.test/mcp"}),
+            json!({"kind":"start-instance","outcome":"succeeded","url":"https://provider.test/mcp"}),
         ),
     );
-    let mut request = setup(&y, "later");
-    request["request"]["arguments"]["object"]["name"] = json!("a");
+    let request = setup(&y, "later");
     let (queued, later) = runtime_queue(&c, &t.state, 14, request);
     let id = &later;
     let sent = made(&c, &queued, 17);
@@ -1718,7 +1835,7 @@ fn provider_claim_separates_unsent_from_uncertain_runs() {
         ),
     ] {
         let t = go(&c, state, 18, result);
-        let r = go(&c, &reload(&t.state), 19, json!({"kind":"recover"}));
+        let r = reboot(&c, &reload(&t.state), 19);
         let sweep = go(
             &c,
             &r.state,
@@ -1726,13 +1843,8 @@ fn provider_claim_separates_unsent_from_uncertain_runs() {
             json!({"kind":"restart-resource","object":w}),
         );
         if keep {
-            assert!(
-                sweep
-                    .decisions
-                    .iter()
-                    .any(|d| d.action == "restart-resource" && d.facts["setup"] == k)
-            );
-            assert_eq!(sweep.external_intents.len(), 1);
+            retained_sender(&t.state, &k);
+            check_restart(&sweep, &w, Authority::NoRestart, "definite non-start");
         } else {
             check_recovery(&sweep, &k, id);
         }
@@ -1741,9 +1853,33 @@ fn provider_claim_separates_unsent_from_uncertain_runs() {
 
 #[test]
 fn pending_restart_requires_the_same_launch_even_with_an_unchanged_grant() {
-    let (c, s, w) = fixture();
-    let (s, k) = run(&c, &s, 2, &root(), "original", "succeeded");
-    let r = go(&c, &s, 5, json!({"kind":"recover"}));
+    // Use one core-owned package source. An ordinary Resource has no
+    // provider marker, and a secret store never has an Instance (SEC-005).
+    let (c, s) = first();
+    let base = "../conformance/conventions/machines/provider-ownership";
+    let manifest = data(&format!("{base}/scheme-manifest.json"));
+    let docs = data(&format!("{base}/scheme-documents.json"));
+    let project = json!({"manifest":manifest,"documents":&docs.as_array().unwrap()[..3]});
+    let registered = go(&c, &s, 1, req(&root(), "management.register.v1", project));
+    assert_eq!(registered.reply["isError"], false, "{}", registered.reply);
+    let mut request = req(
+        &root(),
+        "core.set-up.v1",
+        json!({"object":{"kind":"Resource","name":"first"}}),
+    );
+    request["key"] = json!("original");
+    let start = go(&c, &registered.state, 2, request);
+    assert_eq!(start.external_intents.len(), 1, "{}", start.reply);
+    let k = start.external_intents[0]["invocation"].clone();
+    let w = start.external_intents[0]["inputs"]["object"].clone();
+    let started = go(
+        &c,
+        &start.state,
+        4,
+        report(&k, json!({"kind":"start-instance","outcome":"succeeded"})),
+    );
+    assert_eq!(started.reply["isError"], false, "{}", started.reply);
+    let r = reboot(&c, &started.state, 5);
     let sweep = go(
         &c,
         &r.state,
@@ -1751,8 +1887,8 @@ fn pending_restart_requires_the_same_launch_even_with_an_unchanged_grant() {
         json!({"kind":"restart-resource","object":w}),
     );
     let id = &sweep.external_intents[0]["invocation"];
-    let launch = go(&c, &sweep.state, 7, stopped(id));
-    let p = &placement(&launch)["placement"];
+    let launch = &sweep;
+    let p = &placement(launch)["placement"];
     assert!(conduit_controller::placement::current(
         &launch.state,
         id,
@@ -1760,23 +1896,22 @@ fn pending_restart_requires_the_same_launch_even_with_an_unchanged_grant() {
         p
     ));
     // Simulate retry slot reuse. The new proof agrees with itself, but the
-    // pending inspection and run still identify the previous placement.
+    // pending start still identifies the previous placement.
     let replace = |mut s: State| {
         let v = s.invocations.iter_mut().find(|v| v["id"] == k).unwrap();
         v["placement"]["placement"] = json!("another-placement");
         v["lastLaunch"]["placement"] = json!("another-placement");
         s
     };
-    let denied = go(&c, &replace(sweep.state.clone()), 8, stopped(id));
-    assert!(denied.external_intents.is_empty());
-    assert_eq!(placement(&denied)["ruleId"], "CON-036");
     let stale = replace(launch.state.clone());
     assert!(!conduit_controller::placement::current(&stale, id, &w, p));
+    let prior = stale.invocations.iter().find(|v| v["id"] == k).unwrap();
+    assert_eq!(prior["secret_provider_run"], "restart-needed");
     let late = go(
         &c,
         &stale,
         9,
-        report(id, json!({"kind":"run","outcome":"succeeded"})),
+        report(id, json!({"kind":"start-instance","outcome":"succeeded"})),
     );
     assert!(late.external_intents.is_empty());
     assert_eq!(late.reply["outcome"], "unavailable");
@@ -1787,6 +1922,7 @@ fn pending_restart_requires_the_same_launch_even_with_an_unchanged_grant() {
         .iter()
         .find(|v| v["id"] == k)
         .unwrap();
+    assert_eq!(original, prior);
     assert_eq!(original["secret_provider_run"], "restart-needed");
     assert!(original.get("secret_provider_launch").is_none());
 }
@@ -1828,7 +1964,7 @@ fn check_authority(c: &Context, s: &State, subject: &Value, expected: Authority<
                 "read" => consumer_setup(c, s, 31),
                 "call" => {
                     let mut dependent = s.clone();
-                    add_runtime_subject(&mut dependent, subject);
+                    add_dependent(&mut dependent, subject);
                     call_waiter(c, &dependent, 31)
                 }
                 "sweep" => sweep_stopped(c, s, subject, 31),
@@ -1854,7 +1990,11 @@ fn check_restart(t: &Transition, subject: &Value, expected: Authority<'_>, route
         .external_intents
         .iter()
         .filter(|i| {
-            i["subject"] == *subject && i["operation"].as_str().unwrap().ends_with("#run.v1")
+            i["subject"] == *subject
+                && i["operation"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("#start-instance.v1")
         })
         .count();
     let label = format!("{route}, {expected:?}");
@@ -1896,102 +2036,50 @@ fn check_restart(t: &Transition, subject: &Value, expected: Authority<'_>, route
     }
 }
 
-// A sweep can restart a runtime-hosted Resource directly. Waiters normally
-// request a restart only for a provider tracked by the built-in runner. Exercise
-// them against the same persisted launches by marking availability only, without
-// choosing a source, rewriting any proof, or changing the Machine grants.
+// A guest permits a sweep only. Calls and reads cannot trigger a guest restart.
 fn runtime_routes(c: &Context, s: &State, subject: &Value, expected: Authority<'_>) {
-    let snapshot = reload(s);
+    let recovered = reboot(c, &reload(s), 30);
     check_rows(
         ["sweep", "call", "read"],
         |route| format!("{route}, {expected:?}"),
         |route| {
-            let mut state = snapshot.clone();
-            if route != "sweep" {
-                for setup in state
-                    .invocations
-                    .iter_mut()
-                    .filter(|v| v["object"] == *subject)
-                {
-                    setup["secret_provider_run"] = json!("asked");
-                }
+            let mut state = recovered.state.clone();
+            if route == "sweep" {
+                return check_restart(
+                    &sweep_stopped(c, &state, subject, 31),
+                    subject,
+                    expected,
+                    route,
+                );
             }
-            if route == "read" {
-                // Model the original native provider for the pending read.
-                let reader = state
+            // The old selector cannot route calls to a guest. A guest cannot
+            // provide a native secret read either (CON-024).
+            let t = if route == "read" {
+                state
                     .objects
                     .iter_mut()
-                    .find(|o| o["id"] == *subject)
-                    .unwrap();
-                assert!(reader.as_object_mut().unwrap().remove("runtime").is_some());
-            }
-            let recovered = go(c, &state, 30, json!({"kind":"recover"}));
-            // Bring back the underlying runtime independently. Its own placement
-            // must never count as a decision or run for the subject.
-            let provider = &state
-                .objects
-                .iter()
-                .find(|o| o["name"] == "provider")
-                .unwrap()["id"];
-            let run = sweep_stopped(c, &recovered.state, provider, 31);
-            let intent = &run.external_intents[0];
-            assert_eq!(intent["subject"], *provider);
-            assert_eq!(intent["kind"], "builtin-runner");
-            let mut live = go(
-                c,
-                &run.state,
-                33,
-                report(
-                    &intent["invocation"],
-                    json!({"kind":"run","outcome":"succeeded"}),
-                ),
-            )
-            .state;
-            let (t, action) = match route {
-                "sweep" => (
-                    go(
-                        c,
-                        &live,
-                        34,
-                        json!({"kind":"restart-resource","object":subject}),
+                    .find(|o| o["name"] == "fixture-secret")
+                    .unwrap()["machine"] = json!({"id":"guest"});
+                discover_read(c, &state, 31)
+            } else {
+                go(
+                    c,
+                    &state,
+                    31,
+                    req(
+                        &root(),
+                        "management.inspect.v1",
+                        json!({"object":{"kind":"Resource","name":"fixture-secret"}}),
                     ),
-                    "restart-resource",
-                ),
-                "call" => {
-                    add_runtime_subject(&mut live, subject);
-                    (call_waiter(c, &live, 34), "restart-provider-for-call")
-                }
-                "read" => (
-                    consumer_setup(c, &live, 34),
-                    "restart-secret-provider-for-read",
-                ),
-                _ => unreachable!(),
+                )
             };
             assert!(
-                t.decisions
+                !t.decisions
                     .iter()
-                    .any(|d| d.action == action && d.facts["provider"] == *subject),
-                "missing {action}: {}",
-                t.reply
+                    .any(|d| d.action.starts_with("restart-") && d.facts["provider"] == *subject)
             );
-            let t = if route == "sweep" && !t.external_intents.is_empty() {
-                let inspect = &t.external_intents[0];
-                assert_eq!(inspect["subject"], *subject);
-                assert_eq!(
-                    inspect["operation"],
-                    format!("{}#inspect-run.v1", c.core_package)
-                );
-                go(c, &made(c, &t, 35), 36, stopped(&inspect["invocation"]))
-            } else {
-                t
-            };
-            check_restart(&t, subject, expected, route);
-            if matches!(expected, Authority::Permit(..)) {
-                if route == "read" {
-                    assert_eq!(t.external_intents[0]["kind"], "builtin-runner");
-                } else {
-                    made(c, &t, 37);
-                }
+            if route == "read" {
+                assert!(t.reply.to_string().contains("CON-024"), "{}", t.reply);
             }
         },
     );
@@ -2000,19 +2088,11 @@ fn runtime_routes(c: &Context, s: &State, subject: &Value, expected: Authority<'
 #[test]
 fn runtime_sender_authority() {
     use Authority::*;
-    let (c, mut s, a, viewer) = runtime_fixture();
-    // Use the runtime of Resource a for the provider shared by all three routes.
-    let runtime = s.objects.iter().find(|o| o["id"] == a).unwrap()["runtime"].clone();
-    let resource = s
-        .objects
-        .iter_mut()
-        .find(|o| o["name"] == "fixture-provider")
-        .unwrap();
-    resource["runtime"] = runtime;
-    let subject = resource["id"].clone();
+    let (c, s, subject, viewer) = runtime_fixture();
     let root = root();
     let (first_launch, first) = runtime_queue(&c, &s, 9, setup(&root, "earlier"));
-    let success = json!({"kind":"run","outcome":"succeeded","url":"https://provider.test/mcp"});
+    let success =
+        json!({"kind":"start-instance","outcome":"succeeded","url":"https://provider.test/mcp"});
     let started = go(
         &c,
         &made(&c, &first_launch, 12),
@@ -2028,14 +2108,14 @@ fn runtime_sender_authority() {
     };
     assert!(hold(&queued.state).is_null());
     assert_eq!(hold(&sent), placement(&queued)["placement"]);
-    let prior = Permit(&root, &first);
+    let final_row = NoRestart;
     let cancel = json!({"kind":"cancel","invocation":next});
-    let run = |outcome: &str| report(&next, json!({"kind":"run","outcome":outcome}));
+    let run = |outcome: &str| report(&next, json!({"kind":"start-instance","outcome":outcome}));
     let lapse = |outcome: &str| report(&next, json!({"kind":"lease-expired","provider":outcome}));
     let bridge = |kind: &str| {
         report(
             &next,
-            json!({"kind":kind,"operation":format!("{}#run.v1",c.core_package)}),
+            json!({"kind":"start-instance","bridge":kind,"outcome":"succeeded"}),
         )
     };
     let protocol_error = |required| {
@@ -2044,14 +2124,19 @@ fn runtime_sender_authority() {
         ))
     };
     let rows = [
-        ("cancel before claim", &queued.state, cancel.clone(), prior),
+        (
+            "cancel before claim",
+            &queued.state,
+            cancel.clone(),
+            final_row,
+        ),
         ("cancel after claim", &sent, cancel, Unproven),
-        ("claimed run failed", &sent, run("failed"), prior),
+        ("claimed run failed", &sent, run("failed"), final_row),
         (
             "performed nothing",
             &sent,
             protocol_error(json!({"sampling":{}})),
-            prior,
+            final_row,
         ),
         (
             "malformed -32021",
@@ -2059,22 +2144,12 @@ fn runtime_sender_authority() {
             protocol_error(json!({})),
             Unproven,
         ),
-        ("expired, failed", &sent, lapse("failed"), prior),
+        ("expired, failed", &sent, lapse("failed"), final_row),
         ("expired, succeeded", &sent, lapse("succeeded"), Unproven),
         ("expired, unknown", &sent, lapse("unknown"), Unproven),
         ("claimed run unknown", &sent, run("unknown"), Unproven),
-        (
-            "endpoint unproved",
-            &sent,
-            bridge("provider-run-unproved"),
-            Unproven,
-        ),
-        (
-            "bridge uninitialized",
-            &sent,
-            bridge("provider-bridge-uninitialized"),
-            Unproven,
-        ),
+        ("endpoint unproved", &sent, bridge("IFC-060"), Unproven),
+        ("bridge uninitialized", &sent, bridge("IFC-055"), Unproven),
         (
             "claimed run succeeded",
             &sent,
@@ -2096,6 +2171,9 @@ fn runtime_sender_authority() {
             if matches!(expected, Revoked(..)) {
                 result = close_viewer(&c, &result, 19);
             }
+            if matches!(expected, NoRestart) {
+                retained_sender(&result, &first);
+            }
             runtime_routes(&c, &result, &subject, expected);
         },
     );
@@ -2111,16 +2189,23 @@ fn sender_authority_after_controller_restart() {
     let next = &inspect.external_intents[0]["invocation"];
     let launch = go(&c, &inspect.state, 9, stopped(next));
     let finish = |result| go(&c, &launch.state, 10, report(next, result)).state;
-    let success = finish(json!({"kind":"run","outcome":"succeeded"}));
-    let unknown = finish(json!({"kind":"run","outcome":"unknown"}));
+    let success = finish(json!({"kind":"start-instance","outcome":"succeeded"}));
+    let unknown = finish(json!({"kind":"start-instance","outcome":"unknown"}));
     let (failed, _) = run(&c, &unknown, 11, &root, "failed", "failed");
     let (fresh, latest) = run(&c, &failed, 14, &viewer, "fresh", "succeeded");
-    let crash = |launch| {
+    let crash = |launch: &Value| {
+        let v = success
+            .invocations
+            .iter()
+            .find(|v| v["id"] == *launch)
+            .unwrap();
+        let k = &serde_json::to_value(&success.instances).unwrap()["rows"]
+            [v["instance"].as_str().unwrap()]["key"];
         go(
             &c,
             &success,
             11,
-            json!({"kind":"builtin-secret-provider-exited","object":w,"launch":launch,"cause":"exited"}),
+            json!({"kind":"instance-observed","key":k,"observation":{"state":"ended","end":{"endCause":"exited","exitCode":1}}}),
         )
         .state
     };
@@ -2131,7 +2216,7 @@ fn sender_authority_after_controller_restart() {
         &c,
         &inspect.state,
         9,
-        report(next, json!({"kind":"inspect-run","state":"running"})),
+        report(next, json!({"kind":"inspect-instance","state":"running"})),
     );
     // A new controller can restart a successfully recovered Resource again.
     // An interrupted or unsuccessful recovery leaves the attempt spent.
@@ -2142,7 +2227,7 @@ fn sender_authority_after_controller_restart() {
             &c,
             &retry.state,
             23,
-            report(recovery, json!({"kind":"run","outcome":outcome})),
+            report(recovery, json!({"kind":"start-instance","outcome":outcome})),
         )
         .state
     };
@@ -2158,17 +2243,17 @@ fn sender_authority_after_controller_restart() {
         (
             "placement veto",
             finish(json!({"kind":"placement-lost","placement":placement(&launch)["placement"]})),
-            prior,
+            NoRestart,
         ),
         (
             "epoch refused",
             finish(json!({"kind":"epoch-refused"})),
-            prior,
+            NoRestart,
         ),
         (
             "lapse before spawn",
             finish(json!({"kind":"lease-expired","notStarted":true})),
-            prior,
+            NoRestart,
         ),
         (
             "lapse with possible effect",
@@ -2177,8 +2262,8 @@ fn sender_authority_after_controller_restart() {
         ),
         (
             "definite failure",
-            finish(json!({"kind":"run","outcome":"failed"})),
-            prior,
+            finish(json!({"kind":"start-instance","outcome":"failed"})),
+            NoRestart,
         ),
         (
             "cancel after emission",
@@ -2197,7 +2282,7 @@ fn sender_authority_after_controller_restart() {
             lose_run_result(&c, launch.state.clone(), next),
             Unproven,
         ),
-        ("failed after uncertainty", failed, Unproven),
+        ("failed after uncertainty", failed, NoRestart),
         (
             "fresh setup after uncertainty",
             fresh,
@@ -2220,7 +2305,7 @@ fn sender_authority_after_controller_restart() {
         rows,
         |row| row.0.to_owned(),
         |(_, state, expected)| {
-            let recovered = go(&c, &reload(&state), 30, json!({"kind":"recover"}));
+            let recovered = reboot(&c, &reload(&state), 30);
             check_authority(&c, &recovered.state, &w, expected);
         },
     );
@@ -2249,10 +2334,14 @@ impl crate::Executor for NativePeer {
         identity: Option<&crate::RunIdentity>,
     ) -> crate::Result<crate::Execution> {
         let mut intent = intent.clone();
-        if intent["operation"].as_str().unwrap().ends_with("#run.v1") {
-            let mut inputs = &mut intent["inputs"];
+        if intent["operation"]
+            .as_str()
+            .unwrap()
+            .ends_with("#start-instance.v1")
+        {
+            let inputs = &mut intent["inputs"];
             if self.private {
-                inputs = &mut inputs["secrets"];
+                self.runner.force_private();
             }
             inputs["environment"] = json!({"TEST_GENERIC_LOG":self.log});
         }
@@ -2260,7 +2349,7 @@ impl crate::Executor for NativePeer {
     }
 }
 
-fn native_authority(private: bool) {
+fn native_authority(private: bool, rows: impl IntoIterator<Item = Initialization>) {
     use Initialization::*;
     let exe = std::env::current_exe().unwrap();
     let mut project = provider_project();
@@ -2272,9 +2361,6 @@ fn native_authority(private: bool) {
         "--nocapture"
     ]);
     let root = root();
-    let rows = [MissingGuard, GuardExecFailure, Exit, Lapse]
-        .into_iter()
-        .chain(private.then_some(PrivateTransfer));
     let check = |row| {
         let dir = super::temporary();
         let mut project = project.clone();
@@ -2309,11 +2395,16 @@ fn native_authority(private: bool) {
         }
         let viewer = json!(super::actor(&shell, "viewer"));
         let w = json!(super::actor(&shell, "fixture-provider"));
+        let lease_ended = |state: &State| {
+            state
+                .records
+                .iter()
+                .any(|r| r["subject"] == w && r["data"]["endCause"] == "lease-ended")
+        };
         let scripted = super::Scripted {
             replies: std::sync::Mutex::new(
                 [
-                    stopped(&Value::Null),
-                    report(&Value::Null, json!({"kind":"run","outcome":"succeeded"})),
+                    report(&Value::Null, json!({"kind":"start-instance","outcome":"succeeded","object":w,"machine":shell.state().unwrap().objects.iter().find(|o|o["first_start"]==true && o["kind"]=="Machine").unwrap()["id"]})),
                 ]
                 .into(),
             ),
@@ -2331,8 +2422,8 @@ fn native_authority(private: bool) {
             .unwrap()["id"]
             .clone();
         let expected = match row {
-            MissingGuard | GuardExecFailure => Authority::Permit(&root, &first),
-            PrivateTransfer | Exit | Lapse => Authority::Unproven,
+            MissingGuard | GuardExecFailure | Lapse => Authority::NoRestart,
+            PrivateTransfer | Exit => Authority::Unproven,
         };
         let guard = if row == MissingGuard {
             dir.path().join("absent")
@@ -2385,6 +2476,14 @@ fn native_authority(private: bool) {
                 reply["error"]["data"]["diagnostics"][0]["ruleId"],
                 "ACC-001"
             );
+            // The caller can learn of lease loss before the role confirms
+            // the group stop and commits its separate end observation.
+            crate::wait_support::until(
+                "machine role committed lease-ended for the initializing Resource",
+                std::time::Duration::from_secs(20),
+                std::time::Duration::from_millis(10),
+                || lease_ended(&shell.state().unwrap()),
+            );
         } else {
             let diagnostic = match row {
                 Exit => "MCP initialize failed",
@@ -2415,14 +2514,35 @@ fn native_authority(private: bool) {
         drop(shell);
         let reopened = super::open(&path);
         let c = &reopened.context;
-        let recovered = reopened.state().unwrap();
+        let recovered = go(
+            c,
+            &reopened.state().unwrap(),
+            24,
+            json!({"kind":"controller-boot"}),
+        )
+        .state;
+        if row == Lapse {
+            // The role confirmed lease-ended before boot. The old sender
+            // stays suspended because this launch reached initialization.
+            assert!(lease_ended(&recovered));
+            assert!(
+                recovered
+                    .invocations
+                    .iter()
+                    .find(|v| v["id"] == first)
+                    .unwrap()["lastLaunch"]["supersededBy"]
+                    .is_string()
+            );
+        } else if matches!(expected, Authority::NoRestart) {
+            retained_sender(&recovered, &first);
+        }
         check_authority(c, &recovered, &w, expected);
         if matches!(expected, Authority::Unproven) {
             // The same root grant can authorize a fresh setup. All routes
             // must name this setup even though the earlier sender was root.
             let (repaired, new) = run(c, &recovered, 25, &root, "repair", "succeeded");
             assert_ne!(first, new);
-            let again = go(c, &reload(&repaired), 30, json!({"kind":"recover"}));
+            let again = reboot(c, &reload(&repaired), 30);
             check_authority(c, &again.state, &w, Authority::Permit(&root, &new));
         }
         if row != Lapse {
@@ -2441,9 +2561,345 @@ fn native_authority(private: bool) {
 
 #[test]
 fn standard_native_sender_authority() {
-    native_authority(false);
+    use Initialization::*;
+    native_authority(false, [MissingGuard, GuardExecFailure, Exit]);
 }
 #[test]
 fn private_native_sender_authority() {
-    native_authority(true);
+    use Initialization::*;
+    native_authority(
+        true,
+        [MissingGuard, GuardExecFailure, Exit, PrivateTransfer],
+    );
+}
+#[test]
+fn standard_native_sender_authority_on_lapse() {
+    native_authority(false, [Initialization::Lapse]);
+}
+#[test]
+fn private_native_sender_authority_on_lapse() {
+    native_authority(true, [Initialization::Lapse]);
+}
+fn verify_cut_ended(cause: &str) {
+    let (c, s, w) = fixture();
+    let (s, _) = run(&c, &s, 5, &root(), "one", "succeeded");
+    let key = serde_json::to_value(&s.instances).unwrap()["rows"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()["key"]
+        .clone();
+    let end = go(
+        &c,
+        &s,
+        9,
+        json!({"kind":"instance-observed","key":key,"observation":{"state":"ended","end":{"endCause":cause}}}),
+    );
+    assert_eq!(end.reply["accepted"], true);
+    let old = serde_json::to_value(&end.state.instances).unwrap();
+    assert_eq!(
+        old["rows"][key["instance"].as_str().unwrap()]["end"]["endCause"],
+        cause
+    );
+    let t = restart(&c, &end.state, &w);
+    let ops: Vec<_> = t.external_intents.iter().map(|i| &i["operation"]).collect();
+    assert!(
+        ops.is_empty(),
+        "INST-007: already {cause} at boot, got {ops:?}"
+    );
+}
+#[test]
+fn verify_cut_preboot_lease() {
+    verify_cut_ended("lease-ended")
+}
+#[test]
+fn verify_cut_preboot_exit() {
+    verify_cut_ended("exited")
+}
+
+#[test]
+fn guest_exit_after_owed_survives_reopen() {
+    let (c, mut s, object) = fixture();
+    // Seed the ledger at the provider's owed receipt. No guest admission or
+    // live provider is needed to replay it and exercise the role inputs.
+    let id = "019b1234-0000-7000-8000-000000000001";
+    let key = json!({"instance":id,"object":object,"machine":"guest","epoch":1,
+        "provider":"provider","runtime":"original-runtime","placement":"original-placement"});
+    let subject = s.objects.iter_mut().find(|o| o["id"] == object).unwrap();
+    let native = subject["machine"].take();
+    subject["machine"] = json!("guest");
+    s.allocated_ids.insert(id.into());
+    s.allocated_ids.insert("original-placement".into());
+    s.instances = serde_json::from_value(json!({"highWater":id,"rows":{(id):{
+        "key":key,"label":"fixture-provider@guest","owner":subject["owner"],"revision":subject["revision"],
+        "item":{"item":{"command":["fixture-provider"]}},"grant":{"placement":key["placement"],"target":"guest","permitted":true},
+        "setup":"first","caller":root(),"sender":root(),"invocation":"first","attempt":1,
+        "local":false,"builtInRole":false,"resource":true,"restart":false,"disconnected":false,
+        "startedAt":"2026-12-10T10:02:00Z","observedAt":"2026-12-10T10:03:00Z",
+        "events":[{"event":"start","automatic":false,"retired":false},
+            {"event":"observed","observation":{"state":"running"},"at":"2026-12-10T10:03:00Z"},
+            {"event":"stop-reserved"},{"event":"claim","operation":"stop"},
+            {"event":"receipt","operation":"stop","outcome":"unknown"},
+            {"event":"stop-reply","reply":"owed","at":"2026-12-10T10:04:00Z"}],
+        "phase":"stopping","ran":true,"retirement":"unknown","owed":true
+    }}})).unwrap();
+    let end = json!({"endCause":"exited","exitCode":0});
+    let exit = go(
+        &c,
+        &reload(&s),
+        5,
+        json!({"kind":"instance-observed","key":key,
+        "observation":{"state":"ended","end":end}}),
+    );
+    assert_eq!(exit.reply["accepted"], true);
+    let mut s = reload(&exit.state);
+    // Branch from the same durable debt. A role receipt can arrive long
+    // after the exit. Reopen after both the claim and the provider answer.
+    let mut cleanup = s.clone();
+    cleanup.machine_reports.insert(
+        "guest".into(),
+        serde_json::from_value(json!({"admitted_runtime":"original-runtime","observed":{}}))
+            .unwrap(),
+    );
+    let mut stop = json!({"kind":"role-provider-stop","subject":object,"target":key["provider"],"instance":id});
+    let claimed = reload(&go(&c, &cleanup, 6, stop.clone()).state);
+    stop["outputs"] = json!({"instance":id,"state":"stopped"});
+    stop["outcome"] = json!("succeeded");
+    let paid = reload(&go(&c, &claimed, 7, stop).state);
+    let row = &json!(paid.instances)["rows"][id];
+    assert_eq!(row["owed"], false);
+    assert_eq!(row["end"], end);
+    assert_eq!(
+        row["events"].as_array().unwrap().last().unwrap()["reply"],
+        "succeeded"
+    );
+    // This ledger has no provider Type opting into outputs (REC-002).
+    // The receipt and the typed proof survive even without raw content.
+    let receipt = paid
+        .records
+        .iter()
+        .find(|r| {
+            r["type"] == "provider-call"
+                && r["data"]["instance"] == id
+                && r["data"]["phase"] == "ended"
+        })
+        .unwrap();
+    assert_eq!(receipt["data"]["outcome"], "succeeded");
+    assert_eq!(receipt["data"]["attempt"], key["placement"]);
+    assert!(receipt["data"].get("outputs").is_none());
+
+    // Even a new placement on the controller computer must wait for the
+    // original unit. Only the original guest key can release that slot.
+    s.objects.iter_mut().find(|o| o["id"] == object).unwrap()["machine"] = native;
+    for (n, absent) in [(6, None), (8, Some(false)), (10, Some(true))] {
+        if let Some(absent) = absent {
+            let t = go(
+                &c,
+                &s,
+                n,
+                json!({"kind":"instance-teardown","key":key,"groupAbsent":absent}),
+            );
+            assert_eq!(t.reply["accepted"], absent);
+            s = reload(&t.state);
+        }
+        let row = &json!(s.instances)["rows"][id];
+        assert_eq!(row["phase"], "ended");
+        assert_eq!(row["end"], end);
+        assert_eq!(row["retirement"], "succeeded");
+        assert_eq!(row["owed"], absent != Some(true));
+        let attempt = go(&c, &s, n + 1, setup(&root(), "retry"));
+        if absent == Some(true) {
+            assert_eq!(attempt.external_intents.len(), 1);
+            assert_eq!(
+                attempt.external_intents[0]["operation"],
+                format!("{}#start-instance.v1", c.core_package)
+            );
+        } else {
+            assert!(attempt.external_intents.is_empty());
+            assert_eq!(
+                attempt.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+                "OPS-022"
+            );
+            let subject = attempt
+                .state
+                .objects
+                .iter()
+                .find(|o| o["id"] == object)
+                .unwrap();
+            let parts = subject["status"]["setup"]["parts"].as_array().unwrap();
+            let run = parts.iter().find(|p| p["name"] == "run").unwrap();
+            assert_eq!(run["outcome"], "unavailable");
+            assert_eq!(run["diagnostics"][0]["ruleId"], "INST-001");
+            assert!(
+                run["diagnostics"][0]["message"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("stop to settle")
+            );
+        }
+    }
+}
+
+#[test]
+fn verify_cut_confirmed_absence() {
+    let (c, s, _) = fixture();
+    let (s, _) = run(&c, &s, 5, &root(), "one", "succeeded");
+    let key = serde_json::to_value(&s.instances).unwrap()["rows"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()["key"]
+        .clone();
+    let teardown = go(
+        &c,
+        &s,
+        9,
+        json!({"kind":"instance-teardown","key":key,"groupAbsent":false}),
+    );
+    let end = go(
+        &c,
+        &teardown.state,
+        10,
+        json!({"kind":"instance-observed","key":key,"observation":{"state":"ended","end":{"endCause":"exited","exitCode":0}}}),
+    );
+    assert_eq!(end.reply["accepted"], true);
+    let b = reboot(&c, &reload(&end.state), 11);
+    let held = go(&c, &b.state, 12, setup(&root(), "held"));
+    assert!(held.external_intents.is_empty());
+    let clear = go(
+        &c,
+        &held.state,
+        13,
+        json!({"kind":"instance-teardown","key":key,"groupAbsent":true}),
+    );
+    assert_eq!(clear.reply["accepted"], true);
+    let t = go(&c, &clear.state, 14, setup(&root(), "two"));
+    assert_eq!(
+        t.external_intents.len(),
+        1,
+        "INST-016 fresh explicit setup after confirmed absence, got {}",
+        t.reply["structuredContent"]["diagnostics"]
+    );
+}
+#[test]
+fn verify_cut_failed_does_not_resurrect_prior() {
+    let (c, s, w) = fixture();
+    let (s, _) = run(&c, &s, 5, &root(), "one", "succeeded");
+    let (s, _) = run(&c, &s, 10, &root(), "two", "failed");
+    let ledger = json!(s.instances);
+    let rows = ledger["rows"].as_object().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.values()
+            .all(|r| r["phase"] == "lost" || r["phase"] == "ended")
+    );
+    let t = restart(&c, &s, &w);
+    assert_eq!(
+        t.external_intents.len(),
+        0,
+        "INST-007: nothing live at boot, got {}",
+        t.external_intents[0]["operation"]
+    );
+}
+
+#[test]
+fn reported_end_facts_survive_inspection_and_reopen() {
+    let (c, s, _) = fixture();
+    let (s, _) = run(&c, &s, 5, &root(), "first", "succeeded");
+    let mut inspect = go(&c, &s, 8, setup(&root(), "inspect"));
+    let intent = &mut inspect.external_intents[0];
+    assert!(
+        intent["operation"]
+            .as_str()
+            .unwrap()
+            .ends_with("#inspect-instance.v1")
+    );
+    intent["kind"] = json!("provider-call");
+    let k = &intent["instanceKey"];
+    let id = &intent["invocation"];
+    let revision = &s.objects.iter().find(|o| o["id"] == k["provider"]).unwrap()["revision"];
+    let call = json!({"operation":intent["operation"],"instance":k["instance"],"machine":k["machine"],"attempt":k["placement"],"target":k["provider"],"subject":k["object"],"caller":root(),"invocation":id,"arguments":{},"revision":revision});
+    inspect
+        .state
+        .invocations
+        .iter_mut()
+        .find(|v| v["id"] == *id)
+        .unwrap()["provider_call"] = call;
+    let record = json!({"type":"provider-call","subject":k["object"],"data":{"operation":intent["operation"],"instance":k["instance"],"machine":k["machine"],"provider":k["provider"],"attempt":k["placement"],"outcome":"succeeded"}});
+    let k = k.clone();
+    let id = id.clone();
+    let sent = made(&c, &inspect, 9);
+    for (flag, cause) in [("outOfMemory", "out-of-memory"), ("expired", "expired")] {
+        for facts in [
+            json!({"exitCode":137,"signal":9}),
+            json!({"exitCode":0}),
+            json!({}),
+        ] {
+            let mut observation = json!({"instance":k["instance"],"state":"stopped",(flag):true});
+            observation
+                .as_object_mut()
+                .unwrap()
+                .extend(facts.as_object().unwrap().clone());
+            let end = go(
+                &c,
+                &sent,
+                10,
+                report(
+                    &id,
+                    json!({"kind":"provider-reply","record":record,"observation":observation}),
+                ),
+            );
+            let reopened = reload(&end.state);
+            let history = json!(reopened.instances);
+            let status = &history["rows"][k["instance"].as_str().unwrap()]["end"];
+            let record = &reopened
+                .records
+                .iter()
+                .find(|r| r["data"]["endCause"] == cause)
+                .unwrap()["data"];
+            for data in [status, record] {
+                assert_eq!(data["endCause"], cause);
+                for name in ["exitCode", "signal"] {
+                    assert_eq!(data.get(name), facts.get(name));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn late_teardown_only_releases_its_own_barrier() {
+    let (c, s, _) = fixture();
+    let (s, _) = run(&c, &s, 5, &root(), "one", "succeeded");
+    let history = json!(s.instances);
+    let k = &history["rows"]
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()["key"];
+    let teardown =
+        |key: &Value, absent| json!({"kind":"instance-teardown","key":key,"groupAbsent":absent});
+    let uncertain = go(&c, &s, 9, teardown(k, false));
+    let b = reboot(&c, &reload(&uncertain.state), 10);
+    let mut wrong = k.clone();
+    wrong["placement"] = json!("other");
+    let stale = go(&c, &b.state, 11, teardown(&wrong, true));
+    let denied = go(&c, &stale.state, 12, setup(&root(), "blocked"));
+    assert!(denied.external_intents.is_empty());
+    let clear = go(&c, &stale.state, 13, teardown(k, true));
+    let late = go(&c, &clear.state, 14, teardown(k, false));
+    let reopened = reload(&late.state);
+    let history = json!(reopened.instances);
+    let row = &history["rows"][k["instance"].as_str().unwrap()];
+    assert_eq!(row["end"]["endCause"], "controller-restarted");
+    assert_eq!(row["teardown"], true);
+    assert_eq!(
+        go(&c, &reopened, 15, setup(&root(), "allowed"))
+            .external_intents
+            .len(),
+        1
+    );
 }

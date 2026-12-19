@@ -1,0 +1,29 @@
+{
+  "promises": [
+    {
+      "id": "INST-011",
+      "kind": "unbuilt",
+      "reason": "Check the isolation shown on the Instance, its object and its Machine against neighbors, socket holders, mounts and unobserved evidence."
+    },
+    {
+      "id": "INST-012",
+      "kind": "ahead-of-build",
+      "reason": "Check authorized reuse, blocked starts while state is uncertain and fresh IDs on safe starts, including an eligible retire hook and Resource restart. Compare the same ID with and without stop debt. Neither reuse nor a blocked attempt allocates a new ID."
+    },
+    {
+      "id": "INST-013",
+      "kind": "ahead-of-build",
+      "reason": "The schema case checks state vocabulary. Check observation loss and recovery by ID, restart and preservation of both terminal states."
+    },
+    {
+      "id": "INST-014",
+      "kind": "ahead-of-build",
+      "reason": "The schema case checks end fields. Check actual ends, messages, causes and provider facts on status and record, including a late stop after a terminal report."
+    },
+    {
+      "id": "MCH-020",
+      "kind": "unbuilt",
+      "reason": "Check native execution by the built-in role on the controller computer without a fetched package and match the reported isolation to the Machine."
+    }
+  ]
+}

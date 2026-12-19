@@ -13,7 +13,10 @@
     "a0": "snapshot-0/evidence.tar.gz",
     "project-documents": "project/documents.json",
     "project-manifest": "project/conduit.json",
-    "fixture": "fixture.json"
+    "fixture": "fixture.json",
+    "instance-manifest": "instance-manifest.json",
+    "instance-documents": "instance-documents.json",
+    "instance": "instance.json"
   },
   "steps": [
     {
@@ -37,6 +40,35 @@
               "ruleId": "PKG-020",
               "message": {
                 "text": "example.org/test/p#server: plain implementation has no tool mapping for #op.v1, or implements a provider operation"
+              }
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "instance"
+      },
+      "expect": {
+        "absent": [
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/contexts",
+          "/reply/references"
+        ],
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "level": "error",
+              "ruleId": "PKG-020",
+              "message": {
+                "text": "example.org/test/plain#server: plain implementation has no tool mapping for github.com/shrav-k/conduit/core#start-instance.v1, or implements a provider operation"
               }
             }
           ]

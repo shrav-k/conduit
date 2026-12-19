@@ -11,9 +11,29 @@
       "reason": "First start checks the founding objects and grants and root closing its Machine default. V-18a checks the signed set. V-13d checks guest admission and refusal in the founding management grant."
     },
     {
+      "id": "IFC-055",
+      "kind": "no-input",
+      "reason": "The case language cannot admit a guest or start a real provider child. Inspect an admitted guest through setup, retirement and lease loss, checking the recorded call outcome independently of state as in runtime_provider_inspection_failure_keeps_its_outcome_without_inventing_a_state."
+    },
+    {
+      "id": "IFC-057",
+      "kind": "no-input",
+      "reason": "The case language cannot admit a guest or start a real provider child. Compare the workload and gate shares issued by a committed guest setup to native delivery, as in runtime_provider_setup_discovers_materializes_bridges_and_drop_ends_bridge."
+    },
+    {
+      "id": "INST-003",
+      "kind": "no-input",
+      "reason": "A native failed start cannot show an unsupported guest form. Once a case can admit a guest and reach its Machine provider, reject a command, transport and archive. Check the failed run part, OPS-022 and INST-003 with the selected provider and form, and the same ID ended start-failed as in verify_cut_unsupported."
+    },
+    {
       "id": "MCH-016",
       "kind": "unbuilt",
       "reason": "V-13d owes the guest's admission evidence and its guarded read. Provider observations alone do not supply the admission evidence read."
+    },
+    {
+      "id": "MCH-019",
+      "kind": "no-input",
+      "reason": "The case language cannot admit a guest or start a real provider child. Check child supervision and fencing of a provider with live guest Instances, as in machine_provider_child_is_not_a_workload_instance."
     },
     {
       "id": "MCH-022",
@@ -29,6 +49,16 @@
       "id": "MCH-028",
       "kind": "unbuilt",
       "reason": "V-13d owes confirmation of the declared exclusive mark and the notice naming neighbors. V-22 supplies the real inventory."
+    },
+    {
+      "id": "PRV-010",
+      "kind": "no-input",
+      "reason": "The case language cannot admit a guest or start a real provider child. Check the provider cannot restart an exited guest Instance, as in repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf."
+    },
+    {
+      "id": "PRV-013",
+      "kind": "ahead-of-build",
+      "reason": "The provider ownership case checks registration. Check omitted Machines and their placements after a provider change, blocked retirement with guests and signed loss. Preserve enrollment closure evidence."
     }
   ]
 }

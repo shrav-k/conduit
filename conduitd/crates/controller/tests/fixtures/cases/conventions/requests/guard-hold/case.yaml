@@ -524,7 +524,7 @@
         },
         "invocation": "$setupa",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         }
       },
@@ -660,7 +660,7 @@
         },
         "invocation": "$setupa",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         }
       },
@@ -1090,7 +1090,7 @@
         },
         "invocation": "$setupb",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         }
       },
@@ -1226,7 +1226,7 @@
         },
         "invocation": "$setupb",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         }
       },
@@ -1656,7 +1656,7 @@
         },
         "invocation": "$loginsetup",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         }
       },
@@ -1792,7 +1792,7 @@
         },
         "invocation": "$loginsetup",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         }
       },

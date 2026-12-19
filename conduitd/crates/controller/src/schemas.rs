@@ -1449,7 +1449,14 @@ pub fn publish(
     publish_normalized(path, target, operation, context)
 }
 
-// IFC-033: unchanged tool construction, shared with the BASE reference only after lookup.
+// IFC-033. The operation's explicit data-loss mark takes precedence.
+// A presentation hint never feeds the confirmation decision (CNF-010).
+fn destructive_hint(spec: &Value) -> Option<&Value> {
+    spec.get("destroysData")
+        .or_else(|| spec.get("destructiveHint"))
+}
+
+// IFC-033: shared with the BASE reference only after lookup.
 pub(crate) fn publish_normalized(
     path: &Value,
     target: &Value,
@@ -1566,7 +1573,10 @@ pub(crate) fn publish_normalized(
     if spec.get("effect").is_none() && !control && spec["startsModelWork"] != true {
         tool["annotations"]["readOnlyHint"] = json!(true);
     }
-    for hint in ["idempotentHint", "destructiveHint", "openWorldHint"] {
+    if let Some(destroys) = destructive_hint(spec) {
+        tool["annotations"]["destructiveHint"] = destroys.clone();
+    }
+    for hint in ["idempotentHint", "openWorldHint"] {
         if let Some(v) = spec.get(hint) {
             tool["annotations"][hint] = v.clone();
         }
@@ -1586,6 +1596,25 @@ pub(crate) fn publish_normalized(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_data_loss_mark_controls_the_published_hint() {
+        assert_eq!(destructive_hint(&json!({})), None);
+        for mark in [true, false] {
+            assert_eq!(
+                destructive_hint(&json!({"destructiveHint":mark})),
+                Some(&json!(mark))
+            );
+            assert_eq!(
+                destructive_hint(&json!({"destroysData":mark,"destructiveHint":!mark})),
+                Some(&json!(mark))
+            );
+            assert_eq!(
+                destructive_hint(&json!({"destroysData":mark})),
+                Some(&json!(mark))
+            );
+        }
+    }
 
     #[test]
     fn diagnostic_protection_follows_cycles_and_withholds_an_unresolved_target() {

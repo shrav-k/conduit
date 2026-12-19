@@ -654,7 +654,7 @@ fn assignment_guard_release_checks_capacity_time_and_spending() {
             report["singleUse"] = json!(true);
             report["validForSeconds"] = json!(0);
         }
-        shell.complete(ask.as_str().unwrap(),1,json!({"kind":"result","result":{"isError":false,"structuredContent":{"guard":report},
+        shell.complete(ask.as_str().unwrap(),1,json!({"kind":"result","result":{"content":[],"isError":false,"structuredContent":{"guard":report},
             "_meta":{format!("{}outcome",shell.context.meta_prefix):"succeeded"}}}),&receipts).unwrap();
         let denied = other.try_reply().unwrap().expect("second waiter settled");
         let rule = match mode {
@@ -879,7 +879,7 @@ pub(crate) fn single_report(shell: &Shell) -> Value {
             "paidUsage":{"possible":false,"inUse":false,"resetsAt":null},"cannotTell":null,
             "lifts":null,"observedAt":"2026-11-21T12:00:00Z","source":{"client":null,"method":"example-read"},
             "validForSeconds":0,"singleUse":true});
-    json!({"kind":"result","result":{"isError":false,"structuredContent":{"guard":report},
+    json!({"kind":"result","result":{"content":[],"isError":false,"structuredContent":{"guard":report},
             "_meta":{format!("{}outcome",shell.context.meta_prefix):"succeeded"}}})
 }
 fn report_once(shell: &Shell, ask: &Value, exec: &dyn Executor) {
@@ -2204,7 +2204,7 @@ mod settlement {
         let runner = crate::runner::Runner::for_test(shell, dir.join("unused")).unwrap();
         let worker = runner.assignment_peer(
             &actor(shell, "worker"),
-            !plain && site != "sent" && site != "followup",
+            !plain && !matches!(site, "sent" | "followup" | "end-before-claim"),
         );
         let calls = Receipts::default();
         let first = shell.begin(turn(shell, "first", "head"), &calls).unwrap();
@@ -2262,6 +2262,22 @@ mod settlement {
             assert_eq!(count, usize::from(spent && site != "partial"), "{site}");
         } else {
             assert!(count <= 1)
+        }
+        if site == "end-before-claim" {
+            let reply = first.try_reply().unwrap().unwrap();
+            assert_eq!(
+                reply["structuredContent"]["diagnostics"][0]["ruleId"], "INST-004",
+                "{reply}"
+            );
+            let state = shell.state().unwrap();
+            assert_eq!(
+                state
+                    .records
+                    .iter()
+                    .filter(|r| r["data"]["debitReversed"].is_object())
+                    .count(),
+                1
+            );
         }
         if site.starts_with("stop-") {
             let reply = first.try_reply().unwrap().unwrap();
@@ -2328,6 +2344,8 @@ mod settlement {
         discovery_discovery_lease => ("discovery-lease", false, false),
         discovery_discovery_replaced => ("discovery-replaced", false, false),
         discovery_sent => ("sent", false, true),
+        discovery_instance_ended_at_claim => ("end-before-claim", false, false),
+        before_writer_instance_ended_at_claim => ("end-before-claim", true, false),
         after_writer_partial => ("partial", true, true),
         after_writer_flush => ("flush", true, true),
         after_writer_timeout => ("timeout", true, true),
@@ -2940,6 +2958,12 @@ mod recheck2 {
                     "error" => return Err("adapter lost its reply".into()),
                     "invalid" => return Ok(Execution::Done),
                     "malformed" => return Ok(Execution::Complete(json!({"kind":"bogus"}))),
+                    "invalid-annotation" => {
+                        let mut reply = success(self.shell);
+                        reply["result"]["content"] =
+                            json!([{"type":"text","text":"done","annotations":{"priority":2}}]);
+                        return Ok(Execution::Complete(reply));
+                    }
                     "missing" => return Ok(Execution::Missing),
                     "answer-write" => fail_writes(self.shell, store::WriteFault::Write, 1),
                     "refusal" => return Ok(Execution::Complete(json!({"kind":"not-sent"}))),
@@ -2950,7 +2974,7 @@ mod recheck2 {
         }
     }
 
-    fn assert_settlement(shell: &Shell, id: &str, expected: &str) {
+    fn assert_settlement(shell: &Shell, id: &str, expected: &str, rule: &str) {
         let sent = expected != "unsent";
         assert!(shell.writer.lock().unwrap().reservations.is_empty());
         assert_eq!(used(shell, "first"), json!(u64::from(sent)));
@@ -2976,7 +3000,7 @@ mod recheck2 {
             let v = state.invocations.iter().find(|v| v["id"] == id).unwrap();
             assert_eq!(v["state"], expected);
             if expected == "unknown" {
-                assert_eq!(v["cause"][0]["ruleId"], "OPS-007");
+                assert_eq!(v["cause"][0]["ruleId"], rule);
             }
             assert_eq!(
                 state
@@ -3050,9 +3074,16 @@ mod recheck2 {
             cause(&shell, &answer, "outcome", expected);
             assert_after_call(&tail);
         }
-        assert_settlement(&shell, id, expected);
+        // A malformed plain result is governed by IFC-010. A lost adapter
+        // handoff is uncertain under OPS-007 before any result is read.
+        let rule = if action == "invalid-annotation" {
+            "IFC-010"
+        } else {
+            "OPS-007"
+        };
+        assert_settlement(&shell, id, expected, rule);
         drop(shell);
-        assert_settlement(&open(dir.path()), id, expected);
+        assert_settlement(&open(dir.path()), id, expected, rule);
     }
 
     #[test]
@@ -3082,6 +3113,171 @@ mod recheck2 {
     #[test]
     fn confirmation_failure_is_uncertain() {
         cell("returned", "error", "unknown");
+    }
+
+    #[test]
+    fn starting_probe_is_admitted_once_running_at_commit() {
+        use conduit_controller::instances::{self, LaunchBlock};
+        let dir = temporary();
+        let shell = Arc::new(fixture(&dir.path().join("store"), false));
+        let runner = crate::runner::Runner::for_test(&shell, dir.path().join("unused")).unwrap();
+        let worker = runner.assignment_peer_with(
+            &actor(&shell, "worker"),
+            false,
+            instances::starting,
+            |shell, key, method| match method {
+                "server/discover" => {
+                    // The probe has reached the peer. Finish the start before
+                    // replying, so the writer must decide from the newer state.
+                    assert_eq!(
+                        instances::workload(&shell.state().unwrap(), key),
+                        Err(LaunchBlock::Reservation)
+                    );
+                    let running = json!({"kind":"instance-observed","key":key,
+                        "observation":{"state":"running"}});
+                    assert_eq!(
+                        shell.submit(running, &MissingExecutor).unwrap()["accepted"],
+                        true
+                    );
+                }
+                "tools/call" => {
+                    let state = shell.state().unwrap();
+                    assert_eq!(instances::workload(&state, key), Ok(()));
+                    assert!(state.invocations.iter().any(|v| {
+                        v["target"] == key.object
+                            && v["key"] == "owned"
+                            && v["dispatchConfirmed"] == true
+                    }));
+                }
+                _ => {}
+            },
+        );
+        let reply = shell
+            .submit(turn(&shell, "first", "owned"), &runner)
+            .unwrap();
+        cause(&shell, &reply, "outcome", "succeeded");
+        assert_eq!(worker.load(Ordering::SeqCst), 1);
+        assert_eq!(used(&shell, "first"), 1);
+        assert!(shell.writer.lock().unwrap().reservations.is_empty());
+    }
+
+    #[test]
+    fn instance_ended_before_discovery_never_charges_the_worker() {
+        let dir = temporary();
+        let shell = Arc::new(fixture(&dir.path().join("store"), false));
+        let runner = crate::runner::Runner::for_test(&shell, dir.path().join("unused")).unwrap();
+        let target = actor(&shell, "worker");
+        let probes = Arc::new(AtomicUsize::default());
+        let seen = probes.clone();
+        let worker = runner.assignment_peer_with(
+            &target,
+            false,
+            conduit_controller::instances::running,
+            move |_, _, method| {
+                if method == "server/discover" {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                }
+            },
+        );
+        let id = runner.test_instance(&target).unwrap().to_string();
+        let state = shell.state().unwrap();
+        let key = conduit_controller::instances::recorded_key(&state, &id).unwrap();
+        let end = json!({"kind":"instance-observed","key":key,
+            "observation":{"state":"ended","end":{"endCause":"exited"}}});
+        assert_eq!(
+            shell.submit(end, &MissingExecutor).unwrap()["accepted"],
+            true
+        );
+        let reply = shell
+            .submit(turn(&shell, "first", "owned"), &runner)
+            .unwrap();
+        assert_eq!(
+            reply["structuredContent"]["diagnostics"][0]["ruleId"], "INST-004",
+            "{reply}"
+        );
+        assert_eq!(probes.load(Ordering::SeqCst), 0);
+        assert_eq!(worker.load(Ordering::SeqCst), 0);
+        assert!(shell.writer.lock().unwrap().reservations.is_empty());
+        assert!(
+            !shell
+                .state()
+                .unwrap()
+                .records
+                .iter()
+                .any(|r| r["data"]["debit"].is_object())
+        );
+    }
+
+    #[test]
+    fn workload_claim_needs_the_bound_permit_and_original_target() {
+        use conduit_controller::instances::{self, LaunchBlock};
+        let dir = temporary();
+        let shell = Arc::new(fixture(&dir.path().join("store"), true));
+        let worker = actor(&shell, "worker");
+        let mut instance = None;
+        change_state(&shell, |s| {
+            instance = Some(instances::running(s, &shell.context, &worker))
+        });
+        let instance = instance.unwrap();
+        let mut queued = shell.commit(turn(&shell, "first", "owned")).unwrap();
+        let permit = queued.intents[0].permit.as_mut().unwrap();
+        let attempt = permit.key().clone();
+        let refused = Some(LaunchBlock::Reservation);
+        let claim = |reserved| shell.claim_workload(&attempt, &instance, reserved, || true);
+        assert_eq!(claim(true).unwrap(), refused, "no handoff to Runner");
+        shell
+            .writer
+            .lock()
+            .unwrap()
+            .reservations
+            .bind_runner(&shell, &attempt, Some(permit))
+            .unwrap();
+        assert_eq!(
+            claim(false).unwrap(),
+            refused,
+            "cannot skip the reservation"
+        );
+        assert_eq!(
+            shell
+                .claim_workload(&attempt, &instance, true, || {
+                    assert!(matches!(
+                        shell.writer.try_lock(),
+                        Err(std::sync::TryLockError::WouldBlock)
+                    ));
+                    false
+                })
+                .unwrap(),
+            Some(LaunchBlock::Machine)
+        );
+        assert!(permit.active());
+        let original = shell.state().unwrap();
+        for (field, value) in [
+            ("target", json!("another")),
+            ("guard_wait", json!({})),
+            ("attempt", json!(attempt.1 + 1)),
+            ("id", json!("another")),
+            ("state", json!("succeeded")),
+            ("dispatchConfirmed", json!(true)),
+        ] {
+            change_state(&shell, |s| {
+                let v = s
+                    .invocations
+                    .iter_mut()
+                    .find(|v| v["id"] == attempt.0)
+                    .unwrap();
+                v[field] = value;
+            });
+            if field == "dispatchConfirmed" {
+                // An ignored confirmation cannot license a second write.
+                assert!(claim(true).unwrap_err().to_string().contains("CON-041"));
+            } else {
+                assert_eq!(claim(true).unwrap(), refused, "{field}");
+            }
+            assert!(permit.active());
+            change_state(&shell, |s| *s = (*original).clone());
+        }
+        interrupt(&shell, &attempt.0, "cancel");
+        assert_eq!(used(&shell, "first"), 0);
     }
 
     #[test]
@@ -3223,6 +3419,10 @@ mod recheck2 {
         cell("handed", "malformed", "unknown");
     }
     #[test]
+    fn invalid_annotation_spends_one_turn_and_settles_unknown() {
+        cell("handed", "invalid-annotation", "unknown");
+    }
+    #[test]
     fn missing_answer_is_uncertain() {
         cell("handed", "missing", "unknown");
     }
@@ -3247,18 +3447,18 @@ mod recheck2 {
                 .complete(ask.as_str().unwrap(), 1, single_report(&shell), &adapter)
                 .is_err()
         );
-        assert_settlement(&shell, id, "unknown");
+        assert_settlement(&shell, id, "unknown", "OPS-007");
         drop(shell);
         let shell = open(dir.path());
         for (attempt, result) in [(2, json!({"kind":"not-sent"})), (1, success(&shell))] {
             shell.complete(id, attempt, result, &calls).unwrap();
-            assert_settlement(&shell, id, "unknown");
+            assert_settlement(&shell, id, "unknown", "OPS-007");
         }
         for _ in 0..2 {
             shell
                 .complete(id, 1, json!({"kind":"not-sent"}), &calls)
                 .unwrap();
-            assert_settlement(&shell, id, "unsent");
+            assert_settlement(&shell, id, "unsent", "OPS-007");
             let state = shell.state().unwrap();
             let v = state.invocations.iter().find(|v| v["id"] == id).unwrap();
             assert_eq!(v["state"], "unknown");

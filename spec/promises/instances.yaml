@@ -152,7 +152,8 @@
     retired and whose Instance it so ended. An unresolved stop blocks that attempt under
     INST-001 even after this end. For a permitted start recheck the open Conduit of the
     sender of the setup that last started it (CON-036) and read each needed secret anew for
-    that setup's caller. If the attempt, a check or a read fails or is inconclusive, keep
+    that setup's caller. Require a private receiver (SEC-010, SEC-025). A failed check or read
+    prevents both ID allocation and the start call. If the attempt, a check or a read fails or is inconclusive, keep
     the Resource's lifecycle state and retry nothing automatically. An Agent gets no new
     Instance this way. It waits for root to start it (`conduit instance start`, a setup).
   observable: >-

@@ -652,7 +652,47 @@ async fn a_contradictory_ledger_snapshot_still_lets_shutdown_stop_its_own_run() 
     h.close().await;
 }
 
-// The machine role sends no facts: only a wildcard selector admits its calls (INST-003).
+#[tokio::test]
+async fn contradictory_snapshot_cannot_prevent_lifetime_or_failed_start_cleanup() {
+    for failed in [false, true] {
+        let h = Harness::with_options(Options {
+            max_lifetime: Duration::from_millis(750),
+            ..options()
+        })
+        .await;
+        h.backend.pause_next_start.store(true, Ordering::SeqCst);
+        h.backend.fail_start.store(failed, Ordering::SeqCst);
+        let (reply, ()) = tokio::join!(h.call("start-instance.v1", run_args()), async {
+            h.backend.entered.notified().await;
+            let mut outside = record(SECOND_ID);
+            outside.context.runtime_identity = "another-runtime".into();
+            outside.state = RunState::Stopped;
+            h.store.save(&outside).await.unwrap();
+            h.backend.resume_start.notify_one();
+        });
+        if !failed {
+            outcome(&reply, "succeeded");
+        }
+        eventually(
+            "cleanup despite contradictory ledger",
+            wait_support::HANG,
+            || h.backend.stops.load(Ordering::SeqCst) > 0,
+        )
+        .await;
+        assert!(h.backend.runs.lock().unwrap().is_empty());
+        assert!(
+            h.backend
+                .contexts
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|c| c.runtime_identity == "test-runtime")
+        );
+        h.close().await;
+    }
+}
+
+// With no reported facts only a wildcard selector admits a call (INST-003).
 #[tokio::test]
 async fn a_start_without_facts_needs_a_wildcard_machine_selector() {
     let h = Harness::new().await;

@@ -19,9 +19,9 @@
 #                  LGN-010 (the warning of a warned call carries `properties.guard`)
 #                  PND-018 (a request held by a turn's exclusion carries
 #                  `properties.exclusion`)
-#   condition.v1   LIF-011, OBS-002, OBS-003, PRV-009
+#   condition.v1   LIF-011, OBS-002, OBS-003, INST-016
 #   record.v1      REC-002, LIF-013, SEC-015, SEC-018, IFC-058 (no record holds what the
-#                  `secrets` or the `identity` of `run.v1` hold)
+#                  `secrets` or the `identity` of `start-instance.v1` hold)
 #                  LGN-010 (the end record of a login's guard hook holds its report)
 #                  LGN-006 (a guard ask names its triggering request in `causedBy`)
 #                  LGN-010 (the dispatch record of a warned call holds its warning in
@@ -1548,3 +1548,50 @@ spec:
           - exists
         - required:
           - conduits
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: instance-status.v1
+  description: >-
+    The same Instance facts appear on the inspection and list routes (INST-012).
+spec:
+  type: object
+  properties:
+    id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    label: {type: string, minLength: 1}
+    object: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    machine: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    state: {enum: [starting, running, stopping, ended, unknown, lost]}
+    isolation: {enum: [native, isolated, shared]}
+    startedAt: {type: string, format: date-time}
+    observedAt: {type: string, format: date-time}
+    source: {type: string, minLength: 1}
+    providerId: {type: string, minLength: 1}
+    endCause:
+      enum: [stopped, retired, exited, out-of-memory, start-failed, machine-stopped,
+        controller-restarted, lease-ended, conduit-closed, expired, proxy-exited]
+    endMessage: {type: string, minLength: 1, maxLength: 32768}
+    exitCode: {type: integer}
+    signal: {type: integer, minimum: 1}
+    requestedBy: {type: string, minLength: 1}
+    evidence: {not: {type: 'null'}}
+  required: [id, label, state]
+  oneOf:
+  - properties: {state: {const: ended}}
+    required: [endCause, endMessage]
+  - properties: {state: {const: lost}}
+    required: [evidence]
+    not:
+      anyOf:
+      - required: [endCause]
+      - required: [endMessage]
+      - required: [exitCode]
+      - required: [signal]
+  - properties: {state: {enum: [starting, running, stopping, unknown]}}
+    not:
+      anyOf:
+      - required: [endCause]
+      - required: [endMessage]
+      - required: [exitCode]
+      - required: [signal]

@@ -309,49 +309,10 @@
         }
       },
       "capture": {
-        "setupa": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "evidence": {
-          "time": "2026-11-21T13:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000062001",
-            "00000000-0000-4000-8000-000000062002",
-            "00000000-0000-4000-8000-000000062003",
-            "00000000-0000-4000-8000-000000062004",
-            "00000000-0000-4000-8000-000000062005",
-            "00000000-0000-4000-8000-000000062006",
-            "00000000-0000-4000-8000-000000062007",
-            "00000000-0000-4000-8000-000000062008",
-            "00000000-0000-4000-8000-000000062009",
-            "00000000-0000-4000-8000-000000062010",
-            "00000000-0000-4000-8000-000000062011",
-            "00000000-0000-4000-8000-000000062012"
-          ],
-          "revisions": [
-            "rev-62-0",
-            "rev-62-1",
-            "rev-62-2"
-          ],
-          "suffixes": [
-            "06200",
-            "06201",
-            "06202"
-          ]
-        },
-        "invocation": "$setupa",
-        "report": {
-          "kind": "inspect-run",
-          "state": "stopped"
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true
-        }
+        "setupa": "/reply/invocation",
+        "setupa-object": "/records/3/data/object",
+        "setupa-machine": "/records/3/data/machine",
+        "setupa-instance": "/records/3/data/instance"
       }
     },
     {
@@ -386,8 +347,11 @@
         },
         "invocation": "$setupa",
         "report": {
-          "kind": "run",
-          "outcome": "succeeded"
+          "kind": "start-instance",
+          "outcome": "succeeded",
+          "object": "$setupa-object",
+          "machine": "$setupa-machine",
+          "instance": "$setupa-instance"
         }
       },
       "expect": {
@@ -499,49 +463,10 @@
         }
       },
       "capture": {
-        "setupb": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "evidence": {
-          "time": "2026-11-21T13:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000066001",
-            "00000000-0000-4000-8000-000000066002",
-            "00000000-0000-4000-8000-000000066003",
-            "00000000-0000-4000-8000-000000066004",
-            "00000000-0000-4000-8000-000000066005",
-            "00000000-0000-4000-8000-000000066006",
-            "00000000-0000-4000-8000-000000066007",
-            "00000000-0000-4000-8000-000000066008",
-            "00000000-0000-4000-8000-000000066009",
-            "00000000-0000-4000-8000-000000066010",
-            "00000000-0000-4000-8000-000000066011",
-            "00000000-0000-4000-8000-000000066012"
-          ],
-          "revisions": [
-            "rev-66-0",
-            "rev-66-1",
-            "rev-66-2"
-          ],
-          "suffixes": [
-            "06600",
-            "06601",
-            "06602"
-          ]
-        },
-        "invocation": "$setupb",
-        "report": {
-          "kind": "inspect-run",
-          "state": "stopped"
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true
-        }
+        "setupb": "/reply/invocation",
+        "setupb-object": "/records/3/data/object",
+        "setupb-machine": "/records/3/data/machine",
+        "setupb-instance": "/records/3/data/instance"
       }
     },
     {
@@ -576,8 +501,11 @@
         },
         "invocation": "$setupb",
         "report": {
-          "kind": "run",
-          "outcome": "succeeded"
+          "kind": "start-instance",
+          "outcome": "succeeded",
+          "object": "$setupb-object",
+          "machine": "$setupb-machine",
+          "instance": "$setupb-instance"
         }
       },
       "expect": {
@@ -689,49 +617,10 @@
         }
       },
       "capture": {
-        "loginsetup": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "evidence": {
-          "time": "2026-11-21T13:00:00Z",
-          "ids": [
-            "00000000-0000-4000-8000-000000070001",
-            "00000000-0000-4000-8000-000000070002",
-            "00000000-0000-4000-8000-000000070003",
-            "00000000-0000-4000-8000-000000070004",
-            "00000000-0000-4000-8000-000000070005",
-            "00000000-0000-4000-8000-000000070006",
-            "00000000-0000-4000-8000-000000070007",
-            "00000000-0000-4000-8000-000000070008",
-            "00000000-0000-4000-8000-000000070009",
-            "00000000-0000-4000-8000-000000070010",
-            "00000000-0000-4000-8000-000000070011",
-            "00000000-0000-4000-8000-000000070012"
-          ],
-          "revisions": [
-            "rev-70-0",
-            "rev-70-1",
-            "rev-70-2"
-          ],
-          "suffixes": [
-            "07000",
-            "07001",
-            "07002"
-          ]
-        },
-        "invocation": "$loginsetup",
-        "report": {
-          "kind": "inspect-run",
-          "state": "stopped"
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true
-        }
+        "loginsetup": "/reply/invocation",
+        "loginsetup-object": "/records/3/data/object",
+        "loginsetup-machine": "/records/3/data/machine",
+        "loginsetup-instance": "/records/3/data/instance"
       }
     },
     {
@@ -766,8 +655,11 @@
         },
         "invocation": "$loginsetup",
         "report": {
-          "kind": "run",
-          "outcome": "succeeded"
+          "kind": "start-instance",
+          "outcome": "succeeded",
+          "object": "$loginsetup-object",
+          "machine": "$loginsetup-machine",
+          "instance": "$loginsetup-instance"
         }
       },
       "expect": {
@@ -871,7 +763,8 @@
             },
             "structuredContent": {
               "modelAccount": "example-account"
-            }
+            },
+            "content": []
           }
         }
       },
@@ -1090,7 +983,8 @@
                 "singleUse": false
               },
               "roleMargins": []
-            }
+            },
+            "content": []
           }
         }
       },
@@ -1224,7 +1118,8 @@
                   }
                 }
               }
-            }
+            },
+            "content": []
           }
         }
       },
@@ -1507,7 +1402,8 @@
                   "discardLast": false
                 }
               ]
-            }
+            },
+            "content": []
           }
         }
       },
@@ -1641,7 +1537,8 @@
                   }
                 }
               }
-            }
+            },
+            "content": []
           }
         }
       },
@@ -1928,7 +1825,8 @@
                   "discardLast": false
                 }
               ]
-            }
+            },
+            "content": []
           }
         }
       },
@@ -2062,7 +1960,8 @@
                   }
                 }
               }
-            }
+            },
+            "content": []
           }
         }
       },
@@ -2353,7 +2252,8 @@
                   "discardLast": false
                 }
               ]
-            }
+            },
+            "content": []
           }
         }
       },
@@ -2468,7 +2368,8 @@
                   }
                 }
               }
-            }
+            },
+            "content": []
           }
         }
       },
@@ -2797,7 +2698,8 @@
                   "discardLast": false
                 }
               ]
-            }
+            },
+            "content": []
           }
         }
       },
@@ -2934,7 +2836,8 @@
                   }
                 ]
               }
-            }
+            },
+            "content": []
           }
         }
       },

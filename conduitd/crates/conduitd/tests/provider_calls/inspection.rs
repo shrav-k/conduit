@@ -1,3 +1,4 @@
+// MCP 2026-07-28 with implementation-interface v0, decoded by rmcp 3.9.0.
 // Both paths consume these wire answers and check the final record, including absent fields.
 use super::blocks::{full_blocks, malformed_blocks};
 use serde_json::{Value, json};
@@ -93,6 +94,7 @@ enum Envelope {
     Incomplete,
     StringFlag,
     NullFlag,
+    NullStructured,
     MissingContent,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -253,6 +255,7 @@ impl Case {
             Envelope::Valid => {}
             Envelope::Incomplete => fields["resultType"] = json!("input_required"),
             Envelope::StringFlag => fields["isError"] = json!("true"),
+            Envelope::NullStructured => fields["structuredContent"] = Value::Null,
             Envelope::NullFlag => fields["isError"] = Value::Null,
             Envelope::MissingContent => {
                 fields.as_object_mut().unwrap().remove("content");
@@ -308,6 +311,7 @@ macro_rules! block {
             envelope!(incomplete, Incomplete);
             envelope!(string_flag, StringFlag);
             envelope!(null_flag, NullFlag);
+            envelope!(null_structured, NullStructured);
             // Only one wire value when the content field itself is missing.
             $(envelope!($missing, MissingContent);)?
         }

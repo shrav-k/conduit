@@ -139,7 +139,7 @@ fn a_keyed_result_keeps_its_usage_in_the_end_record() {
     let result = with_usage(
         &shell,
         json!({
-            "isError":false,"structuredContent":{"text":"read"},
+            "content":[],"isError":false,"structuredContent":{"text":"read"},
             "_meta":{format!("{}outcome",shell.context.meta_prefix):"succeeded"}
         }),
         reported.clone(),
@@ -196,8 +196,8 @@ fn a_secret_read_ignores_its_usage_in_its_invocation_end() {
                 .unwrap()
                 .1
             {
-                "inspect-run.v1" => json!({"kind":"inspect-run","state":"stopped"}),
-                "run.v1" => json!({"kind":"run","outcome":"succeeded"}),
+                "start-instance.v1" => json!({"kind":"start-instance","outcome":"succeeded",
+                    "instance":intent["inputs"]["instance"],"machine":intent["inputs"]["machine"],"object":intent["inputs"]["object"]}),
                 _ => panic!("unexpected runner operation"),
             };
             Ok(Execution::SetupReport(report))
@@ -206,7 +206,13 @@ fn a_secret_read_ignores_its_usage_in_its_invocation_end() {
 
     for member in [usage(), json!("malformed usage")] {
         let temp = temporary();
-        let shell = open(temp.path());
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static RECEIVED: AtomicBool = AtomicBool::new(false);
+        let mut shell = open(temp.path());
+        crate::store_checks::own_launch_receiver(&mut shell, |value| {
+            assert!(value.is_empty());
+            assert!(!RECEIVED.swap(true, Ordering::SeqCst));
+        });
         shell
             .submit(
                 json!({"kind":"first-start","machine":local_machine(BTreeMap::new()).unwrap()}),
@@ -248,10 +254,15 @@ fn a_secret_read_ignores_its_usage_in_its_invocation_end() {
         };
         assert_eq!(setup("fixture-secret")["isError"], false);
         let reply = setup("consumer");
-        assert_eq!(
-            reply["_meta"][format!("{}outcome", shell.context.meta_prefix)],
-            "succeeded"
+        // The Rust test receiver accepts the empty value but cannot launch.
+        assert!(RECEIVED.swap(false, Ordering::SeqCst));
+        assert_eq!(reply["isError"], true);
+        assert!(
+            reply
+                .to_string()
+                .contains("Required part run ended unavailable")
         );
+        assert!(!reply.to_string().contains("SEC-025"));
         assert!(reply["_meta"].get(usage_key(&shell)).is_none());
         let exported = export(&shell);
         let records = exported["records"].as_array().unwrap();
@@ -263,6 +274,13 @@ fn a_secret_read_ignores_its_usage_in_its_invocation_end() {
                         == format!("{}#get-secret.v1", shell.context.core_package)
             })
             .expect("missing secret read end");
+        assert!(read["data"]["consumer"].is_string());
+        assert!(
+            !records
+                .iter()
+                .any(|r| r["subject"] == read["data"]["consumer"]
+                    && r["data"]["action"] == "instance-state")
+        );
         assert_eq!(read["data"]["outcome"], "succeeded");
         for record in records {
             assert_no_usage(record);

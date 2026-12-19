@@ -1471,7 +1471,7 @@
         },
         "invocation": "$shared",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         }
       },
@@ -1482,7 +1482,7 @@
         "external_intents": [
           {
             "kind": "builtin-runner",
-            "operation": "@core#run.v1",
+            "operation": "@core#start-instance.v1",
             "subject": "00000000-0000-4000-8000-000000000119",
             "caller": "00000000-0000-4000-8000-000000000005",
             "inputs": {
@@ -1518,7 +1518,7 @@
               "invocation": "00000000-0000-4000-8000-000000010601",
               "object": "00000000-0000-4000-8000-000000000119",
               "operation": "@core#set-up.v1",
-              "partOperation": "@core#inspect-run.v1",
+              "partOperation": "@core#inspect-instance.v1",
               "runState": "stopped",
               "target": "00000000-0000-4000-8000-000000000119"
             },
@@ -1614,7 +1614,7 @@
         },
         "invocation": "$shared",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         }
       },
@@ -1638,7 +1638,7 @@
               "object": "00000000-0000-4000-8000-000000000119",
               "operation": "@core#set-up.v1",
               "outcome": "succeeded",
-              "partOperation": "@core#run.v1",
+              "partOperation": "@core#start-instance.v1",
               "target": "00000000-0000-4000-8000-000000000119"
             },
             "id": "00000000-0000-4000-8000-000000011000",
@@ -1889,7 +1889,7 @@
         },
         "invocation": "$history",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         }
       },
@@ -1900,7 +1900,7 @@
         "external_intents": [
           {
             "kind": "builtin-runner",
-            "operation": "@core#run.v1",
+            "operation": "@core#start-instance.v1",
             "subject": "00000000-0000-4000-8000-000000000118",
             "caller": "00000000-0000-4000-8000-000000000005",
             "inputs": {
@@ -1936,7 +1936,7 @@
               "invocation": "00000000-0000-4000-8000-000000011201",
               "object": "00000000-0000-4000-8000-000000000118",
               "operation": "@core#set-up.v1",
-              "partOperation": "@core#inspect-run.v1",
+              "partOperation": "@core#inspect-instance.v1",
               "runState": "stopped",
               "target": "00000000-0000-4000-8000-000000000118"
             },
@@ -2032,7 +2032,7 @@
         },
         "invocation": "$history",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         }
       },
@@ -2056,7 +2056,7 @@
               "object": "00000000-0000-4000-8000-000000000118",
               "operation": "@core#set-up.v1",
               "outcome": "succeeded",
-              "partOperation": "@core#run.v1",
+              "partOperation": "@core#start-instance.v1",
               "target": "00000000-0000-4000-8000-000000000118"
             },
             "id": "00000000-0000-4000-8000-000000011600",
@@ -2917,7 +2917,7 @@
     },
     {
       "input": {
-        "kind": "stop",
+        "kind": "stop-instance",
         "means": "SIGTERM",
         "evidence": {
           "time": "2026-11-09T12:31:15Z",

@@ -9,6 +9,9 @@ pub struct Report {
     /// Start of the unknown status for facts that have never been reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     initial: Option<String>,
+    // Only admission can write the confirmed pin. Observations never set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    admitted_runtime: Option<String>,
     outstanding: Option<Binding>,
     observed: BTreeMap<String, Observation>,
     mismatch: Option<Mismatch>,
@@ -468,6 +471,7 @@ pub(super) fn refresh_controller(
 
 /// Old stores put these two fields in status. Never pass a whole status or
 /// substitute another Machine's evidence, even on a stop.
+#[cfg(test)]
 pub(super) fn legacy(state: &State, m: &Value) -> Result<Value> {
     let input = m["id"]
         .as_str()
@@ -811,4 +815,123 @@ pub(super) fn project(
     view["facts"] = facts;
     view["conditions"] = json!(conditions);
     Ok(())
+}
+
+/// MCH-026. A reported runtime identity cannot substitute for admission.
+pub fn admitted_runtime<'a>(state: &'a State, machine: &str) -> Option<&'a str> {
+    state
+        .machine_reports
+        .get(machine)?
+        .admitted_runtime
+        .as_deref()
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(test)]
+pub(crate) fn admit_fixture(state: &mut State, machine: &str, pin: &str) {
+    state
+        .machine_reports
+        .entry(machine.into())
+        .or_default()
+        .admitted_runtime = Some(pin.into());
+}
+
+pub(crate) fn revoke_runtime(state: &mut State, machine: &str) {
+    if let Some(report) = state.machine_reports.get_mut(machine) {
+        report.admitted_runtime = None;
+    }
+}
+
+pub fn guest_facts(state: &State, machine: &str) -> Option<Value> {
+    let report = state.machine_reports.get(machine)?;
+    let hostname = report.value("hostname")?;
+    // Status reports individual facts. Use the standard Machine label
+    // names only for current, label-shaped values from this same guest.
+    let mut labels = json!({});
+    for name in ["hostname", "os", "arch"] {
+        if let Some(value) = report.value(name).and_then(Value::as_str)
+            && !value.is_empty()
+            && value.len() <= 63
+            && value.as_bytes()[0].is_ascii_alphanumeric()
+            && value.as_bytes()[value.len() - 1].is_ascii_alphanumeric()
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        {
+            labels[format!("kubernetes.io/{name}")] = json!(value);
+        }
+    }
+    Some(json!({"hostname":hostname, "labels":labels}))
+}
+
+pub fn guest_isolation(machine: &Value, core: &str) -> Option<&'static str> {
+    ["container", "vm"]
+        .into_iter()
+        .find(|iso| registration::provider_guest(machine, iso, core))
+}
+
+// Only a provider guest defaults to this computer. A separate computer
+// without a host has its own role.
+pub(crate) fn controller_hosts(s: &State, machine: &Value) -> bool {
+    controller(&s.objects).is_some_and(|host| {
+        machine.get("host").map_or_else(
+            || {
+                machine["type"]
+                    .as_str()
+                    .and_then(|t| t.split_once('#'))
+                    .is_some_and(|(core, _)| guest_isolation(machine, core).is_some())
+            },
+            |h| access::id(h) == &host["id"],
+        )
+    })
+}
+
+pub(crate) fn execution_provider(
+    state: &State,
+    machine: &Value,
+    c: &Context,
+) -> std::result::Result<String, (&'static str, String)> {
+    let name = machine["name"].as_str().unwrap_or("unknown");
+    let refusal = |rule, why: &str| {
+        (
+            rule,
+            format!(
+                "Machine {name} {why} ({rule}). Check its admission and Machine provider before setup."
+            ),
+        )
+    };
+    let id = machine["id"]
+        .as_str()
+        .ok_or_else(|| refusal("MCH-009", "has no identity"))?;
+    if machine["first_start"] == true {
+        return Ok(id.into());
+    }
+    if machine["state"] != "ready" || admitted_runtime(state, id).is_none() {
+        return Err(refusal(
+            "MCH-009",
+            "has no admitted runtime identity (MCH-026)",
+        ));
+    }
+    if guest_isolation(machine, &c.core_package).is_none() || !controller_hosts(state, machine) {
+        return Err(refusal(
+            "MCH-019",
+            "needs a supported guest Type and this computer as host",
+        ));
+    }
+    let op = c.qualified("start-instance.v1");
+    let mut providers = state.objects.iter().filter(|o| {
+        o["kind"] == "Resource"
+            && o.get("spec").is_none()
+            && o["state"] != "retired"
+            && o["resolved_implementations"].get(&op).is_some()
+            && access::object_by_id(state, &o["owner"])
+                .is_some_and(|p| p["kind"] == "Pool" && p["name"] == "core")
+    });
+    match (providers.next(), providers.next()) {
+        (Some(p), None) if p["id"].is_string() => Ok(p["id"].as_str().unwrap().into()),
+        _ => Err(refusal(
+            "PRV-013",
+            "requires exactly one core-owned Machine provider",
+        )),
+    }
 }

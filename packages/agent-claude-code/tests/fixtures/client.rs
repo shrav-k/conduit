@@ -738,7 +738,9 @@ async fn main() {
                 .stderr(Stdio::null())
                 .spawn()
                 .unwrap();
-            std::fs::write("../usage-child-pid", child.id().to_string()).unwrap();
+            // The observer may stop the group as soon as the marker exists.
+            std::fs::write("../usage-child-pid.tmp", child.id().to_string()).unwrap();
+            std::fs::rename("../usage-child-pid.tmp", "../usage-child-pid").unwrap();
         }
         let reply = std::fs::read("../usage-reply").unwrap();
         if reply == b"@silent" {

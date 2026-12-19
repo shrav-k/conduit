@@ -1,0 +1,1 @@
+- Fixed: The Claude Code usage guard keeps one deadline and reaps its reader even after returning (D-43).

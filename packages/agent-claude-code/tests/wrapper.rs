@@ -6546,6 +6546,143 @@ async fn guard_usage_read_failures_answer_cannot_tell() {
     }
 }
 
+fn usage_deadline_fixture(parent: &Path) -> (Config, Value) {
+    let mut c = config(parent, false, false);
+    c.v2 = true;
+    c.mode = agent_adapter::Mode::LoginResource;
+    fs::write(c.cwd.join("usage-child"), "").unwrap();
+    let mut levers = seat_levers();
+    levers["usageRead"] = json!("when-stale");
+    levers["whenUnknown"] = json!("hold");
+    let input = json!({"levers":levers,"limits":{"state":"unknown","windows":[]},"previous":null});
+    (c, input)
+}
+
+// Keep the clock paused during real process startup. Stop polling the guard
+// once the scripted reader has received /usage, before it writes the reply.
+async fn usage_reader_pid(c: &Config, reading: impl Future) -> i32 {
+    let started = std::time::Instant::now();
+    tokio::select! {
+        biased;
+        pid = async {
+            loop {
+                if c.cwd.join("usage-child-pid").exists()
+                    && let Ok(text) = fs::read_to_string(c.cwd.join("usage-starts"))
+                    && let Ok(pid) = text.trim().parse()
+                {
+                    return pid;
+                }
+                assert!(started.elapsed() < Duration::from_secs(10), "no /usage request");
+                tokio::task::yield_now().await;
+            }
+        } => pid,
+        _ = reading => panic!("guard finished before the /usage request"),
+    }
+}
+
+// Observe exit without taking the reader away from the wrapper's reaper.
+fn wait_for_reader_exit(pid: i32) {
+    let started = std::time::Instant::now();
+    loop {
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let status = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                pid as _,
+                &mut info,
+                libc::WEXITED | libc::WNOWAIT | libc::WNOHANG,
+            )
+        };
+        assert_eq!(status, 0, "{}", std::io::Error::last_os_error());
+        if unsafe { info.si_pid() } == pid {
+            return;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "reader still alive"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn guard_reaps_the_reader_after_the_deadline_without_another_poll() {
+    let parent = tempfile::tempdir().unwrap();
+    let (c, input) = usage_deadline_fixture(parent.path());
+    fs::write(c.cwd.join("usage-reply"), "@silent").unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    // Hold the reaper's only worker until the guard returns. A guard that
+    // joins unconditionally would still be waiting when the watchdog fires.
+    let (release, held) = std::sync::mpsc::channel();
+    let worker = runtime.spawn_blocking(move || held.recv_timeout(Duration::from_secs(10)));
+    let pid = runtime.block_on(async {
+        let session = Session::new(c.clone());
+        let budget = Duration::from_secs(2);
+        let reading = session.guard_within(&input, budget);
+        tokio::pin!(reading);
+        let pid = usage_reader_pid(&c, &mut reading).await;
+        tokio::time::advance(budget).await;
+        let (report, member) = reading.await.unwrap();
+        assert_eq!(report["cannotTell"], "read-timed-out");
+        assert_eq!(report["allow"], false);
+        assert!(member.is_none());
+        pid
+    });
+    wait_for_reader_exit(pid);
+    release.send(()).unwrap();
+    // No Tokio polls or new child launches can sweep a forgotten zombie.
+    usage_group_gone(&c);
+    runtime.block_on(worker).unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn guard_rejects_a_buffered_usage_reply_at_the_deadline() {
+    let parent = tempfile::tempdir().unwrap();
+    let (c, input) = usage_deadline_fixture(parent.path());
+    plant_usage(&c, &usage_reply(10));
+    fs::write(c.cwd.join("usage-exit"), "").unwrap();
+    let session = Session::new(c.clone());
+    let budget = Duration::from_secs(2);
+    let reading = session.guard_within(&input, budget);
+    tokio::pin!(reading);
+    let pid = usage_reader_pid(&c, &mut reading).await;
+
+    // Both the timer and the entire reply must be ready on the next poll.
+    wait_for_reader_exit(pid);
+    tokio::time::advance(budget).await;
+    let (report, member) = reading.await.unwrap();
+    assert_eq!(report["allow"], false);
+    assert_eq!(report["reason"], "cannot-tell");
+    assert_eq!(report["cannotTell"], "read-timed-out");
+    assert!(member.is_none());
+    usage_group_gone(&c);
+}
+
+#[tokio::test(start_paused = true)]
+async fn guard_bounds_the_wait_for_the_session() {
+    let parent = tempfile::tempdir().unwrap();
+    let (c, input) = usage_deadline_fixture(parent.path());
+    let session = tokio::sync::Mutex::new(Session::new(c.clone()));
+    let _held = session.lock().await;
+    let budget = agent_adapter::usage_read::DEADLINE;
+    let (report, member) = tokio::time::timeout(
+        budget + Duration::from_millis(10),
+        Session::guard_locked(&session, &input),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(report["allow"], false);
+    assert_eq!(report["cannotTell"], "read-timed-out");
+    assert!(member.is_none());
+    assert!(!c.cwd.join("usage-starts").exists());
+}
+
 async fn short_usage_failure(kind: &str) {
     let parent = tempfile::tempdir().unwrap();
     let mut c = config(parent.path(), false, false);

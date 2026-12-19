@@ -550,8 +550,6 @@ spec:
         $ref: github.com/shrav-k/conduit/core#name.v1
       machine:
         $ref: github.com/shrav-k/conduit/core#machine-reference.v1
-      runtime:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
         type: object
         propertyNames:
@@ -585,8 +583,6 @@ spec:
         $ref: github.com/shrav-k/conduit/core#name.v1
       machine:
         $ref: github.com/shrav-k/conduit/core#machine-reference.v1
-      runtime:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
         type: object
         propertyNames:
@@ -639,8 +635,6 @@ spec:
         $ref: github.com/shrav-k/conduit/core#name.v1
       machine:
         $ref: github.com/shrav-k/conduit/core#machine-reference.v1
-      runtime:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
         type: object
         propertyNames:
@@ -674,8 +668,6 @@ spec:
         $ref: github.com/shrav-k/conduit/core#name.v1
       machine:
         $ref: github.com/shrav-k/conduit/core#machine-reference.v1
-      runtime:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
         type: object
         propertyNames:

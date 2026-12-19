@@ -872,7 +872,7 @@ async fn mcp_agent(
     let url = format!("http://{}/mcp", socket.local_addr().unwrap());
     let stop = CancellationToken::new();
     let executor = Arc::new(ServingExecutor::new(Arc::new(crate::MissingExecutor)));
-    let router = listener_router(shell.clone(), executor, stop.clone(), Arc::default(), false);
+    let router = listener_router(shell.clone(), executor, stop.clone(), Arc::default());
     let task = tokio::spawn(async move { axum::serve(socket, router).await });
     let address = &shell.config.controller_url;
     let token = shell.authority.token(agent, address).unwrap();

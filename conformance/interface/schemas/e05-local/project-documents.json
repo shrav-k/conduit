@@ -29,7 +29,8 @@
     "spec": {
       "protocol": "mcp",
       "operations": [
-        "example.org/e05/main#test.v1"
+        "example.org/e05/main#test.v1",
+        "example.org/e05/main#marked.v1"
       ]
     }
   },

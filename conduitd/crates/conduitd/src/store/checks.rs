@@ -12,6 +12,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Register the Rust test receiver before the shell is shared.
+pub fn own_launch_receiver(shell: &mut crate::Shell, receive: fn(&str)) {
+    shell.receivers.own_launch = Some(receive);
+    shell.context.own_launch_receiver = true;
+}
+
+/// Cross the same restart boundary as the serving controller after a crash.
+pub fn boot(shell: &crate::Shell) -> crate::Result<()> {
+    shell.boot()
+}
+
 /// The file store's file.
 pub const FILE_STORE: &str = file::NAME;
 /// The SQLite store's file.

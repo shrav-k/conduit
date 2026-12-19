@@ -4,13 +4,15 @@
       "id": "instances-provider-observation",
       "case": "conventions/instances/provider-observation/case.yaml",
       "promises": [
-        "PRV-009"
+        "INST-016"
       ]
     },
     {
       "id": "instances-restart-ends-instances",
       "case": "conventions/instances/restart-ends-instances/case.yaml",
       "promises": [
+        "ACC-019",
+        "CON-036",
         "INST-007",
         "INST-015"
       ]
@@ -28,8 +30,15 @@
       "id": "instances-setup-makes-an-instance",
       "case": "conventions/instances/setup-makes-an-instance/case.yaml",
       "promises": [
+        "IFC-058",
+        "INST-001",
+        "INST-002",
+        "INST-004",
+        "INST-008",
+        "INST-010",
         "INST-012",
         "INST-013",
+        "INST-015",
         "INST-017"
       ]
     }

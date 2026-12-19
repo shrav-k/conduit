@@ -8,8 +8,6 @@
 # Open issues: LGN-001 and LGN-013 describe v0's keys. Until V-17b the build reads `login`
 # as `{place}` instead of the name of a login Conduit. The sign-in hook runs in an
 # Instance of the login, which neither INST-001 nor INST-012 starts yet.
-# LGN-011 no longer holds back a runtime provider's retirement while an object names it;
-# PRV-006 still cites it for that, and the build keeps that rule until runtime providers go.
 # LGN-004 governs sign-in scope. The compiled cause still describes Agent sign-in.
 # The login Resource’s Pool authorizes `sign-in.v1`. The core `answer.v1`
 # description still uses the inspection target alone. Apply ACC-033 and PND-009 instead.

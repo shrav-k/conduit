@@ -349,7 +349,23 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
     ("POOL-004", "Registration requires a live owning Pool."),
     (
         "LGN-011",
-        "Retiring a runtime provider requires no existing object to name it as runtime.",
+        "Retiring a login Resource requires retiring the Agents using it first.",
+    ),
+    (
+        "PRV-013",
+        "Retiring a Machine provider requires all its Instances to end first.",
+    ),
+    (
+        "LIF-043",
+        "Ending work in progress requires a signature. Wait for that work to finish.",
+    ),
+    (
+        "MCH-011",
+        "The Machine or its host is unavailable. Wait for a current report before retirement.",
+    ),
+    (
+        "SEC-025",
+        "This launch requires private secret delivery, which is unavailable.",
     ),
     ("REV-002", "A change must name the current revision."),
     ("REV-011", "A change must name a revision."),
@@ -771,6 +787,7 @@ fn acc033_target(state: &State, route: &Value, c: &Context, tier: u8) -> String 
         Some("open.v1" | "close.v1" | "lift.v1") => "access".into(),
         Some("answer.v1") => "the target that authorizes inspection of the action's subject".into(),
         Some("sign-in.v1") => "the named Agent's owning Fleet, from an Interface acting on its own behalf; a Resource only from root, through its owning Pool (LGN-004)".into(),
+        Some("inspect.v1") if args.get("instance").is_some() => "the object's live Fleet or Pool, or management for a retired owner".into(),
         Some("inspect.v1") if args["object"]["kind"] == "Machine" => {
             // ACC-056: tier 1 describes the rule from the written kind alone.
             if tier == 1 || access::object(state, &args["object"])
@@ -1498,6 +1515,7 @@ pub(crate) mod tests {
             core_package: core.into(),
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
+            own_launch_receiver: false,
             record_source: "urn:test".into(),
             core_environment: env.clone(),
         };
@@ -2214,7 +2232,7 @@ pub(crate) mod tests {
                 invocation: pending.reply["hook"].as_str().unwrap().into(),
                 attempt: 1,
                 completion: crate::requests::Completion::Result {
-                    result: json!({"isError":false,
+                    result: json!({"content":[],"isError":false,
                         "_meta":{&outcome:"succeeded"},
                 "structuredContent":{"modelAccount":"primary-account"}}),
                 },

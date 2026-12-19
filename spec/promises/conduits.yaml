@@ -387,7 +387,7 @@
   when: >-
     A Conduit template is registered, a template that declares a Conduit is registered or a
     Conduit is made, and the Conduit lists an operation of
-    `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`.
+    `machine-provider.v1` or `package-source.v1`.
   then: >-
     A template is rejected when it is registered, and a Conduit is not made: no Conduit permits
     an operation of those capabilities, each matched by its qualified reference in the core

@@ -196,20 +196,27 @@ impl Executor for Filesystem {
     ) -> conduitd::Result<Execution> {
         let subject = intent["subject"].as_str().unwrap_or("");
         let mut runs = self.runs.lock().unwrap();
-        let report = match intent["operation"]
+        let mut report = match intent["operation"]
             .as_str()
             .and_then(|op| op.rsplit('#').next())
         {
-            Some("run.v1") if intent["inputs"]["item"]["package"]["identifier"] == FILESYSTEM => {
+            Some("start-instance.v1")
+                if intent["inputs"]["item"]["package"]["identifier"] == FILESYSTEM =>
+            {
                 runs.insert(subject.into());
-                json!({"kind":"run","outcome":"succeeded"})
+                json!({"kind":"start-instance","outcome":"succeeded"})
             }
-            Some("inspect-run.v1") => {
-                json!({"kind":"inspect-run","state":if runs.contains(subject) {"running"} else {"stopped"}})
+            Some("inspect-instance.v1") => {
+                json!({"kind":"inspect-instance","state":if runs.contains(subject) {"running"} else {"gone"}})
             }
-            Some("stop.v1") if runs.remove(subject) => json!({"kind":"stop","outcome":"succeeded"}),
+            Some("stop-instance.v1") if runs.remove(subject) => {
+                json!({"kind":"stop-instance","outcome":"succeeded"})
+            }
             _ => return Ok(Execution::Missing),
         };
+        for key in ["instance", "object", "machine"] {
+            report[key] = intent["inputs"][key].clone();
+        }
         Ok(Execution::SetupReport(report))
     }
 

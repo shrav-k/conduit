@@ -52,13 +52,50 @@
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "marked.v1",
+      "description": "Local path tool"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#path.v1"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "idempotentHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "destroysData": false
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
     "kind": "Capability",
     "metadata": {
       "name": "use.v1"
     },
     "spec": {
       "operations": [
-        "#test.v1"
+        "#test.v1",
+        "#marked.v1"
       ]
     }
   },
@@ -86,7 +123,8 @@
         "type": "object"
       },
       "implementation": {
-        "#test.v1": "#server"
+        "#test.v1": "#server",
+        "#marked.v1": "#server"
       },
       "offers": [
         "#use.v1"

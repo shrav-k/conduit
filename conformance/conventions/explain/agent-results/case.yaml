@@ -1402,46 +1402,39 @@
             "source": "urn:conduit:first-build",
             "time": "2026-11-09T12:30:00Z",
             "epoch": 1
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-shared-10400",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root",
+              "object": "$id-shared",
+              "conduit": "$placementRoute",
+              "conduitRevision": "r9"
+            },
+            "specversion": "1.0",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:30:00Z",
+            "epoch": 1
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "instance-state",
+              "object": "$id-shared",
+              "machine": "$local",
+              "state": "starting"
+            }
           }
         ],
         "external_intents": [
           {
             "kind": "builtin-runner",
-            "operation": "@core#inspect-run.v1"
-          }
-        ],
-        "record_ids": [
-          [
-            "/reply/invocation",
-            "/records/0/data/invocation",
-            "/records/1/data/invocation"
-          ]
-        ]
-      },
-      "capture": {
-        "shared": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "evidence": {
-          "time": "2026-11-09T12:30:00Z"
-        },
-        "invocation": "$shared",
-        "report": {
-          "kind": "inspect-run",
-          "state": "stopped"
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true
-        },
-        "external_intents": [
-          {
-            "kind": "builtin-runner",
-            "operation": "@core#run.v1",
+            "operation": "@core#start-instance.v1",
             "subject": "$id-shared",
             "caller": "$root",
             "inputs": {
@@ -1465,54 +1458,17 @@
             }
           }
         ],
-        "records": [
-          {
-            "type": "object-change",
-            "data": {
-              "action": "setup-part-reported",
-              "operation": "@core#set-up.v1",
-              "idempotencyKey": "setup-shared-10400",
-              "caller": "$root",
-              "target": "$id-shared",
-              "consumer": "$root",
-              "conduit": "$id-root-workspace",
-              "object": "$id-shared",
-              "invocation": "$shared",
-              "partOperation": "@core#inspect-run.v1",
-              "runState": "stopped"
-            },
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:30:00Z",
-            "epoch": 1
-          },
-          {
-            "type": "access-decision",
-            "data": {
-              "permitted": true,
-              "operation": "@core#set-up.v1",
-              "idempotencyKey": "setup-shared-10400",
-              "caller": "$root",
-              "target": "$local",
-              "consumer": "$root",
-              "object": "$id-shared",
-              "invocation": "$shared",
-              "conduit": "$placementRoute",
-              "conduitRevision": "r9",
-              "setup": "$shared"
-            },
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:30:00Z",
-            "epoch": 1
-          }
-        ],
         "record_ids": [
           [
-            "/records/1/id",
-            "/records/1/data/placement"
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
           ]
         ]
+      },
+      "capture": {
+        "shared": "/reply/invocation",
+        "sharedInstance": "/records/3/data/instance"
       }
     },
     {
@@ -1523,8 +1479,11 @@
         },
         "invocation": "$shared",
         "report": {
-          "kind": "run",
-          "outcome": "succeeded"
+          "kind": "start-instance",
+          "outcome": "succeeded",
+          "instance": "$sharedInstance",
+          "object": "$id-shared",
+          "machine": "$local"
         }
       },
       "expect": {
@@ -1539,6 +1498,16 @@
           {
             "type": "object-change",
             "data": {
+              "action": "instance-state",
+              "state": "running",
+              "instance": "$sharedInstance",
+              "object": "$id-shared",
+              "machine": "$local"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
               "action": "setup-part-reported",
               "outcome": "succeeded",
               "operation": "@core#set-up.v1",
@@ -1549,7 +1518,7 @@
               "conduit": "$id-root-workspace",
               "object": "$id-shared",
               "invocation": "$shared",
-              "partOperation": "@core#run.v1"
+              "partOperation": "@core#start-instance.v1"
             },
             "specversion": "1.0",
             "source": "urn:conduit:first-build",
@@ -1673,46 +1642,39 @@
             "source": "urn:conduit:first-build",
             "time": "2026-11-09T12:30:00Z",
             "epoch": 1
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#set-up.v1",
+              "idempotencyKey": "setup-history-11000",
+              "caller": "$root",
+              "target": "$local",
+              "consumer": "$root",
+              "object": "$id-history",
+              "conduit": "$placementRoute",
+              "conduitRevision": "r9"
+            },
+            "specversion": "1.0",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:30:00Z",
+            "epoch": 1
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "instance-state",
+              "object": "$id-history",
+              "machine": "$local",
+              "state": "starting"
+            }
           }
         ],
         "external_intents": [
           {
             "kind": "builtin-runner",
-            "operation": "@core#inspect-run.v1"
-          }
-        ],
-        "record_ids": [
-          [
-            "/reply/invocation",
-            "/records/0/data/invocation",
-            "/records/1/data/invocation"
-          ]
-        ]
-      },
-      "capture": {
-        "history": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "evidence": {
-          "time": "2026-11-09T12:30:00Z"
-        },
-        "invocation": "$history",
-        "report": {
-          "kind": "inspect-run",
-          "state": "stopped"
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true
-        },
-        "external_intents": [
-          {
-            "kind": "builtin-runner",
-            "operation": "@core#run.v1",
+            "operation": "@core#start-instance.v1",
             "subject": "$id-history",
             "caller": "$root",
             "inputs": {
@@ -1736,54 +1698,17 @@
             }
           }
         ],
-        "records": [
-          {
-            "type": "object-change",
-            "data": {
-              "action": "setup-part-reported",
-              "operation": "@core#set-up.v1",
-              "idempotencyKey": "setup-history-11000",
-              "caller": "$root",
-              "target": "$id-history",
-              "consumer": "$root",
-              "conduit": "$id-root-workspace",
-              "object": "$id-history",
-              "invocation": "$history",
-              "partOperation": "@core#inspect-run.v1",
-              "runState": "stopped"
-            },
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:30:00Z",
-            "epoch": 1
-          },
-          {
-            "type": "access-decision",
-            "data": {
-              "permitted": true,
-              "operation": "@core#set-up.v1",
-              "idempotencyKey": "setup-history-11000",
-              "caller": "$root",
-              "target": "$local",
-              "consumer": "$root",
-              "object": "$id-history",
-              "invocation": "$history",
-              "conduit": "$placementRoute",
-              "conduitRevision": "r9",
-              "setup": "$history"
-            },
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:30:00Z",
-            "epoch": 1
-          }
-        ],
         "record_ids": [
           [
-            "/records/1/id",
-            "/records/1/data/placement"
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation"
           ]
         ]
+      },
+      "capture": {
+        "history": "/reply/invocation",
+        "historyInstance": "/records/3/data/instance"
       }
     },
     {
@@ -1794,8 +1719,11 @@
         },
         "invocation": "$history",
         "report": {
-          "kind": "run",
-          "outcome": "succeeded"
+          "kind": "start-instance",
+          "outcome": "succeeded",
+          "instance": "$historyInstance",
+          "object": "$id-history",
+          "machine": "$local"
         }
       },
       "expect": {
@@ -1810,6 +1738,16 @@
           {
             "type": "object-change",
             "data": {
+              "action": "instance-state",
+              "state": "running",
+              "instance": "$historyInstance",
+              "object": "$id-history",
+              "machine": "$local"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
               "action": "setup-part-reported",
               "outcome": "succeeded",
               "operation": "@core#set-up.v1",
@@ -1820,7 +1758,7 @@
               "conduit": "$id-root-workspace",
               "object": "$id-history",
               "invocation": "$history",
-              "partOperation": "@core#run.v1"
+              "partOperation": "@core#start-instance.v1"
             },
             "specversion": "1.0",
             "source": "urn:conduit:first-build",

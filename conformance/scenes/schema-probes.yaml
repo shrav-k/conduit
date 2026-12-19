@@ -330,58 +330,6 @@
               "consumer": "$root",
               "conduit": "$coreRoute"
             }
-          }
-        ],
-        "external_intents": [
-          {
-            "kind": "builtin-runner",
-            "operation": "@core#inspect-run.v1",
-            "caller": "$root",
-            "subject": "$probeTarget"
-          }
-        ],
-        "record_ids": [
-          [
-            "/reply/invocation",
-            "/records/0/data/invocation",
-            "/records/1/data/invocation"
-          ]
-        ]
-      },
-      "capture": {
-        "setup": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "invocation": "$setup",
-        "report": {
-          "kind": "inspect-run",
-          "state": "stopped"
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true,
-          "invocation": "$setup"
-        },
-        "records": [
-          {
-            "type": "object-change",
-            "data": {
-              "action": "setup-part-reported",
-              "operation": "@core#set-up.v1",
-              "idempotencyKey": "prepare-sample",
-              "partOperation": "@core#inspect-run.v1",
-              "runState": "stopped",
-              "caller": "$root",
-              "target": "$probeTarget",
-              "consumer": "$root",
-              "conduit": "$coreRoute",
-              "object": "$probeTarget",
-              "invocation": "$setup"
-            }
           },
           {
             "type": "access-decision",
@@ -394,27 +342,43 @@
               "target": "$local",
               "consumer": "$root",
               "conduit": "$placementRoute",
+              "object": "$probeTarget"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "instance-state",
+              "state": "starting",
               "object": "$probeTarget",
-              "invocation": "$setup",
-              "setup": "$setup"
+              "machine": "$local"
             }
           }
         ],
         "external_intents": [
           {
             "kind": "builtin-runner",
-            "operation": "@core#run.v1",
+            "operation": "@core#start-instance.v1",
             "caller": "$root",
-            "subject": "$probeTarget",
-            "invocation": "$setup"
+            "subject": "$probeTarget"
           }
         ],
         "record_ids": [
           [
-            "/records/1/id",
-            "/records/1/data/placement"
+            "/reply/invocation",
+            "/records/0/data/invocation",
+            "/records/1/data/invocation",
+            "/records/2/data/invocation"
+          ],
+          [
+            "/records/2/id",
+            "/records/2/data/placement"
           ]
         ]
+      },
+      "capture": {
+        "setup": "/reply/invocation",
+        "probeInstance": "/records/3/data/instance"
       }
     },
     {
@@ -422,8 +386,11 @@
         "kind": "setup-report",
         "invocation": "$setup",
         "report": {
-          "kind": "run",
-          "outcome": "succeeded"
+          "kind": "start-instance",
+          "outcome": "succeeded",
+          "object": "$probeTarget",
+          "machine": "$local",
+          "instance": "$probeInstance"
         }
       },
       "expect": {
@@ -442,11 +409,21 @@
           {
             "type": "object-change",
             "data": {
+              "action": "instance-state",
+              "state": "running",
+              "object": "$probeTarget",
+              "machine": "$local",
+              "instance": "$probeInstance"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
               "action": "setup-part-reported",
               "outcome": "succeeded",
               "operation": "@core#set-up.v1",
               "idempotencyKey": "prepare-sample",
-              "partOperation": "@core#run.v1",
+              "partOperation": "@core#start-instance.v1",
               "caller": "$root",
               "target": "$probeTarget",
               "consumer": "$root",

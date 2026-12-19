@@ -1,5 +1,6 @@
 //! Ordered setup parts and Conduit lifecycle. All runner work is an intent; reports are
 //! explicit inputs. Pending plans live with their invocation and survive serialization.
+use crate::instances::{self, Cause, Event, Observation, Operation, Phase, StopReply};
 use crate::{
     Allocation, Context, Evidence, Result, State, Transition, access, decision, explain, pending,
     requests, sign_in,
@@ -21,15 +22,41 @@ pub enum Report {
     EpochRefused,
     PlacementLost {
         placement: Value,
+        cause: Option<instances::LaunchBlock>,
     },
+    StartInstance {
+        instance: Option<String>,
+        object: String,
+        machine: String,
+        outcome: String,
+        #[serde(rename = "providerId")]
+        provider_id: Option<String>,
+        url: Option<String>,
+    },
+    InspectInstance {
+        instance: String,
+        object: String,
+        machine: String,
+        state: String,
+        #[serde(rename = "providerId")]
+        provider_id: Option<String>,
+    },
+    StopInstance {
+        instance: String,
+        object: String,
+        machine: String,
+        outcome: String,
+    },
+    ProviderReply {
+        record: Value,
+        observation: Option<Value>,
+        bridge: Option<String>,
+    },
+    #[serde(skip_deserializing)]
     InspectRun {
         state: String,
     },
-    ProviderInspectionEnded {
-        outcome: String,
-        #[serde(default, rename = "extensionRejected")]
-        extension_rejected: bool,
-    },
+    #[serde(skip_deserializing)]
     Run {
         outcome: String,
         #[serde(default)]
@@ -39,6 +66,7 @@ pub enum Report {
         #[serde(default, rename = "extensionRejected")]
         extension_rejected: bool,
     },
+    #[serde(skip_deserializing)]
     Stop {
         outcome: String,
         #[serde(default, rename = "extensionRejected")]
@@ -58,12 +86,6 @@ pub enum Report {
     ProviderRunRefused {
         operation: String,
         message: String,
-    },
-    ProviderRunUnproved {
-        operation: String,
-    },
-    ProviderBridgeUninitialized {
-        operation: String,
     },
 }
 pub(crate) fn handles(op: &str, c: &Context) -> bool {
@@ -162,11 +184,6 @@ pub(crate) fn preflight(
     {
         return Ok(Some(("conflict", "CON-031")));
     }
-    if op == c.qualified("unregister.v1")
-        && crate::retirement::data(s, o) == Some(crate::ResourceData::Retained)
-    {
-        return Ok(Some(("refused", "LIF-035")));
-    }
     if retire || op == c.qualified("unregister.v1") {
         if let Some(reason) = crate::retirement::preflight(s, o, !retire) {
             return Ok(Some(reason));
@@ -181,6 +198,12 @@ pub(crate) fn preflight(
     // Uncertainty is ordinary unavailability, after expected ID, revision and exclusion.
     if op == c.qualified("unregister.v1") && crate::retirement::data(s, o).is_some() {
         return Ok(Some(("unavailable", "LIF-035")));
+    }
+    if retire
+        && machine_unready(s, o).is_some()
+        && !access::object_by_id(s, &o["machine"]).is_some_and(|m| m["state"] == "retired")
+    {
+        return Ok(Some(("unavailable", "MCH-011")));
     }
     if setup && machine_unready(s, o).is_some() {
         return Ok(Some(("unavailable", "MCH-009")));
@@ -451,7 +474,17 @@ fn settle(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
         let diagnostic = &part["diagnostics"][0];
         if matches!(
             diagnostic["ruleId"].as_str(),
-            Some("ACC-001" | "CON-036" | "ACC-039" | "ACC-014" | "ACC-019" | "ACC-034" | "REV-014")
+            Some(
+                "ACC-001"
+                    | "CON-036"
+                    | "ACC-039"
+                    | "ACC-014"
+                    | "ACC-019"
+                    | "ACC-034"
+                    | "REV-014"
+                    | "MCH-011"
+                    | "INST-003"
+            )
         ) || (v.get("placement").is_some() && diagnostic["ruleId"].is_string())
         {
             cause.get_or_insert_with(Vec::new).push(diagnostic.clone());
@@ -752,19 +785,8 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             && !crate::secrets::store(&o, c)
         {
             t.state.invocations[i]["setup"]["item"] = run;
-            t.state.invocations[i]["setup"]["run_phase"] = json!("inspect-run");
-            let runtime_unavailable = o
-                .get("runtime")
-                .is_some_and(|r| access::object(&t.state, r).is_none_or(|v| v["state"] != "ready"));
-            if runtime_unavailable {
-                part(t, i, "run", "unavailable", true, false, Value::Null);
-                t.state.invocations[i]["setup"]["run_phase"] = json!("ended");
-            } else {
-                emit(t, a, c, i, "inspect-run.v1", json!({}), None)?;
-                if t.state.invocations[i]["state"] != "in-progress" {
-                    return Ok(());
-                }
-            }
+            t.state.invocations[i]["setup"]["run_phase"] = json!("inspect-instance");
+            return begin_start(t, a, c, i);
         }
     }
     if t.state.invocations[i]["setup"]["phase"] == "work" {
@@ -832,6 +854,33 @@ fn dispatch_sign_in_part(
     part(t, i, name, "failed", !account, false, Value::Null);
     settle(t, a, c, i)
 }
+pub(crate) fn begin_start(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<()> {
+    let object = &t.state.invocations[i]["object"];
+    if let Some(diagnostic) = instances::unsettled_stop(&t.state, object) {
+        return provider_part_unavailable(t, a, c, i, diagnostic);
+    }
+    let Some(row) = instances::latest(&t.state, object).filter(|r| r.live()) else {
+        return crate::secrets::prepare_run(t, a, c, i);
+    };
+    t.state.invocations[i]["instance"] = json!(row.key.instance);
+    emit(t, a, c, i, "inspect-instance.v1", json!({}), None)
+}
+
+fn operation_kind(c: &Context, operation: &str) -> Operation {
+    if c.is_run_operation(operation) {
+        Operation::Start
+    } else if operation == c.qualified("stop-instance.v1") {
+        Operation::Stop
+    } else {
+        Operation::Inspect
+    }
+}
+
 pub(crate) fn emit(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -845,23 +894,39 @@ pub(crate) fn emit(
     let o = access::object(&t.state, &v["object"])
         .ok_or("run subject missing")?
         .clone();
-    let machine =
-        access::object_by_id(&t.state, &o["machine"]).ok_or("run Machine missing (MCH-021)")?;
-    let machine = crate::machines::legacy(&t.state, machine)?;
-    let mut inputs = json!({"object":o["id"],"machine":machine});
+    let key = if operation == "start-instance.v1" {
+        let m = access::object_by_id(&t.state, &o["machine"]).ok_or("MCH-009: missing Machine")?;
+        let provider =
+            crate::machines::execution_provider(&t.state, m, c).map_err(|(_, why)| why)?;
+        instances::reserve(t, a, c, i, &provider)?
+    } else {
+        instances::by_id(&t.state, &v["instance"])
+            .filter(|r| r.key.object == v["object"])
+            .ok_or("INST-008: operation has no matching Instance")?
+            .key
+            .clone()
+    };
+    let mut inputs = json!({"object":key.object,"machine":key.machine,"instance":key.instance});
     inputs
         .as_object_mut()
         .unwrap()
         .extend(extra.as_object().unwrap().clone());
-    let runtime = o.get("runtime").and_then(|r| access::object(&t.state, r));
+    let runtime = if key.provider == key.machine {
+        None
+    } else {
+        Some(access::object_by_id(&t.state, &json!(key.provider)).ok_or(
+            "INST-005: the original provider is absent. The operation cannot be rerouted.",
+        )?)
+    };
     let mut intent = json!({"epoch":t.state.epoch()?,"kind":if runtime.is_some(){"provider-call"}else{"builtin-runner"},"operation":c.qualified(operation),"invocation":v["id"],"caller":v["caller"],"subject":o["id"],"inputs":inputs});
+    intent["instanceKey"] = json!(key);
+    if v["retirement"]["unregister"] == true {
+        intent["lastStop"] = json!(true);
+    }
     if c.is_run_operation(intent["operation"].as_str().unwrap()) {
         // A keyed retry may retain the invocation ID. Bind the queued work
         // to this decision, including the last handoff in the machine role.
         intent["placement"] = v["placement"]["placement"].clone();
-    }
-    if operation == "run.v1" && crate::secrets::is_own_runner_provider(&o, c) {
-        intent["observeProviderExit"] = json!(true);
     }
     if let Some(bindings) = secret_bindings {
         intent["secretBindings"] = bindings;
@@ -879,13 +944,28 @@ pub(crate) fn emit(
             "caller":v["caller"],"arguments":arguments
         });
         requests::record_content(t, c, &mut facts)?;
-        facts["invocation"] = v["id"].clone();
+        facts["machine"] = json!(key.machine);
+        facts["instance"] = json!(key.instance);
+        facts["attempt"] = json!(key.placement);
+        facts["revision"] = runtime["revision"].clone();
+        if v.get("provider_restart").is_none() {
+            facts["invocation"] = v["id"].clone();
+        } else {
+            facts.as_object_mut().unwrap().remove("caller");
+            intent.as_object_mut().unwrap().remove("caller");
+        }
         t.state.invocations[i]["provider_call"] = facts;
     }
-    let provider_call = intent["kind"] == "provider-call";
-    if !provider_call || !crate::secrets::restart_if_needed(t, a, c, i, Some(&intent))? {
-        t.external_intents.push(intent);
+    if key.runtime.is_none() {
+        instances::append(
+            &mut t.state,
+            &key,
+            Event::Claim {
+                operation: operation_kind(c, intent["operation"].as_str().unwrap()),
+            },
+        )?;
     }
+    t.external_intents.push(intent);
     if t.state.invocations[i]["state"] == "in-progress" {
         t.reply = json!({"pending":true,"invocation":v["id"]});
     }
@@ -970,14 +1050,7 @@ pub(crate) fn run_inputs(o: &Value, v: &Value, c: &Context) -> Result<(Value, Va
         &item["packageArguments"],
         &mut secrets["packageArguments"],
     )?;
-    let run_schema = &c
-        .core_environment
-        .scopes
-        .values()
-        .flat_map(|s| s.contracts.values())
-        .find(|d| d["kind"] == "Operation" && d["metadata"]["name"] == "run.v1")
-        .ok_or("missing run contract")?["spec"]["inputSchema"]["properties"]["identity"];
-    let identity = json!({"materializeFor":v["object"],"environmentNames":run_schema["properties"]["environment"]["required"],"fileNames":run_schema["properties"]["files"]["required"]});
+    let identity = c.identity_descriptor(&v["object"])?;
     let mut inputs = json!({"item":item,"environment":environment,"packageArguments":arguments,"identity":identity});
     if !login_directories.is_empty() {
         inputs["loginDirectories"] = Value::Object(login_directories);
@@ -990,6 +1063,18 @@ enum ProviderRefusal {
     Restart(Option<&'static str>),
 }
 
+pub(crate) fn denied_claim(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    operation: &str,
+    block: instances::LaunchBlock,
+) -> Result<()> {
+    t.state.invocations[i]["provider_call"]["denial"] = json!(block);
+    withhold_provider_call(t, a, c, i, operation, ProviderRefusal::NotReached)
+}
+
 fn withhold_provider_call(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -1000,15 +1085,29 @@ fn withhold_provider_call(
 ) -> Result<()> {
     let v = &t.state.invocations[i];
     let mut facts = v["provider_call"].clone();
-    if facts["operation"] != operation || facts["made"] == true || v["cancelled"] == true {
+    if facts["operation"] != operation
+        || facts["made"] == true
+        || (v["cancelled"] == true && operation != c.qualified("stop-instance.v1"))
+    {
         t.reply = json!({"ignored":true});
         return Ok(());
     }
     let subject = v["object"].clone();
-    let provider = facts["target"]
+    let provider = v["provider_call"]["target"]
         .as_str()
         .ok_or("provider call has no target")?;
+    let denied = facts
+        .as_object_mut()
+        .unwrap()
+        .remove("denial")
+        .map(serde_json::from_value::<instances::LaunchBlock>)
+        .transpose()
+        .map_err(|_| "INST-008: invalid dispatch refusal")?;
     let (rule, message) = match failure {
+        _ if denied.is_some() => {
+            let (rule, message) = denied.unwrap().reason();
+            (rule, message.to_string())
+        }
         ProviderRefusal::Discovery => {
             let extension = format!("{}implementation-interface", c.meta_prefix);
             let message = format!(
@@ -1051,11 +1150,6 @@ fn withhold_provider_call(
             ),
         ),
     };
-    let message = if operation == c.qualified("run.v2") {
-        format!("run.v2: {message}")
-    } else {
-        message
-    };
     facts.as_object_mut().unwrap().remove("inputs");
     facts["phase"] = json!("ended");
     facts["reason"] = json!("unavailable");
@@ -1071,6 +1165,24 @@ fn withhold_provider_call(
         &[rule, "IFC-055"],
         &subject,
     );
+    if operation == c.qualified("stop-instance.v1")
+        && let Some(row) = instances::by_id(&t.state, &t.state.invocations[i]["instance"])
+    {
+        let key = row.key.clone();
+        let outcome = instances::stop_reply(t, a, c, &key, StopReply::Unavailable)?;
+        if outcome == "succeeded" {
+            return crate::retirement::report(
+                t,
+                a,
+                c,
+                i,
+                Report::Stop {
+                    outcome: outcome.into(),
+                    extension_rejected: false,
+                },
+            );
+        }
+    }
     provider_part_unavailable(
         t,
         a,
@@ -1178,7 +1290,299 @@ pub(crate) fn reported_run_operation(invocation: &Value, c: &Context) -> String 
     invocation["provider_call"]["operation"]
         .as_str()
         .filter(|operation| c.is_run_operation(operation))
-        .map_or_else(|| c.qualified("run.v1"), str::to_owned)
+        .map_or_else(|| c.qualified("start-instance.v1"), str::to_owned)
+}
+
+// The machine role maps the closed cause vocabulary to these local messages.
+// No child-supplied text is eligible for a setup diagnostic.
+pub const UNSUPPORTED_FORMS: [(&str, &str, &str); 3] = [
+    (
+        "command",
+        "command",
+        "Unsupported command (INST-003). Select a provider supporting commands on this Machine.",
+    ),
+    (
+        "package",
+        "package or transport",
+        "Unsupported package or transport (INST-003). Select a compatible provider.",
+    ),
+    (
+        "archive",
+        "packaged program",
+        "Unsupported packaged program (INST-003). Select a provider that accepts installed archives.",
+    ),
+];
+
+fn unsupported(reason: &Value, key: &instances::Key) -> Option<Value> {
+    let (_, form, _) = UNSUPPORTED_FORMS
+        .iter()
+        .find(|(_, _, text)| reason == *text)?;
+    Some(
+        json!({"level":"error","ruleId":"INST-003","message":{"text":format!(
+        "Provider {} does not support this {form} (INST-003). Select a compatible provider.",key.provider)}}),
+    )
+}
+
+// JSON Schema integers include 0.0 and numbers outside the host's word
+// size. Normalize integral decimals in the exact range, retaining the
+// original Number for large values (including unsigned integers).
+fn reported_integer(value: &Value) -> Option<serde_json::Number> {
+    let number = value.as_number()?;
+    if number.is_f64()
+        && let Some(n) = number.as_f64()
+        && n.fract() == 0.0
+        && n.abs() < (1_u64 << 53) as f64
+    {
+        return Some((n as i64).into());
+    }
+    Some(number.clone())
+}
+
+// IFC-055. The call record survives independently of the observation. Only
+// the latter can move the Instance. The enclosing part can also fail later,
+// for example when the proved gate cannot finish MCP initialization.
+fn provider_completion(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    key: &instances::Key,
+    reply: Report,
+) -> Result<Option<Report>> {
+    let Report::ProviderReply {
+        record,
+        observation,
+        bridge,
+    } = reply
+    else {
+        unreachable!()
+    };
+    let d = &record["data"];
+    let mut facts = t.state.invocations[i]["provider_call"].clone();
+    let operation = d["operation"]
+        .as_str()
+        .ok_or("IFC-055: call lacks an operation")?;
+    if facts["made"] != true
+        || facts["operation"] != operation
+        || d["attempt"] != key.placement
+        || d["instance"] != key.instance
+        || d["machine"] != key.machine
+        || d["provider"] != key.provider
+        || record["subject"] != key.object
+        || record["type"] != "provider-call"
+    {
+        cite(
+            t,
+            "ignore-stale-instance-report",
+            &["INST-008", "IFC-055"],
+            &json!(key.object),
+        );
+        t.reply = json!({"ignored":true});
+        return Ok(None);
+    }
+    let outcome = d["outcome"]
+        .as_str()
+        .filter(|s| matches!(*s, "failed" | "unknown" | "succeeded" | "unavailable"))
+        .ok_or("IFC-055: missing provider outcome")?;
+    if let Some(reason) = d.get("reason") {
+        facts["reason"] = reason.clone();
+    }
+    let rejected = d.get("extensionRevision").is_some();
+    if rejected && (outcome != "failed" || d["extensionRevision"] != "v0") {
+        return Err("IFC-008: only a failed call can reject extension revision v0".into());
+    }
+    if operation == c.qualified("inspect-instance.v1")
+        && outcome == "succeeded"
+        && d["stale"] != true
+        && observation.as_ref().is_none_or(|o| !o["state"].is_string())
+    {
+        return Err("IFC-055: successful inspection requires a state".into());
+    }
+    let matches_revision = access::object_by_id(&t.state, &json!(key.provider))
+        .is_some_and(|p| p["revision"] == facts["revision"]);
+    let outputs = observation.unwrap_or_else(|| json!({}));
+    end_provider_call(t, a, c, facts, outcome, outputs.clone(), rejected)?;
+    t.state.invocations[i]
+        .as_object_mut()
+        .unwrap()
+        .remove("provider_call");
+    let current = matches_revision
+        && instances::request_epoch(&t.state.invocations[i], key) == t.state.epoch()?
+        && d["stale"] != true
+        && key.runtime.as_deref() == crate::machines::admitted_runtime(&t.state, &key.machine);
+    let state = outputs["state"].as_str();
+    instances::append(
+        &mut t.state,
+        key,
+        Event::Receipt {
+            operation: operation_kind(c, operation),
+            outcome: outcome.into(),
+        },
+    )?;
+    let applicable = current && outputs["instance"] == key.instance;
+    let provider_id = outputs["providerId"].as_str().map(String::from);
+    let (part, evidence) = if c.is_run_operation(operation) {
+        let (part, observation) = match outcome {
+            "succeeded" if applicable && state == Some("running") => {
+                ("succeeded", Observation::Running { provider_id })
+            }
+            "failed" | "unavailable" if current => ("failed", Observation::end(Cause::StartFailed)),
+            _ => ("unknown", Observation::Unknown),
+        };
+        (
+            Report::Run {
+                outcome: part.into(),
+                url: outputs["url"].as_str().map(String::from),
+                operation: Some(operation.into()),
+                extension_rejected: rejected,
+            },
+            Some(observation),
+        )
+    } else if operation == c.qualified("inspect-instance.v1") {
+        if !applicable || outcome != "succeeded" || state.is_none() {
+            let rule = if rejected {
+                "IFC-008"
+            } else if !current {
+                "MCH-036"
+            } else {
+                "IFC-055"
+            };
+            provider_part_unavailable(
+                t,
+                a,
+                c,
+                i,
+                json!({"level":"error","ruleId":rule,"message":{"text":format!("Inspection supplied no current observation ({rule}). Check the Machine provider and inspect this Instance again.")}}),
+            )?;
+            return Ok(None);
+        }
+        let observation = match state.unwrap() {
+            "unknown" => Observation::Unknown,
+            "running" => Observation::Running { provider_id },
+            "starting" => Observation::Starting,
+            "stopped"
+                if outputs["expired"] == true
+                    || outputs["outOfMemory"] == true
+                    || outputs.get("exitCode").is_some()
+                    || outputs.get("signal").is_some() =>
+            {
+                let cause = if outputs["expired"] == true {
+                    Cause::Expired
+                } else if outputs["outOfMemory"] == true {
+                    Cause::OutOfMemory
+                } else {
+                    Cause::Exited
+                };
+                let mut end = instances::End::new(cause);
+                end.exit_code = reported_integer(&outputs["exitCode"]);
+                end.signal = reported_integer(&outputs["signal"]);
+                Observation::Ended { end }
+            }
+            "stopped" => Observation::Gone {
+                evidence: instances::Loss::ProgramGone,
+            },
+            _ => return Err("INST-013: invalid inspection state".into()),
+        };
+        (
+            Report::InspectRun {
+                state: state.unwrap().into(),
+            },
+            Some(observation),
+        )
+    } else if operation == c.qualified("stop-instance.v1") {
+        let reply = StopReply::provider(key, current, outcome, &outputs);
+        let result = instances::stop_reply(t, a, c, key, reply)?;
+        (
+            Report::Stop {
+                outcome: result.into(),
+                extension_rejected: false,
+            },
+            None,
+        )
+    } else {
+        return Err("IFC-055: unsupported Machine provider call".into());
+    };
+    if let Some(observation) = evidence {
+        let observed_at = outputs["observedAt"].as_str();
+        let result = instances::observe_at(t, a, c, key, observation, observed_at)?;
+        if result == instances::ObservationResult::Final {
+            return Ok(Some(from_history(
+                part,
+                instances::by_id(&t.state, &json!(key.instance)).unwrap(),
+            )));
+        }
+    }
+    if c.is_run_operation(operation)
+        && current
+        && outcome == "failed"
+        && let Some(diagnostic) = unsupported(&d["reason"], key)
+    {
+        t.state.invocations[i]["diagnostic"] = diagnostic;
+    }
+    if let Some(rule) = bridge.filter(|_| applicable && state == Some("running")) {
+        if c.is_run_operation(operation) && t.state.invocations[i].get("provider_restart").is_none()
+        {
+            crate::secrets::launch_reported(&mut t.state, i, "succeeded");
+            let plan = if t.state.invocations[i].get("retirement").is_some() {
+                "retirement"
+            } else {
+                "setup"
+            };
+            t.state.invocations[i][plan]["run_effect_observed"] = json!(true);
+        }
+        cite(
+            t,
+            "provider-bridge-unavailable",
+            &["IFC-060", "IFC-017", "INST-016"],
+            &json!(key.object),
+        );
+        let reason = if rule == "IFC-060" {
+            "the gate did not prove this Instance"
+        } else {
+            "MCP initialization failed"
+        };
+        change(
+            t,
+            a,
+            c,
+            i,
+            &json!(key.object),
+            "setup-part-reported",
+            json!({"partOperation":operation,"runState":"running","outcome":"unavailable","ruleId":rule}),
+        )?;
+        provider_part_unavailable(
+            t,
+            a,
+            c,
+            i,
+            json!({"ruleId":rule,"level":"error","message":{"text":format!("The Instance is running but {reason} ({rule}). Check the bridge before reuse.")}}),
+        )?;
+        return Ok(None);
+    }
+    Ok(Some(part))
+}
+
+fn from_history(mut part: Report, row: &instances::Row) -> Report {
+    match &mut part {
+        Report::InspectRun { state } => *state = "stopped".into(),
+        Report::Run { outcome, url, .. } => {
+            *outcome = if row.ran {
+                "succeeded"
+            } else if row
+                .end
+                .as_ref()
+                .is_some_and(|end| end.end_cause == Cause::StartFailed)
+            {
+                "failed"
+            } else {
+                "unknown"
+            }
+            .into();
+            *url = None;
+        }
+        _ => {}
+    }
+    part
 }
 
 pub(crate) fn report(
@@ -1194,7 +1598,7 @@ pub(crate) fn report(
         .iter()
         .position(|v| v["id"] == id)
         .ok_or("report names no setup")?;
-    let v = t.state.invocations[i].clone();
+    let mut v = t.state.invocations[i].clone();
     if v["state"] != "in-progress" {
         t.reply = json!({"ignored":true});
         cite(
@@ -1209,7 +1613,267 @@ pub(crate) fn report(
         evidence,
         cursor: 0,
     };
-    if let Report::PlacementLost { placement } = &report {
+    let key = instances::by_id(&t.state, &v["instance"])
+        .filter(|r| r.key.object == v["object"])
+        .map(|r| r.key.clone());
+    if matches!(report, Report::ProviderReply { .. }) {
+        let Some(k) = key.as_ref() else {
+            t.reply = json!({"ignored":true});
+            return Ok(());
+        };
+        let Some(part) = provider_completion(t, &mut a, c, i, k, report)? else {
+            return Ok(());
+        };
+        report = part;
+        v = t.state.invocations[i].clone();
+    } else if let Some(k) = &key {
+        // A late response for a prior attempt cannot advance this invocation.
+        // The attempt's placement ID also survives keyed retries.
+        let phase = v["retirement"]
+            .get("phase")
+            .or_else(|| v["provider_restart"].get("phase"))
+            .unwrap_or(&v["setup"]["run_phase"]);
+        let expected = match &report {
+            Report::StartInstance { instance, .. } => {
+                // An earlier reservation may reply late. An unrecognized ID
+                // on the current attempt means its actual effect is unknown.
+                phase == "run"
+                    && !instance.as_ref().is_some_and(|id| {
+                        *id != k.instance
+                            && instances::by_id(&t.state, &json!(id))
+                                .is_some_and(|r| r.key.object == k.object)
+                    })
+            }
+            Report::InspectInstance { .. } => phase == "inspect-instance",
+            Report::StopInstance { .. } => {
+                phase == "stop" && instances::request_epoch(&v, k) == t.state.epoch()?
+            }
+            Report::PlacementLost { placement, .. } => phase == "run" && *placement == k.placement,
+            _ => true,
+        };
+        if !expected {
+            cite(
+                t,
+                "ignore-stale-instance-report",
+                &["INST-008", "INST-013"],
+                &v["object"],
+            );
+            t.reply = json!({"ignored":true});
+            return Ok(());
+        }
+        let evidence;
+        report = match report {
+            Report::StartInstance {
+                instance,
+                object,
+                machine,
+                outcome,
+                provider_id,
+                url,
+            } => {
+                if !matches!(outcome.as_str(), "unknown" | "failed" | "succeeded") {
+                    return Err("INST-008: unsupported start outcome".into());
+                }
+                if v["placement"]["placement"] != k.placement {
+                    cite(
+                        t,
+                        "ignore-stale-instance-report",
+                        &["INST-008", "INST-013"],
+                        &v["object"],
+                    );
+                    t.reply = json!({"ignored":true});
+                    return Ok(());
+                }
+                let outcome = if instance.as_deref() == Some(&k.instance)
+                    && object == k.object
+                    && machine == k.machine
+                {
+                    outcome
+                } else {
+                    cite(
+                        t,
+                        "conflicting-instance-start",
+                        &["INST-008", "INST-004"],
+                        &v["object"],
+                    );
+                    "unknown".into()
+                };
+                instances::append(
+                    &mut t.state,
+                    k,
+                    Event::Receipt {
+                        operation: Operation::Start,
+                        outcome: outcome.clone(),
+                    },
+                )?;
+                evidence = Some(match outcome.as_str() {
+                    "succeeded" => Observation::Running { provider_id },
+                    "failed" => Observation::end(Cause::StartFailed),
+                    _ => Observation::Unknown,
+                });
+                Report::Run {
+                    outcome,
+                    url,
+                    operation: Some(c.qualified("start-instance.v1")),
+                    extension_rejected: false,
+                }
+            }
+            Report::InspectInstance {
+                instance,
+                object,
+                machine,
+                state,
+                provider_id,
+            } => {
+                if instance != k.instance {
+                    cite(
+                        t,
+                        "ignore-stale-instance-report",
+                        &["INST-008", "INST-013"],
+                        &v["object"],
+                    );
+                    t.reply = json!({"ignored":true});
+                    return Ok(());
+                }
+                let state = if object == k.object && machine == k.machine {
+                    state
+                } else {
+                    "unknown".into()
+                };
+                if !matches!(state.as_str(), "running" | "starting" | "gone" | "unknown") {
+                    return Err("INST-013: invalid inspection state".into());
+                }
+                instances::append(
+                    &mut t.state,
+                    k,
+                    Event::Receipt {
+                        operation: Operation::Inspect,
+                        outcome: state.clone(),
+                    },
+                )?;
+                evidence = Some(match state.as_str() {
+                    "running" => Observation::Running { provider_id },
+                    "starting" => Observation::Starting,
+                    "gone" => Observation::Gone {
+                        evidence: instances::Loss::ProgramGone,
+                    },
+                    _ => Observation::Unknown,
+                });
+                Report::InspectRun {
+                    state: if state == "gone" {
+                        "stopped".into()
+                    } else {
+                        state
+                    },
+                }
+            }
+            Report::StopInstance {
+                instance,
+                object,
+                machine,
+                outcome,
+            } => {
+                if (instance, object, machine)
+                    != (k.instance.clone(), k.object.clone(), k.machine.clone())
+                {
+                    cite(
+                        t,
+                        "ignore-stale-instance-report",
+                        &["INST-008", "INST-013"],
+                        &v["object"],
+                    );
+                    t.reply = json!({"ignored":true});
+                    return Ok(());
+                }
+                if !matches!(outcome.as_str(), "unknown" | "failed" | "succeeded") {
+                    return Err("INST-008: unsupported stop outcome".into());
+                }
+                let reply = match outcome.as_str() {
+                    "succeeded" => StopReply::Succeeded,
+                    "failed" => StopReply::Failed,
+                    _ => StopReply::Unknown,
+                };
+                let outcome = instances::stop_reply(t, &mut a, c, k, reply)?;
+                evidence = None;
+                Report::Stop {
+                    outcome: outcome.into(),
+                    extension_rejected: false,
+                }
+            }
+            other => {
+                evidence = match &other {
+                    Report::EpochRefused
+                    | Report::LeaseExpired {
+                        not_started: true, ..
+                    }
+                    | Report::ProviderCallUnavailable { .. }
+                    | Report::ProviderDiscoveryUnavailable { .. }
+                    | Report::ProviderRunRefused { .. }
+                        if phase == "run" =>
+                    {
+                        Some(Observation::end(Cause::StartFailed))
+                    }
+                    Report::LeaseExpired {
+                        provider: Some(outcome),
+                        ..
+                    } if phase == "run"
+                        && v["provider_call"]["made"] == true
+                        && outcome == "failed" =>
+                    {
+                        Some(Observation::end(Cause::StartFailed))
+                    }
+                    Report::LeaseExpired { .. } if phase == "run" => Some(Observation::Unknown),
+                    Report::PlacementLost { placement, .. } if *placement == k.placement => {
+                        instances::by_id(&t.state, &v["instance"])
+                            .is_some_and(|row| row.phase == Phase::Starting)
+                            .then(|| Observation::end(Cause::StartFailed))
+                    }
+                    Report::Run { .. } | Report::InspectRun { .. } | Report::Stop { .. } => {
+                        return Err(
+                            "INST-008: provider report lacks the Instance, object and Machine IDs"
+                                .into(),
+                        );
+                    }
+                    _ => None,
+                };
+                other
+            }
+        };
+        if let Some(observation) = evidence {
+            use instances::ObservationResult::*;
+            match instances::observe(t, &mut a, c, k, observation)? {
+                Stale => {
+                    cite(
+                        t,
+                        "ignore-stale-instance-report",
+                        &["INST-008", "INST-013"],
+                        &v["object"],
+                    );
+                    t.reply = json!({"ignored":true});
+                    return Ok(());
+                }
+                Final => {
+                    // Immutable history and a waiting invocation are independent.
+                    let row = instances::by_id(&t.state, &v["instance"]).unwrap();
+                    report = from_history(report, row);
+                }
+                Applied | Inapplicable => {}
+            }
+        }
+    } else if matches!(
+        report,
+        Report::StartInstance { .. } | Report::InspectInstance { .. } | Report::StopInstance { .. }
+    ) {
+        cite(
+            t,
+            "ignore-stale-instance-report",
+            &["INST-008", "INST-013"],
+            &v["object"],
+        );
+        t.reply = json!({"ignored":true});
+        return Ok(());
+    }
+    if let Report::PlacementLost { placement, cause } = &report {
         if v["placement"]["placement"] != *placement
             || v["placement"]["permitted"] != true
             || v["provider_call"]["made"] == true
@@ -1219,6 +1883,16 @@ pub(crate) fn report(
             return Ok(());
         }
         crate::secrets::launch_failed(&mut t.state, i);
+        if let Some(block) = cause.filter(|b| *b != instances::LaunchBlock::Placement) {
+            let (rule, text) = block.reason();
+            return provider_part_unavailable(
+                t,
+                &mut a,
+                c,
+                i,
+                json!({"ruleId":rule,"level":"error","message":{"text":text}}),
+            );
+        }
         return crate::placement::veto(t, &mut a, c, i);
     }
     let extension_rejected = match &report {
@@ -1229,9 +1903,6 @@ pub(crate) fn report(
             extension_rejected, ..
         }
         | Report::LeaseExpired {
-            extension_rejected, ..
-        }
-        | Report::ProviderInspectionEnded {
             extension_rejected, ..
         } => *extension_rejected,
         _ => false,
@@ -1282,18 +1953,32 @@ pub(crate) fn report(
     } = &report
     {
         let mut facts = v["provider_call"].clone();
-        if facts["operation"] != *operation || facts["made"] == true || v["cancelled"] == true {
+        if facts["operation"] != *operation
+            || facts["made"] == true
+            || (v["cancelled"] == true && *operation != c.qualified("stop-instance.v1"))
+        {
             t.reply = json!({"ignored":true});
             return Ok(());
         }
-        if c.is_run_operation(operation)
-            && !crate::placement::current(&t.state, &v["id"], &v["object"], placement)
-        {
-            // No call was made. The runner settles the part with its normal
-            // executor, so retirement cleanup still has somewhere to go.
-            t.reply = json!({"accepted":false,"placementLost":true});
+        let Some(k) = &key else {
+            t.reply = json!({"accepted":false,"stale":true});
+            return Ok(());
+        };
+        let op = operation_kind(c, operation);
+        if facts.get("denial").is_some() || (op == Operation::Start && *placement != k.placement) {
+            t.reply = json!({"accepted":false,"stale":true});
             return Ok(());
         }
+        instances::connectivity(&mut t.state);
+        if let Err(block) = instances::provider_claim(&t.state, &v, op, None) {
+            // Keep the deciding fact across the callback. Completion runs on
+            // the original executor, which can carry a mandatory retire stop.
+            t.state.invocations[i]["provider_call"]["denial"] = json!(block);
+            t.reply = json!({"accepted":false,"stale":true,"ruleId":block.reason().0,
+                "placementLost": block == instances::LaunchBlock::Placement});
+            return Ok(());
+        }
+        instances::append(&mut t.state, k, Event::Claim { operation: op })?;
         facts["phase"] = json!("made");
         requests::record(t, &mut a, c, "provider-call", facts)?;
         t.state.invocations[i]["provider_call"]["made"] = json!(true);
@@ -1310,7 +1995,7 @@ pub(crate) fn report(
         return withhold_provider_call(t, &mut a, c, i, operation, ProviderRefusal::NotReached);
     }
     if let Report::ProviderRunRefused { operation, message } = report {
-        if operation != c.qualified("run.v2")
+        if operation != c.qualified("start-instance.v1")
             || v["provider_call"]["operation"] != operation
             || v["provider_call"]["made"] == true
             || v["cancelled"] == true
@@ -1336,183 +2021,10 @@ pub(crate) fn report(
         t.reply = json!({"ignored":true});
         return Ok(());
     }
-    if run_operation == c.qualified("run.v2")
-        && let Report::Run {
-            outcome, url: None, ..
-        } = &mut report
-        && outcome == "succeeded"
+    if extension_rejected
+        && matches!(&report,Report::Run{outcome,..}|Report::Stop{outcome,..} if outcome!="failed")
     {
-        *outcome = "unknown".into();
-    }
-    let bridge_failure = match &report {
-        Report::ProviderRunUnproved { operation } => Some((
-            operation,
-            "IFC-060",
-            "no TLS connection proved the certificate issued for the Instance under IFC-060 and IFC-017.",
-        )),
-        Report::ProviderBridgeUninitialized { operation } => Some((
-            operation,
-            "IFC-017",
-            "the bridge's MCP session could not be initialized.",
-        )),
-        _ => None,
-    };
-    if let Some((operation, _, _)) = bridge_failure
-        && (v["provider_call"]["operation"] != *operation
-            || v["provider_call"]["made"] != true
-            || v["cancelled"] == true)
-    {
-        t.reply = json!({"ignored":true});
-        return Ok(());
-    }
-    // Failed and uncertain calls supply no state. Neither authorizes a start.
-    if let Report::ProviderInspectionEnded { outcome, .. } = &report {
-        if !matches!(outcome.as_str(), "failed" | "unknown") {
-            return Err(
-                "An inspection without a state must have failed or be unknown (IFC-055).".into(),
-            );
-        }
-        if v["provider_call"]["operation"] != c.qualified("inspect-run.v1")
-            || v["provider_call"]["made"] != true
-        {
-            t.reply = json!({"ignored":true});
-            return Ok(());
-        }
-        let facts = t.state.invocations[i]
-            .as_object_mut()
-            .unwrap()
-            .remove("provider_call")
-            .unwrap();
-        end_provider_call(t, &mut a, c, facts, outcome, json!({}), extension_rejected)?;
-        let object = t
-            .state
-            .objects
-            .iter_mut()
-            .find(|o| o["id"] == v["object"])
-            .ok_or("run subject missing")?;
-        observe_run(object, "unknown", &evidence.time)?;
-        let (rule, message) = if extension_rejected {
-            (
-                "IFC-008",
-                "Provider rejected implementation-interface v0 (IFC-008). Install a compatible provider.",
-            )
-        } else if outcome == "unknown" {
-            (
-                "IFC-009",
-                "Provider inspection outcome unknown (IFC-009). Inspect again before starting.",
-            )
-        } else {
-            (
-                "IFC-055",
-                "Provider inspection failed (IFC-055). Check the provider and inspect again before starting.",
-            )
-        };
-        return provider_part_unavailable(
-            t,
-            &mut a,
-            c,
-            i,
-            json!({
-                "ruleId":rule, "level":"error", "message":{"text":message}
-            }),
-        );
-    }
-    let provider_outcome = match &report {
-        Report::InspectRun { state } => Some((
-            c.qualified("inspect-run.v1"),
-            "succeeded",
-            json!({"state":state}),
-        )),
-        Report::Run { outcome, url, .. } => {
-            let outputs = match (outcome.as_str(), url) {
-                ("succeeded", Some(url)) => json!({"url":url}),
-                _ => json!({}),
-            };
-            Some((run_operation.clone(), outcome.as_str(), outputs))
-        }
-        Report::Stop { outcome, .. } => Some((c.qualified("stop.v1"), outcome.as_str(), json!({}))),
-        Report::ProviderRunUnproved { operation }
-        | Report::ProviderBridgeUninitialized { operation } => {
-            if *operation == c.qualified("inspect-run.v1") {
-                Some((operation.clone(), "succeeded", json!({"state":"running"})))
-            } else if c.is_run_operation(operation) {
-                Some((operation.clone(), "succeeded", json!({})))
-            } else {
-                return Err(
-                    "a provider bridge report requires run.v1, run.v2 or inspect-run.v1".into(),
-                );
-            }
-        }
-        _ => None,
-    };
-    if let Some((operation, outcome, outputs)) = provider_outcome
-        && v["provider_call"]["operation"] == operation
-    {
-        let facts = v["provider_call"].clone();
-        // The retirement handler uses the pending operation in its part report.
-        if v.get("retirement").is_none() || !matches!(report, Report::Run { .. }) {
-            t.state.invocations[i]
-                .as_object_mut()
-                .unwrap()
-                .remove("provider_call");
-        }
-        end_provider_call(t, &mut a, c, facts, outcome, outputs, extension_rejected)?;
-    }
-    if let Some((operation, rule, message)) = bridge_failure {
-        let object = t
-            .state
-            .objects
-            .iter_mut()
-            .find(|o| o["id"] == v["object"])
-            .ok_or("run subject missing")?;
-        observe_run(object, "running", &evidence.time)?;
-        // The run succeeded even though the controller cannot use its endpoint.
-        // OPS-022 still counts that effect when settling the enclosing change.
-        if c.is_run_operation(operation) {
-            let part = if v.get("retirement").is_some() {
-                "retirement"
-            } else {
-                "setup"
-            };
-            t.state.invocations[i][part]["run_effect_observed"] = json!(true);
-        }
-        if v.get("retirement").is_none() {
-            change(
-                t,
-                &mut a,
-                c,
-                i,
-                &v["object"],
-                "setup-part-reported",
-                json!({"partOperation":operation,"outcome":"unavailable","runState":"running","ruleId":rule}),
-            )?;
-        }
-        if rule == "IFC-060" {
-            cite(
-                t,
-                "refuse-unproved-provider-run",
-                &["IFC-060", "IFC-017", "PRV-009"],
-                &v["object"],
-            );
-        } else {
-            cite(
-                t,
-                "report-uninitialized-provider-bridge",
-                &["IFC-017", "PRV-009"],
-                &v["object"],
-            );
-        }
-        let subject = v["object"].as_str().unwrap();
-        let text = format!(
-            "The runtime provider reported a running process for object {subject}, but {message}"
-        );
-        let text = if *operation == c.qualified("run.v2") {
-            format!("run.v2: {text}")
-        } else {
-            text
-        };
-        let diagnostic = json!({"ruleId":rule,"level":"error","message":{"text":text}});
-        return provider_part_unavailable(t, &mut a, c, i, diagnostic);
+        return Err("IFC-008: an extension rejection requires a failed call".into());
     }
     if crate::secrets::lifecycle_report(t, &mut a, c, i, &report)? {
         return Ok(());
@@ -1523,7 +2035,7 @@ pub(crate) fn report(
     let phase = v["setup"]["run_phase"].as_str().unwrap_or("ended");
     let report_facts = match &report {
         Report::InspectRun { state } => {
-            json!({"operation":c.qualified("inspect-run.v1"),"runState":state})
+            json!({"operation":c.qualified("inspect-instance.v1"),"runState":state})
         }
         Report::Run { outcome, .. } => json!({"operation":run_operation,"outcome":outcome}),
         Report::Stop { .. } => return Err("stop report for setup".into()),
@@ -1545,41 +2057,28 @@ pub(crate) fn report(
     cite(
         t,
         "record-setup-part-report",
-        &["REC-001", "REC-002", "REC-003", "PRV-009"],
+        &["REC-001", "REC-002", "REC-003", "INST-016"],
         &v["object"],
     );
     match report {
-        Report::InspectRun { state } if phase == "inspect-run" => {
-            if !["running", "stopped", "unknown"].contains(&state.as_str()) {
+        Report::InspectRun { state } if phase == "inspect-instance" => {
+            if !["running", "starting", "stopped", "unknown"].contains(&state.as_str()) {
                 return Err("invalid run state".into());
             }
-            let o = t
-                .state
-                .objects
-                .iter_mut()
-                .find(|o| o["id"] == v["object"])
-                .ok_or("run subject missing")?;
-            observe_run(o, &state, &evidence.time)?;
-            cite(
-                t,
-                "observe-run",
-                &["INST-001", "PRV-009", "LIF-011", "OBS-002", "OBS-003"],
-                &v["object"],
-            );
             if state == "stopped"
                 && v["cancelled"] != true
                 && access::object(&t.state, &v["object"]).unwrap()["state"] != "retired"
             {
                 return crate::secrets::prepare_run(t, &mut a, c, i);
             }
-            if state == "running" {
+            if matches!(state.as_str(), "running" | "starting") {
                 t.state.invocations[i]["setup"]["reusedRun"] = json!(true);
             }
             part(
                 t,
                 i,
                 "run",
-                if state == "running" {
+                if matches!(state.as_str(), "running" | "starting") {
                     "succeeded"
                 } else {
                     "unavailable"
@@ -1590,38 +2089,20 @@ pub(crate) fn report(
             );
             t.state.invocations[i]["setup"]["run_phase"] = json!("ended");
         }
-        Report::Run { outcome, url, .. } if phase == "run" => {
+        Report::Run { outcome, .. } if phase == "run" => {
             if !["succeeded", "failed", "unknown"].contains(&outcome.as_str()) {
                 return Err("invalid run outcome".into());
             }
-            let runtime = access::object(&t.state, &v["object"])
-                .unwrap()
-                .get("runtime")
-                .is_some();
-            let outcome = if outcome == "succeeded" && runtime && url.is_none() {
-                "unknown"
-            } else {
-                outcome.as_str()
-            };
-            if outcome != "failed" {
-                let object = t
-                    .state
-                    .objects
-                    .iter_mut()
-                    .find(|o| o["id"] == v["object"])
-                    .ok_or("run subject missing")?;
-                observe_run(
-                    object,
-                    if outcome == "succeeded" {
-                        "running"
-                    } else {
-                        "unknown"
-                    },
-                    &evidence.time,
-                )?;
-            }
+            let outcome = outcome.as_str();
             crate::secrets::launch_reported(&mut t.state, i, outcome);
             part(t, i, "run", outcome, true, false, Value::Null);
+            if outcome == "failed" && v["diagnostic"]["ruleId"] == "INST-003" {
+                t.state.invocations[i]["setup"]["parts"]
+                    .as_array_mut()
+                    .unwrap()
+                    .last_mut()
+                    .unwrap()["diagnostics"] = json!([v["diagnostic"]]);
+            }
             t.state.invocations[i]["setup"]["run_phase"] = json!("ended");
         }
         _ => return Err("report does not match outstanding setup part".into()),
@@ -1632,19 +2113,6 @@ pub(crate) fn report(
     }
     Ok(())
 }
-pub(crate) fn machine_run_unavailable(
-    t: &mut Transition,
-    a: &mut Allocation<'_>,
-    c: &Context,
-    i: usize,
-    message: String,
-) -> Result<()> {
-    let subject = t.state.invocations[i]["object"].clone();
-    cite(t, "unavailable-machine-run", &["MCH-020"], &subject);
-    let diagnostic = json!({"ruleId":"MCH-020","level":"error","message":{"text":message}});
-    finish_run_part(t, a, c, i, "unavailable", Some(diagnostic))
-}
-
 pub(crate) fn run_unavailable(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -1697,6 +2165,7 @@ pub(crate) fn record_fault_end(
     }
     if v.get("setup").is_some() || v.get("retirement").is_some() {
         crate::secrets::cancel(t, a, c, i)?;
+        interrupt_start(t, a, c, i)?;
         t.external_intents
             .push(json!({"epoch":t.state.epoch()?,"kind":"cancel-setup-parts","invocation":v["id"],"subject":v["object"]}));
         if v.get("setup").is_some() {
@@ -1944,6 +2413,36 @@ fn sign_in_part_answered(
     advance(t, a, c, i)
 }
 
+fn interrupt_start(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<()> {
+    let v = &t.state.invocations[i];
+    if let Some(key) = instances::by_id(&t.state, &v["instance"])
+        .filter(|r| r.phase == Phase::Starting && r.invocation == v["id"])
+        .map(|r| r.key.clone())
+    {
+        let unsent = v.get("provider_call").is_some() && v["provider_call"]["made"] != true;
+        if unsent {
+            crate::secrets::launch_failed(&mut t.state, i);
+        }
+        instances::observe(
+            t,
+            a,
+            c,
+            &key,
+            if unsent {
+                Observation::end(Cause::StartFailed)
+            } else {
+                Observation::Unknown
+            },
+        )?;
+    }
+    Ok(())
+}
+
 pub(crate) fn cancel(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -1951,6 +2450,7 @@ pub(crate) fn cancel(
     i: usize,
 ) -> Result<()> {
     crate::secrets::cancel(t, a, c, i)?;
+    interrupt_start(t, a, c, i)?;
     if t.state.invocations[i].get("provider_restart").is_some() {
         let v = &t.state.invocations[i];
         t.external_intents
@@ -2039,109 +2539,6 @@ pub(crate) fn cancel(
     settle(t, a, c, i)
 }
 
-// PRV-009. Registration establishes the transition time, never a heartbeat.
-// The private Machine provider has no Instance or run condition of its own.
-pub(crate) fn initial_run_condition(o: &mut Value, c: &Context, time: &str) -> Result<()> {
-    if o.get("machine").is_some()
-        && matches!(o["kind"].as_str(), Some("Agent" | "Resource"))
-        && let Some(items) = o["resolved_implementations"].as_object()
-        && !items.contains_key(&c.qualified("start-instance.v1"))
-        && !items.contains_key(&c.qualified("get-secret.v1"))
-        && items
-            .values()
-            .any(|x| x["item"].get("command").is_some() || x["item"].get("package").is_some())
-    {
-        observe_run(o, "unknown", time)?;
-    }
-    Ok(())
-}
-
-// Keep ended observations internally; CLI inspection can describe their history
-// separately without extending the specification's current-condition schema.
-pub(crate) fn observe_run(object: &mut Value, state: &str, time: &str) -> Result<()> {
-    let status = match state {
-        "running" => "true",
-        "stopped" => "false",
-        _ => "unknown",
-    };
-    let source = object
-        .get("runtime")
-        .map(|r| format!("urn:uuid:{}", access::id(r).as_str().unwrap()))
-        .unwrap_or_else(|| "urn:conduit:builtin-runner".into());
-    if !object["status"]["conditions"].is_array() {
-        object["status"]["conditions"] = json!([]);
-    }
-    let previous = object["status"]["conditions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .position(|p| p["type"] == "running");
-    let old = previous
-        .map(|p| object["status"]["conditions"][p].clone())
-        .unwrap_or(Value::Null);
-    let changed = old["status"] != status;
-    if changed && !old.is_null() {
-        if !object["past_conditions"].is_array() {
-            object["past_conditions"] = json!([]);
-        }
-        object["past_conditions"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"condition":old,"endedAt":time}));
-    }
-    let transition = if changed {
-        json!(time)
-    } else {
-        old["lastTransitionTime"].clone()
-    };
-    let mut condition = json!({"type":"running","status":status,"reason":match state {"running"=>"run-running","stopped"=>"run-stopped",_=>"run-unknown"},"message":format!("The run is {state}."),"lastTransitionTime":transition,"source":source});
-    if state != "unknown" {
-        condition["lastHeartbeatTime"] = json!(time);
-    } else if let Some(time) = old.get("lastHeartbeatTime") {
-        condition["lastHeartbeatTime"] = time.clone();
-    }
-    let conditions = object["status"]["conditions"].as_array_mut().unwrap();
-    if let Some(p) = previous {
-        conditions[p] = condition;
-    } else {
-        conditions.push(condition);
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod observation_tests {
-    use super::*;
-    #[test]
-    fn ended_run_condition_is_past_and_running_is_current() {
-        let mut object = json!({"status":{},"state":"ready"});
-        observe_run(&mut object, "stopped", "2026-11-10T00:00:00Z").unwrap();
-        observe_run(&mut object, "running", "2026-11-10T00:00:01Z").unwrap();
-        assert_eq!(object["status"]["conditions"][0]["reason"], "run-running");
-        assert_eq!(
-            object["past_conditions"][0]["condition"]["reason"],
-            "run-stopped"
-        );
-        assert_eq!(
-            object["past_conditions"][0]["endedAt"],
-            "2026-11-10T00:00:01Z"
-        );
-        observe_run(&mut object, "running", "2026-11-10T00:00:02Z").unwrap();
-        assert_eq!(
-            object["status"]["conditions"][0]["lastTransitionTime"],
-            "2026-11-10T00:00:01Z"
-        );
-        assert_eq!(object["past_conditions"].as_array().unwrap().len(), 1);
-        observe_run(&mut object, "unknown", "2026-11-10T00:00:03Z").unwrap();
-        assert_eq!(object["status"]["conditions"][0]["status"], "unknown");
-        assert_eq!(
-            object["status"]["conditions"][0]["lastHeartbeatTime"],
-            "2026-11-10T00:00:02Z"
-        );
-        assert_eq!(object["state"], "ready");
-    }
-}
-
 #[cfg(test)]
 mod explanation_tests {
     use super::*;
@@ -2165,9 +2562,9 @@ mod explanation_tests {
     fn provider_report(value: Value) -> Result<Transition> {
         let (mut state, c) = setup_fixture("work");
         let operation = match value["kind"].as_str() {
-            Some("run") => "run.v1",
-            Some("stop") => "stop.v1",
-            _ => "inspect-run.v1",
+            Some("run") => "start-instance.v1",
+            Some("stop") => "stop-instance.v1",
+            _ => "inspect-instance.v1",
         };
         let mut environment = c.core_environment.clone();
         environment.scopes.get_mut("core").unwrap().contracts.insert(
@@ -2184,7 +2581,19 @@ mod explanation_tests {
             &mut t,
             &evidence(),
             "setup",
-            serde_json::from_value(value).unwrap(),
+            match value["kind"].as_str() {
+                Some("run") => Report::Run {
+                    outcome: value["outcome"].as_str().unwrap().into(),
+                    url: None,
+                    operation: Some(c.qualified(operation)),
+                    extension_rejected: value["extensionRejected"] == true,
+                },
+                Some("stop") => Report::Stop {
+                    outcome: value["outcome"].as_str().unwrap().into(),
+                    extension_rejected: value["extensionRejected"] == true,
+                },
+                _ => serde_json::from_value(value).unwrap(),
+            },
             &c,
         )?;
         Ok(t)
@@ -2202,6 +2611,9 @@ mod explanation_tests {
             }
             let (state, c) = setup_fixture("work");
             let input = Input::RoleProviderStop {
+                instance: "id".into(),
+                reason: None,
+                outputs: None,
                 evidence: evidence(),
                 subject: "owners".into(),
                 target: "agent".into(),
@@ -2230,15 +2642,6 @@ mod explanation_tests {
             t.decisions
                 .iter()
                 .any(|d| d.promises == ["OPS-007", "IFC-008"])
-        );
-    }
-
-    #[test]
-    fn inspection_without_state_cannot_succeed() {
-        assert!(provider_report(json!({"kind":"provider-inspection-ended","outcome":"unknown","extensionRejected":true})).is_err_and(|e|e.contains("IFC-008")));
-        assert!(
-            provider_report(json!({"kind":"provider-inspection-ended","outcome":"succeeded"}))
-                .is_err()
         );
     }
 
@@ -2668,6 +3071,7 @@ mod explanation_tests {
             core_package: names["corePackage"].as_str().unwrap().into(),
             meta_prefix: names["metaPrefix"].as_str().unwrap().into(),
             templates,
+            own_launch_receiver: false,
             record_source: "urn:test".into(),
             core_environment,
         };
@@ -2954,3 +3358,8 @@ mod explanation_tests {
         assert!(t.state.invocations[0].get("secret_reads").is_none());
     }
 }
+
+#[cfg(test)]
+mod completion_fixture;
+#[cfg(test)]
+mod guest_tests;

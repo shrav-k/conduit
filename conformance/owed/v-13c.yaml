@@ -16,14 +16,14 @@
       "reason": "Exercise signed loss and repetition, naming client and signer while retaining guest and placed-object loss without stops. Network checks renewal refusal. Declare loss with both a confirmed retained Resource and an unconfirmed shutdown. Preserve confirmation, mark only the latter unknown and show the loss cause on both. V-16t checks the remaining removal blocker. The schema case checks the machine input only. Compare disconnection, proven Instance disappearance and signed loss of a host with a running guest placement and an open Conduit. Only the declaration retires the subtree and closes both ends without a stop. Inspect the same Instance ID, lost with evidence and no end fields. Keep prior terminal facts."
     },
     {
+      "id": "MCH-009",
+      "kind": "ahead-of-build",
+      "reason": "Check refusal and retired-object conflict before Machine availability. Distinguish invalid Machine setup from unavailable setup of a placement on a disconnected guest."
+    },
+    {
       "id": "MCH-012",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-13c owes its case."
-    },
-    {
-      "id": "PRV-013",
-      "kind": "ahead-of-build",
-      "reason": "The provider ownership case checks registration. Check omitted Machines and their placements after a provider change, blocked retirement with guests and signed loss. Preserve enrollment closure evidence."
     }
   ]
 }

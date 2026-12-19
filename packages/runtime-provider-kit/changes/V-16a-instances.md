@@ -1,0 +1,2 @@
+- Changed: Exercise cleanup after lifetime expiry and failed launch while the ledger contains conflicting runtime identities (D-17).
+- Changed: Describe Machine selector matching when the role supplies guest facts and when the guest has no report (D-21).

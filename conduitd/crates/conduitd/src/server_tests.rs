@@ -212,11 +212,11 @@ impl Executor for Memory {
             );
             let mut report = boundary::value(
                 &repository().join("conformance/conventions/requests/guarded-turn/case.yaml"),
-            )?["steps"][17]["input"]["completion"]["result"]["structuredContent"]["guard"]
+            )?["steps"][14]["input"]["completion"]["result"]["structuredContent"]["guard"]
                 .clone();
             report["observedAt"] = json!(chrono::Utc::now().to_rfc3339());
             return Ok(Execution::Complete(
-                json!({"kind":"result","result":{"isError":false,"structuredContent":{"guard":report}}}),
+                json!({"kind":"result","result":{"isError":false,"content":[],"structuredContent":{"guard":report}}}),
             ));
         }
         assert!(intent["call"]["params"].get("_meta").is_none());
@@ -330,14 +330,14 @@ fn established_case_with(
     let mut vector = boundary::value(&case.join("case.yaml")).unwrap();
     if case.ends_with("sign-in-hold") {
         // Elicit LGN-003 on the same Agent without starting unguarded model work.
-        let tool = &mut vector["steps"][8]["input"]["request"]["tool"];
+        let tool = &mut vector["steps"][7]["input"]["request"]["tool"];
         assert_eq!(*tool, "to-signed.work.v1");
         *tool = json!("to-signed.ping.v1");
     }
     if case.ends_with("guard-single-use") {
         // The mid-ask control race needs the first single use to dispatch.
         // The retired vector used an uncertain permission, now held by IMP-013.
-        vector["steps"][18]["input"]["completion"]["result"]["structuredContent"]["guard"] =
+        vector["steps"][15]["input"]["completion"]["result"]["structuredContent"]["guard"] =
             single_use_warning();
     }
     let files = vector["files"].as_object().unwrap();
@@ -1365,7 +1365,7 @@ async fn sign_in_retry_is_bound_to_the_authenticated_client() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/sign-in-hold");
     // Exercise the two historical client principals on this MCP endpoint.
-    let mut shell = fixed_case_shell(temp.path(), &case, 11);
+    let mut shell = fixed_case_shell(temp.path(), &case, 10);
     crate::client_tests::use_previous_catalog(&mut shell.context);
     let shell = Arc::new(shell);
     let helper = sign_in_root_token(&shell, temp.path());
@@ -1447,7 +1447,7 @@ async fn sign_in_retry_is_bound_to_the_authenticated_client() {
 async fn sign_in_relays_through_the_interface_and_polls_to_signed_in() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/sign-in-hold");
-    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
+    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 10));
     let signed = actor(&shell, "signed");
     assert!(shell.state().unwrap().sign_in_holds.contains_key(&signed));
 
@@ -1556,7 +1556,7 @@ async fn sign_in_relays_through_the_interface_and_polls_to_signed_in() {
 async fn relayed_sign_in_starts_the_expiry_timer() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/sign-in-hold");
-    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
+    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 10));
     let token = sign_in_root_token(&shell, temp.path());
     let script = Arc::new(SignInScript::new(&shell, false));
     let mut executor = ServingExecutor::new(script.clone());
@@ -1625,7 +1625,7 @@ async fn sign_in_decline_through_the_interface_ends_failed() {
         "http://127.0.0.1:8400/callback?code=join-code-0001&state=join-state-0123456789abcdef";
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/sign-in-hold");
-    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
+    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 10));
     let signed = actor(&shell, "signed");
     assert!(shell.state().unwrap().sign_in_holds.contains_key(&signed));
 
@@ -1902,7 +1902,7 @@ fn assert_invalid_sign_in_login(result: &Value, prefix: &str, text: &str) {
 async fn sign_in_command_opens_the_url_and_polls_to_signed_in() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/sign-in-hold");
-    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
+    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 10));
     let prefix = &shell.context.meta_prefix;
     let signed = actor(&shell, "signed");
     let stop = CancellationToken::new();
@@ -1968,7 +1968,7 @@ async fn sign_in_command_opens_the_url_and_polls_to_signed_in() {
 async fn sign_in_command_declines_cancels_and_asks_for_a_login() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/sign-in-hold");
-    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
+    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 10));
     let prefix = &shell.context.meta_prefix;
     let signed = actor(&shell, "signed");
     let stop = CancellationToken::new();
@@ -3188,7 +3188,7 @@ fn guard_asks_kept_across_a_reopen() {
 
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/guard-report-kept");
-    let shell = established_case(temp.path(), &case, 15);
+    let shell = established_case(temp.path(), &case, 12);
     let ticket = shell
         .begin(
             json!({"kind":"invoke","request":{
@@ -3258,7 +3258,7 @@ async fn guard_ask_ends_at_its_deadline() {
     assert_eq!(Config::default().guard_ask_timeout, Duration::from_secs(30));
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/guard-report-kept");
-    drop(established_case(temp.path(), &case, 15));
+    drop(established_case(temp.path(), &case, 12));
     let shell = Arc::new(fixed_endpoint_shell_with_config(
         temp.path(),
         Config {
@@ -3334,7 +3334,9 @@ async fn guard_ask_ends_at_its_deadline() {
 fn guard_ask_refresh_starts_a_new_deadline() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/guard-single-use");
-    let shell = established_case(temp.path(), &case, 32);
+    // Apply the lever change before answering guard3 with its now-stale report.
+    let reply = 29;
+    let shell = established_case(temp.path(), &case, reply);
     let state = shell.state().unwrap();
     let login = state.objects.iter().find(|v| v["name"] == "login").unwrap()["id"]
         .as_str()
@@ -3354,7 +3356,7 @@ fn guard_ask_refresh_starts_a_new_deadline() {
         .complete(
             &ask,
             1,
-            vector["steps"][32]["input"]["completion"].clone(),
+            vector["steps"][reply]["input"]["completion"].clone(),
             &executor,
         )
         .unwrap();
@@ -3410,7 +3412,7 @@ async fn check_serving_stop(agent_work: bool, cut: bool) {
     let temp = temporary();
     let shell = if agent_work {
         let case = fixtures::cases().join("conventions/requests/guard-report-kept");
-        drop(established_case_with(temp.path(), &case, 10, |project| {
+        drop(established_case_with(temp.path(), &case, 8, |project| {
             let item = &mut project.manifest.as_mut().unwrap()["implementations"]["resource"];
             item["plain"] = json!(true);
             item["tools"] = json!({"github.com/shrav-k/conduit/core#guard-hook.v1":"guard",
@@ -3577,7 +3579,7 @@ async fn check_serving_stop(agent_work: bool, cut: bool) {
                 .complete(
                     &id,
                     1,
-                    json!({"kind":"result","result":{"isError":false,"structuredContent":{}}}),
+                    json!({"kind":"result","result":{"content":[],"isError":false,"structuredContent":{}}}),
                     executor.as_ref(),
                 )
                 .unwrap();
@@ -3695,7 +3697,7 @@ fn guard_racing_starts_share_one_ask_and_spend_only_on_dispatch() {
     for uncertain in [true, false] {
         let temp = temporary();
         let case = fixtures::cases().join("conventions/requests/guard-report-kept");
-        let shell = established_case(temp.path(), &case, 15);
+        let shell = established_case(temp.path(), &case, 12);
         let calls = Calls::default();
         let barrier = Barrier::new(2);
         let tickets = std::thread::scope(|scope| {
@@ -3727,7 +3729,7 @@ fn guard_racing_starts_share_one_ask_and_spend_only_on_dispatch() {
         let mut completion = boundary::value(
             &fixtures::cases().join("conventions/requests/guard-single-use/case.yaml"),
         )
-        .unwrap()["steps"][18]["input"]["completion"]
+        .unwrap()["steps"][15]["input"]["completion"]
             .clone();
         let report = &mut completion["result"]["structuredContent"]["guard"];
         if !uncertain {
@@ -3850,7 +3852,7 @@ fn guard_ordering_interleaves_asks_closes_dispatches_and_resets() {
     let inputs = &vector["steps"];
     let complete = |id: &Value, payload: Value| json!({"kind":"complete","invocation":id,"attempt":1,"completion":payload});
     let opening = |id: &Value, at: &str, epoch: &str| {
-        let mut reply = inputs[17]["input"]["completion"].clone();
+        let mut reply = inputs[14]["input"]["completion"].clone();
         let read = &mut reply["result"]["_meta"][KEY];
         read["observedAt"] = json!(at);
         read["windows"][0]["resetsAt"] = json!(epoch);
@@ -3862,7 +3864,7 @@ fn guard_ordering_interleaves_asks_closes_dispatches_and_resets() {
     // dispatch. Alternate ordinary denials with the paid-in-use channel.
     for position in 0..3 {
         let temp = temporary();
-        let shell = established_case(temp.path(), &case, 18);
+        let shell = established_case(temp.path(), &case, 15);
         let login = actor(&shell, "login");
         let call = json!({"kind":"invoke","request":{"identity":{"kind":"object","id":actor(&shell,"root")},
             "tool":"call-b.turn.v1","arguments":{}}});
@@ -3884,10 +3886,10 @@ fn guard_ordering_interleaves_asks_closes_dispatches_and_resets() {
         let discover = |id: &Value| {
             complete(
                 id,
-                expand(&inputs[16]["input"]["completion"], &BTreeMap::new(), &core),
+                expand(&inputs[13]["input"]["completion"], &BTreeMap::new(), &core),
             )
         };
-        let mut high = inputs[35]["input"]["completion"].clone();
+        let mut high = inputs[32]["input"]["completion"].clone();
         let read = &mut high["result"]["_meta"][KEY];
         read["observedAt"] = json!(SAMPLE);
         read["windows"][0]["usedPercent"] = json!(96);

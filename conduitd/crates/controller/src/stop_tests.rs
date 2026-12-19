@@ -102,6 +102,9 @@ fn case_state(through: usize) -> (State, Context) {
     {
         let mut v = s["input"].clone();
         substitute(&mut v, &captures, &c);
+        if !crate::login_resource_tests::instance_step(&state, &mut v) {
+            continue;
+        }
         let i = match v["kind"].as_str().unwrap() {
             "resolve-project" => Input::ResolveProject {
                 snapshots: snapshots.clone(),
@@ -271,7 +274,7 @@ fn stop_takes_the_work_in_progress_and_its_repeats() {
         &c,
         912,
         &keyed.reply["invocation"],
-        json!({"isError":false,"structuredContent":{}}),
+        json!({"content":[],"isError":false,"structuredContent":{}}),
     );
     assert_eq!(
         done.reply["_meta"][format!("{}outcome", c.meta_prefix)],
@@ -373,9 +376,21 @@ fn stop_ends_when_the_last_call_ends() {
     );
     let second_id = second.reply["invocation"].clone();
     let stopped = ask(&second.state, &c);
-    let first = complete(&stopped.state, &c, 921, &first, json!({"isError":false}));
+    let first = complete(
+        &stopped.state,
+        &c,
+        921,
+        &first,
+        json!({"content":[],"isError":false}),
+    );
     assert!(first.records.iter().all(|r| r["type"] != "controller-stop"));
-    let last = complete(&first.state, &c, 922, &second_id, json!({"isError":false}));
+    let last = complete(
+        &first.state,
+        &c,
+        922,
+        &second_id,
+        json!({"content":[],"isError":false}),
+    );
     assert_eq!(last.records.last().unwrap()["data"]["phase"], "stopped");
     assert_eq!(last.records.last().unwrap()["data"]["cut"], false);
     assert_eq!(cut(&last.state, &c).reply, json!({"stopped":true,"cut":[]}));
@@ -477,6 +492,16 @@ fn stop_grace_end_cuts_calls_as_cancel_ends_them() {
         "a provider restart is not a tool invocation"
     );
     assert_eq!(stopped.records.last().unwrap()["data"]["cut"], true);
+
+    state.invocations.last_mut().unwrap()["provider_restart"]["sweep"] = json!(true);
+    let stopped = cut(&ask(&state, &c).state, &c);
+    assert_eq!(stopped.request_replies.len(), 1);
+    let reply = &stopped.request_replies[0];
+    assert_eq!(reply.invocation, "restart");
+    assert_eq!(reply.attempt, 1);
+    assert_eq!(reply.reply["outcome"], "unknown");
+    assert_eq!(reply.reply["diagnostics"][0]["ruleId"], "OPS-037");
+    assert_eq!(stopped.reply["cut"], json!([]));
 }
 
 #[test]
@@ -494,9 +519,11 @@ fn stop_grace_end_settles_retirements_without_a_report() {
             .unwrap();
         subject["state"] = json!("retired");
         subject["resolved_implementations"] = json!({"test":{"item":{"command":["scripted"]}}});
+        let key = crate::instances::running(&mut state, &c, object.as_str().unwrap());
         let mut retirement = json!({"id":"retirement","attempt":1,"object":object,"target":target,"sender":root,"caller":root,"state":"in-progress","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}},"retirement":{"phase":if phase=="waiting" {"stop"} else {phase},"parts":[]}});
+        retirement["instance"] = json!(key.instance);
         if phase == "waiting" {
-            retirement["provider_wait"] = json!({"restart":"restart","intent":{"epoch":1,"kind":"provider-call","operation":c.qualified("stop.v1"),"invocation":"retirement","provider":"runtime","subject":object,"inputs":{}}});
+            provider_stop(&mut retirement, &key, &c, false);
         }
         state.invocations.push(retirement);
         let stopped = cut(&ask(&state, &c).state, &c);
@@ -510,9 +537,18 @@ fn stop_grace_end_settles_retirements_without_a_report() {
         let stops = stopped
             .external_intents
             .iter()
-            .filter(|v| v["operation"] == c.qualified("stop.v1"))
+            .filter(|v| v["operation"] == c.qualified("stop-instance.v1"))
             .count();
         assert_eq!(stops, usize::from(matches!(phase, "hook" | "waiting")));
+        for intent in stopped
+            .external_intents
+            .iter()
+            .filter(|v| v["operation"] == c.qualified("stop-instance.v1"))
+        {
+            assert_eq!(intent["inputs"]["instance"], key.instance);
+            assert_eq!(intent["inputs"]["object"], object);
+            assert_eq!(intent["inputs"]["machine"], key.machine);
+        }
         for reply in &stopped.request_replies {
             assert_eq!(
                 reply.reply["_meta"][format!("{}outcome", c.meta_prefix)],
@@ -529,7 +565,7 @@ fn stop_grace_end_settles_retirements_without_a_report() {
             &stopped.state,
             &c,
             940,
-            json!({"kind":"setup-report","invocation":"retirement","report":{"kind":"stop","outcome":"succeeded"}}),
+            json!({"kind":"setup-report","invocation":"retirement","report":{"kind":"stop-instance","instance":key.instance,"machine":key.machine,"object":object,"outcome":"succeeded"}}),
         );
         assert_eq!(late.state, stopped.state);
         assert!(late.records.is_empty());
@@ -588,6 +624,22 @@ fn stop_is_forgotten_at_restart() {
     }
 }
 
+// A provider wait always comes with the reservation made by lifecycle::emit.
+// Keep both copies of the identity so the cut exercises the real claim.
+fn provider_stop(v: &mut Value, key: &crate::instances::Key, c: &Context, made: bool) {
+    let op = c.qualified("stop-instance.v1");
+    let inputs = json!({"instance":key.instance,"machine":key.machine,"object":key.object});
+    v["instance"] = json!(key.instance);
+    v["provider_call"] = json!({"invocation":v["id"],"target":key.provider,"subject":key.object,
+        "operation":op,"machine":key.machine,"instance":key.instance,"attempt":key.placement,
+        "arguments":inputs,"made":made});
+    if !made {
+        v["provider_wait"] = json!({"restart":"restart","intent":{"epoch":key.epoch,
+            "kind":"provider-call","operation":op,"invocation":v["id"],"provider":key.provider,
+            "subject":key.object,"instanceKey":key,"inputs":inputs}});
+    }
+}
+
 fn provider_stop_fixture(unregister: bool, made: bool) -> (State, Context) {
     let (mut t, c, _) = crate::retirement::tests::fixture(false, None);
     if unregister {
@@ -596,6 +648,10 @@ fn provider_stop_fixture(unregister: bool, made: bool) -> (State, Context) {
     t.state
         .objects
         .push(json!({"id":"core","from":c.qualified("core")}));
+    let key = crate::instances::latest(&t.state, &json!("subject"))
+        .unwrap()
+        .key
+        .clone();
     let v = &mut t.state.invocations[1];
     v["operation"] = json!(c.qualified(if unregister {
         "unregister.v1"
@@ -603,9 +659,13 @@ fn provider_stop_fixture(unregister: bool, made: bool) -> (State, Context) {
         "retire.v1"
     }));
     v["retirement"] = json!({"phase":"stop","parts":[],"unregister":unregister});
-    v["provider_call"] = json!({"invocation":"parent","target":"subject","provider":"runtime","operation":c.qualified("stop.v1"),"inputs":{},"made":made});
-    if !made {
-        v["provider_wait"] = json!({"restart":"restart","intent":{"epoch":1,"kind":"provider-call","operation":c.qualified("stop.v1"),"invocation":"parent","provider":"runtime","subject":"subject","inputs":{}}});
+    provider_stop(v, &key, &c, made);
+    if unregister {
+        v["retirement"]["stopEpoch"] = json!(key.epoch);
+        v["retirement"]["lastStop"] = json!(key.instance);
+        if !made {
+            v["provider_wait"]["intent"]["lastStop"] = json!(true);
+        }
     }
     (t.state, c)
 }
@@ -656,7 +716,7 @@ fn check_cut_provider_stop(unregister: bool) {
             stopped
                 .external_intents
                 .iter()
-                .filter(|v| v["operation"] == c.qualified("stop.v1"))
+                .filter(|v| v["operation"] == c.qualified("stop-instance.v1"))
                 .count(),
             usize::from(!made)
         );
@@ -665,7 +725,7 @@ fn check_cut_provider_stop(unregister: bool) {
             &stopped.state,
             &c,
             980,
-            json!({"kind":"setup-report","invocation":"parent","report":{"kind":"stop","outcome":"succeeded"}}),
+            json!({"kind":"setup-report","invocation":"parent","report":{"kind":"stop-instance","instance":"retired-unit","machine":"machine","object":"subject","outcome":"succeeded"}}),
         );
         assert_eq!(late.state, stopped.state);
         assert!(late.records.is_empty());

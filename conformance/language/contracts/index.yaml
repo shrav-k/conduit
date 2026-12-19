@@ -112,13 +112,6 @@
       ]
     },
     {
-      "id": "contracts-runtime-reference",
-      "case": "language/contracts/runtime-reference/case.yaml",
-      "promises": [
-        "PRV-006"
-      ]
-    },
-    {
       "id": "contracts-secret-store-control",
       "case": "language/contracts/secret-store-control/case.yaml",
       "promises": [

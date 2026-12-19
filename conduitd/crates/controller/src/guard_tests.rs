@@ -591,7 +591,7 @@ fn limits_member() -> Value {
 }
 
 fn result(outcome: &str, output: Value) -> Value {
-    json!({"isError":outcome != "succeeded","structuredContent":output,
+    json!({"content":[],"isError":outcome != "succeeded","structuredContent":output,
         "_meta":{"io.github.shrav-k.conduit/outcome":outcome}})
 }
 
@@ -1296,7 +1296,7 @@ fn guard_plain_ask_answers_read_as_plain() {
             "repair",
         ),
         (
-            json!({"kind":"result","result":{"isError":false,"structuredContent":{"guard":invalid}}}),
+            json!({"kind":"result","result":{"content":[],"isError":false,"structuredContent":{"guard":invalid}}}),
             "unknown",
         ),
         (
@@ -3234,7 +3234,7 @@ fn warning_reason_end(
         invocation: id.into(),
         attempt,
         completion: requests::Completion::Result {
-            result: json!({"isError":true,
+            result: json!({"content":[],"isError":true,
             "_meta":{"io.github.shrav-k.conduit/reason":"unavailable",
             "io.github.shrav-k.conduit/restriction":restriction}}),
         },

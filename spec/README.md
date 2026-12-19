@@ -39,8 +39,8 @@ belongs to.
 
 The provider contracts are not a fourth layer. Each is a capability of the core package whose
 operations are written as any operation is, and its promises fall in the three layers: what a
-provider's type must state, how an object names its runtime provider and which Conduits may
-reach a provider are `language`, as in CTR-016, CON-034, PRV-006 and SEC-005; what
+provider's type must state, how an object names its Machine provider and which Conduits may
+reach a provider are `language`, as in CTR-016, CON-034, PRV-013, SEC-005; what
 the controller asks of a provider, by a provider call or by a read of a secret, and what a provider
 must do are `convention`, as in IFC-055, INST-001, SEC-025, IFC-057 and SEC-010; and what an
 implementation of `get-secret.v1` must do with a secret, and what any implementation that is
@@ -59,13 +59,13 @@ The following are deliberately outside it. How one type behaves, such as the con
 (running or paused, for example) or a directory's edge cases, belongs to that type's contract;
 the one lifecycle that every object has is not among them, and is a shared convention. How a
 system gets from documents to running work, beyond what the promises fix, belongs to the
-provider that does it, such as how a runtime provider starts a process or where a machine
+provider that does it, such as how a Machine provider starts a process or where a machine
 provider places an object, which that provider's contract states; and what stays the controller's
 own, such as retries and the storage of its records, belongs to that controller's conformance
 document, which is its documented choice for every item of the [implementation-defined
 list](implementation-defined.yaml). Neither binds other controllers. The services of an Agent's
 model account stay outside the documents.
-Confining an Agent, its client's own tools included, belongs to its runtime provider, under PRV-006.
+Confining an Agent, its client's own tools included, belongs to its Machine provider, under PRV-013.
 Inspection classifies each restriction separately as `enforced`, `conditional` or `advisory`
 and lists who or what could bypass each `conditional` restriction (ACC-038).
 
@@ -220,7 +220,7 @@ none.
 | [promises/conduits.yaml](promises/conduits.yaml) | What a Conduit is, what its template holds, when it exists and when it is open | Draft |
 | [promises/protocols.yaml](promises/protocols.yaml) | Protocols: how each is enforced and what its operations permit; `when:` conditions and `rate:` limits; a folder's place and the end of a folder grant; whole-host `http`; a push's ref updates; what a server may ask of a person and what it may not ask at all; and the gate in front of each non-native `mcp` server Instance | Draft |
 | [promises/first-start.yaml](promises/first-start.yaml) | The objects that exist before anything is submitted | Draft |
-| [promises/providers.yaml](promises/providers.yaml) | Providers: naming a runtime provider, inspecting its run and a run that stops unasked; the machine provider Resource and how it chooses placement; package-source providers and fetching packages | Draft |
+| [promises/providers.yaml](promises/providers.yaml) | Providers: naming a Machine provider, inspecting its run and a run that stops unasked; the machine provider Resource and how it chooses placement; package-source providers and fetching packages | Draft |
 | [promises/instances.yaml](promises/instances.yaml) | Instances: the running copy of an Agent or Resource on its Machine; how one is started and stopped through its Machine's provider, its ID and label, its states and end causes, its home, what follows a controller restart, and what each Instance shows of its isolation | Draft |
 | [promises/enrollment.yaml](promises/enrollment.yaml) | Managed machine enrollment: join actions, refusal, expiry, fixed labels and removal questions; joining a provider network does not establish request identity or permission | Draft |
 | [promises/pending.yaml](promises/pending.yaml) | Inbox, delays and evidence | Draft |
@@ -231,8 +231,8 @@ none.
 | [promises/confirmers.yaml](promises/confirmers.yaml) | Signing, recovery and the acts requiring confirmation | Draft |
 | [core/](core/README.md) | The core package, written out as documents: what it exports, and the promise that needs each export | Draft; its one implementation is also an export |
 | [core/conduit.yaml](core/conduit.yaml) | The core package's manifest: its address, its version, its exports and its one implementation, the controller itself | Draft |
-| [core/operations.yaml](core/operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations of the three provider capabilities that the controller invokes by provider calls, and both secret operations | Draft |
-| [core/capabilities.yaml](core/capabilities.yaml) | The Capability contracts: what `management`, `access`, Pools and Fleets offer, and the four provider capabilities | Draft |
+| [core/operations.yaml](core/operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations of the two provider capabilities that the controller invokes by provider calls, and both secret operations | Draft |
+| [core/capabilities.yaml](core/capabilities.yaml) | The Capability contracts: what `management`, `access`, Pools and Fleets offer, and the three provider capabilities | Draft |
 | [core/types.yaml](core/types.yaml) | The Type contracts: the basic Interface, Pool and Fleet types, and the types of a node, of a value Resource, of `management` and of `access` | Draft |
 | [core/requirements.yaml](core/requirements.yaml) | The Requirement contracts `bound.v1` and `shared-host.v1`, which the controller applies itself | Draft |
 | [core/references.yaml](core/references.yaml) | The reference schemas: the Schema contracts that make a value a reference, `secret-reference.v1` among them | Draft |
@@ -594,7 +594,7 @@ it. Each point cites the promises that state its parts; the reasons are in the
 [decision records](#where-the-reasons-are).
 
 - The machine that the controller runs on and its operating-system user, and the place where the
-  chosen runtime provider keeps a run's values (SEC-025), are inside the domain of trust of
+  chosen Machine provider keeps a run's values (SEC-025), are inside the domain of trust of
   every secret the controller reads. So are the run's machine and its gate, for what that run
   serves (SEC-025, IFC-059), and the place where the signing keys of DL13 are held, with its
   backups and operators (DL13).
@@ -603,7 +603,7 @@ it. Each point cites the promises that state its parts; the reasons are in the
   (IFC-022, IFC-059). The processes of the controller's own runner are such programs wherever it
   runs them as that user, which DL16 states and which is usual (MCH-020, DL16), and a user who
   names no runtime gets that runner. An Agent that is not to be trusted that far is given a
-  runtime provider that runs it apart, such as a container provider on `local` (PRV-006).
+  Machine provider that runs it apart, such as a container provider on `local` (PRV-013).
 - No consumer can present as another, except a program that can read the credential of
   another object's run: root, and every program of the operating-system user that the run
   runs as (IFC-022). Runs that share one operating-system user, as those of the controller's own
@@ -638,10 +638,10 @@ it. Each point cites the promises that state its parts; the reasons are in the
   that runs as the controller's operating-system user may still read the controller's own environment,
   as the point on a process's environment says, so a token belongs in a store and not in the
   controller's environment.
-  Under any other runtime provider, what else a run's process receives from where it runs is
+  Under any other Machine provider, what else a run's process receives from where it runs is
   that provider's (SEC-020).
 - A run is given, in `identity`, a credential that presents as its object and lasts as long
-  as the object, and the place where its runtime provider keeps it, and the run's machine,
+  as the object, and the place where its Machine provider keeps it, and the run's machine,
   hold that credential while the object exists (IFC-057, DL13). The time at which it lapses
   is beyond the object's life. Its audience still limits where it works (IFC-042).
   Once the object is removed it
@@ -652,7 +652,7 @@ it. Each point cites the promises that state its parts; the reasons are in the
   placement and read secrets anew for the original setup caller (SEC-011). A failed
   attempt never triggers another. An Agent needs a new setup.
 - A gate keeps out everything on a run's machine but root and the operating-system user or
-  group that the runtime provider uses there for its own means, which its contract names and
+  group that the Machine provider uses there for its own means, which its contract names and
   as which, or in which, no run runs (IFC-059).
 - Lost contact or a provider's `gone` report alone never retires anything (MCH-011).
   Root's signed Machine loss retires the subtree and closes Conduits at both ends without

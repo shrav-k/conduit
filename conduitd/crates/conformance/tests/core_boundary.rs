@@ -31,6 +31,7 @@ fn fixture() -> (Context, Value) {
                 .unwrap()
                 .into(),
             templates,
+            own_launch_receiver: false,
             record_source: "urn:conduit:first-build".into(),
             core_environment: conduit_conformance::core_environment(&root, &specification).unwrap(),
         },

@@ -1,5 +1,5 @@
 # Example. One document, valid against the schemas, that must be rejected:
-# no Conduit permits an operation of `runtime-provider.v1`, `machine-provider.v1` or
+# no Conduit permits an operation of `machine-provider.v1` or
 # `package-source.v1`, which the controller alone invokes by provider calls (CON-034, IFC-055).
 # A Conduit made from this template could run or stop another object's run. A schema
 # cannot tell: whether a capability is a provider capability is in the core package.
@@ -13,5 +13,5 @@ metadata:
 spec:
   protocol: mcp
   operations:
-    - github.com/shrav-k/conduit/core#run.v1
-    - github.com/shrav-k/conduit/core#stop.v1
+    - github.com/shrav-k/conduit/core#start-instance.v1
+    - github.com/shrav-k/conduit/core#stop-instance.v1

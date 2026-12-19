@@ -167,10 +167,9 @@ pub(crate) fn listed_in<'a>(path: &'a Value, core: &str) -> Result<Vec<Entry<'a>
                         && matches!(
                             name,
                             "get-secret.v1"
-                                | "run.v1"
-                                | "run.v2"
-                                | "stop.v1"
-                                | "inspect-run.v1"
+                                | "start-instance.v1"
+                                | "inspect-instance.v1"
+                                | "stop-instance.v1"
                                 | "list-machines.v1"
                                 | "fetch-package.v1"
                         ))

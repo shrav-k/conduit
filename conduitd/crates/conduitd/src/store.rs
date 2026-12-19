@@ -85,15 +85,17 @@ fn archive_file_kind(ty: fs::FileType) -> &'static str {
     }
 }
 
-fn read_archive(directory: &Path, package: &Snapshot) -> Result<BTreeMap<String, Member>> {
+fn read_archive(
+    directory: &Path,
+    package: &Snapshot,
+    size: u64,
+) -> Result<BTreeMap<String, Member>> {
     let archives = directory.join("packages");
     let path = archives.join(archive_hex(&package.digest)?);
     let error = |message: &str| {
         format!(
-            "package {} {} archive {}: {message}",
-            package.address,
-            package.version,
-            path.display()
+            "INST-004: package {} {} archive {}: {message}. Restore a consistent store.",
+            package.address, package.version, package.digest
         )
     };
     let metadata = |path: &Path| {
@@ -117,7 +119,19 @@ fn read_archive(directory: &Path, package: &Snapshot) -> Result<BTreeMap<String,
     if mode != 0o600 {
         return Err(error(&format!("found mode {mode:04o}, expected 0600")));
     }
+    if meta.len() != size {
+        return Err(error(&format!(
+            "found size {}, expected {size}",
+            meta.len()
+        )));
+    }
     let bytes = fs::read(&path).map_err(|e| error(&e.to_string()))?;
+    if bytes.len() as u64 != size {
+        return Err(error(&format!(
+            "found size {}, expected {size}",
+            bytes.len()
+        )));
+    }
     let found = bytes_digest(&bytes);
     if found != package.digest {
         return Err(error(&format!(
@@ -195,9 +209,12 @@ fn check_epoch(state: &State, epoch: u64) -> Result<()> {
     Ok(())
 }
 
-fn decode(directory: &Path, committed: Option<Committed>) -> Result<(Stored, BTreeSet<String>)> {
+fn decode(
+    directory: &Path,
+    committed: Option<Committed>,
+) -> Result<(Stored, BTreeMap<String, u64>)> {
     let Some(committed) = committed else {
-        return Ok((Stored::default(), BTreeSet::new()));
+        return Ok((Stored::default(), BTreeMap::new()));
     };
     let marker = committed.marker().clone();
     let bytes = committed.document;
@@ -221,12 +238,17 @@ fn decode(directory: &Path, committed: Option<Committed>) -> Result<(Stored, BTr
                 && !fields.contains_key("files")
             {
                 fields.insert("files".into(), serde_json::json!({}));
-                external.push(index);
+                let size=fields.remove("archiveSize").and_then(|n|n.as_u64()).filter(|n|*n>0)
+                    .ok_or("INST-004: the kept archive lacks a committed size. Restore a consistent store.")?;
+                external.push((index, size));
             }
         }
     }
     if header.get("trust").is_none() {
         return Err("ACC-037: missing authority document. Restore a consistent store.".into());
+    }
+    if header.get("instances").is_none() {
+        return Err("INST-012: missing Instance history. Restore a consistent store or initialize a fresh store.".into());
     }
     let mut stored = Stored {
         format: marker.format,
@@ -236,14 +258,15 @@ fn decode(directory: &Path, committed: Option<Committed>) -> Result<(Stored, BTr
     };
     check_epoch(&stored.state, marker.epoch)?;
     crate::client_api::validate(&stored.state)?;
+    conduit_controller::instances::validate(&stored.state)?;
     conduit_controller::grants::validate_store(&stored.state)?;
-    let mut kept = BTreeSet::new();
-    for index in external {
+    let mut kept = BTreeMap::new();
+    for (index, size) in external {
         let entry = &mut stored.state.installed_packages[index];
-        entry.files = read_archive(directory, &entry.package)?;
-        kept.insert(entry.package.digest.clone());
+        entry.files = read_archive(directory, &entry.package, size)?;
+        kept.insert(entry.package.digest.clone(), size);
     }
-    kept.retain(|digest| {
+    kept.retain(|digest, _| {
         let files = &stored
             .state
             .installed_packages
@@ -617,7 +640,7 @@ impl CleanupEntry {
 // plus .write-<uuid> files/links in the store itself, client-tokens and run-groups,
 // are eligible. "store" below denotes the held store directory itself. Descriptor
 // traversal never follows links or reads file contents.
-fn sweep_run_leftovers(directory: &Arc<CleanupDirectory>) {
+fn sweep_leftovers(directory: &Arc<CleanupDirectory>, include_units: bool) {
     let uuid_name = |name: &str| Uuid::parse_str(name).is_ok_and(|id| id.to_string() == name);
     for category in [
         "store",
@@ -628,6 +651,10 @@ fn sweep_run_leftovers(directory: &Arc<CleanupDirectory>) {
         "programs",
         "client-tokens",
     ] {
+        let writes = matches!(category, "store" | "client-tokens" | "run-groups");
+        if !include_units && !writes {
+            continue;
+        }
         let sweep = || -> std::io::Result<()> {
             let root = if category == "store" {
                 directory.clone()
@@ -639,12 +666,13 @@ fn sweep_run_leftovers(directory: &Arc<CleanupDirectory>) {
                 let Ok(filename) = name.to_str() else {
                     continue;
                 };
-                let run = matches!(
-                    category,
-                    "runs" | "work" | "run-groups" | "http-bridges" | "programs"
-                ) && uuid_name(filename);
-                let temporary = matches!(category, "store" | "client-tokens" | "run-groups")
-                    && filename.strip_prefix(".write-").is_some_and(uuid_name);
+                let run = include_units
+                    && matches!(
+                        category,
+                        "runs" | "work" | "run-groups" | "http-bridges" | "programs"
+                    )
+                    && uuid_name(filename);
+                let temporary = writes && filename.strip_prefix(".write-").is_some_and(uuid_name);
                 if !run && !temporary {
                     continue;
                 }
@@ -792,7 +820,7 @@ pub(crate) struct Store {
     backend: RefCell<Box<dyn StateWriter>>,
     // Fields drop in declaration order: the backend must close before releasing the writer lock.
     _lease: File,
-    kept_archives: RefCell<BTreeSet<String>>,
+    kept_archives: RefCell<BTreeMap<String, u64>>,
     // D-04: after a commit whose outcome is unknown, every later call is refused with this text.
     unknown: RefCell<Option<String>>,
     // Ruling 139: the never-kept values the last commit holds, and whether an erasing commit
@@ -885,9 +913,13 @@ impl Store {
         self.backend.borrow_mut().forget_baseline();
     }
 
+    pub(crate) fn sweep_run_leftovers(&self) {
+        sweep_leftovers(&self.cleanup, true);
+    }
+
     #[cfg(test)]
     pub(crate) fn sweep_for_test(&self) {
-        sweep_run_leftovers(&self.cleanup);
+        sweep_leftovers(&self.cleanup, true);
     }
 
     /// Under the writer lock, just before stepping. Inspect directory entries only.
@@ -992,7 +1024,7 @@ impl Store {
             cached: RefCell::new(None),
             committed_bytes: std::cell::Cell::new(None),
             backend: RefCell::new(backend),
-            kept_archives: RefCell::new(BTreeSet::new()),
+            kept_archives: RefCell::new(BTreeMap::new()),
             unknown: RefCell::new(None),
             never_kept: RefCell::new(BTreeSet::new()),
             erasure_owed: std::cell::Cell::new(false),
@@ -1007,7 +1039,9 @@ impl Store {
         };
         // Reject an unknown/corrupt format before touching keys or recovering.
         store.load()?;
-        sweep_run_leftovers(&store.cleanup);
+        // The writer lease excludes a live atomic write. Process evidence
+        // has a separate lifetime and must survive until boot commits.
+        sweep_leftovers(&store.cleanup, false);
         Ok(store)
     }
     pub fn epoch(&self) -> u64 {
@@ -1040,7 +1074,9 @@ impl Store {
         }
         atomic_write(&archives, hex, bytes)?;
         if digest_difference(state, digest, &files).is_none() {
-            self.kept_archives.borrow_mut().insert(digest.into());
+            self.kept_archives
+                .borrow_mut()
+                .insert(digest.into(), bytes.len() as u64);
         } else {
             self.kept_archives.borrow_mut().remove(digest);
         }
@@ -1050,10 +1086,13 @@ impl Store {
     pub(crate) fn archive_descriptor(&self, digest: &str) -> Result<Value> {
         let directory = self.directory.join("packages");
         let path = directory.join(archive_hex(digest)?);
-        let error = |cause: &str| format!("archive {}: {cause}", path.display());
-        if !self.kept_archives.borrow().contains(digest) {
-            return Err(error("no kept archive"));
-        }
+        let error = |cause: &str| format!("INST-004: archive {digest}: {cause}");
+        let size = self
+            .kept_archives
+            .borrow()
+            .get(digest)
+            .copied()
+            .ok_or_else(|| error("no kept archive"))?;
         let metadata = |path: &Path| {
             fs::symlink_metadata(path).map_err(|e| {
                 if e.kind() == std::io::ErrorKind::NotFound {
@@ -1077,8 +1116,11 @@ impl Store {
                 archive_file_kind(file.file_type())
             )));
         }
-        if file.len() == 0 {
-            return Err(error("empty regular file"));
+        if file.len() != size {
+            return Err(error(&format!(
+                "found size {}, expected {size}",
+                file.len()
+            )));
         }
         let url = url::Url::from_file_path(&path).map_err(|_| error("cannot form file URL"))?;
         Ok(json!({"digest":digest,"size":file.len(),"urls":[url.as_str()]}))
@@ -1126,6 +1168,8 @@ impl Store {
         // DL2: omit only members whose digest has a verified kept archive.
         #[derive(Serialize)]
         struct PackageRef<'a> {
+            #[serde(rename = "archiveSize", skip_serializing_if = "Option::is_none")]
+            archive_size: Option<u64>,
             package: &'a Snapshot,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             programs: &'a BTreeMap<String, conduit_controller::archives::Program>,
@@ -1139,7 +1183,8 @@ impl Store {
             .map(|entry| PackageRef {
                 package: &entry.package,
                 programs: &entry.programs,
-                files: (!kept.contains(&entry.package.digest)).then_some(&entry.files),
+                archive_size: kept.get(&entry.package.digest).copied(),
+                files: (!kept.contains_key(&entry.package.digest)).then_some(&entry.files),
             })
             .collect();
         serde_json::to_vec(&state.with_installed_packages(&packages)).map_err(|e| e.to_string())
@@ -1240,6 +1285,70 @@ fn never_kept(state: &State) -> BTreeSet<String> {
 #[cfg(test)]
 mod backend_tests {
     use super::*;
+
+    #[test]
+    fn instance_history_survives_both_stores_and_rejects_a_broken_index() {
+        let id = "019b1234-0000-7000-8000-000000000001";
+        let mut state = State::default();
+        state.allocated_ids.insert(id.into());
+        state.allocated_ids.insert("decision".into());
+        state.objects.push(json!({"kind":"Resource","name":"ledger","id":"object","machine":"machine","state":"ready","revision":"r1"}));
+        state.objects.push(json!({"kind":"Machine","name":"local","id":"machine","first_start":true,"state":"ready"}));
+        state.instances=serde_json::from_value(json!({"highWater":id,"rows":{(id):{
+            "key":{"instance":id,"object":"object","machine":"machine","epoch":1,"provider":"machine","placement":"decision"},
+            "label":"ledger@local","owner":"pool","revision":"r1","item":{"item":{"command":["test"]}},
+            "grant":{"placement":"decision","target":"machine","permitted":true},"setup":"original","caller":"root","sender":"worker","invocation":"original","attempt":1,
+            "local":true,"builtInRole":true,"startedAt":"2026-12-10T10:00:00Z","observedAt":"2026-12-10T10:00:01Z",
+            "resource":true,"restart":true,"disconnected":false,"owed":false,
+            "events":[{"event":"start","automatic":false,"retired":false},
+                {"event":"observed","observation":{"state":"running"},"at":"2026-12-10T10:00:00Z"},
+                {"event":"boot","at":"2026-12-10T10:00:01Z"}],
+            "phase":"ended","ran":true,"end":{"endCause":"controller-restarted"}
+        }}})).unwrap();
+        for backend in [Backend::File, Backend::Sqlite] {
+            let dir = tempfile::tempdir().unwrap();
+            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            let open = || Store::open(dir.path(), backend, Marker::of(backend));
+            open()
+                .unwrap()
+                .write_state(&state, &BTreeMap::new())
+                .unwrap();
+            let read = open().unwrap().read().unwrap();
+            assert_eq!(state.instances, read.state.instances);
+            assert_eq!(
+                conduit_controller::instances::pending(&read.state),
+                ["object"]
+            );
+            // A forged membership bit cannot authorize a restart. Replacing
+            // the boot with an ordinary end makes the stored projection invalid.
+            let mut forged = state.clone();
+            let mut history = json!(forged.instances);
+            history["rows"][id]["events"][2] = json!({"event":"observed",
+                "at":"2026-12-10T10:00:01Z","observation":{"state":"ended","end":{"endCause":"lease-ended"}}});
+            history["rows"][id]["end"]["endCause"] = json!("lease-ended");
+            forged.instances = serde_json::from_value(history.clone()).unwrap();
+            let other = tempfile::tempdir().unwrap();
+            fs::set_permissions(other.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            let reopen = || Store::open(other.path(), backend, Marker::of(backend));
+            reopen()
+                .unwrap()
+                .write_state(&forged, &BTreeMap::new())
+                .unwrap();
+            let error = reopen().err().unwrap();
+            assert!(error.contains("event history"), "{error}");
+            history["pending"] = json!({"object":id});
+            assert!(
+                serde_json::from_value::<conduit_controller::instances::History>(history).is_err()
+            );
+            let mut corrupt = state.clone();
+            corrupt.allocated_ids.remove(id);
+            open()
+                .unwrap()
+                .write_state(&corrupt, &BTreeMap::new())
+                .unwrap();
+            assert!(open().err().unwrap().contains("INST-012"));
+        }
+    }
 
     #[test]
     fn protocol_grants_survive_both_stores() {
@@ -1344,7 +1453,7 @@ mod backend_tests {
             for grant in [
                 json!({"operations":["example.org/wrong#get-secret.v1"]}),
                 json!({"protocol":"mcp","operations":["github.com/shrav-k/conduit/core#get-secret.v1"]}),
-                json!({"protocol":"mcp","operations":["github.com/shrav-k/conduit/core#run.v1"]}),
+                json!({"protocol":"mcp","operations":["github.com/shrav-k/conduit/core#start-instance.v1"]}),
                 json!({"protocol":"mcp","operations":["#"]}),
                 json!({"protocol":"mcp","operations":["bad#read.v1"]}),
                 json!({"protocol":"mcp","operations":["example.org/p#read"]}),
@@ -1388,7 +1497,9 @@ mod backend_tests {
             json!({"format":"conduit-store-file/2","epoch":1}),
             json!({"format":"conduit-store-file/3","epoch":1}),
             json!({"format":"conduit-store-file/4","epoch":1}),
-            json!({"format":"conduit-store-file/6","epoch":2}),
+            json!({"format":"conduit-store-file/5","epoch":1}),
+            json!({"format":"conduit-store-file/6","epoch":1}),
+            json!({"format":"conduit-store-file/7","epoch":2}),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1401,7 +1512,7 @@ mod backend_tests {
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
-            assert!(error.contains("found") && error.contains("conduit-store-file/6"));
+            assert!(error.contains("found") && error.contains("conduit-store-file/7"));
             assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
             assert!(error.contains("conduitd controller init"));
             assert_eq!(
@@ -1432,8 +1543,8 @@ mod backend_tests {
     fn a_damaged_current_store_is_not_reported_as_foreign() {
         for bytes in [
             b"invalid JSON".to_vec(),
-            br#"{"format":"conduit-store-file/6","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
-            br#"{"format":"conduit-store-file/6","epoch":1,"output_times":{}}"#.to_vec(),
+            br#"{"format":"conduit-store-file/7","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/7","epoch":1,"output_times":{}}"#.to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1541,7 +1652,7 @@ mod backend_tests {
         let disk: Value =
             serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
                 .unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/6");
+        assert_eq!(disk["format"], "conduit-store-file/7");
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);

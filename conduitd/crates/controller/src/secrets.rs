@@ -1,5 +1,5 @@
-//! The core keeps the routes and lifecycle of reads. The shell transfers accepted
-//! values to the built-in runner using read IDs, without putting them in State.
+//! Authorization, attribution and request IDs for secret reads. No material
+//! enters State. Starting with own secrets requires a private delivery channel.
 use crate::{
     Allocation, Context, Result, Transition, access, decision, lifecycle, requests, schemas,
 };
@@ -12,6 +12,20 @@ pub(crate) fn prepare_run(
     c: &Context,
     i: usize,
 ) -> Result<()> {
+    let subject = &t.state.invocations[i]["object"];
+    if let Some(diagnostic) = crate::instances::unsettled_stop(&t.state, subject) {
+        return lifecycle::provider_part_unavailable(t, a, c, i, diagnostic);
+    }
+    if crate::instances::latest(&t.state, subject).is_some_and(|r| r.live()) {
+        return lifecycle::provider_part_unavailable(
+            t,
+            a,
+            c,
+            i,
+            json!({"level":"error","ruleId":"INST-001","message":{"text":"The previous unit was not confirmed gone. No new Instance was started."}}),
+        );
+    }
+
     if !crate::placement::start(t, a, c, i)? {
         return Ok(());
     }
@@ -20,23 +34,21 @@ pub(crate) fn prepare_run(
     if let Some(diagnostic) = directory_rejection(&t.state, object, v) {
         return refuse_directory_run(t, a, c, i, diagnostic);
     }
-    let (mut inputs, bindings) = lifecycle::run_inputs(object, v, c)?;
-    let operation = match run_selection(&t.state, object, &v["setup"]["item"], c)? {
-        RunSelection::V1 => "run.v1",
-        RunSelection::V2 {
-            item,
-            program,
-            digest,
-        } => {
-            inputs["item"] = item.clone();
-            inputs["program"] = json!(program);
-            inputs["archive"] = json!({"digest":digest});
-            "run.v2"
-        }
+    if let Some(machine) = access::object_by_id(&t.state, &object["machine"])
+        && let Err((rule, why)) = crate::machines::execution_provider(&t.state, machine, c)
+    {
+        return lifecycle::provider_part_unavailable(
+            t,
+            a,
+            c,
+            i,
+            json!({"level":"error","ruleId":rule,"message":{"text":why}}),
+        );
+    }
+    let (inputs, bindings) = lifecycle::run_inputs(object, v, c)?;
+    match run_selection(&t.state, object, &v["setup"]["item"]) {
+        RunSelection::Supported => {}
         RunSelection::Refused(message) => return lifecycle::run_failed(t, a, c, i, message),
-        RunSelection::Unavailable(message) => {
-            return lifecycle::machine_run_unavailable(t, a, c, i, message);
-        }
     };
     let resources: BTreeSet<_> = bindings
         .as_object()
@@ -44,11 +56,8 @@ pub(crate) fn prepare_run(
         .values()
         .flat_map(|m| m.as_object().unwrap().values().filter_map(Value::as_str))
         .collect();
-    if object.get("runtime").is_some() && !resources.is_empty() {
-        return unavailable(t, a, c, i);
-    }
     if resources.is_empty() {
-        return emit_run(t, a, c, i, operation, (inputs, bindings));
+        return emit_run(t, a, c, i, inputs);
     }
     let v = &mut t.state.invocations[i];
     if v.get("retirement").is_some() {
@@ -60,95 +69,26 @@ pub(crate) fn prepare_run(
     advance(t, a, c, i)
 }
 
-enum RunSelection<'a> {
-    V1,
-    V2 {
-        item: &'a Value,
-        program: String,
-        digest: &'a str,
-    },
+enum RunSelection {
+    Supported,
     Refused(String),
-    Unavailable(String),
 }
 
-fn run_selection<'a>(
-    state: &'a crate::State,
-    object: &Value,
-    selected: &Value,
-    c: &Context,
-) -> Result<RunSelection<'a>> {
-    let Some(runtime) = object.get("runtime") else {
-        if let Some(machine) = access::object(state, &object["machine"])
-            && machine["first_start"] != true
+fn run_selection(state: &crate::State, object: &Value, selected: &Value) -> RunSelection {
+    if let Some(machine) = access::object(state, &object["machine"])
+        && machine["first_start"] != true
+    {
+        let item = selected["selection"].as_str().unwrap_or("implementation");
+        if crate::selected_relative_program(object, selected)
+            && state.selected_package_item(object, selected).is_none()
         {
-            let item = selected["selection"].as_str().unwrap_or("implementation");
-            if crate::selected_relative_program(object, selected)
-                && state.selected_package_item(object, selected).is_none()
-            {
-                return Ok(RunSelection::Refused(format!(
-                    "item {item} is a relative program outside an installed package on Machine {}; only the controller's Machine starts it (INST-001)",
-                    machine["name"]
-                )));
-            }
-            return Ok(RunSelection::Unavailable(format!(
-                "item {item}: no provider starts programs on Machine {} in this version (MCH-020)",
+            return RunSelection::Refused(format!(
+                "item {item} is a relative program outside an installed package on Machine {}. Only the controller's Machine starts it (INST-001).",
                 machine["name"]
-            )));
+            ));
         }
-        return Ok(RunSelection::V1);
-    };
-    let packaged = state
-        .selected_package_item(object, selected)
-        .filter(|(_, item)| {
-            item["command"][0]
-                .as_str()
-                .is_some_and(crate::packages::relative_program)
-        });
-    if packaged.is_none() && !crate::selected_relative_program(object, selected) {
-        return Ok(RunSelection::V1);
     }
-    let provider = access::object(state, runtime).ok_or("run provider missing")?;
-    let item_name = selected["selection"]
-        .as_str()
-        .and_then(|q| q.rsplit_once('#'))
-        .map_or("implementation", |(_, name)| name);
-    let provider_name = provider["name"]
-        .as_str()
-        .ok_or("run provider has no name")?;
-    let reject = |message: &str| {
-        Ok(RunSelection::Refused(format!(
-            "{item_name} on provider {provider_name}: {message}"
-        )))
-    };
-    let Some((package, item)) = packaged else {
-        return reject(
-            "MAN-010: only the controller's own runner runs a relative program outside an installed package; name no `runtime`, or select an installed package's item",
-        );
-    };
-    if !crate::registration::requires_operation(provider, &c.qualified("run.v2"), c)? {
-        return reject(
-            "the provider does not implement run.v2; its type does not list it under requires",
-        );
-    }
-    let machine = access::object(state, &object["machine"]).ok_or("run Machine missing")?;
-    let pair = machine["platform"].as_str().map(str::to_owned);
-    let program = if let Some(form) = package.programs.get(item_name) {
-        match form.path(
-            item_name,
-            machine["name"].as_str().unwrap_or("unknown"),
-            pair.as_deref(),
-        ) {
-            Ok(path) => path,
-            Err(message) => return reject(&message),
-        }
-    } else {
-        item["command"][0].as_str().unwrap_or("").to_owned()
-    };
-    Ok(RunSelection::V2 {
-        item,
-        program,
-        digest: &package.package.digest,
-    })
+    RunSelection::Supported
 }
 
 pub(crate) fn store(object: &Value, c: &Context) -> bool {
@@ -161,14 +101,13 @@ pub(crate) fn store(object: &Value, c: &Context) -> bool {
 }
 
 pub(crate) fn is_own_runner_provider(object: &Value, c: &Context) -> bool {
-    object.get("runtime").is_none()
-        && ["run.v1", "list-machines.v1", "fetch-package.v1"]
-            .into_iter()
-            .any(|operation| {
-                object["resolved_implementations"]
-                    .get(c.qualified(operation))
-                    .is_some()
-            })
+    ["start-instance.v1", "list-machines.v1", "fetch-package.v1"]
+        .into_iter()
+        .any(|operation| {
+            object["resolved_implementations"]
+                .get(c.qualified(operation))
+                .is_some()
+        })
 }
 
 fn emit_run(
@@ -176,8 +115,7 @@ fn emit_run(
     a: &mut Allocation<'_>,
     c: &Context,
     i: usize,
-    operation: &str,
-    (inputs, mut bindings): (Value, Value),
+    inputs: Value,
 ) -> Result<()> {
     if crate::placement::stale(t, a, c, i)? {
         return Ok(());
@@ -187,14 +125,14 @@ fn emit_run(
     if let Some(diagnostic) = directory_rejection(&t.state, object, &v) {
         return refuse_directory_run(t, a, c, i, diagnostic);
     }
-    let provider = is_own_runner_provider(object, c);
-    let native = object.get("runtime").is_none();
-    for map in bindings.as_object_mut().unwrap().values_mut() {
-        for target in map.as_object_mut().unwrap().values_mut() {
-            *target = v["secret_reads"]["reads"][target.as_str().unwrap()].clone();
-        }
+    if crate::machines::unready(&t.state, object).is_some()
+        || crate::instances::latest(&t.state, &v["object"]).is_some_and(|r| r.blocks_start())
+    {
+        return unavailable(t, a, c, i);
     }
-    let secret_bindings = v.get("secret_reads").map(|_| bindings);
+    let native = access::object_by_id(&t.state, &object["machine"])
+        .is_some_and(|m| m["first_start"] == true);
+    let provider = is_own_runner_provider(object, c);
     let stored = &mut t.state.invocations[i];
     stored.as_object_mut().unwrap().remove("secret_reads");
     if v.get("provider_restart").is_some() {
@@ -211,7 +149,7 @@ fn emit_run(
             launch_pending(&mut t.state, i);
         }
     }
-    lifecycle::emit(t, a, c, i, operation, inputs, secret_bindings)
+    lifecycle::emit(t, a, c, i, "start-instance.v1", inputs, None)
 }
 
 fn directory_rejection(state: &crate::State, object: &Value, invocation: &Value) -> Option<Value> {
@@ -284,9 +222,8 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
                 .is_none()
         })
     else {
-        let run = lifecycle::run_inputs(owner.unwrap(), &v, c)?;
-        // Only the own runner reaches the deferred secret-read path.
-        return emit_run(t, a, c, i, "run.v1", run);
+        // The test receiver can exercise reads but cannot launch a workload.
+        return unavailable(t, a, c, i);
     };
     let id = a.next(&mut t.state)?;
     // SEC-011 attributes a reread to the original setup. secret_read.run
@@ -353,17 +290,18 @@ pub(crate) fn current_grant(state: &crate::State, v: &Value, c: &Context) -> boo
         })
 }
 
-fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
-    let v = t.state.invocations[i].clone();
-    let run = find(t, &v["secret_read"]["run"])?;
-    // Discovery or restarting the reader may have outlived this placement.
-    if crate::placement::stale(t, a, c, run)? {
-        return end(t, a, c, i, "unavailable", Some("INST-007"), None);
-    }
+type Refusal = (&'static str, &'static str);
+
+fn authorize_read(
+    t: &Transition,
+    c: &Context,
+    v: &Value,
+    run: usize,
+) -> (Option<Value>, Option<Refusal>) {
     let op = v["operation"].as_str().unwrap();
     let target = access::object(&t.state, &v["target"]);
     let (first, multiple) = {
-        let mut paths = launch_grants(&t.state, &v, c);
+        let mut paths = launch_grants(&t.state, v, c);
         (paths.next(), paths.next().is_some())
     };
     let path = first.filter(|_| !multiple);
@@ -382,15 +320,118 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
         || implementation.as_ref().is_none()
         || target.is_some_and(|o| {
             !store(o, c)
-                || o.get("runtime").is_some()
                 || lifecycle::machine_unready(&t.state, o).is_some()
+                || (o.get("machine").is_some()
+                    && !t.state.objects.iter().any(|m| {
+                        m["first_start"] == true
+                            && m["kind"] == "Machine"
+                            && crate::machines::placed_on(o, m)
+                    }))
         })
     {
         Some(("unavailable", "CON-024"))
     } else {
         None
     };
-    let path = path.cloned();
+    (path.cloned(), rejection)
+}
+
+// Decide every route without opening a reader, discovery session or restart.
+// A denied route takes precedence over the lack of a delivery channel.
+fn withhold_delivery(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    run: usize,
+    first: usize,
+    first_refusal: Option<Refusal>,
+) -> Result<()> {
+    let parent = t.state.invocations[run].clone();
+    let subject = access::object(&t.state, &parent["object"]).ok_or("SEC-010: missing consumer")?;
+    let name = crate::login_resource::label(subject);
+    let (_, bindings) = lifecycle::run_inputs(subject, &parent, c)?;
+    let mut routes = Vec::new();
+    let mut decisive = None;
+    let initial = t.state.invocations[first].clone();
+    for (n, target) in parent["secret_reads"]["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let (index, refusal) = if n == 0 {
+            (first, first_refusal)
+        } else {
+            let id = a.next(&mut t.state)?;
+            let mut v = initial.clone();
+            v["id"] = json!(id);
+            v["target"] = target.clone();
+            v["state"] = json!("in-progress");
+            v.as_object_mut().unwrap().remove("conduit");
+            let (path, rejection) = authorize_read(t, c, &v, run);
+            if let Some(path) = path {
+                v["conduit"] = path["id"].clone();
+            }
+            let index = t.state.invocations.len();
+            t.state.invocations.push(v);
+            (index, rejection)
+        };
+        let v = &t.state.invocations[index];
+        let route = access::object_by_id(&t.state, &v["conduit"])
+            .map(crate::login_resource::label)
+            .unwrap_or_else(|| "no unique Conduit".into());
+        let resource = access::object_by_id(&t.state, target)
+            .map(crate::login_resource::label)
+            .unwrap_or_else(|| "missing Resource".into());
+        for kind in ["environment", "packageArguments"] {
+            for (key, value) in bindings[kind].as_object().into_iter().flatten() {
+                if value == target {
+                    routes.push(format!("{kind}.{key} through {route} to {resource}"));
+                }
+            }
+        }
+        if let Some((reason, rule)) = refusal
+            && (decisive.is_none() || reason == "refused")
+        {
+            decisive = Some(rule);
+        }
+        record_decision(t, a, c, index, refusal)?;
+        let (reason, rule) = refusal.unwrap_or(("unavailable", "SEC-025"));
+        let read = &mut t.state.invocations[index];
+        read["state"] = json!(reason);
+        let data =
+            json!({"invocation":read["id"],"reason":reason,"ruleId":rule,"dispatched":false});
+        requests::record(t, a, c, "request-ended", data)?;
+        requests::compact_ended_invocation(&mut t.state.invocations[index], c);
+    }
+    t.state.invocations[run]
+        .as_object_mut()
+        .unwrap()
+        .remove("secret_reads");
+    let rule = decisive.unwrap_or("SEC-025");
+    let why = if decisive.is_some() {
+        "Access to a required secret Resource was denied or unavailable."
+    } else {
+        "There is no private launch receiver."
+    };
+    lifecycle::provider_part_unavailable(
+        t,
+        a,
+        c,
+        run,
+        json!({"level":"error","ruleId":rule,
+        "message":{"text":format!("{rule}: {name} cannot start. {why} {}. No read or start was dispatched (LIF-044).",routes.join(", "))}}),
+    )
+}
+
+fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
+    let v = t.state.invocations[i].clone();
+    let run = find(t, &v["secret_read"]["run"])?;
+    // Discovery or restarting the reader may have outlived this placement.
+    if crate::placement::stale(t, a, c, run)? {
+        return end(t, a, c, i, "unavailable", Some("INST-007"), None);
+    }
+    let (path, rejection) = authorize_read(t, c, &v, run);
     if let Some(p) = &path {
         t.state.invocations[i]["conduit"] = p["id"].clone();
     } else {
@@ -399,10 +440,18 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
             .unwrap()
             .remove("conduit");
     }
+    if !c.own_launch_receiver {
+        return withhold_delivery(t, a, c, run, i, rejection);
+    }
     if let Some((reason, rule)) = rejection {
         record_decision(t, a, c, i, Some((reason, rule)))?;
         return end(t, a, c, i, reason, Some(rule), None);
     }
+    let op = v["operation"].as_str().unwrap();
+    let implementation = access::object(&t.state, &v["target"])
+        .and_then(|o| o["resolved_implementations"].get(op))
+        .cloned();
+
     let path = path.unwrap();
     let filters = launch_filters(&path, c);
     let object = access::object(&t.state, &v["target"]).unwrap().clone();
@@ -445,6 +494,9 @@ fn record_decision(
     refusal: Option<(&str, &str)>,
 ) -> Result<()> {
     let mut data = json!({"invocation":t.state.invocations[i]["id"],"permitted":refusal.is_none()});
+    if !c.own_launch_receiver {
+        data["dispatched"] = json!(false);
+    }
     if let Some((reason, rule)) = refusal {
         data["dispatched"] = json!(false);
         data["reason"] = json!(reason);
@@ -522,8 +574,13 @@ pub(crate) fn complete(
         requests::Completion::LeaseExpired { .. } | requests::Completion::EpochRefused
     ) {
         t.state.invocations[i]["secret_read"]["role_refused"] = json!(true);
+        let cause = if matches!(completion, requests::Completion::EpochRefused) {
+            "MCH-036"
+        } else {
+            "ACC-001"
+        };
         record_decision(t, a, c, i, Some(("refused", "ACC-001")))?;
-        return end(t, a, c, i, "refused", Some("ACC-001"), None);
+        return end(t, a, c, i, "refused", Some(cause), None);
     }
     if matches!(completion, requests::Completion::NoReceiver) {
         record_decision(t, a, c, i, Some(("unavailable", "SEC-025")))?;
@@ -551,20 +608,13 @@ pub(crate) fn complete(
         return end(t, a, c, i, "failed", Some("CLT-002"), None);
     }
     let mut outcome = "unknown";
-    if let requests::Completion::Result { mut result } = completion {
+    if let requests::Completion::Result { result } = completion {
         // IFC-009: no outcome or filter reason counts before the typed decode.
-        let typed = requests::decodes_as_tool_result(&mut result);
+        let typed = requests::tool_result(&result);
         let meta = &result["_meta"];
         let stated = meta.get(format!("{}outcome", c.meta_prefix));
         let reason = meta.get(format!("{}reason", c.meta_prefix));
-        if typed
-            && result.get("resultType").is_none_or(|r| r == "complete")
-            && result.get("isError").is_none_or(Value::is_boolean)
-            && result["content"].as_array().is_some_and(|blocks| {
-                blocks
-                    .iter()
-                    .all(|b| b["type"] == "text" && b["text"].is_string())
-            })
+        if typed.is_some()
             && (result["isError"] != true || result.get("structuredContent").is_none())
         {
             if v["plain"] == true {
@@ -641,7 +691,12 @@ fn end(
     // Only record the diagnostic's rule and tier. The result belongs to the controller;
     // the enclosing request receives its own ending for the unavailable part.
     let refusal = if status == "refused" {
-        let rule = rule.ok_or("refused read has no rule")?;
+        // The access refusal stays ACC-001. Keep the role's epoch cause
+        // for the enclosing setup's remedy, as for a refused restart.
+        let rule = match rule.ok_or("refused read has no rule")? {
+            "MCH-036" => "ACC-001",
+            rule => rule,
+        };
         Some(refused_result(
             &t.state,
             c,
@@ -697,9 +752,12 @@ fn end(
             requests::role_diagnostic(t, c, run, rule == Some("MCH-036"))?
         }
         Some(id) if restart && placement_rule(id).is_some() => json!({"ruleId":id,"level":"error",
-            "message":{"text":format!("The secret provider could not restart under {id}. Request an explicit provider setup with Machine permission.")}}),
+            "message":{"text":format!("The Resource setup this read waited for was refused under {id}. Request explicit setup of that Resource with Machine permission.")}}),
+        Some("CON-024") => json!({"ruleId":"CON-024","level":"error",
+            "message":{"text":"The secret store is unavailable. Select a ready native secret Resource for this setup."}}),
+        #[cfg(any(test, feature = "test-hooks"))]
         Some("REV-014") => json!({"ruleId":"REV-014","level":"error",
-            "message":{"text":"The secret provider is already being set up or changed. Wait for that work to end before requesting setup again."}}),
+            "message":{"text":"The Resource is already being set up or changed. Wait for that work to end before requesting setup again."}}),
         Some("SEC-025" | "CLT-002") => {
             let owner = access::object(&t.state, &run["object"]).ok_or("missing launch subject")?;
             let (_, bindings) = lifecycle::run_inputs(owner, run, c)?;
@@ -845,9 +903,12 @@ pub(crate) fn provider_setup_has_ambiguous_end(
 // Waiters may see the decisive rule, never the provider placer's
 // arguments, grants or inspection results.
 fn placement_rule(rule: &str) -> Option<&'static str> {
-    ["CON-036", "ACC-014", "ACC-039", "ACC-019", "ACC-034"]
-        .into_iter()
-        .find(|r| *r == rule)
+    [
+        "CON-036", "ACC-014", "ACC-039", "ACC-019", "ACC-034", "SEC-025", "INST-001", "INST-004",
+        "MCH-011", "MCH-036",
+    ]
+    .into_iter()
+    .find(|r| *r == rule)
 }
 
 fn fail_waiter(
@@ -870,6 +931,7 @@ fn fail_waiter(
     end(t, a, c, waiter, "unavailable", Some(rule), None)
 }
 
+#[cfg(test)]
 pub(crate) fn restart_if_needed(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -906,6 +968,7 @@ impl Transition {
     }
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
 fn restart_for(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -918,7 +981,9 @@ fn restart_for(
         return Ok(false);
     }
     let history = history(&t.state, provider);
-    if let Some(i) = history.attempt {
+    if let Some(i) = history.attempt
+        && !crate::instances::queued(&t.state, provider)
+    {
         match t.state.invocations[i]["state"].as_str() {
             Some("succeeded") => return Ok(false),
             Some("in-progress") => {}
@@ -947,9 +1012,6 @@ fn restart_for(
         wait_for_restart(&mut t.state.invocations[waiter], &restart, call);
         return Ok(true);
     }
-    if !history.needed {
-        return Ok(false);
-    }
     if lifecycle::busy(&t.state, provider, None) {
         if call.is_some() {
             lifecycle::provider_restart_failed(t, a, c, waiter, Some("REV-014"))?;
@@ -958,6 +1020,11 @@ fn restart_for(
             end(t, a, c, waiter, "unavailable", Some("REV-014"), None)?;
         }
         return Ok(true);
+    }
+    // Only an unspent authorization committed by boot permits a start.
+    // A marker on an old invocation is never sufficient.
+    if crate::instances::take(&mut t.state, provider).is_none() {
+        return Ok(false);
     }
     restart(t, a, c, provider, history.source, Some((waiter, call)))?;
     Ok(true)
@@ -1021,13 +1088,12 @@ pub(crate) fn launch_reported(state: &mut crate::State, i: usize, outcome: &str)
 struct History {
     source: Option<usize>,
     attempt: Option<usize>,
-    needed: bool,
 }
 
 // The sweep, calls and reads share one attempt per subject, including
 // a refusal for which no setup can safely be named.
 fn history(state: &crate::State, subject: &Value) -> History {
-    let mut links = state
+    let links = state
         .invocations
         .iter()
         .enumerate()
@@ -1046,18 +1112,10 @@ fn history(state: &crate::State, subject: &Value) -> History {
         .map(|(i, _)| i)
         .filter(|_| sources.next().is_none());
     let attempt = links
-        .clone()
+        .rev()
         .find(|(_, v)| v["provider_restart"]["spent"] == true)
         .map(|(i, _)| i);
-    let needed = source.map_or_else(
-        || links.any(|(_, v)| v["secret_provider_run"] == "restart-needed"),
-        |i| state.invocations[i]["secret_provider_run"] == "restart-needed",
-    );
-    History {
-        source,
-        attempt,
-        needed,
-    }
+    History { source, attempt }
 }
 
 fn attributable(state: &crate::State, s: &Value, operation: &str) -> bool {
@@ -1118,6 +1176,42 @@ pub(crate) fn restart_source(state: &crate::State, v: &Value, operation: &str) -
     .then_some(source)
 }
 
+pub(crate) fn recover_resource(
+    t: &mut Transition,
+    evidence: &crate::Evidence,
+    c: &Context,
+    subject: &Value,
+) -> Result<()> {
+    resume(
+        t,
+        &mut Allocation {
+            evidence,
+            cursor: 0,
+        },
+        c,
+        subject,
+    )
+}
+
+pub(crate) fn resume(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    subject: &Value,
+) -> Result<()> {
+    if crate::stop::cutting(&t.state) {
+        return Err("INST-007: no restart during shutdown".into());
+    }
+    if crate::instances::take(&mut t.state, subject).is_none()
+        || access::object_by_id(&t.state, subject).is_some_and(|o| store(o, c))
+        || lifecycle::busy(&t.state, subject, None)
+    {
+        t.reply = json!({"skipped":true});
+        return Ok(());
+    };
+    restart(t, a, c, subject, history(&t.state, subject).source, None)
+}
+
 fn restart(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -1166,58 +1260,19 @@ fn restart(
     ));
     let i = t.state.invocations.len();
     t.state.invocations.push(v);
-    if waiter.is_none() && proven {
-        t.state.invocations[i]["provider_restart"]["phase"] = json!("inspect-run");
-        lifecycle::emit(t, a, c, i, "inspect-run.v1", json!({}), None)?;
-    } else {
-        prepare_run(t, a, c, i)?;
+    if proven
+        && crate::machines::unready(&t.state, access::object_by_id(&t.state, subject).unwrap())
+            .is_some()
+    {
+        return settle_restart(t, a, c, i, "unavailable", "MCH-011");
     }
+    prepare_run(t, a, c, i)?;
     if waiter.is_none() && t.state.invocations[i]["state"] == "in-progress" {
         t.reply = json!({"pending":true,"invocation":id});
     }
     Ok(())
 }
 
-pub(crate) fn recover_resource(
-    t: &mut Transition,
-    evidence: &crate::Evidence,
-    c: &Context,
-    subject: &Value,
-) -> Result<()> {
-    let object = access::object_by_id(&t.state, subject).ok_or("INST-007: missing Resource")?;
-    if object["kind"] != "Resource" || object["state"] != "ready" || crate::stop::cutting(&t.state)
-    {
-        return Err("INST-007: only a ready Resource may restart during recovery".into());
-    }
-    let History {
-        source,
-        attempt,
-        needed,
-    } = history(&t.state, subject);
-    if store(object, c)
-        || attempt.is_some()
-        || lifecycle::busy(&t.state, subject, None)
-        || (is_own_runner_provider(object, c)
-            && !needed
-            && source.is_some_and(|i| {
-                attributable(&t.state, &t.state.invocations[i], &c.qualified("set-up.v1"))
-            }))
-    {
-        t.reply = json!({"skipped":true});
-        return Ok(());
-    }
-    restart(
-        t,
-        &mut Allocation {
-            evidence,
-            cursor: 0,
-        },
-        c,
-        subject,
-        source,
-        None,
-    )
-}
 pub(crate) fn restart_ended(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -1253,25 +1308,30 @@ pub(crate) fn settle_restart(
     let subject = v["object"].clone();
     let sweep = v["provider_restart"]["sweep"] == true;
     let diagnostic = v["diagnostic"].clone();
+    let instance = v["instance"].clone();
+    if outcome == "succeeded"
+        && let Some(row) = crate::instances::by_id(&t.state, &instance)
+        && row.invocation == id
+    {
+        let key = row.key.clone();
+        crate::instances::append(
+            &mut t.state,
+            &key,
+            crate::instances::Event::RestartSucceeded,
+        )?;
+    }
     if let Some(setup) = source
         && phase == "run"
-    {
-        if t.state.invocations[setup]
+        && t.state.invocations[setup]
             .get("secret_provider_run")
             .is_some()
-        {
-            t.state.invocations[setup]["secret_provider_run"] = json!(if outcome == "succeeded" {
-                "asked"
-            } else {
-                "ended"
-            });
-            t.state.invocations[setup]["secret_provider_launch"] = id.clone();
-        }
-        if outcome == "succeeded"
-            && let Some(provider) = t.state.objects.iter_mut().find(|o| o["id"] == subject)
-        {
-            lifecycle::observe_run(provider, "running", &a.evidence.time)?;
-        }
+    {
+        t.state.invocations[setup]["secret_provider_run"] = json!(if outcome == "succeeded" {
+            "asked"
+        } else {
+            "ended"
+        });
+        t.state.invocations[setup]["secret_provider_launch"] = id.clone();
     }
     if let Some(setup) = source
         && outcome != "succeeded"
@@ -1339,7 +1399,7 @@ pub(crate) fn lifecycle_report(
 ) -> Result<bool> {
     if t.state.invocations[i].get("provider_restart").is_some() {
         if let lifecycle::Report::InspectRun { state } = report
-            && t.state.invocations[i]["provider_restart"]["phase"] == "inspect-run"
+            && t.state.invocations[i]["provider_restart"]["phase"] == "inspect-instance"
         {
             if state == "stopped" {
                 t.state.invocations[i]["provider_restart"]["phase"] = json!("prepare");
@@ -1372,69 +1432,6 @@ pub(crate) fn lifecycle_report(
         return Ok(true);
     }
     Ok(false)
-}
-
-pub(crate) fn provider_exited(
-    t: &mut Transition,
-    evidence: &crate::Evidence,
-    subject: &str,
-    launch: &str,
-    cause: crate::ProviderEndCause,
-) -> Result<()> {
-    let Some(setup) = provider_launch(&mut t.state, subject, launch) else {
-        return Ok(());
-    };
-    if setup["secret_provider_run"] == "ended" || cause == crate::ProviderEndCause::RunnerShutdown {
-        return Ok(());
-    }
-    setup["secret_provider_run"] = json!("ended");
-    setup["secret_provider_end"] = json!({"launch":launch,"cause":cause});
-    if let Some(provider) = t.state.objects.iter_mut().find(|o| o["id"] == subject) {
-        lifecycle::observe_run(provider, "stopped", &evidence.time)?;
-    }
-    t.decisions.push(decision(
-        "observe-secret-provider-exit",
-        &["INST-007", "OBS-004"],
-        &[],
-        json!({"provider":subject,"launch":launch,"cause":cause}),
-        vec![subject.into()],
-    ));
-    Ok(())
-}
-
-fn provider_launch<'a>(
-    state: &'a mut crate::State,
-    subject: &str,
-    launch: &str,
-) -> Option<&'a mut Value> {
-    // A delayed exit from an older setup cannot end its successor.
-    let source = history(state, &json!(subject)).source;
-    let index = state.invocations.iter().position(|v| {
-        v["object"] == subject
-            && v.get("secret_provider_run").is_some()
-            && v.get("secret_provider_launch").unwrap_or(&v["id"]) == launch
-    })?;
-    let setup = &mut state.invocations[index];
-    (source == Some(index) || setup["state"] == "in-progress" || source.is_none()).then_some(setup)
-}
-
-pub(crate) fn provider_runner_stopped(
-    state: &mut crate::State,
-    subject: &str,
-    end: &crate::ProviderRunEnd,
-) -> bool {
-    let Some(setup) = provider_launch(state, subject, &end.launch) else {
-        return false;
-    };
-    if end.cause != crate::ProviderEndCause::RunnerShutdown {
-        setup["secret_provider_run"] = json!("ended");
-    } else if setup["secret_provider_run"] == "asked" {
-        setup["secret_provider_run"] = json!("restart-needed");
-    } else {
-        return true;
-    }
-    setup["secret_provider_end"] = json!(end);
-    true
 }
 
 pub(crate) fn recover(
@@ -1499,9 +1496,14 @@ pub(crate) fn cancel(
     c: &Context,
     i: usize,
 ) -> Result<()> {
+    // At the grace cut retirement owns the unsent stop. It takes the wait
+    // and checks the original reservation once.
+    let cutting = crate::stop::cutting(&t.state);
     let owner = &mut t.state.invocations[i];
     owner.as_object_mut().unwrap().remove("secret_reads");
-    owner.as_object_mut().unwrap().remove("provider_wait");
+    if !cutting || owner["retirement"]["phase"] != "stop" {
+        owner.as_object_mut().unwrap().remove("provider_wait");
+    }
     let run = owner["id"].clone();
     let epoch = t.state.epoch()?;
     let mut cancelled = Vec::new();
@@ -1684,8 +1686,7 @@ mod machine_runner_tests {
     use super::*;
     use serde_json::json;
     #[test]
-    fn own_runner_refuses_relative_program_else_reports_machine_unavailable() {
-        let c = crate::login_resource_tests::context();
+    fn guest_refuses_relative_program_outside_an_installed_package() {
         let mut state = crate::State::default();
         state.objects.push(json!({"id":"remote","kind":"Machine","name":"lab","state":"ready","platform":"darwin/arm64"}));
         let object = json!({"machine":{"kind":"Machine","id":"remote"}});
@@ -1695,13 +1696,11 @@ mod machine_runner_tests {
                 if relative { json!(["task"]) } else { json!([]) };
             let selected =
                 json!({"selection":"#task","scope":"project","item":{"command":[program]}});
-            match run_selection(&state, &object, &selected, &c).unwrap() {
+            match run_selection(&state, &object, &selected) {
                 RunSelection::Refused(message) if relative => {
                     assert!(message.contains("INST-001") && message.contains("task"))
                 }
-                RunSelection::Unavailable(message) if !relative => {
-                    assert!(message.contains("MCH-020") && message.contains("lab"))
-                }
+                RunSelection::Supported if !relative => {}
                 _ => panic!("wrong Machine runner outcome for {program}"),
             }
         }

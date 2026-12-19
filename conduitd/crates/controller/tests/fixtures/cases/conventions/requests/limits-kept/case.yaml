@@ -410,7 +410,7 @@
         },
         "invocation": "$agent-setup",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         }
       },
@@ -478,7 +478,7 @@
         },
         "invocation": "$agent-setup",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         }
       },

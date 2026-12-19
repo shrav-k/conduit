@@ -22,9 +22,6 @@
     "multiple-manifest": "multiple-manifest.json",
     "multiple-documents": "multiple-documents.json",
     "multiple": "multiple.json",
-    "requires-manifest": "requires-manifest.json",
-    "requires-documents": "requires-documents.json",
-    "requires": "requires.json",
     "selection-manifest": "selection-manifest.json",
     "selection-documents": "selection-documents.json",
     "selection": "selection.json",
@@ -134,38 +131,6 @@
                   "logicalLocations": [
                     {
                       "fullyQualifiedName": "/objects/provider.v1/spec/offers"
-                    }
-                  ]
-                }
-              ]
-            }
-          ],
-          "reason": "invalid"
-        },
-        "required_promises": [
-          "CTR-016"
-        ]
-      }
-    },
-    {
-      "input": {
-        "kind": "resolve-project",
-        "file": "requires"
-      },
-      "expect": {
-        "records": [],
-        "external_intents": [],
-        "stateUnchanged": true,
-        "reply": {
-          "accepted": false,
-          "diagnostics": [
-            {
-              "ruleId": "CTR-016",
-              "locations": [
-                {
-                  "logicalLocations": [
-                    {
-                      "fullyQualifiedName": "/objects/provider.v1/spec/requires"
                     }
                   ]
                 }

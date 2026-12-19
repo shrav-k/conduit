@@ -184,9 +184,9 @@ pub struct Declaration {
     pub packaged_programs: bool,
     pub machines: Vec<MachineSelector>,
 }
-/// Matched against the call's `facts`. The machine role sends no `facts` and selects the
-/// Machine by its ID, so only `{hostname: None, labels: {}}` admits the role's calls; any
-/// hostname or label makes the kit refuse them as an unsupported form (INST-003).
+/// Matched against the guest hostname and labels in the call's `facts`.
+/// With no reported facts, only a selector with no hostname and no labels
+/// admits the call (INST-003).
 pub struct MachineSelector {
     /// None means any hostname matching the labels.
     pub hostname: Option<String>,

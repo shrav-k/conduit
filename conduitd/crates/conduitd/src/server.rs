@@ -379,19 +379,10 @@ struct Handler {
     sessions: Arc<Mutex<BTreeMap<String, Authenticated>>>,
     session_manager: Arc<LocalSessionManager>,
     relay: Arc<Mutex<relay::States>>,
-    https: bool,
 }
 impl Handler {
     fn address(&self) -> &str {
-        if self.https {
-            self.shell
-                .config
-                .controller_https_url
-                .as_deref()
-                .expect("https listener has an address")
-        } else {
-            &self.shell.config.controller_url
-        }
+        &self.shell.config.controller_url
     }
     fn identity(
         &self,
@@ -880,11 +871,7 @@ fn unauthorized() -> Response {
     )
         .into_response()
 }
-async fn verified_object(
-    shell: &Arc<Shell>,
-    headers: &HeaderMap,
-    https: bool,
-) -> Result<Option<Authenticated>> {
+async fn verified_object(shell: &Arc<Shell>, headers: &HeaderMap) -> Result<Option<Authenticated>> {
     let token = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
@@ -892,16 +879,9 @@ async fn verified_object(
         .map(str::to_owned);
     // Verification reads the committed state under the writer mutex.
     let shell = shell.clone();
-    // IFC-042: the listener selects the token audience.
-    let identity = tokio::task::spawn_blocking(move || {
-        if https {
-            shell.verify_https_token(token.as_deref())
-        } else {
-            shell.verify_token(token.as_deref())
-        }
-    })
-    .await
-    .map_err(|_| "token verification task failed")??;
+    let identity = tokio::task::spawn_blocking(move || shell.verify_token(token.as_deref()))
+        .await
+        .map_err(|_| "token verification task failed")??;
     Ok(match identity {
         Identity::Object { id, client } => Some(Authenticated { id, client }),
         _ => None,
@@ -924,7 +904,7 @@ async fn records(State(shell): State<Arc<Shell>>, method: Method, headers: Heade
     if !origin_allowed(&headers, &shell.config.controller_url) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let identity = match verified_object(&shell, &headers, false).await {
+    let identity = match verified_object(&shell, &headers).await {
         Ok(Some(identity)) if identity.client.is_none() => identity,
         Ok(Some(_)) => return unauthorized(),
         Ok(None) => return unauthorized(),
@@ -952,7 +932,7 @@ async fn records(State(shell): State<Arc<Shell>>, method: Method, headers: Heade
 }
 async fn authenticate(State(handler): State<Handler>, request: Request, next: Next) -> Response {
     let (mut parts, body) = request.into_parts();
-    let identity = match verified_object(&handler.shell, &parts.headers, handler.https).await {
+    let identity = match verified_object(&handler.shell, &parts.headers).await {
         Ok(identity) => identity,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
@@ -1204,7 +1184,6 @@ pub(crate) fn listener_router(
     executor: Arc<ServingExecutor>,
     shutdown: CancellationToken,
     responses: Arc<AtomicUsize>,
-    https: bool,
 ) -> Router {
     // 074: a session outlives the calls it carries (call_timeout plus 60 seconds).
     let session_manager = Arc::new(session_manager(&shell.config));
@@ -1216,16 +1195,9 @@ pub(crate) fn listener_router(
         sessions: Arc::default(),
         session_manager,
         relay: Arc::default(),
-        https,
     };
     let mut config = StreamableHttpServerConfig::default();
     config.cancellation_token = shutdown;
-    if https {
-        // DL13/IFC-042: preserve the HTTPS authority; no loopback Host entry.
-        let url = url::Url::parse(handler.address()).expect("checked https address");
-        config.allowed_hosts =
-            vec![url[url::Position::BeforeHost..url::Position::AfterPort].into()];
-    }
     let service = StreamableHttpService::new(
         {
             let handler = handler.clone();
@@ -1236,12 +1208,11 @@ pub(crate) fn listener_router(
     );
     let router = Router::new()
         .route_service("/mcp", service)
-        // IFC-042: authentication also wraps fallback paths on both listeners.
+        // IFC-042: authentication also wraps fallback paths.
         .layer(middleware::from_fn_with_state(handler, authenticate));
-    if https
-        || !shell
-            .state()
-            .is_ok_and(|s| matches!(s.trust, conduit_controller::authority::Trust::Empty))
+    if !shell
+        .state()
+        .is_ok_and(|s| matches!(s.trust, conduit_controller::authority::Trust::Empty))
     {
         router
     } else {
@@ -1399,7 +1370,6 @@ pub async fn serve_with_ready(
         return stop_input(shell, executor, json!({"kind":"recover"})).await;
     }
     preflight(&shell)?;
-    shell.config.validate_serve()?;
     let url =
         url::Url::parse(&shell.config.controller_url).map_err(|_| "invalid controller address")?;
     if url.path() != "/mcp" || url.query().is_some() {
@@ -1422,17 +1392,6 @@ pub async fn serve_with_ready(
     let listener = TcpListener::bind(first_address)
         .await
         .map_err(|e| format!("cannot bind {first_address}: {e}"))?;
-    // DL13: bind both before serving either; validate_serve checked loopback/nonzero.
-    let second = if shell.config.controller_https_url.is_some() {
-        let address = shell.config.https_listen.expect("checked https listener");
-        Some(
-            TcpListener::bind(address)
-                .await
-                .map_err(|e| format!("cannot bind {address}: {e}"))?,
-        )
-    } else {
-        None
-    };
     let ended = CancellationToken::new();
     let responses = Arc::new(AtomicUsize::new(0));
     // DL21 bounds asks of the work in progress, which goes on through OPS-037's
@@ -1446,13 +1405,12 @@ pub async fn serve_with_ready(
         runtime: tokio::runtime::Handle::current(),
         shutdown: ended.clone(),
     });
-    let run = |listener, https| {
+    let run = |listener| {
         let router = listener_router(
             shell.clone(),
             executor.clone(),
             ended.clone(),
             responses.clone(),
-            https,
         );
         let ended = ended.clone();
         let shutdown = shutdown.clone();
@@ -1510,22 +1468,10 @@ pub async fn serve_with_ready(
         }
         Ok::<(), String>(())
     };
-    let (first, second, local, stopped) = tokio::join!(
-        run(listener, false),
-        async {
-            if let Some(listener) = second {
-                run(listener, true).await
-            } else {
-                Ok(())
-            }
-        },
-        client_service,
-        stopping
-    );
+    let (served, local, stopped) = tokio::join!(run(listener), client_service, stopping);
     stopped?;
     local?;
-    first?;
-    second?;
+    served?;
     tokio::task::spawn_blocking(move || shell.submit(json!({"kind":"recover"}), executor.as_ref()))
         .await
         .map_err(|_| "shutdown recovery failed")??;

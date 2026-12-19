@@ -488,7 +488,7 @@
   when: >-
     A request to unregister a retired object is dispatched (LIF-017).
   then: >-
-    Before removal request one last applicable `stop-instance.v1` from the original provider,
+    Before removal request one last `stop-instance.v1` per retained Instance ID from its original provider,
     even for an unreachable, disconnected or declared-lost Machine. Use the retained object,
     Machine and Instance IDs (INST-008), regardless of reported state. Never guess an ID from a
     label or redirect the stop to a successor. Ask for no stop where the object never had an

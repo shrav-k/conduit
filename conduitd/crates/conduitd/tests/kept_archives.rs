@@ -343,19 +343,26 @@ fn a_missing_or_altered_kept_archive_stops_the_store_opening() {
 
     let archive_file = copy(&directory, &digest);
     let mut altered = fs::read(&archive_file).expect("installed archive copy is absent");
+    // Size must be checked before the digest, even for invalid compressed bytes.
+    fs::write(&archive_file, &altered[1..]).unwrap();
+    let error = open(&directory)
+        .err()
+        .expect("short archive opened the store");
+    assert!(error.contains(&format!(
+        "found size {}, expected {}",
+        altered.len() - 1,
+        altered.len()
+    )));
+    assert!(!error.contains("found digest"));
+    assert!(!error.contains(archive_file.to_str().unwrap()));
     altered[0] ^= 1;
     fs::write(&archive_file, &altered).unwrap();
     let error = open(&directory)
         .err()
         .expect("altered archive opened the store");
+    assert!(!error.contains(archive_file.to_str().unwrap()));
     let found = bytes_digest(&altered);
-    for wanted in [
-        ADDRESS,
-        VERSION,
-        archive_file.to_str().unwrap(),
-        &digest,
-        &found,
-    ] {
+    for wanted in [ADDRESS, VERSION, "found digest", &digest, &found] {
         assert!(
             error.contains(wanted),
             "archive error does not name {wanted}"
@@ -365,7 +372,8 @@ fn a_missing_or_altered_kept_archive_stops_the_store_opening() {
     let error = open(&directory)
         .err()
         .expect("missing archive opened the store");
-    for wanted in [ADDRESS, VERSION, archive_file.to_str().unwrap(), "absent"] {
+    assert!(!error.contains(archive_file.to_str().unwrap()));
+    for wanted in [ADDRESS, VERSION, &digest, "absent"] {
         assert!(
             error.contains(wanted),
             "archive error does not name {wanted}"

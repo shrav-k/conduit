@@ -22,8 +22,9 @@ pub(super) fn exists(directory: &Path) -> bool {
 }
 
 // Version 6 adds client and recovery state to version 5’s placement and launch evidence.
+// Version 7 adds durable Instance history, runtime pins and teardown evidence.
 // The SQLite layout and epoch are unchanged.
-const DOCUMENT_VERSION: &str = "6";
+const DOCUMENT_VERSION: &str = "7";
 
 fn pairs(marker: &Marker) -> sqlite::Marker {
     vec![

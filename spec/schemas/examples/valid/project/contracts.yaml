@@ -14,9 +14,9 @@ metadata:
 spec:
   enum: [standard, careful]
 ---
-# A runtime provider's type (CTR-016): a Resource that offers the core package's capability
-# `runtime-provider.v1`, configured with the Docker context it uses. Its type gives the
-# default implementation of each of the capability's three operations, since an Operation
+# A Machine provider's type (CTR-016): a Resource that offers the core package's capability
+# `machine-provider.v1`, configured with the Docker context it uses. Its type gives the
+# default implementation of each of the capability's four operations, since an Operation
 # contract states none (CTR-002).
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Type
@@ -25,7 +25,7 @@ metadata:
   description: Runs implementation items in Docker containers, in one Docker context.
 spec:
   family: Resource
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  machine: none
   schema:
     type: object
     properties:
@@ -33,11 +33,12 @@ spec:
     required: [context]
     additionalProperties: false
   offers:
-    - github.com/shrav-k/conduit/core#runtime-provider.v1
+    - github.com/shrav-k/conduit/core#machine-provider.v1
   implementation:
-    github.com/shrav-k/conduit/core#run.v1: '#docker-runner'
-    github.com/shrav-k/conduit/core#stop.v1: '#docker-runner'
-    github.com/shrav-k/conduit/core#inspect-run.v1: '#docker-runner'
+    github.com/shrav-k/conduit/core#list-machines.v1: '#docker-runner'
+    github.com/shrav-k/conduit/core#start-instance.v1: '#docker-runner'
+    github.com/shrav-k/conduit/core#stop-instance.v1: '#docker-runner'
+    github.com/shrav-k/conduit/core#inspect-instance.v1: '#docker-runner'
 ---
 # The type of a secret Resource (SEC-005): it offers `secret.v1`, its schema is the
 # form of its locator, and it lists no control, so a secret Resource's locator is fixed once it

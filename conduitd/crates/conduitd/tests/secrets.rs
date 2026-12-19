@@ -137,6 +137,14 @@ fn locate(shell: &Shell, kind: &str, name: &str) -> Value {
         .clone()
 }
 
+// Test-only receiver. It retains a receipt, never the synthetic value.
+#[cfg(test)]
+static RECEIPTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+#[cfg(test)]
+fn test_receiver(value: &str) {
+    RECEIPTS.lock().unwrap().push(digest(value));
+}
+
 struct Controller {
     shell: Arc<Shell>,
     runner: Runner,
@@ -158,7 +166,7 @@ impl Executor for CountingExecutor {
     ) -> conduitd::Result<Execution> {
         if intent["operation"]
             .as_str()
-            .is_some_and(|op| op.ends_with("#run.v1"))
+            .is_some_and(|op| op.ends_with("#start-instance.v1"))
         {
             let subject = intent["subject"].as_str().unwrap().to_owned();
             *self.runs.lock().unwrap().entry(subject).or_default() += 1;
@@ -191,19 +199,19 @@ impl Executor for CountingExecutor {
 
 impl Controller {
     fn new(store: &Path, repository: &Path, port: u16) -> Self {
-        let shell = Arc::new(
-            Shell::open_with_role(
-                store,
-                boundary::context(repository).unwrap(),
-                Config {
-                    controller_url: format!("http://127.0.0.1:{port}/mcp"),
-                    stop_grace: Duration::from_millis(100),
-                    ..Config::default()
-                },
-                Some(&store.parent().unwrap().join("config")),
-            )
-            .unwrap(),
-        );
+        let mut shell = Shell::open_with_role(
+            store,
+            boundary::context(repository).unwrap(),
+            Config {
+                controller_url: format!("http://127.0.0.1:{port}/mcp"),
+                stop_grace: Duration::from_millis(100),
+                ..Config::default()
+            },
+            Some(&store.parent().unwrap().join("config")),
+        )
+        .unwrap();
+        conduitd::store_checks::own_launch_receiver(&mut shell, test_receiver);
+        let shell = Arc::new(shell);
         let runner =
             Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
         let executor = Arc::new(CountingExecutor {
@@ -366,16 +374,6 @@ fn register(
     root
 }
 
-fn stopped(controller: &Controller, consumer: &Value, dir: &Path) {
-    fs::write(dir.join("end-run"), []).unwrap();
-    let inspect = json!({"epoch":1,"subject":consumer["id"], "operation":format!("{}#inspect-run.v1", controller.shell.context.core_package)});
-    until("stopped: provider stopped report", || {
-        matches!(controller.runner.builtin_runner(&inspect, None).unwrap(),
-        Execution::SetupReport(report) if report["state"] == "stopped")
-    });
-    fs::remove_file(dir.join("digest")).unwrap();
-}
-
 fn digest(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))
 }
@@ -501,8 +499,34 @@ fn restart_with_lease(renew: bool) {
     let pool_setup = setup(&store, &markers, "Pool", "demo", true);
     assert_eq!(pool_setup["_meta"][format!("{META}outcome")], "succeeded");
     setup(&store, &markers, "Resource", "fixture-secret", true);
-    setup(&store, &markers, "Resource", "consumer", true);
     let consumer = locate(&controller.shell, "Resource", "consumer");
+    let name = consumer["name"].as_str().unwrap();
+    let path = parent.path().join("digest");
+    // The synthetic receiver proves delivery to private custody. The workload
+    // must never run with a value in its environment.
+    let refused_delivery = |controller: &Controller| {
+        let since = controller.shell.state().unwrap().records.len();
+        let reply = setup(&store, &markers, "Resource", name, false);
+        let read = one_read_for_setup(&controller.shell, since, &reply);
+        assert_eq!(read["data"]["outcome"], "succeeded");
+        assert!(reply["isError"] == true);
+        assert_eq!(
+            RECEIPTS.lock().unwrap().last(),
+            Some(&digest(&fs::read_to_string(&marker_file).unwrap()))
+        );
+        assert_eq!(controller.run_intents(&consumer["id"]), 0);
+        assert!(!path.exists());
+        assert!(
+            !controller
+                .shell
+                .state()
+                .unwrap()
+                .records
+                .iter()
+                .any(|r| r["subject"] == consumer["id"] && r["data"]["action"] == "instance-state")
+        );
+    };
+    refused_delivery(&controller);
     let provider = locate(&controller.shell, "Resource", "fixture-secret");
     assert_eq!(provider["type"], format!("{PACKAGE}#file-secret.v1"));
     assert_ne!(
@@ -515,15 +539,13 @@ fn restart_with_lease(renew: bool) {
     assert_eq!(read1["data"]["consumer"], consumer["id"]);
     assert_eq!(read1["data"]["target"], provider["id"]);
     assert_eq!(read1["data"]["conduit"], conduit["id"]);
-    let path = parent.path().join("digest");
-    assert_eq!(fs::read_to_string(&path).unwrap(), digest(&first));
     cli(&store, &markers, &["inspect"], true);
     scan(&store, &markers);
 
     drop(controller);
-    fs::remove_file(&path).unwrap();
     fs::write(&marker_file, &second).unwrap();
     let mut controller = Controller::new(&store, &repository, port);
+    conduitd::store_checks::boot(&controller.shell).unwrap();
     if !renew {
         assert!(!controller.runner.test_renewal(300, 300, false));
         controller.serve(port);
@@ -564,8 +586,7 @@ fn restart_with_lease(renew: bool) {
         return;
     }
     controller.serve(port);
-    let name = consumer["name"].as_str().unwrap();
-    setup(&store, &markers, "Resource", name, true);
+    refused_delivery(&controller);
     let read2 = ended_read(&controller.shell, "outcome", "succeeded");
     assert_eq!(controller.run_intents(&provider["id"]), 0);
     assert_ne!(read1["data"]["invocation"], read2["data"]["invocation"]);
@@ -574,12 +595,8 @@ fn restart_with_lease(renew: bool) {
         locate(&controller.shell, "Resource", "fixture-secret")["revision"],
         provider["revision"]
     );
-    let rotated = fs::read_to_string(&path).unwrap();
-    assert_eq!(rotated, digest(&second));
-    assert_ne!(rotated, digest(&first));
 
     for mode in [Some(0o644), None] {
-        stopped(&controller, &consumer, parent.path());
         if let Some(mode) = mode {
             fs::set_permissions(&marker_file, fs::Permissions::from_mode(mode)).unwrap();
         } else {
@@ -595,7 +612,7 @@ fn restart_with_lease(renew: bool) {
         assert!(!path.exists());
         if mode.is_some() {
             fs::set_permissions(&marker_file, fs::Permissions::from_mode(0o600)).unwrap();
-            setup(&store, &markers, "Resource", name, true);
+            refused_delivery(&controller);
         }
     }
 
@@ -607,25 +624,21 @@ fn restart_with_lease(renew: bool) {
         .unwrap()
         .write_all(second.as_bytes())
         .unwrap();
-    setup(&store, &markers, "Resource", name, true);
+    refused_delivery(&controller);
     let before_close = ended_read(&controller.shell, "outcome", "succeeded");
+    let before_state = locate(&controller.shell, "Resource", "consumer")["state"].clone();
     let close = json!({"conduit":conduit["name"]}).to_string();
     cli(&store, &markers, &["call", "access.close.v1", &close], true);
     assert_eq!(
         locate(&controller.shell, "Resource", "consumer")["state"],
-        "ready"
+        before_state
     );
     assert_eq!(
         ended_read(&controller.shell, "outcome", "succeeded"),
         before_close
     );
-    fs::write(parent.path().join("verify"), []).unwrap();
-    let confirmed = parent.path().join("confirmed");
-    until(
-        "file_store_read_is_run_local_and_decided_again_after_restart: second secret read confirmation",
-        || fs::read_to_string(&confirmed).is_ok_and(|file| file == digest(&second)),
-    );
-    stopped(&controller, &consumer, parent.path());
+    assert_eq!(controller.run_intents(&consumer["id"]), 0);
+    assert!(!parent.path().join("confirmed").exists());
     let refused = setup(&store, &markers, "Resource", name, false);
     let record = ended_read(&controller.shell, "reason", "refused");
     assert_eq!(record["data"]["ruleId"], "ACC-001");

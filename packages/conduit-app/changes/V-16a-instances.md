@@ -1,0 +1,2 @@
+- Removed: The four retired runtime operations from the app inventory. The Machine provider’s Instance operations remain controller-only (D-17).
+- Fixed: The app loads inspection's Instance alternative and keeps the form bound to a listed object. Filtered records again show the declared operation effect (D-17).

@@ -468,21 +468,7 @@ impl Fixture {
             serde_json::from_slice(&fs::read(base.join("documents.json")).unwrap()).unwrap();
         let mut documents = documents.as_array().unwrap().clone();
 
-        documents.retain(|doc| doc["metadata"]["name"] != "provider.v1");
         for doc in &mut documents {
-            match doc["metadata"]["name"].as_str() {
-                Some("provider") => {
-                    doc.as_object_mut().unwrap().remove("machine");
-                }
-                Some("a") => {
-                    doc.as_object_mut().unwrap().remove("runtime");
-                    doc["machine"] = json!("guest");
-                }
-                Some("test.v1") => {
-                    doc["spec"]["machine"]["kinds"] = json!(["container-host"]);
-                }
-                _ => {}
-            }
             if doc["metadata"]["name"] == "provider-template" {
                 doc["spec"] = json!({
                     "type":format!("{PACKAGE}#docker.v1"),
@@ -507,10 +493,6 @@ impl Fixture {
         let mut manifest = boundary::value(&base.join("manifest.json")).unwrap();
         manifest["packages"] =
             json!({PACKAGE:{"version":"0.1.0","digest":format!("sha256:{digest}")}});
-        manifest["implementations"]
-            .as_object_mut()
-            .unwrap()
-            .remove("provider-server");
         manifest["implementations"]["relative"] = json!({
             "implements":["#ping.v1"], "plain":true, "tools":{"#ping.v1":"ping.v1"},
             "command":[command,"-u","-c",SERVER]

@@ -24,13 +24,14 @@ packages:
     fetch: https://example.org/downloads/harness-1.4.0.tar.gz
 
 implementations:
-  # A runtime provider's server, which runs implementation items in Docker containers. The
+  # A Machine provider's server, which runs implementation items in Docker containers. The
   # controller's own runner runs it (MCH-019).
   docker-runner:
     implements:
-      - github.com/shrav-k/conduit/core#run.v1
-      - github.com/shrav-k/conduit/core#stop.v1
-      - github.com/shrav-k/conduit/core#inspect-run.v1
+      - github.com/shrav-k/conduit/core#list-machines.v1
+      - github.com/shrav-k/conduit/core#start-instance.v1
+      - github.com/shrav-k/conduit/core#stop-instance.v1
+      - github.com/shrav-k/conduit/core#inspect-instance.v1
     command: [bin/docker-runner]
   # An implementation of both secret operations for the item that its
   # object's configuration locates (SEC-006).
@@ -43,7 +44,7 @@ implementations:
   # this specification, so it is marked `plain` and `tools` names the tool that serves
   # `mirror.sync.v1` (PKG-020). Its variables take the remote and the token from the
   # configuration: `/token` is a place that `secret-reference.v1` governs, so the controller reads
-  # the secret before each run and the runtime provider sets `GIT_TOKEN` to its value
+  # the secret before each run and the Machine provider sets `GIT_TOKEN` to its value
   # (SEC-010, SEC-025).
   git-mirror-server:
     implements:

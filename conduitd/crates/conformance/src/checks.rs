@@ -507,6 +507,7 @@ mod tests {
             core_package: spec.names().core_package.clone(),
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
+            own_launch_receiver: false,
             record_source: "urn:test".into(),
             core_environment: conduit_controller::schemas::Environment {
                 scopes: BTreeMap::new(),

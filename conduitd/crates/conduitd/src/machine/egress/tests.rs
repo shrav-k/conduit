@@ -196,7 +196,7 @@ fn requests_are_checked_separately() {
             .as_str()
             .unwrap()
     };
-    let instance = crate::machine::Instance::new(id("worker"), id("lab-host"), "container");
+    let instance = crate::machine::Instance::fixture(id("worker"), id("lab-host"), "container");
     let route = RouteBinding::resolve(&state, &instance, 1, 1, id("checkout")).unwrap();
     let check = |method: &str, path: &str, host: &str, media: &str| {
         let req = Request::builder()
@@ -269,7 +269,7 @@ fn failed_refusal_record_is_unavailable_and_kept_late() {
             .as_str()
             .unwrap()
     };
-    let instance = crate::machine::Instance::new(id("worker"), id("lab-host"), "container");
+    let instance = crate::machine::Instance::fixture(id("worker"), id("lab-host"), "container");
     let route = RouteBinding::resolve(&state, &instance, 1, 1, id("checkout")).unwrap();
     let audit = Audit::new(&shell, &route, "push");
     shell
@@ -348,7 +348,7 @@ fn start_and_grant(state: &conduit_controller::State) -> (crate::machine::Instan
             .unwrap()
     };
     (
-        crate::machine::Instance::new(id("worker"), id("lab-host"), "container"),
+        crate::machine::Instance::fixture(id("worker"), id("lab-host"), "container"),
         id("checkout").into(),
     )
 }

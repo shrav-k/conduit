@@ -9,7 +9,7 @@
       "family": "Agent",
       "machine": {
         "kinds": [
-          "computer"
+          "container-host"
         ],
         "platforms": [
           "darwin/arm64",
@@ -45,41 +45,8 @@
       "name": "a"
     },
     "from": "agent",
-    "runtime": "provider",
     "owner": "s1",
-    "machine": "local"
-  },
-  {
-    "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Type",
-    "metadata": {
-      "name": "provider.v1"
-    },
-    "spec": {
-      "family": "Resource",
-      "machine": {
-        "kinds": [
-          "computer"
-        ],
-        "platforms": [
-          "darwin/arm64",
-          "linux/amd64",
-          "linux/arm64"
-        ]
-      },
-      "schema": {
-        "type": "object"
-      },
-      "offers": [
-        "github.com/shrav-k/conduit/core#runtime-provider.v1"
-      ],
-      "requires": [],
-      "implementation": {
-        "github.com/shrav-k/conduit/core#run.v1": "#provider-server",
-        "github.com/shrav-k/conduit/core#stop.v1": "#provider-server",
-        "github.com/shrav-k/conduit/core#inspect-run.v1": "#provider-server"
-      }
-    }
+    "machine": "guest"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -98,8 +65,7 @@
       "name": "provider"
     },
     "from": "provider-template",
-    "owner": "core",
-    "machine": "local"
+    "owner": "core"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",

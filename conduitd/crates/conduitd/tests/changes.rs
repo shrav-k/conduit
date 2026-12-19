@@ -16,14 +16,27 @@ impl Executor for Observed {
         Ok(())
     }
     fn builtin_runner(&self, v: &Value, _: Option<&conduitd::RunIdentity>) -> Result<Execution> {
-        if v["operation"].as_str().unwrap().ends_with("#stop.v1") {
+        let operation = v["operation"].as_str().unwrap();
+        if operation.ends_with("#start-instance.v1") {
+            return report(v, json!({"kind":"start-instance","outcome":"succeeded"}));
+        }
+        if operation.ends_with("#stop-instance.v1") {
             self.stops.lock().unwrap().push(v.clone());
-            return Ok(Execution::SetupReport(
-                json!({"kind":"stop","outcome":if self.confirm {"succeeded"} else {"unknown"}}),
-            ));
+            return report(
+                v,
+                json!({"kind":"stop-instance","outcome":if self.confirm {"succeeded"} else {"unknown"}}),
+            );
         }
         Ok(Execution::Missing)
     }
+}
+
+fn report(intent: &Value, mut observation: Value) -> Result<Execution> {
+    for field in ["instance", "machine", "object"] {
+        assert!(intent["inputs"][field].is_string());
+        observation[field] = intent["inputs"][field].clone();
+    }
+    Ok(Execution::SetupReport(observation))
 }
 fn repo() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -687,23 +700,36 @@ fn uncertain_home_blocks_removal_after_conflicts() {
             .iter()
             .all(|o| o["id"] != retired["id"])
     );
-    assert_eq!(observer.stops.lock().unwrap().len(), 1);
+    // LIF-036: history never had an Instance to stop.
+    assert!(observer.stops.lock().unwrap().is_empty());
 }
 
 #[test]
 fn unregister_rechecks_the_id_when_the_stop_returns() {
-    struct LateHome(PathBuf);
+    struct LateHome {
+        path: PathBuf,
+        stopped: Value,
+    }
     impl Executor for LateHome {
         fn builtin_runner(
             &self,
             intent: &Value,
             _: Option<&conduitd::RunIdentity>,
         ) -> Result<Execution> {
-            assert!(intent["operation"].as_str().unwrap().ends_with("#stop.v1"));
-            std::fs::create_dir(&self.0).unwrap();
-            Ok(Execution::SetupReport(
-                json!({"kind":"stop","outcome":"succeeded"}),
-            ))
+            assert!(
+                intent["operation"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("#stop-instance.v1")
+            );
+            for field in ["instance", "machine", "object"] {
+                assert_eq!(intent["inputs"][field], self.stopped["inputs"][field]);
+            }
+            std::fs::create_dir(&self.path).unwrap();
+            report(
+                intent,
+                json!({"kind":"stop-instance","outcome":"succeeded"}),
+            )
         }
     }
     let temp = tempfile::tempdir().unwrap();
@@ -720,7 +746,10 @@ fn unregister_rechecks_the_id_when_the_stop_returns() {
     let _ = invoke(&shell, &observer, "root-workspace.set-up.v1", args.clone());
     let _ = invoke(&shell, &observer, "root-workspace.retire.v1", args.clone());
     let retired = object(&shell, "Resource", "shared", false);
-    let late = LateHome(home(&shell, &store, "Resource", "shared"));
+    let late = LateHome {
+        path: home(&shell, &store, "Resource", "shared"),
+        stopped: observer.stops.lock().unwrap()[0].clone(),
+    };
     let result = invoke(
         &shell,
         &late,
@@ -736,7 +765,7 @@ fn unregister_rechecks_the_id_when_the_stop_returns() {
         result["structuredContent"]["diagnostics"][0]["ruleId"],
         "LIF-035"
     );
-    assert!(late.0.is_dir());
+    assert!(late.path.is_dir());
     assert_eq!(
         object(&shell, "Resource", "shared", false)["id"],
         retired["id"]
@@ -897,13 +926,20 @@ impl Executor for HookBoundary {
     ) -> Result<Execution> {
         self.intents.lock().unwrap().push(intent.clone());
         let op = intent["operation"].as_str().unwrap();
-        Ok(Execution::SetupReport(if op.ends_with("#inspect-run.v1") {
-            json!({"kind":"inspect-run","state":self.run_state})
-        } else if op.ends_with("#run.v1") {
-            json!({"kind":"run","outcome":"succeeded"})
+        if op.ends_with("#inspect-instance.v1") {
+            report(
+                intent,
+                json!({"kind":"inspect-instance","state":self.run_state}),
+            )
+        } else if op.ends_with("#start-instance.v1") {
+            report(
+                intent,
+                json!({"kind":"start-instance","outcome":if self.run_state == "unknown" { "unknown" } else { "succeeded" }}),
+            )
         } else {
-            json!({"kind":"stop","outcome":"failed"})
-        }))
+            assert!(op.ends_with("#stop-instance.v1"));
+            report(intent, json!({"kind":"stop-instance","outcome":"failed"}))
+        }
     }
     fn dispatch(&self, intent: &Value) -> Result<Execution> {
         if intent["call"]["method"] == "server/discover" {
@@ -916,11 +952,11 @@ impl Executor for HookBoundary {
         }
         self.intents.lock().unwrap().push(intent.clone());
         Ok(Execution::Complete(
-            json!({"kind":"result","result":{"isError":true,"_meta":{format!("{}outcome", boundary::context(&repo())?.meta_prefix):"failed"}}}),
+            json!({"kind":"result","result":{"content":[],"isError":true,"_meta":{format!("{}outcome", boundary::context(&repo())?.meta_prefix):"failed"}}}),
         ))
     }
 }
-fn hook_resource(shell: &Shell) {
+fn hook_resource(shell: &Shell, initial: &dyn Executor) {
     fixture(shell, false);
     let spec = conduit_loader::Specification::read(&repo().join("spec")).unwrap();
     let project =
@@ -950,13 +986,13 @@ fn hook_resource(shell: &Shell) {
     }
     success(invoke(
         shell,
-        &MissingExecutor,
+        initial,
         "management.register.v1",
         json!({"manifest":manifest,"documents":[template,{"apiVersion":spec.names().api_version,"kind":"Resource","metadata":{"name":"hook-resource"},"from":"hook-directory","machine":"local","owner":"workspace","arguments":{"root":"/test"}}]}),
     ));
     let reply = invoke(
         shell,
-        &MissingExecutor,
+        initial,
         "root-workspace.set-up.v1",
         json!({"object":{"kind":"Resource","name":"hook-resource"}}),
     );
@@ -990,10 +1026,10 @@ fn successful_run_for_retire_hook_counts_as_an_effectful_part() {
         Config::default(),
     )
     .unwrap();
-    hook_resource(&shell);
+    hook_resource(&shell, &MissingExecutor);
     let boundary = HookBoundary {
         intents: Mutex::new(vec![]),
-        run_state: "stopped",
+        run_state: "gone",
     };
     let reply = retire_hook_resource(&shell, &boundary);
     assert_eq!(
@@ -1016,7 +1052,14 @@ fn unknown_run_makes_retire_hook_unavailable_without_an_effect() {
         Config::default(),
     )
     .unwrap();
-    hook_resource(&shell);
+    // Inspect a real uncertain attempt. An empty history needs no inspection.
+    hook_resource(
+        &shell,
+        &HookBoundary {
+            intents: Mutex::new(vec![]),
+            run_state: "unknown",
+        },
+    );
     let boundary = HookBoundary {
         intents: Mutex::new(vec![]),
         run_state: "unknown",

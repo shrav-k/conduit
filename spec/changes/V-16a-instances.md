@@ -1,0 +1,8 @@
+- Changed: Inspection by Instance ID or current label follows the object's inspection authority. The object's status shows its current or last Instance (D-17).
+- Changed: Removing an Agent's temporary home requires no hardware-held key. Erasing Resource data requires one (D-04).
+- Changed: The controller checks the original sender's current placement grant before restarting a Resource. Reads require a private receiver (D-25).
+- Removed: PRV-006 → PRV-013 (D-17).
+- Removed: PRV-009 → INST-016 (D-17).
+- Removed: The runtime selector and its four provider operations. Placement selects the Machine provider for each guest Instance (D-17).
+- Changed: An explicit `destroysData` determines the published `destructiveHint`. Operations without that mark keep their own hint (D-17).
+- Fixed: The core package exports `instance-status.v1` so the qualified references in inspection and list results resolve under SCH-015 (D-17).

@@ -1,6 +1,7 @@
 //! One decision per attempt. The writer serializes durable decisions, while
 //! a move-only permit tracks the delivery path outside the writer lock.
 use super::{Attempt, Delivery, Result, Shell, Transition, Writer, dispatch_key};
+use conduit_controller::instances::{Key, LaunchBlock};
 use std::collections::BTreeMap;
 use std::sync::{
     Arc,
@@ -101,6 +102,12 @@ impl Reservation {
             outstanding: outstanding.clone(),
             settled: false,
         }
+    }
+
+    fn await_report(&mut self) {
+        self.phase = Phase::AwaitingReport;
+        self.permit.store(false, Ordering::Release);
+        self.in_runner = false;
     }
 
     fn finish(mut self) {
@@ -348,6 +355,40 @@ impl Shell {
         self.settle_batch(writer, keys, Unsent::Abandoned)
     }
 
+    // Called under the transport writer. Stop, deadline, K's decision
+    // and the dispatch commit all compete for this same shell writer.
+    pub(super) fn claim_workload(
+        &self,
+        key: &Attempt,
+        instance: &Key,
+        reserved: bool,
+        route_current: impl Fn() -> bool,
+    ) -> Result<Option<LaunchBlock>> {
+        let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
+        let owner = writer.reservations.live.get(key);
+        if reserved != owner.is_some()
+            || owner.is_some_and(|o| !o.in_runner || !matches!(o.phase, Phase::Worker | Phase::Ask))
+        {
+            return Ok(Some(LaunchBlock::Reservation));
+        }
+        if !route_current() {
+            return Ok(Some(LaunchBlock::Machine));
+        }
+        if let Some(block) =
+            self.commit_delivery(&mut writer, key, Delivery::Confirmed, Some(instance))?
+        {
+            return Ok(Some(block));
+        }
+        if let Some(owner) = writer.reservations.live.get_mut(key) {
+            if owner.phase == Phase::Ask {
+                owner.await_report();
+            } else {
+                writer.reservations.live.remove(key).unwrap().finish();
+            }
+        }
+        Ok(None)
+    }
+
     pub(super) fn confirm_sent(&self, key: &Attempt) -> Result<bool> {
         let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
         if let Some(owner) = writer.reservations.live.get_mut(key) {
@@ -357,9 +398,7 @@ impl Shell {
                     // The report and DL21 deadline compete for the same
                     // reservation. Retire the delivery permit now, then let
                     // the first terminal transition settle the ask.
-                    owner.phase = Phase::AwaitingReport;
-                    owner.permit.store(false, Ordering::Release);
-                    owner.in_runner = false;
+                    owner.await_report();
                     return Ok(true);
                 }
                 _ => (),

@@ -1,6 +1,6 @@
 // The malformed-shape table for MCP content blocks, generated from the members of the MCP
 // schema's ContentBlock definitions at the baseline revision 2026-07-28 (IFC-002), as the
-// pinned SDK models them. Both provider readers consume it: inspection.rs through each reader's
+// pinned rmcp 3.9.0 model reads them. Both provider readers consume it: inspection.rs through each reader's
 // transport, and runner.rs's reading tests directly. Members are in the SDK's field order, the
 // order serde reads a struct from an array in.
 use serde_json::{Value, json};

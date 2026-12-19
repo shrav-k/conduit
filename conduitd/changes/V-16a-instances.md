@@ -1,0 +1,19 @@
+- Changed: The controller assigns Instance IDs before native launches and keeps their observations and end causes in both stores. Earlier store documents require a fresh store (D-07).
+- Changed: Registration leaves runnable objects waiting for setup. On controller restart each eligible Resource gets one attempt through its original sender's current placement grant (D-25).
+- Changed: A Resource keeps its home after retirement. Removing it waits for hardware-key erasure (D-04).
+- Changed: Setup checks access before reporting a missing private delivery channel. No read is sent when the launch cannot receive the secret (D-04).
+- Removed: The second controller listener and its address and roots settings. Existing files stay in the store (D-04).
+- Changed: Store document version 7 keeps ordered Instance events, guest runtime identities and stop obligations. Use a fresh store (D-36).
+- Changed: Guest calls use the Machine provider with a per-Instance gate pin. Guest admission awaits V-13d. Own-secret launches without private delivery are refused before reading until V-17c (D-04).
+- Fixed: Boot ends guests supervised here even with an implicit host. A Resource whose Instance boot ended keeps its one restart attempt across further boots until used, retired or superseded by a new reservation (D-07).
+- Fixed: A stop reply preserves the original end and any outstanding cleanup (D-07).
+- Fixed: A program exit leaves an owed stop blocking new starts until the provider or machine role confirms the whole unit is gone (D-07).
+- Fixed: Machine provider claims check current reachability. Inspection keeps exit details on expiry and memory exhaustion. Setup names the unsupported form and provider (D-06).
+- Fixed: Malformed MCP results leave the outcome unknown, including a secret replacement (D-04).
+- Fixed: Discovery refuses a workload early only for an ended or lost Instance. The writer checks the selected Instance when it commits dispatch, so a start can finish during discovery (D-07).
+- Fixed: Machine role stop replies establish or settle provider debt without replacing the first end. Status and end records keep integer exit facts beyond 32 bits (D-07).
+- Added: A controller test checks that unregistration still requests the older Instance's last stop when the newer Instance's provider is unavailable (D-58).
+- Fixed: Refusals under LIF-035 give the exact purge instruction from ACC-056. The client checks required object inspection fields against the matching output schema (D-06).
+- Fixed: The serving-stop test uses a guarded login so the Agent has a call in progress when shutdown begins (D-58).
+- Fixed: The GitHub and tracker tests check the setup outcome and the blocked run's private delivery diagnostic separately. Signal tests start both Resources through the signed fixture before restart (D-58).
+- Fixed: The signed signal fixture sets up both Agents through their Fleet. The tests check committed setup success for every expected object before restart (D-58).

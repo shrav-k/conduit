@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "INST-018",
+      "kind": "ahead-of-build",
+      "reason": "In instances-root-stops-an-instance the first failure is step 8, the management request to stop a running Instance. V-18c supplies the signed operation and checks the stop, requester, end cause and next setup."
+    }
+  ]
+}

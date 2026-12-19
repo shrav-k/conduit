@@ -211,7 +211,6 @@ fn run() -> Result<()> {
     }
     let fixed = Config::for_store(&store)?;
     config.controller_url = url.unwrap_or(fixed.controller_url);
-    config.controller_https_url = config.controller_https_url.or(fixed.controller_https_url);
     if [
         "install",
         "submit",
@@ -339,6 +338,33 @@ fn run() -> Result<()> {
             let mut objects = shell.state()?.objects.clone();
             objects.retain(|v| matches!(v["kind"].as_str(), Some("Pool" | "Fleet" | "Resource")));
             success &= set_up_objects(&shell, &runner, Some(&objects), None)?;
+            // Request each setup through its owner as the signed client (IFC-022,
+            // ACC-033). Only the Resources get restart attempts under INST-007.
+            for (kind, name, tool) in [
+                ("Resource", "shared", "root-workspace.set-up.v1"),
+                ("Resource", "history", "root-workspace.set-up.v1"),
+                ("Agent", "agent-a", "s1.set-up.v1"),
+                ("Agent", "agent-b", "s1.set-up.v1"),
+            ] {
+                let arguments = json!({"object":{"kind":kind,"name":name}});
+                let identity = conduitd::client_api::fixture::setup(&shell, tool, &arguments)?;
+                let reply = shell.submit(
+                    json!({"kind":"invoke","request":{"identity":identity,"tool":tool,"arguments":arguments}}),
+                    &runner,
+                )?;
+                println!("{reply}");
+                conduitd::author::ensure_success(&reply, &format!("prepare {kind}/{name}"))?;
+            }
+            drop(runner);
+            for name in ["shared", "history"] {
+                let reply = conduitd::client_api::fixture::local(
+                    &shell,
+                    "root-workspace.inspect.v1",
+                    json!({"object":{"kind":"Resource","name":name}}),
+                )?;
+                println!("{reply}");
+                conduitd::author::ensure_success(&reply, "inspect after teardown")?;
+            }
         }
         "records" => {
             let export = shell.submit(json!({"kind":"export-records"}), &MissingExecutor)?;

@@ -148,6 +148,15 @@ pub(crate) fn preflight(
         return Ok(Some(rejection));
     }
     if route["operation"] == c.qualified("inspect.v1") {
+        if let Some(selector) = args.get("instance") {
+            return Ok(crate::instances::inspect(s, &route["caller"], selector, c)?
+                .err()
+                .map(|reason| {
+                    let mut rejection = PreflightRejection::new("invalid", "INST-012");
+                    rejection.diagnostics = Some(json!([reason.diagnostic(selector)]));
+                    rejection
+                }));
+        }
         let o = access::object(s, &args["object"])
             .ok_or("inspection object absent after validation")?;
         if args.get("expectedId").is_some_and(|id| *id != o["id"]) {
@@ -926,6 +935,9 @@ pub(crate) fn execute(
                     && let Some(machine) = object.get("machine")
                 {
                     item["machine"] = machine.clone();
+                    if let Some(row) = crate::instances::latest(view, &object["id"]) {
+                        item["instance"] = crate::instances::project(view, row);
+                    }
                 }
             }
             if object["kind"] == "Machine" && !template {
@@ -982,6 +994,18 @@ pub(crate) fn execute(
                 outputs["pending"] = json!(actions);
             }
         }
+    } else if v["operation"] == c.qualified("inspect.v1") && args.get("instance").is_some() {
+        let row = crate::instances::inspect(&t.state, &v["caller"], &args["instance"], c)?
+            .map_err(|_| "INST-012: Instance absent after validation")?;
+        outputs = crate::instances::project(&t.state, row);
+        t.state.invocations[i]["object"] = json!(row.key.object);
+        t.decisions.push(decision(
+            "inspect-instance",
+            &["INST-012", "INST-013", "ACC-033"],
+            &[],
+            json!({"instance":outputs["id"]}),
+            vec![],
+        ));
     } else if v["operation"] == c.qualified("inspect.v1") {
         let o = access::object(&t.state, &args["object"])
             .ok_or("inspection object absent")?
@@ -1012,7 +1036,7 @@ pub(crate) fn execute(
         ] {
             declared.as_object_mut().unwrap().remove(field);
         }
-        for field in ["owner", "machine", "runtime", "consumer", "target", "host"] {
+        for field in ["owner", "machine", "consumer", "target", "host"] {
             if let Some(reference) = declared.get_mut(field)
                 && reference.is_string()
                 && let Some(object) = access::object(&t.state, reference)
@@ -1094,6 +1118,9 @@ pub(crate) fn execute(
         }
         if let Some(result) = o.get("setup_result") {
             status["setup"] = result.clone();
+        }
+        if let Some(row) = crate::instances::latest(&t.state, &o["id"]) {
+            status["instance"] = crate::instances::project(&t.state, row);
         }
         status["conditions"] = status.get("conditions").cloned().unwrap_or(json!([]));
         status["unreconciled"] = json!(
@@ -1578,11 +1605,7 @@ mod answer_tests {
                 }}),
             );
         }
-        for name in [
-            "runtime-provider.v1",
-            "machine-provider.v1",
-            "package-source.v1",
-        ] {
+        for name in ["machine-provider.v1", "package-source.v1"] {
             contracts.insert(
                 name.into(),
                 json!({"kind":"Capability","metadata":{"name":name},"spec":{"operations":[]}}),
@@ -1755,8 +1778,8 @@ mod answer_tests {
         state.objects.extend([
             json!({"id":"shared","kind":"Resource","name":"shared","state":"ready","owner":"owners",
                 "type":c.qualified("type.v1"),"config":{},"machine":"machine",
-                "resolved_implementations":{"example.org/fixture#run.v1":{"item":{"command":["test"]}}}}),
-            json!({"id":"machine","kind":"Machine","name":"machine","state":"ready","status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
+                "resolved_implementations":{"example.org/fixture#start-instance.v1":{"item":{"command":["test"]}}}}),
+            json!({"id":"machine","kind":"Machine","first_start":true,"name":"machine","state":"ready","status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
             json!({"id":"to-shared","kind":"Conduit","name":"to-shared","state":"ready",
                 "open":true,"consumer":"agent","target":"shared","protocol":"mcp","operations":[]}),
             json!({"id":"other-pool","kind":"Conduit","name":"other-pool","local_name":"pool",
@@ -1769,6 +1792,7 @@ mod answer_tests {
         state.invocations = vec![json!({
             "id":SETUP,"operation":c.qualified("set-up.v1"),"object":"shared","state":"succeeded"
         })];
+        crate::instances::running(&mut state, &c, "shared");
         (state, c)
     }
 
@@ -1793,7 +1817,7 @@ mod answer_tests {
             assert_eq!(pending.external_intents.len(), 1);
             assert_eq!(
                 pending.external_intents[0]["operation"],
-                c.qualified("stop.v1")
+                c.qualified("stop-instance.v1")
             );
             crate::step(
                 &pending.state,
@@ -1803,8 +1827,13 @@ mod answer_tests {
                         .as_str()
                         .unwrap()
                         .into(),
-                    report: crate::lifecycle::Report::Stop {
-                        extension_rejected: false,
+                    report: crate::lifecycle::Report::StopInstance {
+                        instance: pending.external_intents[0]["inputs"]["instance"]
+                            .as_str()
+                            .unwrap()
+                            .into(),
+                        machine: "machine".into(),
+                        object: "shared".into(),
                         outcome: outcome.into(),
                     },
                 },

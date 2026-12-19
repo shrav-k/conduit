@@ -172,6 +172,66 @@ fn submit(s: &Session, w: &Window, c: Command, op: Read) -> Ticket {
 }
 
 #[test]
+fn inspection_binds_only_a_listed_object_and_preserves_instance_constraints() {
+    let inspect = &Catalog::pinned().unwrap().reads[&Read::Inspect];
+    let root = &inspect.fields;
+    let Control::Object(fields) = &root.control else {
+        panic!("inspection needs an object selection")
+    };
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0].name, "object");
+    assert!(fields[0].required && matches!(fields[0].control, Control::Selection));
+    assert!(root.arguments(vec![]).is_err());
+    assert!(root.limits.iter().all(|l| l.exclusive_sets.is_none()));
+
+    let prepare = |args: Value| {
+        inspect
+            .descriptor
+            .prepare("management", &serde_json::to_vec(&args).unwrap())
+    };
+    assert!(prepare(json!({"instance":"i1"})).is_ok());
+    assert!(prepare(json!({"instance":"i1","expectedId":"o1"})).is_err());
+    let object = json!({"kind":"Pool","name":"work"});
+    assert!(prepare(json!({"object":object,"expectedId":"o1"})).is_ok());
+    assert!(prepare(json!({"object":object,"instance":"i1"})).is_err());
+}
+
+#[test]
+fn list_and_inspect_resolve_the_same_instance_status() {
+    let reads = &Catalog::pinned().unwrap().reads;
+    let mut list = replies()["list"].take();
+    let mut object = replies()["inspect"].take();
+    for (state, valid) in [("running", true), ("lost", false)] {
+        // A lost Instance needs evidence, even inside another result.
+        let instance = json!({"id":"i1","label":"worker@local","state":state});
+        list["objects"][0]["instance"] = instance.clone();
+        object["status"]["instance"] = instance.clone();
+        assert_eq!(reads[&Read::List].output.is_valid(&list), valid);
+        assert_eq!(reads[&Read::Inspect].output.is_valid(&object), valid);
+        assert_eq!(reads[&Read::Inspect].output.is_valid(&instance), valid);
+    }
+}
+
+#[test]
+fn branch_exclusions_must_name_declared_properties() {
+    let mut schema = json!({
+        "type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},
+        "oneOf":[{"required":["a"]},{"required":["b"],"not":{"required":["a"]}}]
+    });
+    let root = Field::generate(&schema, false).unwrap();
+    assert!(matches!(&root.control, Control::Object(fields) if fields.len() == 2));
+    for invalid in [
+        json!({"required":["missing"]}),
+        json!({"required":[]}),
+        json!({"required":["a"],"extra":true}),
+        json!({"pattern":"x"}),
+    ] {
+        schema["oneOf"][1]["not"] = invalid;
+        assert!(Field::generate(&schema, false).is_err());
+    }
+}
+
+#[test]
 fn list_inspect() {
     let (s, w) = start();
     let list = s.form(&w, MAIN, Read::List).unwrap();

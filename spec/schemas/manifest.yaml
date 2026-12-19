@@ -48,7 +48,7 @@
 # the one it was listed or fetched under (PKG-017); that every export names a document of the
 # package (PKG-018, MAN-007), though `uniqueItems` does reject a name that `exports` writes
 # twice (PKG-012); that a plain item's `tools` has a key for each operation in `implements`,
-# and that a plain item implements no operation of `runtime-provider.v1`, `machine-provider.v1`
+# and that a plain item implements no operation of `machine-provider.v1`
 # or `package-source.v1` (PKG-020); that a name in `environment` or
 # `packageArguments` is one that the Package declares, and that an
 # argument named in `packageArguments` is declared once in the Package's `packageArguments` and
@@ -151,7 +151,7 @@ metadata:
     plain gives no `tools`, no `keyed` and no `attributed`. `supports` may be left out. An item
     states no platforms; a Type that selects it may list them under `machine` (CTR-017). A
     template is rejected where an item selected for it binds in `environment` a variable that
-    `identity` carries in `run.v1` (MAN-018).
+    `identity` carries in `start-instance.v1` (MAN-018).
 spec:
   type: object
   properties:

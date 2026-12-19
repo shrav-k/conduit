@@ -547,9 +547,18 @@ fn interrupted_setup_recovers_only_reached_state_without_redispatch() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let suite = prepare(&root, Some("instances-restart-ends-instances")).unwrap();
     let (path, mut case) = suite.prepared.into_iter().next().unwrap();
-    let mut recovery = case.steps[8]["input"].clone();
-    assert_eq!(recovery["kind"], "restore-state");
-    case.steps.truncate(4);
+    let mut recovery = case
+        .steps
+        .iter()
+        .find(|s| s["input"]["kind"] == "restore-state")
+        .unwrap()["input"]
+        .clone();
+    let setup = case
+        .steps
+        .iter()
+        .position(|s| s["capture"].get("agent-setup").is_some())
+        .unwrap();
+    case.steps.truncate(setup + 1);
     let run = |case: &Case| {
         run_case_steps(
             &path,
@@ -560,7 +569,7 @@ fn interrupted_setup_recovers_only_reached_state_without_redispatch() {
         )
     };
     let pending = run(&case).unwrap();
-    let id = &pending.trace[3][0]["invocation"];
+    let id = &pending.trace[setup][0]["invocation"];
     assert!(id.is_string());
     assert!(
         pending
@@ -593,7 +602,7 @@ fn interrupted_setup_recovers_only_reached_state_without_redispatch() {
             .iter()
             .any(|r| r["type"] == "invocation-ended" && r["data"]["invocation"] == *id)
     );
-    case.steps[4]["input"]
+    case.steps[setup + 1]["input"]
         .as_object_mut()
         .unwrap()
         .remove("evidence");

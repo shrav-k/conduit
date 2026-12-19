@@ -1,60 +1,8 @@
-# PRV-006 and PRV-009 describe the earlier runtime interface only. Its condition is an
-# observation, never a substitute for the Instance status or evidence required by LIF-013
-# and OPS-014. INST-001 and INST-008 govern starts and calls on the Machine provider path.
 # Providers: what the controller reaches behind a contract that the user picks.
 # A provider is a Resource whose type offers one of the core package's provider capabilities:
-# `runtime-provider.v1`, which runs an object's implementation, stops it and reports its
-# state; `machine-provider.v1`, which reports Machines and starts, inspects and stops Instances on them;
-# `package-source.v1`, which fetches a package's archive for the URL schemes it claims; and
-# `secret.v1`, offered by a secret Resource, whose promises are in secrets.yaml. The
-# user picks one by registering a Resource of its type, configured as it needs. The controller's own
-# runner, its own machine provider and its own fetching of `https:` and `file:` URLs are the
-# built-in implementations of the first three, and serve where the user picks none.
-# Standards followed: the Container Runtime Interface and RuntimeClass of Kubernetes, and the
-# task drivers of Nomad, for the runtime provider; the node lifecycle of Kubernetes and its
-# well-known labels for the machine provider; and Git's remote helpers, picked by the scheme of
-# a URL, for package sources.
-# Standing: draft specification; see spec/README.md for status and coverage.
-#
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
-
-- id: PRV-006
-  layer: language
-  level: must
-  when: >-
-    An Agent or Resource object document gives `runtime`, the standard argument that names
-    its runtime provider.
-  then: >-
-    It is a reference to a Resource whose type offers `runtime-provider.v1`, which the object
-    holds in the resolved form of OBJ-009 for its whole life, and no operation changes it. A
-    `runtime` that names anything else, or a runtime provider that is retired, makes the
-    document that gives it rejected. An object that is given none runs on the controller's own
-    runner.
-  observable: >-
-    Resolving returns a diagnostic naming the object and its `runtime`. Inspecting the object
-    shows its `runtime` in the resolved form, and none where it was given none. A runtime
-    provider that is registered and not yet ready is accepted, as MCH-008 accepts a Machine that
-    is not ready. Reject a retired runtime provider for new bindings. An Interface, Pool or
-    Conduit gives no `runtime` (OBJ-013). A change of provider requires a new object, as for
-    placement under MCH-005. A provider's confinement may limit the Agent's tools. Classify each
-    restriction from the actual isolation and bypasses (INST-011, ACC-038).
-
-- id: PRV-009
-  layer: convention
-  level: must
-  when: >-
-    An object for which an implementation item that is run is selected is inspected.
-  then: >-
-    Its status reports a condition of type `running`. Its status is the string `true`,
-    `false` or `unknown` for the last reported `running`, `stopped` or `unknown` state.
-    Its `source` names the runtime provider. Its `lastHeartbeatTime` gives the last successful
-    report time, which an unknown observation preserves.
-  observable: >-
-    An actor reads the condition to settle an uncertain setup or retirement under OPS-014.
-    Without a report the status is `unknown` with no time (OBS-003). DL5 gives the interval
-    for autonomous `inspect-run.v1` calls. Each carries the object ID and its Machine facts.
-    A changed server URL in the report becomes the current route under IFC-017. The condition
-    never changes the object's lifecycle state (LIF-011).
+# The Machine provider reports Machines and manages guest Instances. The package source
+# fetches archives by URL scheme. A secret Resource offers secret.v1 under SEC-005.
+# A host role supervises its provider separately from workload Instances (MCH-019).
 
 - id: PRV-010
   layer: convention
@@ -90,9 +38,11 @@
     closure. Ordinary Machine retirement requires no placed objects or guests (MCH-006). Only
     root may declare the Machine lost (MCH-007). The schemes
     that a package-source provider claims never change, under PRV-016, so the check made when
-    it is instantiated keeps one provider to a scheme at any time. A runtime provider is not
-    limited in this way: several may exist, owned by any Pool, and each object names its own
-    under PRV-006.
+    it is instantiated keeps one provider to a scheme at any time.
+    A Machine provider with live Instances cannot be retired or replaced, and its program
+    cannot change. The conflict names each live Instance. Stop those Instances first.
+    Changing only configuration keeps the child. The next call uses the current configuration
+    and revision (IFC-055).
 
 - id: PRV-016
   layer: language

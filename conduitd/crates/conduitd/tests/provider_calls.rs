@@ -1,8 +1,15 @@
+//! Role-level integration. The guest is registered, never made ready in a store. Only the
+//! role receives the explicit test admission. The private stdio peer is a double.
+use conduitd::runner::machine_provider::{
+    Admission, Committed, Enclosing,
+    Operation::{self, *},
+    Provider, Report,
+};
+use uuid::Uuid;
 #[path = "provider_calls/blocks.rs"]
 mod blocks;
-#[allow(dead_code)]
-#[path = "../src/fixtures.rs"]
-mod fixtures;
+#[path = "../../controller/src/lifecycle/completion_fixture.rs"]
+mod completion_fixture;
 #[path = "provider_calls/inspection.rs"]
 mod inspection;
 mod run_v2;
@@ -52,105 +59,108 @@ fn deadline(what: &str, ready: impl FnMut() -> bool) {
     wait_support::until(what, wait_support::HANG, Duration::from_millis(10), ready);
 }
 fn log(path: &Path) -> Vec<Value> {
-    fs::read_to_string(path.join("messages"))
+    fs::read(path.join("messages"))
         .unwrap_or_default()
-        .lines()
-        .map(|s| serde_json::from_str(s).unwrap())
+        .split_inclusive(|&byte| byte == b'\n')
+        .filter(|line| line.ends_with(b"\n"))
+        .map(|line| serde_json::from_slice(line).unwrap())
         .collect()
 }
+
+#[test]
+fn log_ignores_a_partial_last_line() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(
+        temp.path().join("messages"),
+        "{\"id\":1}\n{\"id\":2}\n{\"id\":",
+    )
+    .unwrap();
+    assert_eq!(log(temp.path()), [json!({"id":1}), json!({"id":2})]);
+}
+
 struct Fixture {
-    // Fields drop in order. Runner shutdown needs the live shell and store
-    // to wait for the provider's process group and record its stop.
     runner: Runner,
     shell: Arc<Shell>,
     temp: tempfile::TempDir,
 }
+
 impl Fixture {
     fn new(mode: &str) -> Self {
-        Self::with_initialize_timeout(mode, wait_support::HANG)
+        Self::with_store(
+            mode,
+            if mode == "inspect-table" {
+                Duration::from_secs(3)
+            } else {
+                wait_support::HANG
+            },
+            |_, s| s,
+        )
     }
-    fn with_initialize_timeout(mode: &str, initialize_timeout: Duration) -> Self {
-        Self::with_store(mode, initialize_timeout, false, |_, shell| shell)
-    }
+
     fn with_store(
         mode: &str,
         initialize_timeout: Duration,
-        run_v2: bool,
         prepare: impl FnOnce(&Path, Shell) -> Shell,
     ) -> Self {
-        assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
         let temp = tempfile::tempdir().unwrap();
         fs::write(temp.path().join("mode"), mode).unwrap();
         let shell = Shell::open(
             &temp.path().join("store"),
             boundary::context(&repository()).unwrap(),
             Config {
-                controller_https_url: if mode == "no-https" {
-                    None
-                } else {
-                    Some("https://controller.test/mcp".into())
-                },
-                pass_environment: vec!["CARGO_MANIFEST_DIR".into()],
+                initialize_timeout,
                 call_timeout: if mode == "inspect-table" {
                     Duration::from_secs(3)
                 } else {
                     wait_support::HANG
                 },
-                initialize_timeout,
                 ..Config::default()
             },
         )
         .unwrap();
         shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
         let shell = Arc::new(prepare(temp.path(), shell));
-        let run_v2_operation = format!("{}#run.v2", shell.context.core_package);
-        let base = fixtures::cases().join("conventions/setup/review-relative-provider");
-        let mut documents: Value =
-            serde_json::from_slice(&fs::read(base.join("documents.json")).unwrap()).unwrap();
-        for doc in documents.as_array_mut().unwrap() {
-            if doc["metadata"]["name"] == "provider.v1" {
-                doc["spec"]["schema"] = json!({"type":"object","properties":{"root":{"type":"string"}},"required":["root"]});
-                if mode.starts_with("inspect-") {
-                    // Retain outputs so this test can detect an invented state or leaked text.
-                    doc["spec"]["records"] = json!({"outputs":true});
-                }
-                if run_v2 {
-                    doc["spec"]["requires"] = json!([run_v2_operation]);
-                    doc["spec"]["implementation"][&run_v2_operation] = json!("#provider-server");
-                    doc["spec"]["records"] = json!({"inputs":true});
-                }
-            }
-            if doc["metadata"]["name"] == "test.v1" {
-                doc["spec"]["schema"] = json!({"type":"object","properties":{"binding":{"type":"string"}},"required":["binding"]});
-            }
-            if doc["metadata"]["name"] == "provider-template" {
-                doc["spec"]["config"] = json!({"root":temp.path().to_str().unwrap()});
-            }
-            if doc["metadata"]["name"] == "agent" {
-                doc["spec"]["config"] = json!({"binding":"own-only"});
-            }
-        }
-        let api = documents[0]["apiVersion"].clone();
-        documents.as_array_mut().unwrap().extend([
-            json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"test-call"},"spec":{"protocol":"mcp","operations":["#ping.v1"]}}),
-            json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"runtime-test"},"from":"test-call","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Agent","name":"a"}}),
+        let core = &shell.context.core_package;
+        let ops = [
+            "list-machines.v1",
+            "start-instance.v1",
+            "inspect-instance.v1",
+            "stop-instance.v1",
+        ]
+        .map(|op| format!("{core}#{op}"));
+        let api = "github.com/shrav-k/conduit/v0";
+        let implementations = ops
+            .iter()
+            .map(|op| (op, "#provider-server"))
+            .collect::<BTreeMap<_, _>>();
+        let documents = json!([
+            {"apiVersion":api,"kind":"Type","metadata":{"name":"test.v1"},"spec":{
+                "family":"Agent","machine":{"kinds":["container-host"],"platforms":["linux/arm64"]},
+                "schema":{"type":"object","properties":{"binding":{"type":"string"}},"required":["binding"]},
+                "offers":["#test-cap.v1"],"implementation":{"#ping.v1":"#relative"}}},
+            {"apiVersion":api,"kind":"Agent","metadata":{"name":"agent"},"spec":{"type":"#test.v1","config":{"binding":"own-only"}}},
+            {"apiVersion":api,"kind":"Agent","metadata":{"name":"a"},"from":"agent","owner":"s1","machine":"guest"},
+            {"apiVersion":api,"kind":"Type","metadata":{"name":"provider.v1"},"spec":{
+                "family":"Resource","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},
+                "schema":{"type":"object","properties":{"root":{"type":"string"}},"required":["root"]},
+                "offers":[format!("{core}#machine-provider.v1")],"requires":[],"implementation":implementations,
+                "records":{"inputs":true,"outputs":true}}},
+            {"apiVersion":api,"kind":"Resource","metadata":{"name":"provider-template"},"spec":{"type":"#provider.v1","config":{"root":temp.path()}}},
+            {"apiVersion":api,"kind":"Resource","metadata":{"name":"provider"},"from":"provider-template","owner":"core"},
+            {"apiVersion":api,"kind":"Capability","metadata":{"name":"test-cap.v1"},"spec":{"operations":["#ping.v1"]}},
+            {"apiVersion":api,"kind":"Operation","metadata":{"name":"ping.v1"},"spec":{"inputSchema":{"type":"object"},"outputSchema":{"type":"object"}}},
+            {"apiVersion":api,"kind":"Fleet","metadata":{"name":"s1"},"from":format!("{core}#fleet")},
+            {"apiVersion":api,"kind":"Type","metadata":{"name":"guest.v1"},"spec":{"family":"Machine","kind":"container-host","platforms":["linux/arm64"],"isolation":"container"}},
+            {"apiVersion":api,"kind":"Machine","metadata":{"name":"guest-template"},"spec":{"type":"#guest.v1"}},
+            {"apiVersion":api,"kind":"Machine","metadata":{"name":"guest"},"from":"guest-template","host":"local","platform":"linux/arm64"}
         ]);
-        let mut manifest = boundary::value(&base.join("manifest.json")).unwrap();
-        if run_v2 {
-            manifest["implementations"]["provider-server"]["implements"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!(run_v2_operation));
-        }
-        manifest["implementations"]["provider-server"]["command"] = json!([
-            std::env::current_exe().unwrap().to_str().unwrap(),
-            "--exact",
-            "scripted_runtime_provider",
-            "--ignored",
-            "--nocapture"
-        ]);
-        manifest["implementations"]["provider-server"]["environment"] =
-            json!({"TEST_PROVIDER_DIR":"/root"});
+        let mut manifest = json!({"apiVersion":api,"address":"example.org/registration",
+            "implementations":{"relative":{"implements":["#ping.v1"]}}});
+        // Strip libtest's banner. The private reader expects JSON starting at line one.
+        manifest["implementations"]["provider-server"] = json!({"implements":ops,
+            "environment":{"TEST_PROVIDER_DIR":"/root"},
+            "command":["/bin/sh","-c",r#""$@" | while IFS= read -r line; do case "$line" in '{'*) printf '%s\n' "$line";; esac; done"#,
+            "peer",std::env::current_exe().unwrap(),"--exact","scripted_runtime_provider","--ignored","--nocapture"]});
         manifest["implementations"]["relative"]["command"] = json!(["/unused-test-program"]);
         manifest["implementations"]["relative"]["environment"] = json!({"VISIBLE":"/binding"});
         let state = shell.state().unwrap();
@@ -166,48 +176,90 @@ impl Fixture {
         assert_eq!(reply["accepted"], true, "{reply}");
         let runner =
             Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
-        let reply = invoke(
-            &shell,
-            &runner,
-            "core.set-up.v1",
-            json!({"object":{"kind":"Resource","name":"provider"}}),
-        );
-        assert_eq!(
-            outcome(&shell, &reply),
-            "succeeded",
-            "{reply}; {:?}",
-            runner.diagnostics()
-        );
-        let reply = invoke(
-            &shell,
-            &runner,
-            "management.set-up.v1",
-            json!({"object":{"kind":"Fleet","name":"s1"}}),
-        );
-        assert_eq!(outcome(&shell, &reply), "succeeded", "{reply}");
-        let reply = invoke(
-            &shell,
-            &runner,
-            "access.open.v1",
-            json!({"conduit":"runtime-test"}),
-        );
-        assert_eq!(outcome(&shell, &reply), "succeeded", "{reply}");
+
         Self {
-            temp,
-            shell,
             runner,
+            shell,
+            temp,
         }
     }
-    fn setup(&self) -> Value {
-        invoke(
-            &self.shell,
-            &self.runner,
-            "s1.set-up.v1",
-            json!({"object":{"kind":"Agent","name":"a"}}),
-        )
+
+    fn mode(&self, value: &str) {
+        fs::write(self.temp.path().join("mode"), value).unwrap();
     }
-    fn call(&self) -> Value {
-        invoke(&self.shell, &self.runner, "runtime-test.ping.v1", json!({}))
+    fn admission(&self) -> Admission {
+        Admission {
+            machine: id(&self.shell, "guest"),
+            host: id(&self.shell, "local"),
+            platform: "linux/arm64".into(),
+            isolation: "container".into(),
+            runtime: "trial-runtime".into(),
+        }
+    }
+
+    fn binding(&self, name: &str) -> Committed {
+        let provider = id(&self.shell, "provider");
+        let state = self.shell.state().unwrap();
+        let p = state.objects.iter().find(|o| o["id"] == provider).unwrap();
+        Committed {
+            object: id(&self.shell, name),
+            machine: id(&self.shell, "guest"),
+            provider,
+            revision: p["revision"].as_str().unwrap().into(),
+            runtime: "trial-runtime".into(),
+            epoch: self.shell.epoch().unwrap(),
+            generation: self.runner.role_generation().unwrap(),
+            instance: Uuid::now_v7().to_string(),
+            attempt: Uuid::new_v4().to_string(),
+        }
+    }
+    fn attach(&self, b: &Committed) -> Provider<'_> {
+        self.runner
+            .attach_provider(b.clone(), self.admission())
+            .unwrap()
+    }
+    fn calls(&self) -> Vec<Value> {
+        log(self.temp.path())
+            .into_iter()
+            .filter(|v| v["method"] == "tools/call")
+            .map(|v| v["params"].clone())
+            .collect()
+    }
+    fn send(&self, b: &Committed, op: Operation) -> Report {
+        let root = id(&self.shell, "root");
+        let r = self.attach(b).call(
+            b,
+            op,
+            Some(Enclosing {
+                invocation: "trial",
+                caller: Some(&root),
+            }),
+        );
+        let mapped =
+            completion_fixture::Completion::from_role(r.record.clone(), r.observation.clone())
+                .unwrap();
+        let data = &mapped.record["data"];
+        assert_eq!(r.record["subject"], b.object);
+        assert_eq!(data["provider"], b.provider);
+        assert_eq!(data["instance"], b.instance);
+        assert_eq!(data["machine"], b.machine);
+        assert_eq!(
+            data["operation"],
+            format!(
+                "{}#{}-instance.v1",
+                self.shell.context.core_package,
+                match op {
+                    Start => "start",
+                    Inspect => "inspect",
+                    Stop => "stop",
+                }
+            )
+        );
+        assert!(!r.record.to_string().contains("private child text"));
+        r
+    }
+    fn ping(&self, b: &Committed, r: &Report) -> conduitd::Result<Value> {
+        self.attach(b).bridge_call(b, r, "ping.v1", json!({}))
     }
 }
 
@@ -226,13 +278,19 @@ fn scripted_runtime_provider() {
     );
     conduitd::install_crypto_provider();
     let directory = PathBuf::from(std::env::var_os("TEST_PROVIDER_DIR").unwrap());
-    // The parent writes the sequence after starting the provider, before the first inspection.
+    // After EOF the next peer resumes at the first unconsumed row.
+    let consumed = log(&directory)
+        .iter()
+        .filter(|v| v["params"]["name"] == "inspect-instance.v1")
+        .count();
     let mut replies = std::cell::LazyCell::new(|| {
         let bytes = fs::read(directory.join("replies")).unwrap();
         serde_json::from_slice::<Vec<InspectionReply>>(&bytes)
             .unwrap()
             .into_iter()
+            .skip(consumed)
     });
+    fs::write(directory.join("peer"), std::process::id().to_string()).unwrap();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -242,9 +300,8 @@ fn scripted_runtime_provider() {
     let mut gate: Option<Gate> = None;
     let mut last_auth: Option<(String, String, Value)> = None;
     let mut last_gate_options: Option<GateOptions> = None;
-    // Keep a discarded or retired synthetic leaf in this double alone to
-    // model a listener replaying it. Never log either key or fingerprint.
-    let mut other_start: Option<GateOptions> = None;
+    let mut previous = None;
+    let mut replay: Option<Gate> = None;
     for line in std::io::stdin().lock().lines() {
         let Ok(value) = serde_json::from_str::<Value>(&line.unwrap()) else {
             continue;
@@ -258,96 +315,60 @@ fn scripted_runtime_provider() {
 
         let method = value["method"].as_str().unwrap_or("");
         let mut recorded = value.clone();
-        if method == "tools/call"
-            && matches!(value["params"]["name"].as_str(), Some("run.v1" | "run.v2"))
-        {
-            let identity = &value["params"]["arguments"]["identity"];
-            let files = identity["files"].as_object().unwrap();
-            let expected = [
-                "ca.crt",
-                "jwks.json",
-                "controller-id",
-                "token",
-                "tls.crt",
-                "tls.key",
-            ];
-            assert!(files.len() == 6 && expected.iter().all(|n| files.contains_key(*n)));
-            assert!(identity["environment"]["CONDUIT_URL"] == "https://controller.test/mcp");
-            assert!(identity["environment"].as_object().unwrap().len() == 2);
-            let token = files["token"].as_str().unwrap();
-            use base64::Engine;
-            let claims: Value = serde_json::from_slice(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD
-                    .decode(token.split('.').nth(1).unwrap())
-                    .unwrap(),
-            )
-            .unwrap();
-            let object = claims["sub"].as_str().unwrap().to_owned();
-            let (cert, key) = if mode == "self-signed" {
-                TestAuthority::self_signed(&object)
-            } else {
-                (
-                    files["tls.crt"].as_str().unwrap().into(),
-                    files["tls.key"].as_str().unwrap().into(),
-                )
-            };
-            last_auth = Some((
-                files["controller-id"].as_str().unwrap().into(),
-                object,
-                serde_json::from_str(files["jwks.json"].as_str().unwrap()).unwrap(),
-            ));
-            let options = GateOptions {
-                cert,
-                key,
-                client_root: None,
-                auth: last_auth.clone(),
-                redirect: None,
-                sse: true,
-                count_file: Some(directory.join("gate-count")),
-                get_events: false,
-                delay_first: false,
-                block_initialize: mode == "blocked-initialize",
-                prime_events: false,
-                hold_initialize_body: false,
-            };
-            if let Some(previous) = &last_gate_options {
-                assert!(previous.cert != options.cert && previous.key != options.key);
-            }
-            if mode == "repeat" {
-                other_start = Some(options);
-            } else {
-                let address = if mode == "replace" {
-                    let old = gate.take().unwrap();
-                    let port = url::Url::parse(&old.url).unwrap().port().unwrap();
-                    runtime.block_on(old.shutdown());
-                    (std::net::Ipv4Addr::LOCALHOST, port).into()
+
+        let args = &value["params"]["arguments"];
+        let instance = &args["instance"];
+        let provider = &value["params"]["_meta"][format!("{prefix}object")];
+        if value["params"]["name"] == "start-instance.v1" {
+            let identity = &args["identity"];
+            let files = &identity["gate"];
+            let workload = &identity["workload"];
+            assert_eq!(workload.as_object().unwrap().len(), 4);
+            assert!(workload.get("tls.key").is_none() && workload.get("CONDUIT_URL").is_none());
+            assert!(files.get("token").is_none() && args.get("secrets").is_none());
+            let object = files["objectUri"].as_str().unwrap().to_owned();
+            recorded["params"]["arguments"]
+                .as_object_mut()
+                .unwrap()
+                .remove("identity");
+            if mode != "repeat" {
+                let (cert, key) = if mode == "self-signed" {
+                    TestAuthority::self_signed(&object)
                 } else {
-                    "127.0.0.1:0".parse().unwrap()
+                    (
+                        files["tls.crt"].as_str().unwrap().into(),
+                        files["tls.key"].as_str().unwrap().into(),
+                    )
                 };
-                other_start = last_gate_options.replace(options.clone());
-                gate = Some(runtime.block_on(Gate::start_on(options, address, false)));
+                last_auth = Some((
+                    files["controller-id"].as_str().unwrap().into(),
+                    object,
+                    serde_json::from_str(files["jwks.json"].as_str().unwrap()).unwrap(),
+                ));
+                let options = GateOptions {
+                    cert,
+                    key,
+                    client_root: None,
+                    auth: last_auth.clone(),
+                    redirect: None,
+                    sse: true,
+                    count_file: Some(directory.join("gate-count")),
+                    get_events: false,
+                    delay_first: false,
+                    block_initialize: mode == "blocked-initialize",
+                    prime_events: false,
+                    hold_initialize_body: false,
+                };
+                previous = last_gate_options.replace(options.clone());
+                gate = Some(runtime.block_on(Gate::start(options)));
             }
-            recorded["params"]["arguments"]["identity"]["environment"] = json!(
-                identity["environment"]
-                    .as_object()
-                    .unwrap()
-                    .keys()
-                    .map(|name| (name.clone(), "redacted"))
-                    .collect::<BTreeMap<_, _>>()
-            );
-            recorded["params"]["arguments"]["identity"]["files"] = json!(
-                expected
-                    .into_iter()
-                    .map(|n| (n, "redacted"))
-                    .collect::<BTreeMap<_, _>>()
-            );
         }
         let mut log = fs::OpenOptions::new()
             .append(true)
             .create(true)
             .open(directory.join("messages"))
             .unwrap();
-        writeln!(log, "{recorded}").unwrap();
+        log.write_all(format!("{recorded}\n").as_bytes()).unwrap();
         let result = match method {
             "initialize" => {
                 json!({"protocolVersion":value["params"]["protocolVersion"],"serverInfo":{"name":"provider-test","version":"1"},"capabilities":{"tools":{}}})
@@ -357,7 +378,11 @@ fn scripted_runtime_provider() {
             }
             "tools/call" => {
                 let name = value["params"]["name"].as_str().unwrap();
-                if name == "inspect-run.v1" && mode == "inspect-table" {
+
+                if mode == "provider-eof" {
+                    std::process::exit(0);
+                }
+                if name == "inspect-instance.v1" && mode == "inspect-table" {
                     // Log Silent before its timeout, but take its reply only after
                     // the parent has selected Lost. A mutable script would now give us EOF.
                     let hold = directory.join("hold-inspection");
@@ -367,51 +392,33 @@ fn scripted_runtime_provider() {
                     let row = replies
                         .next()
                         .expect("inspection beyond the scripted replies");
-                    if let Some(mut response) = row.response {
-                        if response.get("id").is_none() {
-                            response["id"] = value["id"].clone();
-                        }
-                        println!("{response}");
-                        std::io::stdout().flush().unwrap();
+                    if let Some(response) = row.response {
+                        answer(&value, response);
                     }
                     if row.eof {
                         std::process::exit(0);
                     }
                     continue;
                 }
-                let mut outputs = json!({});
-                let mut stated = "succeeded";
-                let mut error = false;
-                if name == "inspect-run.v1" && mode.starts_with("inspect-")
-                    || matches!(
-                        (name, mode.as_str()),
-                        ("stop.v1", "stop-missing-capability")
-                            | ("run.v1", "run-missing-capability")
-                    )
+                if (name == "inspect-instance.v1" && mode.starts_with("inspect-"))
+                    || (name == "stop-instance.v1" && mode == "stop-missing-capability")
+                    || (name == "start-instance.v1" && mode == "run-missing-capability")
                 {
-                    let mode = if name == "inspect-run.v1" {
+                    let scenario = if name == "inspect-instance.v1" {
                         mode.as_str()
                     } else {
                         "inspect-missing-capability"
                     };
-                    let mut response = inspection::answer(mode, prefix, false);
+                    let mut response = inspection::answer(scenario, prefix, true);
                     response["jsonrpc"] = json!("2.0");
-                    response["id"] = value["id"].clone();
-                    println!("{response}");
-                    std::io::stdout().flush().unwrap();
+                    answer(&value, response);
                     continue;
                 }
+                let mut stated = "succeeded";
+                let mut error = false;
+                let mut outputs;
                 match name {
-                    "inspect-run.v1" => {
-                        if matches!(mode.as_str(), "relocate" | "replay") {
-                            let mut options = if mode == "replay" {
-                                other_start.clone().unwrap()
-                            } else {
-                                last_gate_options.clone().unwrap()
-                            };
-                            options.count_file = Some(directory.join(format!("{mode}-count")));
-                            gate = Some(runtime.block_on(Gate::start(options)));
-                        }
+                    "inspect-instance.v1" => {
                         if matches!(mode.as_str(), "reused-unproved" | "failed-mcp-initialize") {
                             let old = gate.take().unwrap();
                             let url = url::Url::parse(&old.url).unwrap();
@@ -452,37 +459,49 @@ fn scripted_runtime_provider() {
                                 hold_initialize_body: false,
                             })));
                         }
-                        if mode == "orphan" {
-                            let url = fs::read_to_string(directory.join("orphan-url")).unwrap();
-                            outputs = json!({"state":"running","url":url});
-                        } else if mode == "cached" {
-                            outputs = json!({"state":"running"});
-                        } else if let Some(gate) = &gate {
-                            outputs = json!({"state":"running","url":gate.url});
-                        } else {
-                            outputs = json!({"state":"stopped"});
+
+                        outputs = json!({"instance":instance,"source":provider,"observedAt":"2026-12-14T12:00:00Z","state":"stopped"});
+                        if let Some(gate) = &gate {
+                            outputs["state"] = json!("running");
+                            if mode != "cached" {
+                                outputs["url"] = json!(gate.url);
+                            }
+                            if mode == "replay" {
+                                let mut old: GateOptions = previous.clone().unwrap();
+                                old.count_file = Some(directory.join("replay-count"));
+                                let wrong = replay
+                                    .get_or_insert_with(|| runtime.block_on(Gate::start(old)));
+                                outputs["url"] = json!(wrong.url);
+                            }
+                        } else if mode == "orphan" {
+                            outputs["state"] = json!("running");
+                            outputs["url"] =
+                                json!(fs::read_to_string(directory.join("orphan-url")).unwrap());
                         }
                     }
-                    "run.v1" | "run.v2" => {
-                        outputs = json!({"url":gate.as_ref().unwrap().url});
-                        if mode == "failed" || mode == "unknown" {
-                            stated = if mode == "failed" {
-                                "failed"
-                            } else {
-                                "unknown"
-                            };
-                            error = true;
+                    "start-instance.v1" => {
+                        outputs = json!({"instance":instance,"state":"running","existing":mode=="repeat"});
+                        if mode != "no-url" {
+                            outputs["url"] = json!(gate.as_ref().unwrap().url);
                         }
-                        if mode == "contradiction" {
-                            error = true;
+                        if mode == "unreachable" {
+                            gate.take();
                         }
-                        if mode == "no-url" {
-                            outputs = json!({});
-                        } else if mode == "unreachable" {
-                            outputs = json!({"url":"https://127.0.0.1:1/mcp"});
+                        match mode.as_str() {
+                            "failed" => {
+                                stated = "failed";
+                                error = true;
+                            }
+                            "unknown" => {
+                                stated = "unknown";
+                                error = true;
+                            }
+                            "contradiction" => error = true,
+                            _ => {}
                         }
                     }
-                    "stop.v1" => {
+                    "stop-instance.v1" => {
+                        outputs = json!({"instance":instance,"state":"stopped"});
                         gate.take();
                         if mode == "stop-failed" {
                             outputs =
@@ -491,9 +510,9 @@ fn scripted_runtime_provider() {
                             error = true;
                         }
                     }
-                    _ => {}
+                    _ => continue,
                 }
-                if name == "run.v1"
+                if name == "start-instance.v1"
                     && let Some(reason) = mode.strip_prefix("reason-")
                 {
                     json!({"content":[{"type":"text","text":"private provider detail"}],"isError":true,"_meta":{format!("{prefix}reason"):reason}})
@@ -518,340 +537,27 @@ fn scripted_runtime_provider() {
             .unwrap();
         }
     }
-}
-#[test]
-fn runtime_provider_setup_discovers_materializes_bridges_and_drop_ends_bridge() {
-    let fixture = Fixture::new("success");
-    let reply = fixture.setup();
-    assert_eq!(
-        outcome(&fixture.shell, &reply),
-        "succeeded",
-        "{reply}; {:?}",
-        fixture.runner.diagnostics()
-    );
-    let messages = log(fixture.temp.path());
-    let discovered = messages
-        .iter()
-        .position(|m| m["method"] == "server/discover")
-        .unwrap();
-    let calls = messages
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m["method"] == "tools/call")
-        .collect::<Vec<_>>();
-    assert!(discovered < calls[0].0);
-    assert_eq!(calls[0].1["params"]["name"], "inspect-run.v1");
-    assert_eq!(calls[1].1["params"]["name"], "run.v1");
-    let prefix = &fixture.shell.context.meta_prefix;
-    assert_eq!(
-        messages
-            .iter()
-            .filter(|m| m["method"] == "server/discover")
-            .count(),
-        1
-    );
-    let state = fixture.shell.state().unwrap();
-    let provider_records: Vec<_> = state
-        .records
-        .iter()
-        .filter(|r| r["type"] == "provider-call")
-        .map(|r| (&r["data"]["operation"], &r["data"]["phase"]))
-        .collect();
-    let inspect = json!(format!(
-        "{}#inspect-run.v1",
-        fixture.shell.context.core_package
-    ));
-    let run = json!(format!("{}#run.v1", fixture.shell.context.core_package));
-    let made = json!("made");
-    let ended = json!("ended");
-    assert_eq!(
-        provider_records,
-        [
-            (&inspect, &made),
-            (&inspect, &ended),
-            (&run, &made),
-            (&run, &ended)
-        ]
-    );
-    for (_, call) in &calls {
-        let keys = call["params"]["_meta"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect::<std::collections::BTreeSet<_>>();
-        let mut expected = [
-            "object",
-            "operation",
-            "config",
-            "revision",
-            "invocation",
-            "caller",
-        ]
-        .map(|n| format!("{prefix}{n}"))
-        .into_iter()
-        .collect::<std::collections::BTreeSet<_>>();
-        expected.insert("io.modelcontextprotocol/clientCapabilities".into());
-        expected.insert("io.modelcontextprotocol/protocolVersion".into());
-        assert_eq!(keys, expected);
-        assert_eq!(
-            call["params"]["_meta"]["io.modelcontextprotocol/clientCapabilities"]["extensions"]
-                [format!("{prefix}implementation-interface")]["revision"],
-            "v0"
-        );
-    }
-    assert_eq!(
-        calls[1].1["params"]["arguments"]["environment"],
-        json!({"VISIBLE":"own-only"})
-    );
-    assert!(fixture.runner.running_count() >= 2);
-    assert_private(&fixture);
-    let encoded = serde_json::to_string(&fixture.shell.state().unwrap()).unwrap();
-    assert!(
-        !encoded.contains("BEGIN CERTIFICATE")
-            && !encoded.contains("PRIVATE KEY")
-            && !encoded.contains("eyJhbGci")
-    );
-    let reply = fixture.call();
-    assert_eq!(
-        outcome(&fixture.shell, &reply),
-        "succeeded",
-        "{reply}; {:?}",
-        fixture.runner.diagnostics()
-    );
-    let groups = groups(&fixture);
-    drop(fixture.runner);
-    deadline(
-        "runtime_provider_setup_discovers_materializes_bridges_and_drop_ends_bridge: process exit",
-        || groups.iter().all(|pid| unsafe { libc::kill(*pid, 0) } != 0),
-    );
-}
-#[test]
-fn runtime_provider_reason_reads_as_unknown() {
-    for mode in ["reason-refused", "reason-unavailable"] {
-        let fixture = Fixture::new(mode);
-        let reply = fixture.setup();
-        assert_eq!(outcome(&fixture.shell, &reply), "unknown", "{mode}");
-        let diagnostics = fixture.runner.diagnostics();
-        assert_eq!(
-            diagnostics
-                .iter()
-                .filter(|d| d.contains("IFC-026") && d.contains("IFC-055"))
-                .count(),
-            1
-        );
-        assert!(
-            !diagnostics
-                .iter()
-                .any(|d| d.contains("private provider detail"))
-        );
+    fs::write(directory.join("stdin-closed"), "").unwrap();
+    if fs::read_to_string(directory.join("mode")).as_deref().ok() == Some("wait-on-eof") {
+        // An uncooperative child exercises the role's bounded kill path.
+        std::thread::park();
     }
 }
 
-macro_rules! provider_failures {
-    ($($name:ident: $mode:literal => $expected:literal),+) => {
-        $(
-            #[test]
-            fn $name() {
-                check_provider_failure($mode, $expected);
-            }
-        )+
-    };
+// Keep the table's transport and envelope intact, including wrong IDs.
+// Only replace the role unit test's shorthand IDs with this call's IDs.
+fn answer(request: &Value, mut reply: Value) {
+    if reply.get("id").is_none() {
+        reply["id"] = request["id"].clone();
+    }
+    if reply["result"]["structuredContent"]["instance"] == "i" {
+        let out = &mut reply["result"]["structuredContent"];
+        out["instance"] = request["params"]["arguments"]["instance"].clone();
+        out["source"] = request["params"]["_meta"]["io.github.shrav-k.conduit/object"].clone();
+    }
+    println!("{reply}");
+    std::io::stdout().flush().unwrap();
 }
-
-provider_failures!(
-    runtime_provider_failed: "failed" => "failed",
-    runtime_provider_unknown: "unknown" => "unknown",
-    runtime_provider_contradiction: "contradiction" => "unknown",
-    runtime_provider_no_url: "no-url" => "unknown",
-    runtime_provider_self_signed: "self-signed" => "unknown",
-    runtime_provider_no_extension: "no-extension" => "failed",
-    runtime_provider_no_https: "no-https" => "failed"
-);
-
-fn check_provider_failure(mode: &str, expected: &str) {
-    let fixture = Fixture::new(mode);
-    let reply = fixture.setup();
-    assert_eq!(
-        outcome(&fixture.shell, &reply),
-        expected,
-        "{mode}: {reply}; {:?}",
-        fixture.runner.diagnostics()
-    );
-    let messages = log(fixture.temp.path());
-    if mode == "failed" {
-        assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "run.v1", "failed");
-    }
-    if mode == "no-extension" {
-        assert_eq!(
-            messages
-                .iter()
-                .filter(|m| m["method"] == "server/discover")
-                .count(),
-            1
-        );
-        assert!(!messages.iter().any(|m| m["method"] == "tools/call"));
-        let state = fixture.shell.state().unwrap();
-        let records: Vec<_> = state
-            .records
-            .iter()
-            .filter(|r| r["type"] == "provider-call")
-            .collect();
-        assert_eq!(records.len(), 1);
-        let record = &records[0]["data"];
-        assert_eq!(record["phase"], "ended");
-        assert_eq!(record["reason"], "unavailable");
-        assert_eq!(record["ruleId"], "IFC-037");
-        assert_eq!(
-            record["missingExtension"],
-            format!(
-                "{}implementation-interface",
-                fixture.shell.context.meta_prefix
-            )
-        );
-        assert_eq!(record["extensionRevision"], "v0");
-        let setup = state
-            .invocations
-            .iter()
-            .find(|v| v["id"] == record["invocation"])
-            .unwrap();
-        assert!(
-            setup["setup"]["parts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|part| part["name"] == "run" && part["outcome"] == "unavailable")
-        );
-    }
-    if mode == "no-https" {
-        assert!(!messages.iter().any(|m| m["params"]["name"] == "run.v1"));
-    }
-    if mode == "self-signed" {
-        let state = fixture.shell.state().unwrap();
-        let agent = state
-            .objects
-            .iter()
-            .find(|o| o["id"] == id(&fixture.shell, "a"))
-            .unwrap();
-        let part = agent["status"]["setup"]["parts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|part| part["name"] == "run")
-            .unwrap();
-        assert_eq!(part["outcome"], "unavailable");
-        assert_eq!(part["diagnostics"][0]["ruleId"], "IFC-060");
-        assert!(
-            fixture
-                .runner
-                .diagnostics()
-                .iter()
-                .any(|s| s.contains("certificate did not prove the Instance"))
-        );
-        assert_eq!(
-            fs::read_to_string(fixture.temp.path().join("gate-count")).unwrap(),
-            "0"
-        );
-    }
-}
-
-#[test]
-fn runtime_provider_distinguishes_unreachable_missing_and_unstarted_gates() {
-    let f = Fixture::new("unreachable");
-    f.setup();
-    assert_provider_end(&f, "run.v1");
-    let status = provider_status(&f);
-    assert_eq!(run_part(&status)["outcome"], "unavailable");
-    assert_eq!(run_part(&status)["diagnostics"][0]["ruleId"], "IFC-060");
-    assert!(f.runner.diagnostics().iter().any(|s| s.ends_with(
-        ": run.v1: the gate at the reported address could not be reached over TLS (IFC-017)"
-    )));
-    fs::write(f.temp.path().join("mode"), "cached").unwrap();
-    f.setup();
-    assert!(f.runner.diagnostics().iter().any(|s| s.ends_with(
-        ": inspect-run.v1: running provider run has no URL to prove the Instance (IFC-060)"
-    )));
-
-    let blocked = Fixture::new("success");
-    fs::write(blocked.temp.path().join("store/http-bridges"), b"blocked").unwrap();
-    blocked.setup();
-    assert!(
-        blocked
-            .runner
-            .diagnostics()
-            .iter()
-            .any(|s| s.ends_with(": run.v1: TLS proof process could not be started"))
-    );
-    for fixture in [&f, &blocked] {
-        assert!(
-            !fixture
-                .runner
-                .diagnostics()
-                .iter()
-                .any(|s| s.contains("certificate did not prove"))
-        );
-    }
-}
-
-#[test]
-fn runtime_provider_unproved_url_reports_the_part_unavailable() {
-    let fixture = Fixture::new("self-signed");
-    fixture.setup();
-    assert_eq!(
-        fs::read_to_string(fixture.temp.path().join("gate-count")).unwrap(),
-        "0"
-    );
-    let subject = id(&fixture.shell, "a");
-    let state = fixture.shell.state().unwrap();
-    let agent = state.objects.iter().find(|o| o["id"] == subject).unwrap();
-    let part = agent["status"]["setup"]["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["name"] == "run")
-        .unwrap();
-    assert_eq!(part["outcome"], "unavailable");
-    let diagnostic = &part["diagnostics"][0];
-    assert_eq!(diagnostic["ruleId"], "IFC-060");
-    assert_provider_end(&fixture, "run.v1");
-    let message = diagnostic["message"]["text"].as_str().unwrap();
-    assert!(message.contains(&subject));
-    assert!(
-        message.ends_with("no TLS connection proved the certificate issued for the Instance under IFC-060 and IFC-017.")
-    );
-    assert!(!message.contains("://"));
-    assert!(
-        agent["status"]["conditions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|c| c["type"] == "running" && c["status"] == "true")
-    );
-    let instance = fixture.runner.test_instance(&subject);
-    assert!(!fixture.runner.test_renewal(300, 300, false));
-    deadline("provider cleanup", || {
-        fixture.runner.test_renewal(301, 301, true)
-    });
-    assert_eq!(
-        log(fixture.temp.path())
-            .iter()
-            .filter(|v| v["params"]["name"] == "stop.v1")
-            .count(),
-        1
-    );
-    let label = instance.unwrap().to_string();
-    assert!(
-        fixture
-            .runner
-            .diagnostics()
-            .iter()
-            .any(|s| s.contains(&label)
-                && s.contains(&subject)
-                && s.contains("certificate")
-                && !s.contains("://"))
-    );
-}
-
 fn groups(fixture: &Fixture) -> Vec<i32> {
     fs::read_dir(fixture.temp.path().join("store/run-groups"))
         .unwrap()
@@ -862,986 +568,706 @@ fn groups(fixture: &Fixture) -> Vec<i32> {
         })
         .collect()
 }
-#[test]
-fn a_provider_runs_identity_copy_and_bridge_entry_are_removed() {
-    let fixture = Fixture::new("success");
-    let names = |directory: &str| -> std::collections::BTreeSet<_> {
-        fs::read_dir(fixture.temp.path().join("store").join(directory))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect()
-    };
-    let runs = names("runs");
-    let groups = names("run-groups");
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    assert_eq!(names("runs"), runs);
-    let with_bridge = names("run-groups");
-    assert!(groups.is_subset(&with_bridge));
-    assert_eq!(with_bridge.len(), groups.len() + 1);
-    let reply = invoke(
-        &fixture.shell,
-        &fixture.runner,
-        "s1.retire.v1",
-        json!({"object":{"kind":"Agent","name":"a"}}),
-    );
-    assert_eq!(outcome(&fixture.shell, &reply), "succeeded");
-    let end = Instant::now() + Duration::from_secs(60);
-    while names("run-groups") != groups {
-        assert!(Instant::now() < end, "bridge cleanup deadline");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert_eq!(names("runs"), runs);
-}
 
-#[test]
-fn runtime_provider_inspection_failure_keeps_its_outcome_without_inventing_a_state() {
-    for mode in ["inspect-failed", "inspect-missing-capability"] {
-        check_inspection(mode, "failed");
-    }
-}
-
-// Each real-child case takes seconds, so this reader's transport runs the generated rows the
-// SDK alone reads as a content block, which only Conduit's own check refuses. runner.rs's
-// reading tests run every row through this reader's provider_result, and the machine role's
-// reader runs every row through its transport.
-fn runs_row(block: &Value) -> bool {
-    <rmcp::model::ContentBlock as serde::Deserialize>::deserialize(block).is_ok()
-}
-
+// Keep one registered project per table. Each row still uses a new attempt,
+// sends a real call and waits for EOF before replacing a closed session.
 fn check_cases<const N: usize>(cases: [inspection::Case; N]) {
-    let fixture = Fixture::new("inspect-table");
-    let provider = id(&fixture.shell, "provider");
+    let f = Fixture::new("inspect-table");
     // A timeout can return before the child reads its reply. Give it the whole sequence once.
     let replies = cases.map(|case| InspectionReply {
-        response: case.reply(false),
+        response: case.reply(true),
         eof: case.eof(),
     });
     fs::write(
-        fixture.temp.path().join("replies"),
+        f.temp.path().join("replies"),
         serde_json::to_vec(replies.as_slice()).unwrap(),
     )
     .unwrap();
 
-    let hold = fixture.temp.path().join("hold-inspection");
+    let hold = f.temp.path().join("hold-inspection");
     let delay_first = replies[0].response.is_none() && !replies[0].eof;
     if delay_first {
         fs::write(&hold, []).unwrap();
     }
 
-    // Only new evidence can satisfy the next case, even for successive identical outcomes.
-    let mut records = 0;
-    let mut messages = 0;
     for (index, case) in cases.into_iter().enumerate() {
         let held_peer = (delay_first && index == 1).then(|| {
-            let peer = fixture.runner.test_instance(&provider).unwrap();
+            let peer = peer_pid(&f);
             fs::remove_file(&hold).unwrap();
             peer
         });
-        let _reply = fixture.setup();
-        let data = assert_provider_outcome_since(
-            &fixture,
-            &id(&fixture.shell, "a"),
-            "inspect-run.v1",
-            case.outcome(),
-            records,
-        );
-        case.check(&data, &data["outputs"]);
+        let r = f.send(&f.binding("a"), Inspect);
+        case.check(&r.record["data"], &r.observation.unwrap_or(Value::Null));
         if let Some(peer) = held_peer {
             // A replacement peer could otherwise hide a premature EOF on Silent.
-            assert_eq!(
-                fixture.runner.test_instance(&provider),
-                Some(peer),
-                "Silent and Lost must use the same peer"
-            );
+            assert_eq!(peer_pid(&f), peer, "Silent and Lost must use the same peer");
         }
-        let calls = log(fixture.temp.path());
-        assert_eq!(
-            calls[messages..]
-                .iter()
-                .filter(|m| m["params"]["name"] == "inspect-run.v1")
-                .count(),
-            1,
-            "{case:?}"
-        );
-        assert!(
-            !calls.iter().any(|m| m["params"]["name"] == "run.v1"),
-            "{case:?}"
-        );
-        records = fixture.shell.state().unwrap().records.len();
-        messages = calls.len();
+        let calls = f.calls();
+        assert_eq!(calls.len(), index + 1);
+        assert_eq!(calls.last().unwrap()["name"], "inspect-instance.v1");
         if case.eof() {
-            // The peer can exit while another process still holds its output pipe.
-            deadline("inspection reader observed EOF", || {
-                fixture.runner.test_transport_closed(&provider)
+            let pid = peer_pid(&f);
+            // The filter can still hold stdout after the peer exits.
+            deadline("inspection peer exited and reader observed EOF", || {
+                gone(pid) && f.runner.test_machine_provider_closed()
             });
         }
     }
 }
 
+fn only_inspect(f: &Fixture) {
+    let calls = f.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["name"], "inspect-instance.v1");
+}
 fn check_inspection(mode: &str, expected: &str) {
-    let fixture = Fixture::new(mode);
-    let _reply = fixture.setup();
-    let data = assert_provider_outcome(
-        &fixture,
-        &id(&fixture.shell, "a"),
-        "inspect-run.v1",
-        expected,
+    let f = Fixture::new(mode);
+    let b = f.binding("a");
+    let r = f.send(&b, Inspect);
+    inspection::check(&r.record["data"], expected, mode);
+    assert_eq!(
+        r.observation,
+        (expected == "succeeded")
+            .then(|| json!({"instance":b.instance,"source":b.provider,"state":"unknown"}))
     );
-    inspection::check(&data, expected, mode);
-    let outputs = if expected == "succeeded" {
-        json!({"state":"unknown"})
-    } else {
-        json!({})
-    };
-    assert_eq!(data["outputs"], outputs);
+    only_inspect(&f);
+}
+
+fn expect(r: &Report, outcome: &str, rejection: bool) {
+    let d = &r.record["data"];
+    assert_eq!(d["outcome"], outcome, "{}", d["reason"]);
+    assert_eq!(
+        d.get("extensionRevision"),
+        rejection.then_some(&json!("v0"))
+    );
+    assert!(!r.record.to_string().contains("private child text"));
+    if outcome != "succeeded" {
+        assert!(r.observation.is_none());
+    }
+}
+
+fn private(f: &Fixture, r: &Report) {
+    let export = f
+        .shell
+        .submit(json!({"kind":"export-records"}), &MissingExecutor)
+        .unwrap();
+    for output in [
+        export.to_string(),
+        serde_json::to_string(&f.shell.state().unwrap()).unwrap(),
+        r.record.to_string(),
+        json!(f.calls()).to_string(),
+        f.runner.diagnostics().join(" "),
+    ] {
+        for marker in [
+            "BEGIN CERTIFICATE",
+            "PRIVATE KEY",
+            "eyJhbGci",
+            "private provider detail",
+        ] {
+            assert!(!output.contains(marker));
+        }
+    }
+}
+
+fn check_tuple(call: &Value, b: &Committed) {
+    let args = &call["arguments"];
+    assert_eq!(args["runtimeIdentity"], b.runtime);
+    assert_eq!(args["machine"], b.machine);
+    assert_eq!(args["object"], b.object);
+    assert_eq!(args["instance"], b.instance);
+}
+
+#[test]
+fn runtime_provider_setup_discovers_materializes_bridges_and_drop_ends_bridge() {
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    let started = f.send(&b, Start);
+    expect(&started, "succeeded", false);
+    let inspected = f.send(&b, Inspect);
+    expect(&inspected, "succeeded", false);
+    let messages = log(f.temp.path());
+    let methods: Vec<_> = messages
+        .iter()
+        .filter_map(|m| m["method"].as_str())
+        .filter(|name| matches!(*name, "server/discover" | "tools/call"))
+        .collect();
+    assert_eq!(
+        methods,
+        [
+            "server/discover",
+            "tools/call",
+            "server/discover",
+            "tools/call"
+        ]
+    );
+    let calls = f.calls();
+    assert_eq!(calls[0]["name"], "start-instance.v1");
+    assert_eq!(calls[1]["name"], "inspect-instance.v1");
+    let prefix = &f.shell.context.meta_prefix;
+    for call in &calls {
+        check_tuple(call, &b);
+        let meta = &call["_meta"];
+        assert_eq!(meta.as_object().unwrap().len(), 8);
+        assert_eq!(meta[format!("{prefix}object")], b.provider);
+        assert_eq!(meta[format!("{prefix}revision")], b.revision);
+        assert_eq!(meta[format!("{prefix}invocation")], "trial");
+        assert_eq!(meta[format!("{prefix}caller")], id(&f.shell, "root"));
+        assert_eq!(
+            meta[format!("{prefix}config")]["root"],
+            f.temp.path().to_str().unwrap()
+        );
+        assert_eq!(
+            meta[format!("{prefix}operation")],
+            format!(
+                "{}#{}",
+                f.shell.context.core_package,
+                call["name"].as_str().unwrap()
+            )
+        );
+        assert_eq!(
+            meta["io.modelcontextprotocol/protocolVersion"],
+            "2026-07-28"
+        );
+        assert_eq!(
+            meta["io.modelcontextprotocol/clientCapabilities"]["extensions"]
+                [format!("{prefix}implementation-interface")]["revision"],
+            "v0"
+        );
+    }
+    assert_eq!(
+        calls[0]["arguments"]["environment"],
+        json!({"VISIBLE":"own-only"})
+    );
+    assert_eq!(f.runner.running_count(), 0);
     assert!(
-        !log(fixture.temp.path())
+        f.ping(&b, &inspected)
+            .unwrap()
+            .get("structuredContent")
+            .is_some()
+    );
+    private(&f, &started);
+    let pid = peer_pid(&f);
+    drop(f.runner);
+    deadline("provider exited", || gone(pid));
+}
+
+fn peer_pid(f: &Fixture) -> i32 {
+    fs::read_to_string(f.temp.path().join("peer"))
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+fn gone(pid: i32) -> bool {
+    unsafe { libc::kill(pid, 0) != 0 }
+}
+
+#[test]
+fn runtime_provider_reason_reads_as_unknown() {
+    for mode in ["reason-refused", "reason-unavailable"] {
+        let f = Fixture::new(mode);
+        let r = f.send(&f.binding("a"), Start);
+        expect(&r, "unknown", false);
+        assert!(
+            r.record["data"]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("OPS-007")
+        );
+        private(&f, &r);
+    }
+}
+
+#[test]
+fn runtime_provider_failures_discovery_and_tls_refusal_map_reports() {
+    for (mode, expected) in [
+        ("failed", "failed"),
+        ("unknown", "unknown"),
+        ("contradiction", "unknown"),
+        ("no-url", "succeeded"),
+        ("self-signed", "succeeded"),
+        ("no-extension", "unavailable"),
+    ] {
+        let f = Fixture::new(mode);
+        let b = f.binding("a");
+        let r = f.send(&b, Start);
+        expect(&r, expected, false);
+        if mode == "no-extension" {
+            assert!(f.calls().is_empty());
+            assert_eq!(
+                log(f.temp.path())
+                    .iter()
+                    .filter(|m| m["method"] == "server/discover")
+                    .count(),
+                1
+            );
+            assert!(
+                r.record["data"]["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("implementation-interface v0")
+            );
+        }
+        if expected == "succeeded" {
+            assert!(f.ping(&b, &r).is_err());
+            assert_eq!(r.observation.unwrap()["state"], "running");
+            assert_eq!(
+                fs::read_to_string(f.temp.path().join("gate-count")).unwrap(),
+                "0"
+            );
+        }
+    }
+}
+
+#[test]
+fn runtime_provider_unproved_url_reports_the_part_unavailable() {
+    let f = Fixture::new("self-signed");
+    let b = f.binding("a");
+    let r = f.send(&b, Start);
+    expect(&r, "succeeded", false);
+    let error = f.ping(&b, &r).unwrap_err();
+    assert!(!error.contains("://"));
+    assert_eq!(r.observation.as_ref().unwrap()["state"], "running");
+    assert!(r.observation.as_ref().unwrap()["url"].is_string());
+    assert_eq!(
+        fs::read_to_string(f.temp.path().join("gate-count")).unwrap(),
+        "0"
+    );
+    expect(&f.attach(&b).call(&b, Stop, None), "succeeded", false);
+    assert_eq!(
+        f.calls()
             .iter()
-            .any(|m| m["params"]["name"] == "run.v1")
+            .filter(|m| m["name"] == "stop-instance.v1")
+            .count(),
+        1
     );
 }
 
 #[test]
+fn a_provider_runs_identity_copy_and_bridge_entry_are_removed() {
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    let names = |name: &str| {
+        fs::read_dir(f.temp.path().join("store").join(name))
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    // The private child needs no native run directory.
+    let run_dirs = || {
+        f.temp
+            .path()
+            .join("store/runs")
+            .exists()
+            .then(|| names("runs"))
+    };
+    let runs = run_dirs();
+    let before = groups(&f);
+    let r = f.send(&b, Start);
+    f.ping(&b, &r).unwrap();
+    assert_eq!(run_dirs(), runs);
+    expect(&f.send(&b, Stop), "succeeded", false);
+    let end = Instant::now() + Duration::from_secs(60);
+    while groups(&f) != before || !names("http-bridges").is_empty() {
+        assert!(Instant::now() < end, "bridge cleanup deadline");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(run_dirs(), runs);
+}
+
+#[test]
 fn recheck_extension_run() {
-    let fixture = Fixture::new("run-missing-capability");
-    let _reply = fixture.setup();
-    let data = assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "run.v1", "failed");
-    assert_eq!(data["extensionRevision"], "v0");
+    let f = Fixture::new("run-missing-capability");
+    expect(&f.send(&f.binding("a"), Start), "failed", true);
+}
+
+fn check_stop(mode: &str, autonomous: bool) {
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    let r = f.send(&b, Start);
+    expect(&r, "succeeded", false);
+    if !autonomous {
+        f.ping(&b, &r).unwrap();
+    }
+    f.mode(mode);
+    // Explicitly call K while the lease is live. The separate lapse tests
+    // check whether the runner actually delivers this cleanup on its own.
+    let stopped = if autonomous {
+        f.attach(&b).call(&b, Stop, None)
+    } else {
+        f.send(&b, Stop)
+    };
+    expect(
+        &stopped,
+        if mode == "success" {
+            "succeeded"
+        } else {
+            "failed"
+        },
+        mode == "stop-missing-capability",
+    );
+    let calls = f.calls();
+    assert_eq!(calls.len(), 2);
+    let stop = &calls[1];
+    assert_eq!(stop["name"], "stop-instance.v1");
+    check_tuple(stop, &b);
+    assert_eq!(
+        stop["_meta"][format!("{}object", f.shell.context.meta_prefix)],
+        b.provider
+    );
+    for k in ["invocation", "caller"] {
+        assert_eq!(
+            stop["_meta"]
+                .get(format!("{}{k}", f.shell.context.meta_prefix))
+                .is_none(),
+            autonomous
+        );
+        assert_eq!(stopped.record["data"].get(k).is_none(), autonomous);
+    }
+    if autonomous {
+        let mapped = completion_fixture::Completion::from_role(
+            stopped.record.clone(),
+            stopped.observation.clone(),
+        )
+        .unwrap();
+        assert_eq!(mapped.extension_rejected, mode == "stop-missing-capability");
+        assert!(!f.runner.test_renewal(300, 30, false));
+        assert_eq!(
+            stopped.record["data"]["operation"],
+            format!("{}#stop-instance.v1", f.shell.context.core_package)
+        );
+    }
 }
 
 #[test]
 fn runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome() {
     for mode in ["success", "stop-failed", "stop-missing-capability"] {
-        check_retirement(mode);
+        check_stop(mode, false);
     }
 }
-
 #[test]
 fn recheck_extension_retirement() {
-    check_retirement("stop-missing-capability");
-}
-
-fn check_retirement(mode: &str) {
-    let fixture = Fixture::new("success");
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    let subject = id(&fixture.shell, "a");
-    let groups = groups(&fixture);
-    assert_eq!(groups.len(), 2);
-    fs::write(fixture.temp.path().join("mode"), mode).unwrap();
-    let reply = invoke(
-        &fixture.shell,
-        &fixture.runner,
-        "s1.retire.v1",
-        json!({"object":{"kind":"Agent","name":"a"}}),
-    );
-    assert_eq!(
-        outcome(&fixture.shell, &reply),
-        if mode == "success" {
-            "succeeded"
-        } else {
-            "failed"
-        },
-        "{reply}; {:?}",
-        fixture.runner.diagnostics()
-    );
-    let data = assert_provider_outcome(
-        &fixture,
-        &subject,
-        "stop.v1",
-        if mode == "success" {
-            "succeeded"
-        } else {
-            "failed"
-        },
-    );
-    check_stop_revision(&data, mode);
-    let messages = log(fixture.temp.path());
-    let stop = messages
-        .iter()
-        .find(|m| m["params"]["name"] == "stop.v1")
-        .unwrap();
-    let run = messages
-        .iter()
-        .find(|m| m["params"]["name"] == "run.v1")
-        .unwrap();
-    assert_eq!(
-        stop["params"]["arguments"]["machine"],
-        run["params"]["arguments"]["machine"]
-    );
-    let machine = &run["params"]["arguments"]["machine"];
-    assert_eq!(machine.as_object().unwrap().len(), 2);
-    assert!(machine["hostname"].is_string() && machine["labels"].is_object());
-    assert_eq!(stop["params"]["arguments"]["object"], subject);
-    deadline(
-        "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
-        || fixture.runner.running_count() == 1,
-    );
-    deadline(
-        "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
-        || groups.iter().any(|pid| unsafe { libc::kill(*pid, 0) } != 0),
-    );
+    check_stop("stop-missing-capability", false);
 }
 #[test]
+fn recheck_extension_on_lease_loss() {
+    check_stop("stop-missing-capability", true);
+}
+
+#[test]
 fn runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unproved_url() {
-    let fixture = Fixture::new("success");
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    let object = id(&fixture.shell, "a");
-    let original = fixture.runner.test_instance(&object).unwrap();
-    let reply = fixture.call();
-    assert_eq!(outcome(&fixture.shell, &reply), "succeeded", "{reply}");
-    // A provider-side session close is observed as a 404 by the next bridge POST.
-    fs::write(fixture.temp.path().join("mode"), "ended-session").unwrap();
-    let reply = fixture.setup();
-    assert_eq!(outcome(&fixture.shell, &reply), "succeeded", "{reply}");
-    let reply = fixture.call();
-    assert_eq!(outcome(&fixture.shell, &reply), "unknown", "{reply}");
-    deadline(
-        "runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unproved_url: bridge session cleanup",
-        || fixture.runner.running_count() == 1,
-    );
-    fs::write(fixture.temp.path().join("mode"), "success").unwrap();
-    let reply = fixture.setup();
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    f.ping(&b, &f.send(&b, Start)).unwrap();
+    f.mode("ended-session");
+    let repaired = f.send(&b, Inspect);
+    f.ping(&b, &repaired).unwrap();
+    assert_eq!(repaired.observation.unwrap()["instance"], b.instance);
+    f.mode("bad-inspect");
+    let changed = f.send(&b, Inspect);
+    assert!(f.ping(&b, &changed).is_err());
+    assert!(!f.temp.path().join("bad-gate-count").exists());
+    assert_eq!(changed.observation.as_ref().unwrap()["state"], "running");
     assert_eq!(
-        outcome(&fixture.shell, &reply),
-        "succeeded",
-        "{reply}; {:?}",
-        fixture.runner.diagnostics()
-    );
-    let reply = fixture.call();
-    assert_eq!(outcome(&fixture.shell, &reply), "succeeded", "{reply}");
-    assert_eq!(
-        log(fixture.temp.path())
+        f.calls()
             .iter()
-            .filter(|m| m["params"]["name"] == "run.v1")
+            .filter(|m| m["name"] == "start-instance.v1")
             .count(),
         1
     );
-    assert_eq!(fixture.runner.test_instance(&object), Some(original));
-    fs::write(fixture.temp.path().join("mode"), "bad-inspect").unwrap();
-    let reply = fixture.setup();
-    assert!(
-        ["failed", "unknown"].contains(&outcome(&fixture.shell, &reply).as_str()),
-        "{reply}"
-    );
-    assert!(
-        fixture
-            .runner
-            .diagnostics()
-            .iter()
-            .any(|s| s.contains("certificate did not prove the Instance"))
-    );
-    assert!(!fixture.temp.path().join("bad-gate-count").exists());
-    deadline(
-        "runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unproved_url: bridge session cleanup",
-        || fixture.runner.running_count() == 1,
-    );
-    assert_eq!(fixture.runner.test_instance(&object), Some(original));
-    let state = fixture.shell.state().unwrap();
-    let object = state
-        .objects
-        .iter()
-        .find(|o| o["id"] == id(&fixture.shell, "a"))
-        .unwrap();
-    let part = object["status"]["setup"]["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|part| part["name"] == "run")
-        .unwrap();
-    assert_eq!(part["outcome"], "unavailable");
-    assert_eq!(part["diagnostics"][0]["ruleId"], "IFC-060");
-    assert!(
-        object["status"]["conditions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|c| c["type"] == "running" && c["status"] == "true")
-    );
-    assert_private(&fixture);
-    let records = serde_json::to_string(&fixture.shell.state().unwrap()).unwrap();
-    assert!(
-        !records.contains("BEGIN CERTIFICATE")
-            && !records.contains("PRIVATE KEY")
-            && !records.contains("eyJhbGci")
-    );
+    private(&f, &changed);
 }
-fn provider_status(fixture: &Fixture) -> Value {
-    let subject = id(&fixture.shell, "a");
-    fixture
-        .shell
-        .state()
-        .unwrap()
-        .objects
-        .iter()
-        .find(|o| o["id"] == subject)
-        .unwrap()["status"]
-        .clone()
+fn replacement(mode: &str, proved: bool) {
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    let start = f.send(&b, Start);
+    f.ping(&b, &start).unwrap();
+    f.mode(mode);
+    let r = f.send(&b, Inspect);
+    expect(&r, "succeeded", false);
+    assert!(f.ping(&b, &r).is_err());
+    let observation = r.observation.as_ref().unwrap();
+    assert_eq!(observation["state"], "running");
+    assert!(observation["observedAt"].is_string());
+    assert_eq!(
+        observation["url"] == start.observation.unwrap()["url"],
+        !proved
+    );
+    assert_eq!(f.temp.path().join("replacement-count").exists(), proved);
 }
-
-fn running(status: &Value) -> &Value {
-    status["conditions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|condition| condition["type"] == "running")
-        .unwrap()
-}
-
-fn run_part(status: &Value) -> &Value {
-    status["setup"]["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|part| part["name"] == "run")
-        .unwrap()
-}
-
-const INSPECT_REFUSAL: &str =
-    ": inspect-run.v1: certificate did not prove the Instance (IFC-060, IFC-017)";
-
 #[test]
 fn runtime_provider_reproves_an_explicitly_repeated_url() {
-    let fixture = Fixture::new("success");
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    assert_eq!(outcome(&fixture.shell, &fixture.call()), "succeeded");
-    assert_eq!(fixture.runner.running_count(), 2);
-
-    fs::write(fixture.temp.path().join("mode"), "reused-unproved").unwrap();
-    fixture.setup();
-
-    let status = provider_status(&fixture);
-    assert_eq!(run_part(&status)["outcome"], "unavailable");
-    assert_eq!(run_part(&status)["diagnostics"][0]["ruleId"], "IFC-060");
-    assert_eq!(running(&status)["status"], "true");
-    assert!(
-        fixture
-            .runner
-            .diagnostics()
-            .iter()
-            .any(|s| s.ends_with(INSPECT_REFUSAL))
-    );
-    assert!(!fixture.temp.path().join("replacement-count").exists());
-    deadline(
-        "runtime_provider_reproves_an_explicitly_repeated_url: bridge session cleanup",
-        || fixture.runner.running_count() == 1,
-    );
+    replacement("reused-unproved", false);
 }
-
 #[test]
 fn runtime_provider_preserves_running_when_proved_endpoint_fails_initialize() {
-    let fixture = Fixture::new("success");
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    let before = provider_status(&fixture);
-    fs::write(fixture.temp.path().join("mode"), "failed-mcp-initialize").unwrap();
-    fixture.setup();
-
-    let status = provider_status(&fixture);
-    assert_eq!(running(&status)["status"], "true");
-    assert_eq!(
-        running(&status)["lastTransitionTime"],
-        running(&before)["lastTransitionTime"]
-    );
-    assert!(
-        running(&status)["lastHeartbeatTime"].as_str()
-            > running(&before)["lastHeartbeatTime"].as_str()
-    );
-    assert_eq!(run_part(&status)["outcome"], "unavailable");
-    let diagnostic = &run_part(&status)["diagnostics"][0];
-    assert_eq!(diagnostic["ruleId"], "IFC-017");
-    let message = diagnostic["message"]["text"].as_str().unwrap();
-    assert!(message.contains("MCP session could not be initialized"));
-    assert!(!message.contains("https://"));
-    assert!(fixture.temp.path().join("replacement-count").exists());
-    deadline(
-        "runtime_provider_preserves_running_when_proved_endpoint_fails_initialize: bridge session cleanup",
-        || fixture.runner.running_count() == 1,
-    );
+    replacement("failed-mcp-initialize", true);
 }
 
-#[test]
-fn runtime_provider_cancelled_setup_sends_nothing_and_starts_no_bridge() {
-    let fixture = Fixture::new("success");
-    let invocation = "cancelled-provider-setup";
-    let state = fixture.shell.state().unwrap();
-    let subject = id(&fixture.shell, "a");
-    let provider = id(&fixture.shell, "provider");
-    let runtime = state.objects.iter().find(|o| o["id"] == provider).unwrap();
-    let machine = &state
-        .objects
+// These probes keep the original delivery/cleanup assertions. A red result
+// identifies missing ownership in the trial, even if K parsed the reply.
+fn stop_count(f: &Fixture) -> usize {
+    f.calls()
         .iter()
-        .find(|o| o["kind"] == "Machine" && o["name"] == "local" && o.get("spec").is_none())
-        .unwrap()["status"];
-    let schema = &fixture.shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]
-        ["inputSchema"]["properties"]["identity"]["properties"];
-    let identity = fixture
-        .shell
-        .materialize_provider_identity(&json!({
-            "materializeFor":subject,
-            "environmentNames":schema["environment"]["required"],
-            "fileNames":schema["files"]["required"]
-        }))
-        .unwrap()
-        .unwrap();
-    let intent = json!({
-        "epoch":1,"kind":"provider-call", "subject":subject, "provider":provider,
-        "operation":format!("{}#run.v1",fixture.shell.context.core_package),
-        "invocation":invocation, "caller":id(&fixture.shell,"root"),
-        "config":runtime["config"], "revision":runtime["revision"],
-        "inputs":{
-            "object":subject, "machine":machine,
-            "item":{"command":[std::env::current_exe().unwrap(),"--exact","scripted_runtime_provider","--ignored","--nocapture"]},
-            "environment":{"VISIBLE":"own-only"}, "packageArguments":{}
-        }
-    });
-    fixture
-        .runner
-        .cancel_setup_parts(&json!({"epoch":1,"invocation":invocation}))
-        .unwrap();
-    let before = log(fixture.temp.path()).len();
-    fixture
-        .runner
-        .provider_call(&intent, Some(&identity))
-        .unwrap();
-    // Queue a normal inspection/setup after cancellation, proving the runner remains usable.
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    let messages = log(fixture.temp.path());
-    assert!(!messages[before..].iter().any(|m| m["params"]["_meta"]
-        [format!("{}invocation", fixture.shell.context.meta_prefix)]
-        == invocation));
-    assert_eq!(
-        messages
-            .iter()
-            .filter(|m| m["params"]["name"] == "run.v1")
-            .count(),
-        1
-    );
-    assert_eq!(groups(&fixture).len(), 2);
-    assert!(
-        !fixture
-            .runner
-            .diagnostics()
-            .iter()
-            .any(|d| d.contains("no https"))
-    );
+        .filter(|m| m["name"] == "stop-instance.v1")
+        .count()
 }
-
 #[test]
-fn runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_provider_run() {
-    // Keep the initialization deadline longer than the cancellation assertion's bound.
-    let fixture = Fixture::with_initialize_timeout("blocked-initialize", Duration::from_secs(30));
-    let before_groups = groups(&fixture);
-    let ticket = fixture
-        .shell
-        .begin(
-            json!({
-                "kind":"invoke", "request":{
-                    "identity":{"kind":"object","id":id(&fixture.shell,"root")},
-                    "tool":"s1.set-up.v1",
-                    "arguments":{"object":{"kind":"Agent","name":"a"}}
-                }
-            }),
-            &fixture.runner,
-        )
-        .unwrap();
-    deadline(
-        "runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_provider_run: bridge initialization at the gate",
-        || {
-            fs::read_to_string(fixture.temp.path().join("gate-count"))
-                .ok()
-                .is_some_and(|count| count == "1")
-        },
-    );
-    let bridge_group = *groups(&fixture)
-        .iter()
-        .find(|group| !before_groups.contains(group))
-        .unwrap();
-    assert_eq!(unsafe { libc::kill(-bridge_group, 0) }, 0);
-    fixture
-        .runner
-        .cancel_setup_parts(&json!({"epoch":1,"invocation":ticket.invocation().unwrap()}))
-        .unwrap();
-    let end = Instant::now() + Duration::from_secs(10);
-    while unsafe { libc::kill(-bridge_group, 0) } == 0 {
-        assert!(Instant::now() < end, "cancelled bridge group did not end");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    deadline(
-        "runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_provider_run: bridge session cleanup",
-        || {
-            fs::read_dir(fixture.temp.path().join("store/http-bridges"))
-                .unwrap()
-                .next()
-                .is_none()
-        },
-    );
-    assert_eq!(fixture.runner.running_count(), 1);
-    assert!(
-        !fixture
-            .runner
-            .diagnostics()
-            .iter()
-            .any(|s| s.contains(": run.v1:"))
-    );
-    let messages = log(fixture.temp.path());
-    assert_eq!(
-        messages
-            .iter()
-            .filter(|m| m["params"]["name"] == "run.v1")
-            .count(),
-        1
-    );
-    assert!(!messages.iter().any(|m| m["params"]["name"] == "stop.v1"));
-    assert_eq!(
-        fs::read_to_string(fixture.temp.path().join("gate-count")).unwrap(),
-        "1"
-    );
-}
-
-fn assert_private(fixture: &Fixture) {
-    let export = fixture
-        .shell
-        .submit(json!({"kind":"export-records"}), &MissingExecutor)
-        .unwrap();
-    let inspection = invoke(
-        &fixture.shell,
-        &fixture.runner,
-        "s1.inspect.v1",
-        json!({"object":{"kind":"Agent","name":"a"}}),
-    );
-    assert_eq!(outcome(&fixture.shell, &inspection), "succeeded");
-    for value in [export, inspection] {
-        let text = serde_json::to_string(&value).unwrap();
-        assert!(
-            !text.contains("BEGIN CERTIFICATE")
-                && !text.contains("PRIVATE KEY")
-                && !text.contains("eyJhbGci")
-        );
-    }
+fn lease_end_closes_provider_stdin_then_waits_then_kills() {
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    expect(&f.send(&b, Start), "succeeded", false);
+    let pid = peer_pid(&f);
+    f.mode("wait-on-eof");
+    assert!(!f.runner.test_renewal(300, 30, false));
+    deadline("old provider child exited after grace", || gone(pid));
+    assert!(f.temp.path().join("stdin-closed").is_file());
+    assert_eq!(stop_count(&f), 1);
 }
 
 #[test]
 fn lease_lapse_stops_through_original_provider_and_detaches_bridge() {
-    let fixture = Fixture::new("success");
-    let runner = &fixture.runner;
-    let object = id(&fixture.shell, "a");
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    let instance = runner.test_instance(&object).unwrap();
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    assert_eq!(runner.test_instance(&object), Some(instance));
-    assert!(!runner.test_renewal(300, 30, false));
-    deadline("provider stop and bridge cleanup", || {
-        runner
-            .diagnostics()
-            .iter()
-            .any(|s| s.contains("lost its bridge"))
-    });
-    assert_eq!(
-        log(fixture.temp.path())
-            .iter()
-            .filter(|v| v["params"]["name"] == "stop.v1")
-            .count(),
-        1
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    f.ping(&b, &f.send(&b, Start)).unwrap();
+    let r = f.send(&b, Inspect);
+    assert_eq!(r.observation.unwrap()["instance"], b.instance);
+    let pid = peer_pid(&f);
+    assert!(!f.runner.test_renewal(300, 30, false));
+    deadline("old provider child exited", || gone(pid));
+    assert!(
+        fs::read_dir(f.temp.path().join("store/http-bridges"))
+            .unwrap()
+            .next()
+            .is_none()
     );
-    let calls = log(fixture.temp.path());
-    let stop = calls
-        .iter()
-        .find(|v| v["params"]["name"] == "stop.v1")
-        .unwrap();
-    let meta = &stop["params"]["_meta"];
-    for field in ["caller", "invocation"] {
+    assert_eq!(
+        stop_count(&f),
+        1,
+        "lease lapse must deliver one autonomous stop"
+    );
+    let calls = f.calls();
+    let stop = calls.last().unwrap();
+    check_tuple(stop, &b);
+    for field in ["invocation", "caller"] {
         assert!(
-            meta.get(format!("{}{field}", fixture.shell.context.meta_prefix))
+            stop["_meta"]
+                .get(format!("{}{field}", f.shell.context.meta_prefix))
                 .is_none()
         );
     }
-    assert_provider_end(&fixture, "stop.v1");
-    assert!(runner.test_instance(&object).is_none());
-    assert!(
-        !runner
-            .diagnostics()
-            .iter()
-            .any(|s| s.contains(&instance.to_string()) && s.contains("ended (lease-ended)"))
-    );
-    for name in ["http-bridges", "run-groups", "runs", "work"] {
-        deadline("all run-owned files removed", || {
-            fs::read_dir(fixture.temp.path().join("store").join(name))
-                .unwrap()
-                .next()
-                .is_none()
-        });
-    }
 }
-
-#[test]
-fn lease_lapse_stops_the_run_behind_an_initializing_bridge() {
-    let fixture = Fixture::with_initialize_timeout("blocked-initialize", Duration::from_secs(30));
-    let ticket = fixture
-        .shell
-        .begin(
-            json!({"kind":"invoke","request":{
-                "identity":{"kind":"object","id":id(&fixture.shell,"root")},
-                "tool":"s1.set-up.v1","arguments":{"object":{"kind":"Agent","name":"a"}}
-            }}),
-            &fixture.runner,
-        )
-        .unwrap();
-    deadline("provider run reached bridge initialization", || {
-        fs::read_to_string(fixture.temp.path().join("gate-count")).is_ok_and(|v| v == "1")
+fn blocked_bridge(lapse: bool) {
+    let f = Fixture::with_store("blocked-initialize", Duration::from_secs(30), |_, s| s);
+    let b = f.binding("a");
+    let r = f.send(&b, Start);
+    expect(&r, "succeeded", false);
+    let pid = peer_pid(&f);
+    std::thread::scope(|scope| {
+        let bridge = scope.spawn(|| f.ping(&b, &r));
+        let reached =
+            || fs::read_to_string(f.temp.path().join("gate-count")).is_ok_and(|v| v == "1");
+        deadline("initialization at the gate", || {
+            reached() || bridge.is_finished()
+        });
+        assert!(reached());
+        if lapse {
+            assert!(!f.runner.test_renewal(300, 300, false));
+        } else {
+            f.runner
+                .cancel_setup_parts(&json!({"epoch":b.epoch,"invocation":"trial"}))
+                .unwrap();
+            let end = Instant::now() + Duration::from_secs(10);
+            while !bridge.is_finished() {
+                assert!(Instant::now() < end, "cancelled bridge did not end in 10s");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        assert!(bridge.join().unwrap().is_err());
     });
-    assert!(!fixture.runner.test_renewal(300, 300, false));
-    let reply = ticket.wait().unwrap();
-    assert_eq!(
-        reply["error"]["data"]["diagnostics"][0]["ruleId"], "ACC-001",
-        "{reply}"
+    assert!(
+        fs::read_dir(f.temp.path().join("store/http-bridges"))
+            .unwrap()
+            .next()
+            .is_none()
     );
-    deadline("provider stop at lease expiry", || {
-        fixture
-            .runner
-            .diagnostics()
-            .iter()
-            .any(|line| line.contains("lost its initializing bridge"))
-    });
+    if lapse {
+        deadline("provider exit after lapse", || gone(pid));
+    } else {
+        assert!(!gone(pid));
+    }
     assert_eq!(
-        log(fixture.temp.path())
+        f.calls()
             .iter()
-            .filter(|v| v["params"]["name"] == "stop.v1")
+            .filter(|m| m["name"] == "start-instance.v1")
             .count(),
         1
     );
-    // Cleanup can unlink an entry between listing it and reading its group ID.
-    // Wait for the directory itself to be empty.
-    deadline("pending bridge cleanup", || {
-        fs::read_dir(fixture.temp.path().join("store/run-groups"))
-            .unwrap()
-            .next()
-            .transpose()
-            .unwrap()
-            .is_none()
-    });
-    assert_provider_end(&fixture, "run.v1");
-}
-
-#[test]
-fn runtime_provider_autonomous_stop_keeps_the_failure_after_lease_loss() {
-    for mode in ["stop-failed", "stop-missing-capability"] {
-        check_lease_loss(mode);
-    }
-}
-
-#[test]
-fn recheck_extension_on_lease_loss() {
-    check_lease_loss("stop-missing-capability");
-}
-
-fn check_stop_revision(data: &Value, mode: &str) {
-    let revision = (mode == "stop-missing-capability").then(|| json!("v0"));
-    assert_eq!(data.get("extensionRevision"), revision.as_ref());
-}
-
-fn check_lease_loss(mode: &str) {
-    let fixture = Fixture::new("success");
-    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-    fs::write(fixture.temp.path().join("mode"), mode).unwrap();
-    assert!(!fixture.runner.test_renewal(300, 30, false));
-    deadline("autonomous stop report", || {
-        fixture.shell.state().unwrap().records.iter().any(|r| {
-            r["type"] == "provider-call"
-                && r["data"]["phase"] == "ended"
-                && r["data"]["operation"]
-                    == format!("{}#stop.v1", fixture.shell.context.core_package)
-        })
-    });
-    let data = assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "stop.v1", "failed");
-    check_stop_revision(&data, mode);
-}
-
-fn assert_provider_end(f: &Fixture, op: &str) {
-    assert_provider_outcome(f, &id(&f.shell, "a"), op, "succeeded");
-}
-
-fn assert_provider_outcome(f: &Fixture, subject: &str, op: &str, expected: &str) -> Value {
-    assert_provider_outcome_since(f, subject, op, expected, 0)
-}
-
-fn assert_provider_outcome_since(
-    f: &Fixture,
-    subject: &str,
-    op: &str,
-    expected: &str,
-    start: usize,
-) -> Value {
-    let state = f.shell.state().unwrap();
-    let events = state.records[start..]
-        .iter()
-        .filter(|r| {
-            r["type"] == "provider-call"
-                && r["data"]["operation"] == format!("{}#{op}", f.shell.context.core_package)
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(events.len(), 2);
-    assert_eq!(events[0]["data"]["phase"], "made");
-    assert!(events[0]["data"].get("extensionRevision").is_none());
-    assert_eq!(events[1]["data"]["phase"], "ended");
-    assert_eq!(events[1]["data"]["outcome"], expected);
-    assert!(!events[1].to_string().contains("private child text"));
-    assert!(
-        events
-            .iter()
-            .all(|r| r["epoch"] == 1 && r["subject"] == subject)
+    assert_eq!(
+        stop_count(&f),
+        usize::from(lapse),
+        "lease stop or cancellation"
     );
-    events[1]["data"].clone()
+}
+#[test]
+fn lease_lapse_stops_the_run_behind_an_initializing_bridge() {
+    blocked_bridge(true);
+}
+#[test]
+fn runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_provider_run() {
+    blocked_bridge(false);
 }
 
-// Simulate an inspection made before a competing start finished. The actual
-// run call (including discovery, issuance and TLS) still goes through Runner.
-struct EarlierInspection<'a>(&'a Runner, std::sync::Mutex<String>);
-
-impl Executor for EarlierInspection<'_> {
-    fn provider_call(
-        &self,
-        intent: &Value,
-        identity: Option<&conduitd::RunIdentity>,
-    ) -> conduitd::Result<conduitd::Execution> {
-        if intent["operation"]
-            .as_str()
-            .unwrap()
-            .ends_with("#inspect-run.v1")
-        {
-            Ok(conduitd::Execution::SetupReport(
-                json!({"kind":"inspect-run", "state":"stopped"}),
-            ))
-        } else {
-            let issued = identity.unwrap();
-            *self.1.lock().unwrap() = pin(&issued.files["tls.crt"]);
-            self.0.provider_call(intent, identity)
-        }
-    }
+// V-16g (906684c7). A valid leaf for the same object can still be wrong.
+#[test]
+fn runtime_provider_distinguishes_unreachable_missing_and_unstarted_gates() {
+    let f = Fixture::new("unreachable");
+    let b = f.binding("a");
+    let r = f.send(&b, Start);
+    expect(&r, "succeeded", false);
+    let unreachable = f.ping(&b, &r).unwrap_err();
+    f.mode("success");
+    let fresh = f.binding("a");
+    f.ping(&fresh, &f.send(&fresh, Start)).unwrap();
+    f.mode("cached");
+    let missing = f.ping(&fresh, &f.send(&fresh, Inspect)).unwrap_err();
+    let blocked = Fixture::new("success");
+    let k = blocked.binding("a");
+    fs::write(blocked.temp.path().join("store/http-bridges"), b"blocked").unwrap();
+    let unstarted = blocked.ping(&k, &blocked.send(&k, Start)).unwrap_err();
+    assert!(
+        unreachable.contains("IFC-017")
+            && missing.contains("IFC-060")
+            && unstarted.contains("could not be started"),
+        "distinct gate diagnoses required: {unreachable} / {missing} / {unstarted}"
+    );
 }
-
 #[test]
 fn repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf() {
     let f = Fixture::new("success");
-    let object = id(&f.shell, "a");
-    let mode = |value: &str| fs::write(f.temp.path().join("mode"), value).unwrap();
-    assert_eq!(outcome(&f.shell, &f.setup()), "succeeded");
-    let original = f.runner.test_instance(&object).unwrap();
-    for response in ["repeat", "replace"] {
-        mode(response);
-        let executor = EarlierInspection(&f.runner, Default::default());
-        let result = invoke(
-            &f.shell,
-            &executor,
-            "s1.set-up.v1",
-            json!({"object":{"kind":"Agent","name":"a"}}),
+    let first = f.binding("a");
+    let start = f.send(&first, Start);
+    assert_eq!(start.observation.as_ref().unwrap()["existing"], false);
+    f.ping(&first, &start).unwrap();
+    f.mode("repeat");
+    let repeated = f.send(&first, Start);
+    assert_eq!(repeated.observation.as_ref().unwrap()["existing"], true);
+    f.ping(&first, &repeated).unwrap();
+    expect(&f.send(&first, Stop), "succeeded", false);
+    f.mode("replace");
+    let next = f.binding("a");
+    assert_ne!(first.instance, next.instance);
+    let replacement = f.send(&next, Start);
+    assert_eq!(replacement.observation.as_ref().unwrap()["existing"], false);
+    f.ping(&next, &replacement).unwrap();
+    f.ping(&next, &f.send(&next, Inspect)).unwrap();
+    f.mode("replay");
+    let mut accepted = 0;
+    for _ in 0..2 {
+        let replay = f.send(&next, Inspect);
+        assert_eq!(
+            replay.observation.as_ref().unwrap()["instance"],
+            next.instance
         );
-        assert_eq!(outcome(&f.shell, &result), "succeeded", "{response}");
-        let selected = f.runner.test_instance(&object).unwrap();
-        assert_eq!(selected == original, response == "repeat");
-        assert_eq!(outcome(&f.shell, &f.call()), "succeeded");
-        assert!(f.runner.test_renewal(301, 301, true));
-        for inspect in ["success", "cached", "relocate"] {
-            mode(inspect);
-            assert_eq!(outcome(&f.shell, &f.setup()), "succeeded", "{inspect}");
-            assert_eq!(f.runner.test_instance(&object), Some(selected));
-            assert_eq!(outcome(&f.shell, &f.call()), "succeeded");
-        }
-        mode("replay");
-        // On the second inspection only the provider still holds the Instance.
-        for _ in 0..2 {
-            let before = f.runner.diagnostics().len();
-            f.setup();
-            assert_eq!(
-                run_part(&provider_status(&f))["diagnostics"][0]["ruleId"],
-                "IFC-060"
-            );
-            assert_eq!(f.runner.running_count(), 1);
-            assert!(!f.temp.path().join("replay-count").exists());
-            assert_eq!(f.runner.test_instance(&object), Some(selected));
-            let diagnostics = f.runner.diagnostics();
-            let refusal = diagnostics[before..]
-                .iter()
-                .find(|s| s.ends_with(INSPECT_REFUSAL))
-                .unwrap();
-            assert!(refusal.contains(&format!("Instance {selected} (")));
-        }
-        mode("relocate");
-        assert_eq!(outcome(&f.shell, &f.setup()), "succeeded");
-        assert_eq!(f.runner.test_instance(&object), Some(selected));
-        let private = executor.1.into_inner().unwrap();
-        let private = private.trim_end();
-        assert_eq!(private.len(), 64);
-        for output in [
-            result.to_string(),
-            serde_json::to_string(&f.shell.state().unwrap()).unwrap(),
-            serde_json::to_string(&log(f.temp.path())).unwrap(),
-            f.runner.diagnostics().join(" "),
-            invoke(
-                &f.shell,
-                &f.runner,
-                "s1.inspect.v1",
-                json!({"object":{"kind":"Agent","name":"a"}}),
-            )
-            .to_string(),
-        ] {
-            assert!(!output.contains(private));
-        }
+        accepted += usize::from(f.ping(&next, &replay).is_ok());
     }
+    let requests =
+        fs::read_to_string(f.temp.path().join("replay-count")).unwrap_or_else(|_| "0".into());
+    f.mode("success");
+    f.ping(&next, &f.send(&next, Inspect)).unwrap();
     assert_eq!(
-        log(f.temp.path())
+        f.calls()
             .iter()
-            .filter(|m| m["params"]["name"] == "run.v1")
+            .filter(|m| m["name"] == "start-instance.v1")
             .count(),
         3
     );
-    assert_private(&f);
+    private(&f, &replacement);
+    assert_eq!(
+        (accepted, requests.as_str()),
+        (0, "0"),
+        "accepted replays and requests at predecessor"
+    );
 }
-
 #[test]
 fn restart_cannot_adopt_a_gate_by_object_name() {
-    let Fixture {
-        temp,
-        shell,
-        runner,
-    } = Fixture::new("success");
-    let subject = id(&shell, "a");
-    let schema = &shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]["inputSchema"]
-        ["properties"]["identity"]["properties"];
-    let issued = shell.materialize_provider_identity(&json!({"materializeFor":subject,
-        "environmentNames":schema["environment"]["required"],"fileNames":schema["files"]["required"]})).unwrap().unwrap();
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let gate = runtime.block_on(Gate::start(GateOptions {
-        cert: issued.files["tls.crt"].clone(),
-        key: issued.files["tls.key"].clone(),
-        client_root: None,
-        auth: None,
-        redirect: None,
-        sse: false,
-        count_file: None,
-        get_events: false,
-        delay_first: false,
-        block_initialize: false,
-        prime_events: false,
-        hold_initialize_body: false,
-    }));
-    drop(issued);
-    drop(runner);
-    drop(shell);
-    fs::write(temp.path().join("orphan-url"), &gate.url).unwrap();
-    fs::write(temp.path().join("mode"), "orphan").unwrap();
-    let shell = Arc::new(
-        Shell::open(
-            &temp.path().join("store"),
-            boundary::context(&repository()).unwrap(),
-            Config {
-                controller_https_url: Some("https://controller.test/mcp".into()),
-                pass_environment: vec!["CARGO_MANIFEST_DIR".into()],
-                ..Config::default()
-            },
-        )
-        .unwrap(),
-    );
-    let runner = Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
-    let reply = invoke(
-        &shell,
-        &runner,
-        "core.set-up.v1",
-        json!({"object":{"kind":"Resource","name":"provider"}}),
-    );
-    assert_eq!(outcome(&shell, &reply), "succeeded");
-    let f = Fixture {
-        temp,
-        shell,
-        runner,
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    let start = f.send(&b, Start);
+    let url = start.observation.unwrap()["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Keep the old peer serving a real signed endpoint. A fresh role has
+    // no bound leaf, even when the provider names the right object and ID.
+    fs::write(f.temp.path().join("orphan-url"), url).unwrap();
+    f.mode("orphan");
+    let runner = Runner::new(
+        &f.shell,
+        &f.temp.path().join("fresh-role"),
+        PathBuf::from(env!("CARGO_BIN_EXE_conduit")),
+    )
+    .unwrap();
+    let binding = Committed {
+        generation: runner.role_generation().unwrap(),
+        ..b
     };
-    f.setup();
+    let p = runner
+        .attach_provider(binding.clone(), f.admission())
+        .unwrap();
+    let orphan = p.call(&binding, Inspect, None);
+    expect(&orphan, "succeeded", false);
+    let adopted = p
+        .bridge_call(&binding, &orphan, "ping.v1", json!({}))
+        .is_ok();
+    let requests = fs::read_to_string(f.temp.path().join("gate-count")).unwrap();
     assert_eq!(
-        run_part(&provider_status(&f))["diagnostics"][0]["ruleId"],
-        "IFC-060"
+        (adopted, requests.as_str()),
+        (false, "0"),
+        "adoption and requests at unbound gate"
     );
-    assert!(f.runner.test_instance(&subject).is_none());
-    let unbound = format!(
-        "object {subject}: inspect-run.v1: no gate certificate is bound to the running Instance (IFC-060)"
-    );
-    assert!(f.runner.diagnostics().contains(&unbound));
-    assert!(gate.received.lock().unwrap().is_empty());
-    fs::write(f.temp.path().join("mode"), "success").unwrap();
-    assert_eq!(outcome(&f.shell, &f.setup()), "succeeded");
-    assert_eq!(outcome(&f.shell, &f.call()), "succeeded");
-    assert!(gate.received.lock().unwrap().is_empty());
+}
+
+fn runs_row(block: &Value) -> bool {
+    <rmcp::model::ContentBlock as serde::Deserialize>::deserialize(block).is_ok()
 }
 
 #[test]
-fn placement_close_after_identity_withholds_provider_start_but_keeps_the_provider() {
-    struct BeforeSend {
-        shell: Arc<Shell>,
-        runner: Arc<dyn Executor>,
-    }
-    impl Executor for BeforeSend {
-        fn provider_call(
-            &self,
-            intent: &Value,
-            identity: Option<&conduitd::RunIdentity>,
-        ) -> conduitd::Result<conduitd::Execution> {
-            if intent["operation"].as_str().unwrap().ends_with("#run.v1") {
-                assert!(identity.is_some());
-                let state = self.shell.state()?;
-                let grant = state
-                    .objects
-                    .iter()
-                    .find(|p| p["local_name"] == "local")
-                    .unwrap();
-                let reply = invoke(
-                    &self.shell,
-                    &MissingExecutor,
-                    "access.close.v1",
-                    json!({"conduit":grant["name"]}),
-                );
-                assert_eq!(outcome(&self.shell, &reply), "succeeded", "{reply}");
-            }
-            self.runner.provider_call(intent, identity)
-        }
-    }
-    let fixture = Fixture::new("success");
-    let callback: Arc<dyn Executor> = Arc::new(BeforeSend {
-        shell: fixture.shell.clone(),
-        runner: fixture.runner.executor(),
-    });
-    fixture
-        .runner
-        .set_completion_executor(Arc::downgrade(&callback));
-    let reply = fixture.setup();
-    assert!(reply.to_string().contains("CON-036"), "{reply}");
-    let calls = log(fixture.temp.path());
+fn machine_provider_child_is_not_a_workload_instance() {
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    let before = f.shell.state().unwrap().instances.clone();
+    let mut admission = f.admission();
+    admission.host = b.machine.clone();
+    let Err(why) = f.runner.attach_provider(b.clone(), admission) else {
+        panic!("invalid host accepted")
+    };
+    assert!(why.contains("MCH-019") && why.contains("CTR-019"), "{why}");
+    let mut wrong = b.clone();
+    wrong.object = b.provider.clone();
+    let r = f.send(&wrong, Start);
     assert!(
-        calls
-            .iter()
-            .any(|m| m["params"]["name"] == "inspect-run.v1")
+        r.record["data"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("MCH-001")
     );
-    assert!(!calls.iter().any(|m| m["params"]["name"] == "run.v1"));
-    assert_eq!(fixture.runner.running_count(), 1);
-    let s = fixture.shell.state().unwrap();
-    let object = id(&fixture.shell, "a");
-    let p = s
-        .records
-        .iter()
-        .find(|r| {
-            r["type"] == "access-decision"
-                && r["data"]["object"] == object
-                && r["data"]["placement"].is_string()
-                && r["data"]["operation"]
-                    .as_str()
-                    .unwrap()
-                    .ends_with("#set-up.v1")
-        })
-        .unwrap();
-    assert_eq!(p["data"]["permitted"], true);
-    assert!(s.records.iter().any(|r| r["type"] == "request-ended"
-        && r["data"]["dispatched"] == false
-        && r["data"]["placement"] == p["data"]["placement"]));
-    assert!(!s.records.iter().any(|r| {
-        r["type"] == "provider-call"
-            && r["data"]["operation"]
-                .as_str()
-                .is_some_and(|op| op.ends_with("#run.v1"))
-    }));
+    assert_eq!(f.shell.state().unwrap().instances, before);
+    assert!(f.runner.test_instance(&b.provider).is_none());
+}
+
+#[test]
+fn provider_child_exit_requires_reinspection_without_ending_the_instance() {
+    let f = Fixture::new("success");
+    let b = f.binding("a");
+    let live = f.send(&b, Start);
+    expect(&live, "succeeded", false);
+    let pid = peer_pid(&f);
+    f.mode("provider-eof");
+    expect(&f.send(&b, Inspect), "unknown", false);
+    deadline("disconnected provider reaped", || gone(pid));
+    f.mode("success");
+    let refused = f.ping(&b, &live).unwrap_err();
+    assert!(refused.contains("MCH-036"), "{refused}");
+    assert_ne!(peer_pid(&f), pid);
+    assert_eq!(stop_count(&f), 0);
 }

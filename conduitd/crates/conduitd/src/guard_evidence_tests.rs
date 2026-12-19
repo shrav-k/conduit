@@ -29,7 +29,7 @@ impl Lab {
         let temp = temporary();
         let case = repository().join("conformance/conventions/requests/role-margin");
         let steps = boundary::value(&case.join("case.yaml")).unwrap()["steps"].clone();
-        let shell = established_case(temp.path(), &case, 18);
+        let shell = established_case(temp.path(), &case, 15);
         let login = actor(&shell, "login");
         let turn = shell
             .state()
@@ -85,7 +85,7 @@ impl Lab {
         let hook = wait.reply["hook"].clone();
         assert!(hook.is_string(), "expected a fresh hook");
         let discovery = expand(
-            &self.steps[16]["input"]["completion"],
+            &self.steps[13]["input"]["completion"],
             &BTreeMap::new(),
             &self.shell.context.core_package,
         );
@@ -97,7 +97,7 @@ impl Lab {
         (wait.reply["invocation"].clone(), hook)
     }
     fn answer(&self, hook: &Value, at: &str, epoch: &str) -> Value {
-        let mut p = self.steps[17]["input"]["completion"].clone();
+        let mut p = self.steps[14]["input"]["completion"].clone();
         let read = &mut p["result"]["_meta"][KEY];
         read["observedAt"] = json!(at);
         read["windows"][0]["resetsAt"] = json!(epoch);
@@ -106,7 +106,7 @@ impl Lab {
         complete(hook, p)
     }
     fn close(&self, time: &str) -> Value {
-        let mut p = self.steps[35]["input"]["completion"].clone();
+        let mut p = self.steps[32]["input"]["completion"].clone();
         p["result"]["_meta"][KEY]["observedAt"] = json!(time);
         complete(&self.turn, p)
     }
@@ -121,7 +121,7 @@ impl Lab {
             return (was_sent(&request, &id), None);
         }
         let discovery = expand(
-            &self.steps[16]["input"]["completion"],
+            &self.steps[13]["input"]["completion"],
             &BTreeMap::new(),
             &self.shell.context.core_package,
         );
@@ -264,7 +264,7 @@ fn one_fault(fault: store::WriteFault) {
     if request.reply["hook"].is_string() {
         let hook = &request.reply["hook"];
         let discovery = expand(
-            &l.steps[16]["input"]["completion"],
+            &l.steps[13]["input"]["completion"],
             &BTreeMap::new(),
             &l.shell.context.core_package,
         );
@@ -293,10 +293,10 @@ fn warning_reversal(fault: Option<store::WriteFault>) {
     let temp = temporary();
     let case = repository().join("conformance/conventions/requests/role-margin");
     let steps = boundary::value(&case.join("case.yaml")).unwrap()["steps"].clone();
-    let shell = established_case(temp.path(), &case, 17);
+    let shell = established_case(temp.path(), &case, 14);
     let login = actor(&shell, "login");
     let hook = json!(shell.state().unwrap().guard_asks[&login].invocation);
-    let mut answer = steps[17]["input"]["completion"].clone();
+    let mut answer = steps[14]["input"]["completion"].clone();
     let mut w = single_use_warning();
     w["observedAt"] = json!(START);
     w["source"]["client"] = answer["result"]["_meta"][KEY]["client"].clone();
@@ -372,7 +372,7 @@ fn store_proved_non_send_releases_both() {
     ] {
         let temp = temporary();
         let case = repository().join("conformance/conventions/requests/role-margin");
-        let shell = established_case(temp.path(), &case, 17);
+        let shell = established_case(temp.path(), &case, 14);
         let login = actor(&shell, "login");
         let hook = json!(shell.state().unwrap().guard_asks[&login].invocation);
         let call = json!({"kind":"invoke","request":{"identity":{"kind":"object","id":actor(&shell,"root")},"tool":"call-b.turn.v1","arguments":{}}});
@@ -393,16 +393,16 @@ fn store_pre_dispatch_close_stays_gap() {
     let temp = temporary();
     let case = repository().join("conformance/conventions/requests/role-margin");
     let steps = boundary::value(&case.join("case.yaml")).unwrap()["steps"].clone();
-    let shell = established_case(temp.path(), &case, 17);
+    let shell = established_case(temp.path(), &case, 14);
     let login = actor(&shell, "login");
     let hook = json!(shell.state().unwrap().guard_asks[&login].invocation);
     let release = guard_event(
         &shell,
         "2026-11-21T13:01:00.800Z",
-        complete(&hook, steps[17]["input"]["completion"].clone()),
+        complete(&hook, steps[14]["input"]["completion"].clone()),
     );
     let id = &release.external_intents[0]["invocation"];
-    let mut p = steps[35]["input"]["completion"].clone();
+    let mut p = steps[32]["input"]["completion"].clone();
     let read = &mut p["result"]["_meta"][KEY];
     read["observedAt"] = json!("2026-11-21T13:01:00.200Z");
     read["usageAllowed"] = json!(true);
@@ -429,7 +429,7 @@ fn earlier_controller_with_measured_config() {
     // Recreate the earlier controller's shape on this fixture's own trust
     // domain. Cancel the waiter, then keep just its successful report.
     let case = repository().join("conformance/conventions/requests/role-margin");
-    let shell = established_case(temp.path(), &case, 17);
+    let shell = established_case(temp.path(), &case, 14);
     let login = actor(&shell, "login");
     let hook = json!(shell.state().unwrap().guard_asks[&login].invocation);
     let waiter = shell
@@ -442,7 +442,7 @@ fn earlier_controller_with_measured_config() {
         .clone();
     guard_event(&shell, START, json!({"kind":"cancel","invocation":waiter}));
     let mut answer =
-        boundary::value(&case.join("case.yaml")).unwrap()["steps"][17]["input"]["completion"]
+        boundary::value(&case.join("case.yaml")).unwrap()["steps"][14]["input"]["completion"]
             .clone();
     answer["result"]["_meta"]
         .as_object_mut()
@@ -685,7 +685,7 @@ fn ask_at(l: &Lab, at: &str) -> (Value, Value) {
     let hook = request.reply["hook"].clone();
     assert!(hook.is_string(), "{at}: no ask: {}", request.reply);
     let discovery = expand(
-        &l.steps[16]["input"]["completion"],
+        &l.steps[13]["input"]["completion"],
         &BTreeMap::new(),
         &l.shell.context.core_package,
     );
@@ -749,7 +749,7 @@ fn store_delayed_unknown_close_keeps_the_live_barrier() {
     assert!(!was_sent(&t, &other));
     assert_eq!(l.disk()["crossing"]["windows"][0]["resetsAt"], epoch);
     // The first-epoch turn closes late with a reading from 13:59:00.
-    let mut p = l.steps[35]["input"]["completion"].clone();
+    let mut p = l.steps[32]["input"]["completion"].clone();
     let read = &mut p["result"]["_meta"][KEY];
     read["observedAt"] = json!("2026-11-21T13:59:00Z");
     read["windows"][0]["resetsAt"] = Value::Null;
@@ -870,7 +870,7 @@ fn differential(mut seed: u64) {
             "expected online check at {n} {kind} {sample:?}"
         );
         let discover = expand(
-            &l.steps[16]["input"]["completion"],
+            &l.steps[13]["input"]["completion"],
             &BTreeMap::new(),
             &l.shell.context.core_package,
         );

@@ -13,11 +13,23 @@
         ]
       },
       "schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "schemes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "schemes"
+        ]
       },
       "offers": [
         "github.com/shrav-k/conduit/core#machine-provider.v1",
-        "github.com/shrav-k/conduit/core#runtime-provider.v1"
+        "github.com/shrav-k/conduit/core#package-source.v1"
       ],
       "implementation": {
         "github.com/shrav-k/conduit/core#list-machines.v1": "#server",

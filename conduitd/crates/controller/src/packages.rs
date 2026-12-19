@@ -1313,17 +1313,11 @@ fn check_type_machines(
                 .collect();
             let provider = |(s, n): &(String, String)| {
                 s == "core"
-                    && [
-                        "runtime-provider.v1",
-                        "machine-provider.v1",
-                        "package-source.v1",
-                        "secret.v1",
-                    ]
-                    .contains(&n.as_str())
+                    && ["machine-provider.v1", "package-source.v1", "secret.v1"]
+                        .contains(&n.as_str())
             };
             let providers = offers.iter().filter(|p| provider(p)).count();
             let has = |name: &str| offers.iter().any(|(s, n)| s == "core" && n == name);
-            let v2 = strings(spec, "requires").any(|s| s == format!("{core}#run.v2"));
             if providers > 1 {
                 refuse(
                     "CTR-016",
@@ -1337,13 +1331,6 @@ fn check_type_machines(
                     "family",
                     "a provider capability needs family Resource; declare the Type a Resource"
                         .into(),
-                );
-            }
-            if v2 && !has("runtime-provider.v1") {
-                refuse(
-                    "CTR-016",
-                    "requires",
-                    "run.v2 without runtime-provider.v1; require run.v2 only beside runtime-provider.v1".into(),
                 );
             }
             if has("package-source.v1") {
@@ -1417,7 +1404,7 @@ fn check_type_machines(
                             strings(item, "implements").any(|op| op == format!("{core}#{n}"))
                                 && item["plain"] != true
                         });
-                    if !valid || (n == "run.v2" && !v2) {
+                    if !valid {
                         refuse(
                             "CTR-016",
                             "implementation",
@@ -1831,11 +1818,7 @@ pub fn selections_document(
 pub fn provider_operation(name: &str) -> bool {
     matches!(
         name,
-        "run.v1"
-            | "run.v2"
-            | "inspect-run.v1"
-            | "stop.v1"
-            | "start-instance.v1"
+        "start-instance.v1"
             | "inspect-instance.v1"
             | "stop-instance.v1"
             | "list-machines.v1"
@@ -1850,16 +1833,11 @@ fn check_items(
     location_scope: &str,
     diagnostics: &mut Vec<Value>,
 ) {
-    let provider_ops: BTreeSet<_> = [
-        "runtime-provider.v1",
-        "machine-provider.v1",
-        "package-source.v1",
-    ]
-    .iter()
-    .flat_map(|n| strings(&indexes["core"][*n]["spec"], "operations"))
-    .map(str::to_owned)
-    .chain([format!("{core}#run.v2")])
-    .collect();
+    let provider_ops: BTreeSet<_> = ["machine-provider.v1", "package-source.v1"]
+        .iter()
+        .flat_map(|n| strings(&indexes["core"][*n]["spec"], "operations"))
+        .map(str::to_owned)
+        .collect();
     for (scope, p) in projects {
         let scope_label = display_address(&env.scopes[scope].address);
         if scope == "core" {
@@ -3216,7 +3194,7 @@ mod tests {
         let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
         let catalog = Catalog::new(c.builtin.clone().unwrap(), vec![], &c.core_package).unwrap();
         for stated in [false, true] {
-            let mut spec = json!({"family":"Resource","machine":"none","offers":[c.qualified("runtime-provider.v1")]});
+            let mut spec = json!({"family":"Resource","machine":"none","offers":[c.qualified("machine-provider.v1")]});
             if stated {
                 spec["protocols"] = json!({"mcp":{}});
             }

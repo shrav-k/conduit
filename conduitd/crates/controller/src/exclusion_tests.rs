@@ -163,7 +163,7 @@ impl Fixture {
     fn end(&mut self, id: &Value, outcome: &str) {
         let t = self.answer(
             id,
-            json!({"isError":outcome != "succeeded","_meta":{format!("{META}outcome"):outcome}}),
+            json!({"content":[],"isError":outcome != "succeeded","_meta":{format!("{META}outcome"):outcome}}),
         );
         assert_eq!(t.reply["_meta"][format!("{META}outcome")], outcome);
         assert!(t.external_intents.is_empty());
@@ -273,10 +273,8 @@ fn works_on_reads_the_agent_its_conduits_and_its_references() {
         copy["id"].as_str().unwrap().to_owned(),
         f.id("Resource", "login").as_str().unwrap().to_owned(),
     ]);
-    for k in ["machine", "runtime"] {
-        if let Some(id) = access::id(&a[k]).as_str() {
-            expected.insert(id.into());
-        }
+    if let Some(id) = access::id(&a["machine"]).as_str() {
+        expected.insert(id.into());
     }
     assert_eq!(
         registration::object_references(&a, &f.state.objects, &f.c).unwrap(),
@@ -284,14 +282,6 @@ fn works_on_reads_the_agent_its_conduits_and_its_references() {
     );
     let machine = access::object_by_id(&f.state, &a["machine"]).unwrap();
     assert!(!crate::exclusion::works_on(&f.state, &a, machine, &f.c).unwrap());
-    let mut with_runtime = a.clone();
-    with_runtime["runtime"] = json!({"kind":"Resource","id":other["id"]});
-    expected.insert(other["id"].as_str().unwrap().into());
-    assert_eq!(
-        registration::object_references(&with_runtime, &f.state.objects, &f.c).unwrap(),
-        expected
-    );
-    assert!(!crate::exclusion::works_on(&f.state, &with_runtime, &other, &f.c).unwrap());
     let mut p = exclusion_project();
     for d in &mut p.documents {
         if d["metadata"]["name"] == "copy-agent.v1" {

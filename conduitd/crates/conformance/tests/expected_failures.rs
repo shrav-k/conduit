@@ -600,6 +600,25 @@ fn fieldless_inputs_reject_extra_members_before_selection() {
 }
 
 #[test]
+fn unkeyed_instance_reports_are_rejected_before_selection() {
+    let repo = Repository::new("instance-reports");
+    let (path, mut case) = repo.document(EXAMPLE);
+    case["steps"].as_array_mut().unwrap().push(json!({
+        "input":{"kind":"setup-report","invocation":"test"},
+        "expect":{"reply":{},"records":[],"external_intents":[]}
+    }));
+    for report in [
+        json!({"kind":"inspect-instance","instances":[]}),
+        json!({"kind":"start-instance","instance":"i","outcome":"succeeded","providerId":"p"}),
+        json!({"kind":"stop-instance","object":"o","machine":"m","outcome":"succeeded"}),
+    ] {
+        case["steps"][6]["input"]["report"] = report;
+        write_value(&path, &case);
+        repo.rejected_before_selection(REPLAY, "case.yaml step 7", "/steps/6/input");
+    }
+}
+
+#[test]
 fn a_missing_reason_precedes_an_absence_mismatch_and_names_the_step_once() {
     let repo = Repository::new("reason");
     let (path, mut case) = repo.document(EXAMPLE);
@@ -618,8 +637,8 @@ fn a_missing_reason_precedes_an_absence_mismatch_and_names_the_step_once() {
 #[test]
 fn a_missing_scan_scope_is_never_a_product_failure() {
     let repo = Repository::new("scan");
-    let id = "instances-restart-ends-instances";
-    let (path, original) = repo.document("conventions/instances/restart-ends-instances/case.yaml");
+    let id = "instances-root-stops-an-instance";
+    let (path, original) = repo.document("conventions/instances/root-stops-an-instance/case.yaml");
     let mut case = original.clone();
     case["steps"][0]["expect"]["absent"] = json!([{"text":"sentinel","under":["/input_required"]}]);
     write_value(&path, &case);
@@ -633,7 +652,7 @@ fn a_missing_scan_scope_is_never_a_product_failure() {
     );
     write_value(&path, &original);
     let control = run().unwrap();
-    assert!(control.expected_failures[0].error.starts_with("step 5:"));
+    assert!(control.expected_failures[0].error.starts_with("step 8:"));
     // An actual text match can satisfy a listing, unless another scope is missing.
     let mut matched = original.clone();
     matched["steps"][0]["expect"]["absent"] = json!([{"text":"started","under":["/reply"]}]);

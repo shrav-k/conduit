@@ -56,7 +56,7 @@ implementations:
       - '#rate-limit.v1'
   # A server published to a registry, as one server.json Package, pinned by the SHA-256 of
   # its package file in `fileSha256`. Its named argument `--root` takes the object's
-  # `/path`. A runtime provider that runs `npm` packages runs it (INST-003). The hash does not
+  # `/path`. A Machine provider that runs `npm` packages runs it (INST-003). The hash does not
   # pin what npm resolves for this artifact's dependencies, and the `command` of files-server
   # pins nothing (MAN-010; first build finding 1-18).
   listing:

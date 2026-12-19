@@ -130,27 +130,9 @@ steps:
       pending: true
   capture:
     loginsetup: /reply/invocation
-- input:
-    kind: setup-report
-    evidence:
-      time: '2098-12-31T23:59:00Z'
-      ids:
-      - 00000000-0000-4000-a018-000031000001
-      - 00000000-0000-4000-a018-000031000002
-      - 00000000-0000-4000-a018-000031000003
-      - 00000000-0000-4000-a018-000031000004
-      - 00000000-0000-4000-a018-000031000005
-      - 00000000-0000-4000-a018-000031000006
-      - 00000000-0000-4000-a018-000031000007
-      - 00000000-0000-4000-a018-000031000008
-      - 00000000-0000-4000-a018-000031000009
-    invocation: $loginsetup
-    report:
-      kind: inspect-run
-      state: stopped
-  expect:
-    reply:
-      pending: true
+    loginInstance: /records/3/data/instance
+    loginObject: /records/3/data/object
+    loginMachine: /records/3/data/machine
 - input:
     kind: setup-report
     evidence:
@@ -167,7 +149,10 @@ steps:
       - 00000000-0000-4000-a018-000032000009
     invocation: $loginsetup
     report:
-      kind: run
+      kind: start-instance
+      instance: $loginInstance
+      object: $loginObject
+      machine: $loginMachine
       outcome: succeeded
   expect:
     reply:
@@ -220,6 +205,7 @@ steps:
       kind: result
       result:
         isError: false
+        content: []
         _meta:
           io.github.shrav-k.conduit/outcome: succeeded
         structuredContent:
@@ -233,22 +219,18 @@ steps:
     evidence:
       time: '2098-12-31T23:59:00Z'
       ids: [00000000-0000-4000-a018-000008000001, 00000000-0000-4000-a018-000008000002, 00000000-0000-4000-a018-000008000003, 00000000-0000-4000-a018-000008000004, 00000000-0000-4000-a018-000008000005, 00000000-0000-4000-a018-000008000006, 00000000-0000-4000-a018-000008000007, 00000000-0000-4000-a018-000008000008, 00000000-0000-4000-a018-000008000009, 00000000-0000-4000-a018-000008000010]
-  capture: {setup: /reply/invocation}
+  capture:
+    setup: /reply/invocation
+    workerObject: /records/3/data/object
+    workerMachine: /records/3/data/machine
+    workerInstance: /records/3/data/instance
   expect:
     reply: {pending: true}
+    external_intents: [{kind: builtin-runner, operation: '@core#start-instance.v1'}]
 - input:
     kind: setup-report
     invocation: $setup
-    report: {kind: inspect-run, state: stopped}
-    evidence:
-      time: '2098-12-31T23:59:00Z'
-      ids: [00000000-0000-4000-a018-000009000001, 00000000-0000-4000-a018-000009000002, 00000000-0000-4000-a018-000009000003, 00000000-0000-4000-a018-000009000004, 00000000-0000-4000-a018-000009000005]
-  expect:
-    reply: {pending: true}
-- input:
-    kind: setup-report
-    invocation: $setup
-    report: {kind: run, outcome: succeeded}
+    report: {kind: start-instance, object: $workerObject, machine: $workerMachine, instance: $workerInstance, outcome: succeeded}
     evidence:
       time: '2098-12-31T23:59:00Z'
       ids: [00000000-0000-4000-a018-000010000001, 00000000-0000-4000-a018-000010000002, 00000000-0000-4000-a018-000010000003, 00000000-0000-4000-a018-000010000004, 00000000-0000-4000-a018-000010000005, 00000000-0000-4000-a018-000010000006, 00000000-0000-4000-a018-000010000007, 00000000-0000-4000-a018-000010000008]
@@ -338,6 +320,7 @@ steps:
       kind: result
       result:
         isError: false
+        content: []
         _meta:
           io.github.shrav-k.conduit/outcome: succeeded
         structuredContent:

@@ -369,7 +369,7 @@ fn rows(c: &Context) -> Vec<Row> {
             .refuse("PROTO-007", &format!("{entry}/rate"), "extra"),
     );
     for (protocol, op, rule) in [
-        ("mcp", c.qualified("run.v2"), "CON-034"),
+        ("mcp", c.qualified("start-instance.v1"), "CON-034"),
         ("mcp", "inspect".into(), "TPL-123"),
         ("mcp", "example.org/other#inspect.v1".into(), "NAM-007"),
         ("git", "clone".into(), "TPL-123"),

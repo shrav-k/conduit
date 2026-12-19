@@ -696,49 +696,6 @@
               "consumer": "$root",
               "conduit": "$id-root-fleet-00064"
             }
-          }
-        ],
-        "external_intents": [
-          {
-            "kind": "builtin-runner",
-            "operation": "@core#inspect-run.v1"
-          }
-        ]
-      },
-      "capture": {
-        "agent-setup": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "evidence": {
-          "time": "2026-11-19T12:00:00Z"
-        },
-        "invocation": "$agent-setup",
-        "report": {
-          "kind": "inspect-run",
-          "state": "stopped"
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true
-        },
-        "records": [
-          {
-            "type": "object-change",
-            "data": {
-              "action": "setup-part-reported",
-              "operation": "@core#set-up.v1",
-              "idempotencyKey": "setup-agent",
-              "caller": "$root",
-              "target": "$id-agent",
-              "consumer": "$root",
-              "conduit": "$id-root-fleet-00064",
-              "object": "$id-agent",
-              "invocation": "$agent-setup"
-            }
           },
           {
             "type": "access-decision",
@@ -749,15 +706,93 @@
               "caller": "$root",
               "target": "$local",
               "consumer": "$root",
+              "object": "$id-agent"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "instance-state",
               "object": "$id-agent",
-              "invocation": "$agent-setup"
+              "machine": "$local",
+              "state": "starting"
             }
           }
         ],
         "external_intents": [
           {
             "kind": "builtin-runner",
-            "operation": "@core#run.v1"
+            "operation": "@core#start-instance.v1",
+            "subject": "$id-agent"
+          }
+        ]
+      },
+      "capture": {
+        "agent-setup": "/reply/invocation",
+        "agent-setupInstance": "/records/3/data/instance"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-19T12:00:00Z"
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "fleet.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Agent",
+              "name": "agent"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "structuredContent": {
+            "status": {
+              "instance": {
+                "id": "$agent-setupInstance",
+                "state": "starting"
+              }
+            }
+          }
+        },
+        "external_intents": [],
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "operation": "@core#inspect.v1",
+              "permitted": true,
+              "tool": "fleet.inspect.v1"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "operation": "@core#inspect.v1",
+              "attempt": 1
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "operation": "@core#inspect.v1",
+              "outcome": "succeeded"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "operation": "@core#inspect.v1",
+              "outcome": "succeeded"
+            }
           }
         ]
       }
@@ -770,8 +805,11 @@
         },
         "invocation": "$agent-setup",
         "report": {
-          "kind": "run",
-          "outcome": "succeeded"
+          "kind": "start-instance",
+          "outcome": "succeeded",
+          "instance": "$agent-setupInstance",
+          "object": "$id-agent",
+          "machine": "$local"
         }
       },
       "expect": {
@@ -785,6 +823,16 @@
           {
             "type": "object-change",
             "data": {
+              "action": "instance-state",
+              "state": "running",
+              "instance": "$agent-setupInstance",
+              "object": "$id-agent",
+              "machine": "$local"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
               "action": "setup-part-reported",
               "outcome": "succeeded",
               "operation": "@core#set-up.v1",
@@ -794,7 +842,8 @@
               "consumer": "$root",
               "conduit": "$id-root-fleet-00064",
               "object": "$id-agent",
-              "invocation": "$agent-setup"
+              "invocation": "$agent-setup",
+              "partOperation": "@core#start-instance.v1"
             }
           },
           {
@@ -984,7 +1033,8 @@
                 "validForSeconds": 3600,
                 "singleUse": false
               }
-            }
+            },
+            "content": []
           }
         }
       },

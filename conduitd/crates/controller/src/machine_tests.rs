@@ -927,6 +927,15 @@ fn sharing_is_observed_separately_from_the_mark_and_never_grants_or_refuses() {
         ],
     );
     assert_eq!(s1.objects, s.objects);
+    let id = s1.objects.iter().find(|o| o["name"] == guest).unwrap()["id"]
+        .as_str()
+        .unwrap();
+    assert_eq!(machines::guest_facts(&s, id), None);
+    assert_eq!(
+        machines::guest_facts(&s1, id),
+        Some(json!({"hostname":"hidden-host",
+        "labels":{"kubernetes.io/hostname":"hidden-host"}}))
+    );
     let view = inspect(&s1, &c, guest);
     assert_eq!(view["declared"], first["declared"]);
     assert!(view["status"].get("sharing").is_none());
@@ -1196,7 +1205,7 @@ fn protocol_registration_checks_unused_templates_and_legacy_selectors() {
         (json!({"protocol":"http","operations":[]}), ""),
         (json!({"protocol":"git","operations":["read"]}), "CON-017"),
         (
-            json!({"protocol":"mcp","operations":[c.qualified("run.v1")]}),
+            json!({"protocol":"mcp","operations":[c.qualified("start-instance.v1")]}),
             "CON-034",
         ),
     ] {
@@ -1374,7 +1383,7 @@ fn placement_fixture(c: &Context) -> Transition {
     let root = named_mut(&mut s, "root")["id"].clone();
     s.invocations.push(json!({"id":"setup","state":"in-progress","object":worker,"target":s.objects[0]["id"],
        "sender":root,"caller":root,"operation":c.qualified("set-up.v1"),"attempt":1,
-       "setup":{"phase":"work","run_phase":"inspect-run","parts":[],"item":{"item":{"command":["/fixture"]}}}}));
+       "setup":{"phase":"work","run_phase":"inspect-instance","parts":[],"item":{"item":{"command":["/fixture"]}}}}));
     Transition::empty(s)
 }
 fn placement_evidence() -> Evidence {
@@ -1383,6 +1392,154 @@ fn placement_evidence() -> Evidence {
             .map(|i| format!("00000000-0000-4000-8000-8888888888{i:02}"))
             .collect(),
         ..evidence(10)
+    }
+}
+
+#[test]
+fn start_reply_for_another_instance_holds_the_slot() {
+    use crate::{instances, lifecycle};
+    let c = context();
+    let mut t = placement_fixture(&c);
+    let mut e = placement_evidence();
+    let mut a = Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    let i = t.state.invocations.len() - 1;
+    secrets::prepare_run(&mut t, &mut a, &c, i).unwrap();
+    let key = instances::latest(&t.state, &t.state.invocations[i]["object"])
+        .unwrap()
+        .key
+        .clone();
+    e.ids.drain(..a.cursor);
+    t.external_intents.clear();
+    lifecycle::report(
+        &mut t,
+        &e,
+        "setup",
+        lifecycle::Report::StartInstance {
+            instance: Some("other".into()),
+            object: key.object.clone(),
+            machine: key.machine.clone(),
+            outcome: "succeeded".into(),
+            provider_id: None,
+            url: None,
+        },
+        &c,
+    )
+    .unwrap();
+    let row = instances::latest(&t.state, &json!(key.object)).unwrap();
+    assert_eq!(row.key, key);
+    assert_eq!(row.phase, instances::Phase::Unknown);
+    assert!(row.live());
+    assert!(
+        t.decisions
+            .iter()
+            .any(|d| d.action == "conflicting-instance-start")
+    );
+    assert!(t.external_intents.is_empty());
+}
+
+#[test]
+fn placement_late_setup_reports_keep_the_first_end() {
+    use crate::instances::{self, Cause, Observation};
+    use crate::lifecycle::{self, Report};
+    let c = context();
+    for (inspect, ran, wrong) in [
+        (true, true, false),
+        (false, true, false),
+        (false, false, false),
+        (false, false, true),
+        (true, true, true),
+    ] {
+        let mut t = placement_fixture(&c);
+        let mut e = placement_evidence();
+        let mut a = Allocation {
+            evidence: &e,
+            cursor: 0,
+        };
+        let i = t.state.invocations.len() - 1;
+        secrets::prepare_run(&mut t, &mut a, &c, i).unwrap();
+        let key = instances::latest(&t.state, &t.state.invocations[i]["object"])
+            .unwrap()
+            .key
+            .clone();
+        if ran {
+            instances::observe(
+                &mut t,
+                &mut a,
+                &c,
+                &key,
+                Observation::Running { provider_id: None },
+            )
+            .unwrap();
+        }
+        if !wrong {
+            instances::observe(&mut t, &mut a, &c, &key, Observation::end(Cause::Exited)).unwrap();
+        }
+        let report = if inspect {
+            // Inspection belongs to a later setup, before its placement check.
+            t.state.invocations[i]
+                .as_object_mut()
+                .unwrap()
+                .remove("placement");
+            t.state.invocations[i]["setup"]["run_phase"] = json!("inspect-instance");
+            Report::InspectInstance {
+                instance: key.instance.clone(),
+                object: key.object.clone(),
+                machine: if wrong {
+                    "other".into()
+                } else {
+                    key.machine.clone()
+                },
+                state: "running".into(),
+                provider_id: None,
+            }
+        } else {
+            Report::StartInstance {
+                instance: Some(key.instance.clone()),
+                object: if wrong {
+                    "other".into()
+                } else {
+                    key.object.clone()
+                },
+                machine: key.machine.clone(),
+                outcome: "succeeded".into(),
+                provider_id: None,
+                url: None,
+            }
+        };
+        let used = a.cursor;
+        e.ids.drain(..used);
+        t.external_intents.clear();
+        lifecycle::report(&mut t, &e, "setup", report, &c).unwrap();
+        if wrong {
+            assert_eq!(
+                instances::latest(&t.state, &json!(key.object))
+                    .unwrap()
+                    .phase,
+                instances::Phase::Unknown
+            );
+        } else {
+            let ends: Vec<_> = t
+                .records
+                .iter()
+                .filter(|r| {
+                    r["data"]["instance"] == key.instance && r["data"]["endCause"].is_string()
+                })
+                .collect();
+            assert_eq!(ends.len(), 1);
+            assert_eq!(ends[0]["data"]["endCause"], "exited");
+            if inspect {
+                assert_ne!(t.state.invocations[i]["instance"], key.instance);
+                assert_eq!(t.external_intents.len(), 1);
+            } else {
+                assert_eq!(
+                    t.state.invocations[i]["setup"]["parts"][0]["outcome"],
+                    if ran { "succeeded" } else { "unknown" }
+                );
+            }
+        }
     }
 }
 
@@ -1430,9 +1587,16 @@ fn placement_restart_cannot_borrow_the_waiters_or_callers_path() {
         evidence: &e,
         cursor: 0,
     };
+    let setup = t.state.invocations.len() - 1;
+    let machine = t.state.invocations[setup]["placement"]["target"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    crate::instances::reserve(&mut t, &mut a, &c, setup, &machine).unwrap();
+    crate::instances::boot(&mut t, &mut a, &c).unwrap();
     for i in 0..2 {
         let waiter = t.state.invocations.len();
-        t.state.invocations.push(json!({"id":format!("reader-{i}"),"object":provider,"operation":c.qualified("set-up.v1"),"attempt":1,"caller":y,"sender":y,"state":"in-progress","provider_call":{"target":provider,"subject":"consumer","operation":c.qualified("inspect-run.v1")},"setup":{"parts":[],"phase":"work","run_phase":"inspect-run"}}));
+        t.state.invocations.push(json!({"id":format!("reader-{i}"),"object":provider,"operation":c.qualified("set-up.v1"),"attempt":1,"caller":y,"sender":y,"state":"in-progress","provider_call":{"target":provider,"subject":"consumer","operation":c.qualified("inspect-instance.v1")},"setup":{"parts":[],"phase":"work","run_phase":"inspect-instance"}}));
         let _ = secrets::restart_if_needed(
             &mut t,
             &mut a,
@@ -1502,15 +1666,21 @@ fn placement_onward_restart_uses_the_successful_sender_and_new_grant() {
         && r["data"]["dispatched"] == false));
     let mut next = e.clone();
     next.ids.drain(..a.cursor);
+    let key = crate::instances::latest(&t.state, &worker)
+        .unwrap()
+        .key
+        .clone();
     lifecycle::report(
         &mut t,
         &next,
         "setup",
-        lifecycle::Report::Run {
+        lifecycle::Report::StartInstance {
+            instance: Some(key.instance),
+            object: key.object,
+            machine: key.machine,
             outcome: "succeeded".into(),
-            extension_rejected: false,
+            provider_id: None,
             url: None,
-            operation: None,
         },
         &c,
     )
@@ -1530,30 +1700,19 @@ fn placement_onward_restart_uses_the_successful_sender_and_new_grant() {
             named_mut(&mut s, "sender")["state"] = json!("retired");
         }
         if mode == "missing" {
-            s.invocations[i]
-                .as_object_mut()
-                .unwrap()
-                .remove("placement");
+            // Lose the sender's path and discard old invocation evidence.
+            s.objects.retain(|p| p["id"] != "grant-h");
+            s.invocations.clear();
         }
         let mut r = Transition::empty(s);
         let mut e = placement_evidence();
         e.ids.drain(..20);
-        secrets::recover_resource(&mut r, &e, &c, &worker).unwrap();
-        if mode != "missing" {
-            let inspect = r.external_intents.pop().unwrap();
-            let id = inspect["invocation"].as_str().unwrap();
-            e.ids.remove(0);
-            lifecycle::report(
-                &mut r,
-                &e,
-                id,
-                lifecycle::Report::InspectRun {
-                    state: "stopped".into(),
-                },
-                &c,
-            )
-            .unwrap();
-        }
+        let mut a = Allocation {
+            evidence: &e,
+            cursor: 0,
+        };
+        crate::instances::boot(&mut r, &mut a, &c).unwrap();
+        secrets::resume(&mut r, &mut a, &c, &worker).unwrap();
         assert_eq!(placements(&r).len(), 1);
         let p = placements(&r)[0];
         if mode != "missing" {
@@ -1656,12 +1815,19 @@ fn placement_retirement_uses_its_sender_and_preserves_stop() {
         let v = &mut t.state.invocations[i];
         v["sender"] = sender.clone();
         v["operation"] = json!(c.qualified("retire.v1"));
-        v["retirement"] = json!({"parts":[],"phase":"inspect-run"});
+        v["retirement"] = json!({"parts":[],"phase":"inspect-instance"});
         v["cancelled"] = json!(mode == "cancelled");
         let item = v["setup"]["item"].clone();
         let o = named_mut(&mut t.state, "worker");
         o["state"] = json!("retired");
         o["resolved_implementations"] = json!({(c.qualified("retire-hook.v1")):item});
+        if mode == "unknown" || mode == "running" {
+            let id = t.state.invocations[i]["object"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            crate::instances::running(&mut t.state, &c, &id);
+        }
         let observation = match mode {
             "unknown" | "running" => mode,
             _ => "stopped",
@@ -1693,15 +1859,21 @@ fn placement_retirement_uses_its_sender_and_preserves_stop() {
         }
         if mode == "running" {
             assert_eq!(t.state.invocations[i]["retirement"]["phase"], "hook");
-        } else {
+        } else if mode == "permit" || mode == "unknown" {
             assert_eq!(t.external_intents.len(), 1);
             assert_eq!(
                 t.external_intents[0]["operation"],
                 c.qualified(if mode == "permit" {
-                    "run.v1"
+                    "start-instance.v1"
                 } else {
-                    "stop.v1"
+                    "stop-instance.v1"
                 })
+            );
+            assert!(t.external_intents[0]["inputs"]["instance"].is_string());
+        } else {
+            assert!(
+                t.external_intents.is_empty(),
+                "a denied start created no ID to stop"
             );
         }
     }
@@ -1791,9 +1963,7 @@ fn placement_one_restart_for_call_and_read_in_either_order() {
             s["state"] = json!("succeeded");
             s["setup"]["parts"] = json!([{"name":"run","outcome":"succeeded"}]);
             s["secret_provider_run"] = json!("restart-needed");
-            if mode != "missing" {
-                past_launch(s, machine);
-            }
+            past_launch(s, machine.clone());
             if mode == "read-failed" {
                 s["setup"]["item"]["item"]["environment"] = json!({"TEST_KEY":"/key"});
                 named_mut(&mut t.state, "worker")["config"] =
@@ -1815,13 +1985,22 @@ fn placement_one_restart_for_call_and_read_in_either_order() {
             if mode == "retired" {
                 named_mut(&mut t.state, "root")["state"] = json!("retired");
             }
+            crate::instances::reserve(&mut t, &mut a, &c, i, machine.as_str().unwrap()).unwrap();
+            crate::instances::boot(&mut t, &mut a, &c).unwrap();
+            if mode == "missing" {
+                t.state.invocations[i]["placement"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("conduit");
+            }
             parent["id"] = json!("read-parent");
             let mut call = parent.clone();
             call["id"] = json!("call-parent");
-            call["provider_call"] = json!({"target":provider,"subject":provider,"operation":c.qualified("inspect-run.v1")});
+            call["provider_call"] = json!({"target":provider,"subject":provider,"operation":c.qualified("inspect-instance.v1")});
             let read = json!({"id":"read","sender":provider,"target":provider,"caller":root,"state":"in-progress","operation":c.qualified("get-secret.v1"),"serving":"read-parent","secret_read":{"phase":"deciding","run":"read-parent"}});
             t.state.invocations.extend([parent, call, read]);
-            let intent = json!({"provider":provider,"operation":c.qualified("inspect-run.v1")});
+            let intent =
+                json!({"provider":provider,"operation":c.qualified("inspect-instance.v1")});
             for is_call in [call_first, !call_first] {
                 assert!(
                     secrets::restart_if_needed(

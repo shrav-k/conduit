@@ -18,8 +18,7 @@ pub(super) fn run(step: &Step<'_>) -> Execution<(Value, State)> {
     ))
 }
 
-// The same adapter checks message shapes before selection. A well-formed
-// report can describe a transition the installed controller does not yet serve.
+// Preparation and dispatch reject the same malformed messages as harness errors.
 pub(crate) fn validate(v: &Value) -> Checked<()> {
     shape::check(v)?;
     if matches!(
@@ -37,14 +36,13 @@ pub(crate) fn validate(v: &Value) -> Checked<()> {
                 | "first-start"
                 | "expire-outputs"
         )
-    ) && let Err(Failure::Harness(message)) = adapt(v)
-    {
-        return Err(message);
+    ) {
+        adapt(v)?;
     }
     Ok(())
 }
 
-pub(super) fn adapt(v: &Value) -> Execution<Input> {
+pub(super) fn adapt(v: &Value) -> Checked<Input> {
     let kind = v["kind"].as_str().ok_or("missing input kind")?;
     Ok(match kind {
         "first-start" => Input::FirstStart {
@@ -77,19 +75,7 @@ pub(super) fn adapt(v: &Value) -> Execution<Input> {
         "setup-report" => Input::SetupReport {
             evidence: field(v, "evidence")?,
             invocation: field(v, "invocation")?,
-            report: field(v, "report").map_err(|error| match v["report"]["kind"].as_str() {
-                Some("inspect-instance") => Failure::Product(problem(
-                    "setup-report",
-                    "/report/kind",
-                    "controller does not support the inspect-instance setup report",
-                )),
-                Some("start-instance") => Failure::Product(problem(
-                    "setup-report",
-                    "/report/kind",
-                    "controller does not support the start-instance setup report",
-                )),
-                _ => Failure::Harness(error),
-            })?,
+            report: field(v, "report")?,
         },
         "complete" => Input::Complete {
             evidence: field(v, "evidence")?,

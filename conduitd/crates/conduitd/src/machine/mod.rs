@@ -6,14 +6,15 @@ use crate::{
     Result,
     runner::{ProcessGroup, Run},
 };
+use conduit_controller::instances::Key;
 use conduit_controller::{Context, State};
 pub(crate) use epoch::Fence;
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Weak},
     time::{Duration, SystemTime},
 };
-use uuid::{ContextV7, Timestamp, Uuid};
+use uuid::Uuid;
 
 pub(crate) struct Computer {
     id: String,
@@ -94,21 +95,10 @@ impl Computer {
     }
 }
 
-// INST-012. One sequence for every attachment, even if wall time goes backwards.
-// V-16a will supply this ID at the controller boundary.
-fn mint(now: Duration) -> Uuid {
-    static SEQUENCE: Mutex<ContextV7> = Mutex::new(ContextV7::new());
-    let sequence = SEQUENCE.lock().unwrap();
-    Uuid::new_v7(Timestamp::from_unix(
-        &*sequence,
-        now.as_secs(),
-        now.subsec_nanos(),
-    ))
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct Instance {
     pub id: Uuid,
+    pub key: Key,
     pub object: String,
     machine: String,
     pub started: Duration,
@@ -123,16 +113,34 @@ impl Instance {
         self.id == other.id && self.object == other.object && self.machine == other.machine
     }
 
-    fn new(object: &str, machine: &str, isolation: &str) -> Self {
-        let started = SystemTime::UNIX_EPOCH.elapsed().unwrap_or_default();
-        Self {
-            id: mint(started),
-            object: object.into(),
-            machine: machine.into(),
-            started,
+    #[cfg(test)]
+    pub(crate) fn fixture(object: &str, machine: &str, isolation: &str) -> Self {
+        Self::new(
+            Key {
+                object: object.into(),
+                machine: machine.into(),
+                instance: Uuid::new_v4().to_string(),
+                epoch: 1,
+                provider: "fixture".into(),
+                runtime: None,
+                placement: "test".into(),
+            },
+            isolation,
+        )
+        .unwrap()
+    }
+
+    fn new(key: Key, isolation: &str) -> Result<Self> {
+        let id = Uuid::parse_str(&key.instance).map_err(|_| "INST-012: invalid Instance ID")?;
+        Ok(Self {
+            id,
+            object: key.object.clone(),
+            machine: key.machine.clone(),
+            started: SystemTime::UNIX_EPOCH.elapsed().unwrap_or_default(),
             pin: None,
             isolation: isolation.into(),
-        }
+            key,
+        })
     }
 
     pub fn label(&self) -> String {
@@ -156,6 +164,7 @@ pub(crate) struct Start {
     // A guard can start a native program before we can publish its group.
     // Keep this fact through initialization, cleanup and the report commit.
     pub native_spawned: std::sync::atomic::AtomicBool,
+    pub blocked: std::sync::OnceLock<conduit_controller::instances::LaunchBlock>,
     pub initializing: std::sync::OnceLock<Arc<ProcessGroup>>,
     pub stop: std::sync::OnceLock<(Uuid, String)>,
 }
@@ -171,8 +180,6 @@ impl Start {
 
 pub(crate) struct ProviderRun {
     pub instance: Instance,
-    pub provider: Uuid,
-    pub target: String,
     pub url: Option<String>,
 }
 
@@ -210,7 +217,15 @@ impl Instances {
         self.live.values()
     }
 
-    pub fn reserve(&mut self, object: &str, generation: u64) -> Result<Arc<Start>> {
+    pub fn reserve(&mut self, key: Key, generation: u64) -> Result<Arc<Start>> {
+        let isolation = self.host_isolation.clone();
+        self.reserve_on(key, generation, &isolation)
+    }
+    pub fn reserve_on(&mut self, key: Key, generation: u64, isolation: &str) -> Result<Arc<Start>> {
+        let object = key.object.as_str();
+        if key.machine != self.machine && key.provider == key.machine {
+            return Err("MCH-020: native placement does not name this computer".into());
+        }
         if let Some(start) = self.pending.get(object).and_then(Weak::upgrade) {
             return Err(format!(
                 "{} is still starting or under inspection (INST-004)",
@@ -218,11 +233,11 @@ impl Instances {
             ));
         }
         let start = Arc::new(Start {
-            // Only a proved incumbent can carry its ID through bridge repair.
-            candidate: Instance::new(object, &self.machine, &self.host_isolation),
+            candidate: Instance::new(key.clone(), isolation)?,
             generation,
             prior: self.get(object).cloned(),
             native_spawned: Default::default(),
+            blocked: Default::default(),
             initializing: Default::default(),
             stop: Default::default(),
         });
@@ -288,6 +303,23 @@ impl Instances {
             .collect()
     }
 
+    pub fn starting(&self, key: &Key) -> bool {
+        self.pending
+            .get(&key.object)
+            .and_then(Weak::upgrade)
+            .is_some_and(|s| s.candidate.key == *key)
+    }
+
+    pub fn matches_unit(&self, object: &str, id: &str) -> bool {
+        self.get(object)
+            .is_none_or(|r| r.instance.key.instance == id)
+            && self
+                .pending
+                .get(object)
+                .and_then(Weak::upgrade)
+                .is_none_or(|s| s.candidate.key.instance == id)
+    }
+
     pub fn invalidate(&mut self, object: &str) -> Option<Arc<Start>> {
         self.pending.remove(object)?.upgrade()
     }
@@ -304,15 +336,4 @@ impl Instances {
             .map(|(object, id)| (object, self.live.remove(&id).unwrap()))
             .collect()
     }
-}
-
-#[cfg(test)]
-#[test]
-fn ordered_even_with_equal_or_regressing_wall_time() {
-    let now = SystemTime::UNIX_EPOCH.elapsed().unwrap();
-    let a = mint(now);
-    let b = mint(now);
-    let c = mint(now - Duration::from_secs(3));
-    assert!(a < b && b < c);
-    assert_eq!(c.get_version_num(), 7);
 }

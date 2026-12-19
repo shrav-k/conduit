@@ -16,7 +16,7 @@ use serde_json::{Value, value::RawValue};
 use std::{
     path::Path,
     sync::{
-        Arc, OnceLock,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -38,8 +38,7 @@ pub(crate) const PROOF_MARKER: &str = "peer-proved";
 struct ObjectVerifier {
     roots: RootCertStore,
     expected: String,
-    allowed: Vec<Pin>,
-    selected: OnceLock<Pin>,
+    expected_pin: Pin,
     refused: Arc<AtomicBool>,
     provider: rustls::crypto::CryptoProvider,
 }
@@ -73,8 +72,7 @@ impl ServerCertVerifier for ObjectVerifier {
             let pin = Pin::of(end);
             if cert.is_ca()
                 || !matches!(names, [x509_parser::extensions::GeneralName::URI(uri)] if *uri == self.expected)
-                || !self.allowed.contains(&pin)
-                || self.selected.get().is_some_and(|chosen| chosen != &pin)
+                || self.expected_pin != pin
             {
                 return Err(rustls::Error::General(
                     "certificate did not prove the Instance (IFC-060, IFC-017)".into(),
@@ -384,19 +382,11 @@ async fn connect(url: &Url, tls: &TlsConnector) -> Result<TlsStream<TcpStream>, 
 fn client(
     directory: &Path,
     refused: Arc<AtomicBool>,
-    select: bool,
 ) -> Result<(TlsConnector, Arc<ObjectVerifier>), ()> {
     // Read exactly once. The runner removes this directory after initialization.
     let data = crate::store::private_read(&directory.join("pin")).map_err(|_| ())?;
-    let allowed = std::str::from_utf8(&data)
-        .map_err(|_| ())?
-        .split_inclusive('\n')
-        .map(Pin::parse)
-        .collect::<Option<Vec<_>>>()
-        .ok_or(())?;
-    if !matches!((select, allowed.as_slice()), (false, [_]) | (true, [_, _]))
-        || (select && allowed[0] == allowed[1])
-        || !matches!(directory.join(PROOF_MARKER).symlink_metadata(),
+    let expected_pin = Pin::parse(std::str::from_utf8(&data).map_err(|_| ())?).ok_or(())?;
+    if !matches!(directory.join(PROOF_MARKER).symlink_metadata(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound)
     {
         return Err(());
@@ -416,8 +406,7 @@ fn client(
     let verifier = Arc::new(ObjectVerifier {
         roots,
         expected,
-        allowed,
-        selected: OnceLock::new(),
+        expected_pin,
         refused,
         provider: provider.clone(),
     });
@@ -450,7 +439,9 @@ async fn first_connection(
         .and_then(|chain| chain.first())
         .ok_or(())?;
     let pin = Pin::of(leaf);
-    verifier.selected.set(pin.clone()).map_err(|_| ())?;
+    if pin != verifier.expected_pin {
+        return Err(());
+    }
     crate::store::atomic_write(directory, PROOF_MARKER, pin.line().as_bytes()).map_err(|_| ())?;
     Ok(stream)
 }
@@ -580,13 +571,12 @@ pub fn main_entry() -> i32 {
             let directory = Path::new(&directory);
             let result = runtime.block_on(async {
                 let mut flags = std::env::args().skip(3).peekable();
-                let select = flags.next_if(|arg| arg == "--select-start").is_some();
                 let mode = flags.next();
                 if flags.next().is_some() {
                     refused.store(true, Ordering::SeqCst);
                     return Err(());
                 }
-                let (tls, verifier) = client(directory, refused.clone(), select)
+                let (tls, verifier) = client(directory, refused.clone())
                     .inspect_err(|_| refused.store(true, Ordering::SeqCst))?;
                 let first = match mode.as_deref() {
                     Some("--prove-only") => {

@@ -5,7 +5,8 @@
   "implementations": {
     "server": {
       "implements": [
-        "#test.v1"
+        "#test.v1",
+        "#marked.v1"
       ],
       "command": [
         "server"
@@ -16,6 +17,7 @@
     "path.v1",
     "test.v1",
     "use.v1",
-    "subject.v1"
+    "subject.v1",
+    "marked.v1"
   ]
 }

@@ -28,6 +28,7 @@ mod exclusion;
 #[cfg(test)]
 mod exclusion_tests;
 pub mod explain;
+pub mod instances;
 pub mod inventory;
 pub mod lifecycle;
 mod limits;
@@ -101,6 +102,8 @@ pub struct Context {
     pub meta_prefix: String,
     pub templates: BTreeMap<String, Value>,
     pub record_source: String,
+    /// Availability only. The shell owns the private receiver and its values.
+    pub own_launch_receiver: bool,
     pub core_environment: schemas::Environment,
 }
 
@@ -118,6 +121,8 @@ pub struct State {
     #[serde(deserialize_with = "machines::read_objects")]
     pub objects: Vec<Value>,
     pub records: Vec<Value>,
+    #[serde(default)]
+    pub instances: instances::History,
     pub allocated_ids: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tombstones: BTreeMap<String, Value>,
@@ -222,6 +227,7 @@ impl State {
             started,
             objects,
             records,
+            instances,
             allocated_ids,
             tombstones,
             machine_reports,
@@ -247,6 +253,7 @@ impl State {
             started: bool,
             objects: &'a [Value],
             records: &'a [Value],
+            instances: &'a instances::History,
             allocated_ids: &'a BTreeSet<String>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             tombstones: &'a BTreeMap<String, Value>,
@@ -283,6 +290,7 @@ impl State {
             started: *started,
             objects,
             records,
+            instances,
             allocated_ids,
             tombstones,
             machine_reports,
@@ -359,23 +367,6 @@ pub struct Request {
     pub operation: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ProviderEndCause {
-    Exited,
-    TransportFailure,
-    Stopped,
-    RunnerShutdown,
-    LeaseEnded,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct ProviderRunEnd {
-    pub launch: String,
-    pub cause: ProviderEndCause,
-}
-
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Input {
@@ -435,6 +426,14 @@ pub enum Input {
         #[serde(default, rename = "graceEnded")]
         grace_ended: bool,
     },
+    ControllerBoot {
+        evidence: Evidence,
+    },
+    InstanceObserved {
+        evidence: Evidence,
+        key: instances::Key,
+        observation: instances::Observation,
+    },
     RestartResource {
         evidence: Evidence,
         object: String,
@@ -442,21 +441,14 @@ pub enum Input {
     Recover {
         evidence: Evidence,
     },
-    BuiltinRunStopped {
-        evidence: Evidence,
-        object: String,
-        #[serde(default)]
-        provider: Option<ProviderRunEnd>,
-        #[serde(default, rename = "endCause")]
-        end_cause: Option<ProviderEndCause>,
-        #[serde(default, rename = "endMessage")]
-        end_message: Option<String>,
+    InstanceHome {
+        key: instances::Key,
     },
-    BuiltinSecretProviderExited {
+    InstanceTeardown {
         evidence: Evidence,
-        object: String,
-        launch: String,
-        cause: ProviderEndCause,
+        #[serde(rename = "groupAbsent")]
+        group_absent: bool,
+        key: instances::Key,
     },
     ExpireOutputs {
         invocation: String,
@@ -504,6 +496,9 @@ pub enum Input {
     },
     RoleProviderStop {
         evidence: Evidence,
+        instance: String,
+        reason: Option<String>,
+        outputs: Option<Value>,
         subject: String,
         target: String,
         outcome: Option<String>,
@@ -682,9 +677,23 @@ impl Context {
     fn qualified(&self, name: &str) -> String {
         format!("{}#{name}", self.core_package)
     }
+    pub fn identity_descriptor(&self, object: &Value) -> Result<Value> {
+        let schema = &self
+            .core_environment
+            .scopes
+            .values()
+            .flat_map(|s| s.contracts.values())
+            .find(|d| d["kind"] == "Operation" && d["metadata"]["name"] == "start-instance.v1")
+            .ok_or("INST-001: missing Instance contract")?["spec"]["inputSchema"]["properties"]["identity"]
+            ["properties"];
+        let vars = run_variables();
+        Ok(
+            json!({"materializeFor":object,"environmentNames":[vars["controllerUrlVariable"],vars["identityDirVariable"]],"fileNames":schema["workload"]["required"]}),
+        )
+    }
     pub fn is_run_operation(&self, operation: &str) -> bool {
         operation.rsplit_once('#').is_some_and(|(address, name)| {
-            address == self.core_package && matches!(name, "run.v1" | "run.v2")
+            address == self.core_package && name == "start-instance.v1"
         })
     }
     fn template(&self, name: &str) -> Result<&Value> {
@@ -757,6 +766,7 @@ pub fn step_reviewed(
     context: &Context,
     review: Option<confirmation::Review<'_>>,
 ) -> Result<Transition> {
+    instances::validate(&state)?;
     let request = reply_context(&input);
     // Internal transitions also observe controller time, even without a client reply.
     let observed = match &input {
@@ -821,6 +831,8 @@ pub fn step_reviewed(
     for stored in &mut transition.request_replies {
         explain::first_text(&mut stored.reply, context);
     }
+    instances::connectivity(&mut transition.state);
+    instances::check_history(&transition.state).map_err(|e|format!("INST-012: this transition would break the Instance history ({e}). Nothing was committed."))?;
     Ok(transition)
 }
 
@@ -874,8 +886,9 @@ fn reply_context(input: &Input) -> Option<(String, Option<String>)> {
         | Input::Recover { evidence }
         | Input::SignInWaitEnded { evidence, .. }
         | Input::GuardAskDeadline { evidence, .. }
-        | Input::BuiltinRunStopped { evidence, .. }
-        | Input::BuiltinSecretProviderExited { evidence, .. }
+        | Input::InstanceTeardown { evidence, .. }
+        | Input::InstanceObserved { evidence, .. }
+        | Input::ControllerBoot { evidence }
         | Input::FirstStart { evidence, .. } => (evidence, None),
         _ => return None,
     };
@@ -1021,58 +1034,76 @@ fn step_body(
             means,
             grace_ended,
         } => stop::ask(&mut transition, &evidence, means, grace_ended, context)?,
+        Input::ControllerBoot { evidence } => {
+            instances::boot(
+                &mut transition,
+                &mut Allocation {
+                    evidence: &evidence,
+                    cursor: 0,
+                },
+                context,
+            )?;
+        }
+        Input::InstanceObserved {
+            evidence,
+            key,
+            observation,
+        } => {
+            use instances::{Cause, Observation, ObservationResult};
+            if let Observation::Ended { end } = &observation
+                && !matches!(
+                    end.end_cause,
+                    Cause::Exited
+                        | Cause::OutOfMemory
+                        | Cause::MachineStopped
+                        | Cause::LeaseEnded
+                        | Cause::Expired
+                        | Cause::ProxyExited
+                )
+            {
+                return Err("INST-014: the machine role cannot establish this end cause. Only the controller can decide it.".into());
+            }
+            let a = &mut Allocation {
+                evidence: &evidence,
+                cursor: 0,
+            };
+            let accepted = if matches!(
+                observation,
+                Observation::Gone {
+                    evidence: instances::Loss::RuntimeChanged
+                }
+            ) {
+                instances::runtime_changed(&mut transition, a, context, &key)?
+            } else {
+                instances::observe(&mut transition, a, context, &key, observation)?
+                    == ObservationResult::Applied
+            };
+            transition.reply = json!({"accepted":accepted});
+        }
         Input::RestartResource { evidence, object } => {
             secrets::recover_resource(&mut transition, &evidence, context, &json!(object))?
         }
         Input::Recover { evidence } => requests::recover(&mut transition, &evidence, context)?,
-        Input::BuiltinRunStopped {
-            evidence,
-            object,
-            provider,
-            end_cause,
-            end_message,
-        } => {
-            let mut facts = json!({"object":object,"state":"stopped"});
-            if end_cause.is_some() || end_message.is_some() {
-                if end_cause != Some(ProviderEndCause::LeaseEnded)
-                    || end_message
-                        .as_ref()
-                        .is_none_or(|m| m.is_empty() || m.chars().count() > 32768)
-                {
-                    return Err("invalid machine role end report (INST-014)".into());
-                }
-                facts["endCause"] = json!(end_cause);
-            }
-            let current = provider.is_none_or(|end| {
-                secrets::provider_runner_stopped(&mut transition.state, &object, &end)
-            });
-            if current
-                && let Some(subject) = transition
-                    .state
-                    .objects
-                    .iter_mut()
-                    .find(|o| o["id"] == object)
-            {
-                if subject.get("runtime").is_some() {
-                    return Err("builtin runner cannot observe a provider-owned run".into());
-                }
-                lifecycle::observe_run(subject, "stopped", &evidence.time)?;
-                transition.decisions.push(decision(
-                    "observe-builtin-run-stopped",
-                    &["OBS-002", "LIF-011"],
-                    &[],
-                    facts,
-                    vec![object.clone()],
-                ));
-            }
+        Input::InstanceHome { key } => {
+            instances::retain_home(&mut transition.state, &key)?;
+            transition.reply = json!({"accepted":true});
         }
-        Input::BuiltinSecretProviderExited {
+        Input::InstanceTeardown {
             evidence,
-            object,
-            launch,
-            cause,
+            key,
+            group_absent,
         } => {
-            secrets::provider_exited(&mut transition, &evidence, &object, &launch, cause)?;
+            let accepted = instances::teardown(
+                &mut transition,
+                &mut Allocation {
+                    evidence: &evidence,
+                    cursor: 0,
+                },
+                context,
+                &key,
+                group_absent,
+            )?;
+            transition.reply = json!({"accepted":accepted});
         }
         Input::ExpireOutputs { invocation } => requests::expire(&mut transition, &invocation)?,
         Input::Access { evidence, request } => {
@@ -1212,12 +1243,15 @@ fn step_body(
         }
         Input::RoleProviderStop {
             evidence,
+            instance,
+            reason,
+            outputs,
             subject,
             target,
             outcome,
             extension_rejected,
         } => {
-            let op = context.qualified("stop.v1");
+            let op = context.qualified("stop-instance.v1");
             let mut facts = json!({"subject":subject,"target":target,"operation":op});
             lifecycle::record_extension_rejection(
                 &mut transition,
@@ -1225,25 +1259,58 @@ fn step_body(
                 outcome.as_deref(),
                 extension_rejected,
             )?;
+            let key = instances::by_id(&transition.state, &json!(instance))
+                .filter(|row| row.key.provider == target && row.key.object == subject)
+                .ok_or("INST-008: no original Instance for provider stop")?
+                .key
+                .clone();
+            facts["instance"] = json!(key.instance);
+            facts["machine"] = json!(key.machine);
+            facts["attempt"] = json!(key.placement);
+            if let Some(reason) = reason {
+                facts["reason"] = json!(reason);
+            }
             if let Some(outcome) = outcome {
                 if !matches!(outcome.as_str(), "succeeded" | "failed" | "unknown") {
                     return Err("Invalid provider stop outcome (IFC-055).".into());
                 }
+                instances::append(
+                    &mut transition.state,
+                    &key,
+                    instances::Event::Receipt {
+                        operation: instances::Operation::Stop,
+                        outcome: outcome.clone(),
+                    },
+                )?;
+                let outputs = outputs.unwrap_or_else(|| json!({}));
+                let current = key.epoch == transition.state.epoch()?
+                    && key.runtime.is_some()
+                    && key.runtime.as_deref()
+                        == machines::admitted_runtime(&transition.state, &key.machine);
+                // A previous role's receipt is still recorded. Its expired binding
+                // cannot create or settle a stop in the current epoch.
+                if current {
+                    let reply = instances::StopReply::provider(&key, current, &outcome, &outputs);
+                    instances::append(
+                        &mut transition.state,
+                        &key,
+                        instances::Event::RoleStopReply { reply },
+                    )?;
+                }
                 facts["phase"] = json!("ended");
                 facts["outcome"] = json!(outcome);
-                facts["outputs"] = json!({});
+                facts["outputs"] = outputs;
             } else {
-                let state = &transition.state;
-                let runtime = access::object(state, &facts["target"])
-                    .ok_or("Missing original provider (IFC-055).")?;
-                let object = access::object(state, &facts["subject"])
-                    .ok_or("Missing stop subject (IFC-055).")?;
-                let machine = access::object_by_id(state, &object["machine"])
-                    .ok_or("Missing placement for stop (IFC-055).")?;
-                let inputs = json!({"object":subject,"machine":machines::legacy(state,machine)?});
+                instances::append(
+                    &mut transition.state,
+                    &key,
+                    instances::Event::Claim {
+                        operation: instances::Operation::Stop,
+                    },
+                )?;
                 facts["phase"] = json!("made");
-                facts["arguments"] = inputs.clone();
-                transition.reply = json!({"operation":op,"provider":target,"epoch":state.epoch()?,"config":runtime["config"],"revision":runtime["revision"],"inputs":inputs});
+                facts["arguments"] =
+                    json!({"object":subject,"instance":key.instance,"machine":key.machine});
             }
             requests::record(
                 &mut transition,

@@ -9,14 +9,21 @@ use std::{
         unix::fs::{DirBuilderExt, OpenOptionsExt},
     },
     path::{Path, PathBuf},
-    process::Stdio,
+    process::{Child, Stdio},
+    sync::TryLockError,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::time::{Instant, sleep, timeout};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::{ChildStdin, ChildStdout},
+    sync::Mutex,
+    task::JoinHandle,
+    time::{Instant, sleep_until, timeout_at},
+};
 
 pub const DEADLINE: Duration = Duration::from_secs(20);
 pub const MEMBER: &str = "io.github.shrav-k.conduit/limits";
+const TIMED_OUT: &str = "read-timed-out";
 
 struct ReadFailure {
     cause: &'static str,
@@ -69,11 +76,36 @@ impl Drop for Directory {
         let _ = fs::remove_dir_all(&self.path);
     }
 }
-struct Group(i32);
-impl Drop for Group {
+// A queued blocking task can be discarded at runtime shutdown. In that
+// case its captured child still needs a wait, just as on the worker.
+struct ReapOnDrop(Child);
+impl Drop for ReapOnDrop {
     fn drop(&mut self) {
-        // The leader is kept waitable until this group is stopped, pinning its ID.
-        unsafe { libc::kill(-self.0, libc::SIGKILL) };
+        let _ = self.0.wait();
+    }
+}
+
+struct Reader {
+    child: Option<Child>,
+    runtime: tokio::runtime::Handle,
+}
+impl Reader {
+    fn stop(&mut self) -> Option<JoinHandle<()>> {
+        let mut child = self.child.take()?;
+        // Signal the group while the waitable leader still pins its ID.
+        if unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) } != 0 {
+            let _ = child.kill();
+        }
+        // Only the join has a deadline. The worker owns the child and can
+        // reap it even if the caller never polls the async runtime again.
+        let reaper = ReapOnDrop(child);
+        Some(self.runtime.spawn_blocking(move || drop(reaper)))
+    }
+}
+impl Drop for Reader {
+    fn drop(&mut self) {
+        // Cancellation during pipe I/O or exit grace takes the same path.
+        self.stop();
     }
 }
 
@@ -214,6 +246,16 @@ fn member(report: &Value, version: &str, at: f64) -> Option<Value> {
 }
 
 impl Session {
+    /// Waiting for another hook to release the session spends the same read budget.
+    pub async fn guard_locked(
+        session: &Mutex<Self>,
+        input: &Value,
+    ) -> Option<(Value, Option<Value>)> {
+        let until = Instant::now() + DEADLINE;
+        let session = timeout_at(until, session.lock()).await.ok();
+        Self::guard_until(session.as_deref(), input, until).await
+    }
+
     /// The guard hook's result and, only on a successful read, its limits member.
     pub async fn guard(&self, input: &Value) -> Option<(Value, Option<Value>)> {
         self.guard_within(input, DEADLINE).await
@@ -225,11 +267,22 @@ impl Session {
         input: &Value,
         deadline: Duration,
     ) -> Option<(Value, Option<Value>)> {
+        Self::guard_until(Some(self), input, Instant::now() + deadline.min(DEADLINE)).await
+    }
+
+    async fn guard_until(
+        session: Option<&Self>,
+        input: &Value,
+        until: Instant,
+    ) -> Option<(Value, Option<Value>)> {
         let report = guard::answer(input)?;
         if !guard::wants_read(input) {
             return Some((report, None));
         }
-        let read = self.read_usage(deadline.min(DEADLINE)).await;
+        let read = match session {
+            Some(session) if Instant::now() < until => session.read_usage(until).await,
+            _ => Err(TIMED_OUT.into()),
+        };
         let (member, failure, version) = match read {
             Ok(member) => (Some(member), None, None),
             Err(failure) => (None, Some(failure.cause), failure.version),
@@ -241,9 +294,8 @@ impl Session {
         Some((report, member))
     }
 
-    async fn read_usage(&self, deadline: Duration) -> Result<Value, ReadFailure> {
+    async fn read_usage(&self, until: Instant) -> Result<Value, ReadFailure> {
         const FAILED: &str = "read-failed";
-        let began = Instant::now();
         let home = client_home(&self.config).map_err(|_| FAILED)?;
         let directory = Directory::prepare(&self.config.cwd).map_err(|_| FAILED)?;
         let settings = directory.path.join("settings.json");
@@ -272,8 +324,19 @@ impl Session {
         .collect();
         args.push(settings.to_string_lossy().into_owned());
         args.extend(["--strict-mcp-config", "--tools", ""].map(str::to_owned));
-        let (mut child, group) = {
-            let mut tree = self.tree.0.lock().unwrap();
+        let (mut child, pid) = {
+            let mut tree = loop {
+                let now = Instant::now();
+                if now >= until {
+                    return Err(TIMED_OUT.into());
+                }
+                match self.tree.0.try_lock() {
+                    Ok(tree) => break tree,
+                    Err(TryLockError::Poisoned(_)) => return Err(FAILED.into()),
+                    Err(TryLockError::WouldBlock) => {}
+                }
+                sleep_until(until.min(now + crate::POLL)).await;
+            };
             if tree.closed {
                 return Err(FAILED.into());
             }
@@ -283,16 +346,26 @@ impl Session {
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
+                .as_std_mut()
                 .spawn()
                 .map_err(|_| FAILED)?;
-            let pid = child.id().ok_or(FAILED)? as i32;
+            let pid = child.id() as i32;
             tree.groups
                 .insert(pid, process(pid).ok().flatten().map(|p| p.start));
-            (child, Group(pid))
+            (child, pid)
+        };
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take();
+        let mut reader = Reader {
+            child: Some(child),
+            runtime: tokio::runtime::Handle::current(),
         };
         let mut version = None;
-        let outcome = timeout(deadline.saturating_sub(began.elapsed()), async {
-            let mut input = child.stdin.take().ok_or(FAILED)?;
+        let outcome = timeout_at(until, async {
+            if Instant::now() >= until {
+                return Err(TIMED_OUT);
+            }
+            let mut input = ChildStdin::from_std(stdin.ok_or(FAILED)?).map_err(|_| FAILED)?;
             input
                 .write_all(
                     format!(
@@ -304,9 +377,13 @@ impl Session {
                 )
                 .await
                 .map_err(|_| FAILED)?;
-            let mut output = BufReader::new(child.stdout.take().ok_or(FAILED)?);
+            let output = ChildStdout::from_std(stdout.ok_or(FAILED)?).map_err(|_| FAILED)?;
+            let mut output = BufReader::new(output);
             let mut report = None;
             loop {
+                if Instant::now() >= until {
+                    return Err(TIMED_OUT);
+                }
                 let mut line = Vec::new();
                 // Bound the allocation as well as the accepted line.
                 let count = (&mut output)
@@ -345,19 +422,26 @@ impl Session {
             let (report, at) = report.ok_or(FAILED)?;
             let result = member(&report, version.as_deref().ok_or(FAILED)?, at).ok_or(FAILED)?;
             // Do not reap the leader before stopping the group.
-            let grace = Instant::now() + Duration::from_secs(2);
+            let grace = until.min(Instant::now() + Duration::from_secs(2));
             while Instant::now() < grace {
-                if process(group.0).ok().flatten().is_none_or(|p| p.zombie) {
+                if process(pid).ok().flatten().is_none_or(|p| p.zombie) {
                     break;
                 }
-                sleep(Duration::from_millis(10)).await;
+                sleep_until(grace.min(Instant::now() + Duration::from_millis(10))).await;
             }
             Ok(result)
         })
-        .await
-        .unwrap_or(Err("read-timed-out"));
-        drop(group);
-        let _ = timeout(deadline.saturating_sub(began.elapsed()), child.wait()).await;
+        .await;
+        // timeout_at polls the exchange first, even when its timer is ready.
+        let outcome = match outcome {
+            Ok(result) if Instant::now() < until => result,
+            _ => Err(TIMED_OUT),
+        };
+        if let Some(reaper) = reader.stop()
+            && Instant::now() < until
+        {
+            let _ = timeout_at(until, reaper).await;
+        }
         drop(directory);
         outcome.map_err(|cause| ReadFailure { cause, version })
     }

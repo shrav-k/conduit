@@ -132,7 +132,7 @@ impl ServerHandler for Wrapper {
                 CallToolResult::success(vec![ContentBlock::text(
                     agent_adapter::guard::CONTROL_TEXT,
                 )])
-            } else if let Some((report, member)) = self.0.lock().await.guard(&input).await {
+            } else if let Some((report, member)) = Session::guard_locked(&self.0, &input).await {
                 let structured = json!({"guard":report});
                 let mut result = json!({"content":[{"type":"text","text":structured.to_string()}],"structuredContent":structured,"isError":false});
                 if let Some(member) = member {

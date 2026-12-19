@@ -160,9 +160,7 @@
     Apply OPS-023 first. For conflict under REV-014 keep state and revision unchanged, call no
     implementation and advise asking again after completion. Never queue or wait. Include
     controls, setup and retirement reconciliation (including opens and closes, LIF-028), and
-    nested setup and retirement. A `retire-with-resources.v1` holds its Pool and
-    `retire-with-agents.v1` its Fleet until completion. Each includes its own final retirement
-    without blocking it. MCH-007 loss and automatic closure never wait or hold a place. A
+    nested setup and retirement. MCH-007 loss and automatic closure never wait or hold a place. A
     non-dispatch repeat keeps its own answer, including retained outputs, unknown or conflict
     with invocation ID (OPS-009, OPS-012, OPS-032, OPS-034). A new attempt under OPS-012 or
     OPS-024 still conflicts immediately.

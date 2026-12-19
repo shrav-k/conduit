@@ -158,7 +158,7 @@ fn all_three_console_messages_reproduce_from_controller_terms() {
             }));
             challenge.verify(now(), bytes, &signature).unwrap();
             let proof = Signature::from_der(&B64.decode(&signature).unwrap()).unwrap();
-            assert_eq!(proof.normalize_s().is_some(), name != "recovery-admission");
+            assert_eq!(proof.normalize_s().is_some(), name == "recovery");
             let (r, s) = proof.split_scalars();
             let other = Signature::from_scalars(r.to_bytes(), (-*s).to_bytes()).unwrap();
             challenge

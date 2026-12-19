@@ -153,13 +153,6 @@
             },
             {
               "kind": "Operation",
-              "name": "register-replacement.v1",
-              "reference": "@core#register-replacement.v1",
-              "scope": "project",
-              "target_scope": "core"
-            },
-            {
-              "kind": "Operation",
               "name": "inspect.v1",
               "reference": "@core#inspect.v1",
               "scope": "project",

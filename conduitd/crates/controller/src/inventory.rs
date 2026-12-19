@@ -385,10 +385,8 @@ pub(crate) fn read(s: &State, o: &Value, c: &Context) -> Result<Value> {
             && crate::grants::mcp_operations(p)?.any(|op| {
                 [
                     "register.v1",
-                    "register-replacement.v1",
                     "set-up.v1",
                     "retire.v1",
-                    "retire-with-resources.v1",
                     "reconcile.v1",
                     "sign-in.v1",
                     "answer.v1",

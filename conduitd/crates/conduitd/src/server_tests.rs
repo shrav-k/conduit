@@ -963,24 +963,25 @@ async fn s1_http_consumers_authority_records_and_private_t7_changes() {
     .await
     .unwrap();
     assert_eq!(lifted["isError"], false);
-    let restored = server::client(
+    assert_eq!(client_a.list_tools(None).await.unwrap().tools.len(), 3);
+    let registered = server::client(
+        temp.path(), None, Some("management.register.v1"),
+        json!({"documents":[{
+            "apiVersion":"github.com/shrav-k/conduit/v0","kind":"Conduit",
+            "metadata":{"name":"new-project"},"from":"directory-read","as":"project",
+            "consumer":{"kind":"Agent","name":"agent-a"},"target":{"kind":"Resource","name":"shared"}
+        }]}),
+    ).await.unwrap();
+    assert_eq!(registered["isError"], false, "{registered}");
+    let opened = server::client(
         temp.path(),
         None,
-        Some("management.register-replacement.v1"),
-        json!({"object":{"kind":"Agent","name":"agent-a"},"nested":"project"}),
+        Some("access.open.v1"),
+        json!({"conduit":"new-project"}),
     )
     .await
     .unwrap();
-    assert_eq!(restored["isError"], false);
-    let setup = server::client(
-        temp.path(),
-        None,
-        Some("s1.set-up.v1"),
-        json!({"object":{"kind":"Agent","name":"agent-a"}}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(setup["isError"], false);
+    assert_eq!(opened["isError"], false, "{opened}");
     wait_changes(&changes_a, 2).await;
     assert!(
         wait_support::future(

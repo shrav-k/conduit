@@ -106,6 +106,11 @@
       "reason": "Its cases were retired by V-03a: s1-whole, setup-base, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown. Show no implicit invocation from answers, callbacks, notifications or restart. Compare one separately authorized firing. Send only built gaps to V-39."
     },
     {
+      "id": "IMP-008",
+      "kind": "unbuilt",
+      "reason": "Check the marked-work refusal at dispatch. Compare an unmarked serving chain with a fresh declared Hook invocation and an attempted worker bypass."
+    },
+    {
       "id": "LIF-001",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: fleets-setup-registered. Verify the Hook registration and ready transition together. Pause adds no state. Preserve the existing lifecycle checks for built objects at V-39."
@@ -119,6 +124,11 @@
       "id": "LIF-031",
       "kind": "ahead-of-build",
       "reason": "machines-placed-objects covers ordinary references. Test a visible member ID accepted by id.v1 but outside agent-reference.v1. Exercise all listed scalar inputs for coordinator, role, grant, Machine, login, Hook event, action, retirement and proposal. Reject caller-supplied resolved maps including in nested reference arguments. Recheck membership and authority before commit. V-16t checks authorization and lookup of the scalar resourceId in the Resource form of purge.v1. The publication case checks only input shape."
+    },
+    {
+      "id": "OPS-029",
+      "kind": "ahead-of-build",
+      "reason": "explain-reason-diagnostic checks missing references. Compare missing and inaccessible Fleet subjects under ACC-033 with malformed scalar fields, caller-supplied resolved maps and ordinary unresolved references. V-16t tests a missing resourceId on purge.v1 as invalid for authorized root, with no lookup disclosed before authority."
     },
     {
       "id": "PND-023",

@@ -912,9 +912,35 @@ fn records_while_serving_report_a_gap_as_after_stop() {
     let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temp.path().join("store");
     let (port, _) = records_store(&store);
+    conduitd::store_checks::seed_record_gap(&store);
     let mut server = start_server(&store, port);
-    let arguments = json!({"before":chrono::Utc::now().to_rfc3339()}).to_string();
+    let before = state(&store);
+    // The installation fixture signs a challenge with its synthetic hardware
+    // claim. An approved cutoff adds its own gap without rewriting the old one.
+    let cutoff = chrono::Utc::now().to_rfc3339();
+    let arguments = json!({"before":cutoff}).to_string();
     cli(&store, "call", &["management.purge.v1", &arguments]);
+    let after = state(&store);
+    let invocation = after["invocations"].as_array().unwrap().last().unwrap();
+    let approval = &invocation["approvalRecord"];
+    assert!(invocation["approvalId"].is_string());
+    assert_eq!(approval["approvalId"], invocation["approvalId"]);
+    assert_eq!(approval["approvalMode"], "signature");
+    assert_eq!(approval["keyClass"], "hardware-claimed");
+    let gaps = after["record_gaps"].as_array().unwrap();
+    let prior = before["record_gaps"].as_array().unwrap();
+    assert_eq!(gaps.len(), prior.len() + 1);
+    assert!(gaps.starts_with(prior));
+    let gap = gaps.last().unwrap();
+    assert_eq!(gap["before"], cutoff);
+    assert_eq!(gap["cause"], "purged");
+    assert!(!gap["records"].as_array().unwrap().is_empty());
+    assert!(after["records"].as_array().unwrap().iter().any(|record| {
+        let data = &record["data"];
+        data["action"] == "records-purged"
+            && data["invocation"] == invocation["id"]
+            && data["purged"] == gap["records"]
+    }));
     let live = cli_output(&store, "records", &[]);
     assert!(!live.status.success());
     let stderr = String::from_utf8_lossy(&live.stderr);

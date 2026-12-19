@@ -1174,7 +1174,12 @@ fn plain_wire_environment_workdir_records_and_restart() {
         json!({"object":{"kind":"Resource","name":"shared"}}),
     );
     assert_eq!(outcome(&shell, &retired), "succeeded", "{retired}");
-    assert!(!state_dir.exists());
+    // LIF-035 preserves Resource data until a confirmed purge.
+    assert!(state_dir.is_dir());
+    assert_eq!(
+        fs::read_to_string(state_dir.join("synthetic-state")).unwrap(),
+        "persists"
+    );
 }
 
 // The wire shows the deadline's cancellation sent, for the held request and with its reason, and

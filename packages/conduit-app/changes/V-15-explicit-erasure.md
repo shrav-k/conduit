@@ -1,0 +1,1 @@
+- Removed: obsolete operation classifications from the client inventory (D-49).

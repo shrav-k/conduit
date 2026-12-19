@@ -856,6 +856,11 @@
       "reason": "Its cases were retired by V-03a: change-omitted-input."
     },
     {
+      "id": "REV-007",
+      "kind": "unbuilt",
+      "reason": "V-35g's set-guard.v1 is the first concrete control and V-39's first case. The controller does not yet store general control settings. Check exactly the supplied values at the changes pointers, omitted inputs, no returned settings and retirement during a control. Contrast an unknown outcome and its reconciliation."
+    },
+    {
       "id": "REV-009",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: change-unknown-setting."

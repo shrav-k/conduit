@@ -256,7 +256,6 @@
                 "@core#set-up.v1",
                 "@core#retire.v1",
                 "@core#reconcile.v1",
-                "@core#register-replacement.v1",
                 "@core#install.v1",
                 "@core#declare-lost.v1",
                 "@core#purge.v1",
@@ -309,7 +308,6 @@
               "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
-                "@core#register-replacement.v1",
                 "@core#inspect.v1",
                 "@core#list.v1",
                 "@core#set-up.v1",
@@ -2118,7 +2116,6 @@
             "protocol": "mcp",
             "operations": [
               "github.com/shrav-k/conduit/core#register.v1",
-              "github.com/shrav-k/conduit/core#register-replacement.v1",
               "github.com/shrav-k/conduit/core#inspect.v1",
               "github.com/shrav-k/conduit/core#set-up.v1",
               "github.com/shrav-k/conduit/core#retire.v1",
@@ -7485,13 +7482,27 @@
             "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "management.register-replacement.v1",
+          "tool": "management.register.v1",
           "arguments": {
-            "object": {
-              "kind": "Agent",
-              "name": "agent-a"
-            },
-            "nested": "project"
+            "documents": [
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Conduit",
+                "metadata": {
+                  "name": "new-project"
+                },
+                "from": "directory-read",
+                "as": "project",
+                "consumer": {
+                  "kind": "Agent",
+                  "name": "agent-a"
+                },
+                "target": {
+                  "kind": "Resource",
+                  "name": "shared"
+                }
+              }
+            ]
           }
         }
       },
@@ -7504,7 +7515,7 @@
         "external_intents": [],
         "object_count": 32,
         "required_promises": [
-          "LIF-009"
+          "OBJ-003"
         ],
         "records": [
           {
@@ -7513,8 +7524,8 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000006",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003401",
-              "operation": "@core#register-replacement.v1",
+              "invocation": "$grantCall",
+              "operation": "@core#register.v1",
               "permitted": true,
               "target": "00000000-0000-4000-8000-000000000003"
             },
@@ -7530,8 +7541,8 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000006",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003401",
-              "operation": "@core#register-replacement.v1",
+              "invocation": "$grantCall",
+              "operation": "@core#register.v1",
               "target": "00000000-0000-4000-8000-000000000003"
             },
             "id": "01900000-0000-4000-8000-000000003402",
@@ -7546,11 +7557,10 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000006",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003401",
-              "object": "00000000-0000-4000-8000-000000000109",
-              "operation": "@core#register-replacement.v1",
+              "invocation": "$grantCall",
+              "operation": "@core#register.v1",
               "state": "registered",
-              "target": "01900000-0000-4000-8000-000000003403"
+              "target": "$replacement"
             },
             "id": "01900000-0000-4000-8000-000000003404",
             "specversion": "1.0",
@@ -7564,9 +7574,8 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000006",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003401",
-              "object": "00000000-0000-4000-8000-000000000109",
-              "operation": "@core#register-replacement.v1",
+              "invocation": "$grantCall",
+              "operation": "@core#register.v1",
               "outcome": "succeeded",
               "target": "00000000-0000-4000-8000-000000000003"
             },
@@ -7581,9 +7590,8 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000006",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003401",
-              "object": "00000000-0000-4000-8000-000000000109",
-              "operation": "@core#register-replacement.v1",
+              "invocation": "$grantCall",
+              "operation": "@core#register.v1",
               "outcome": "succeeded",
               "target": "00000000-0000-4000-8000-000000000003"
             },
@@ -7595,7 +7603,8 @@
         ]
       },
       "capture": {
-        "replacement": "/reply/structuredContent/object/id"
+        "replacement": "/reply/structuredContent/objects/0/id",
+        "grantCall": "/records/1/data/invocation"
       }
     },
     {
@@ -7683,12 +7692,9 @@
             "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "s1.set-up.v1",
+          "tool": "access.open.v1",
           "arguments": {
-            "object": {
-              "kind": "Agent",
-              "name": "agent-a"
-            }
+            "conduit": "new-project"
           }
         },
         "key": "setup-agent-a-12800"
@@ -7727,13 +7733,12 @@
             "type": "access-decision",
             "data": {
               "caller": "00000000-0000-4000-8000-000000000005",
-              "conduit": "00000000-0000-4000-8000-000000000140",
+              "conduit": "00000000-0000-4000-8000-000000000007",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "idempotencyKey": "setup-agent-a-12800",
-              "invocation": "01900000-0000-4000-8000-000000003501",
-              "operation": "@core#set-up.v1",
+              "invocation": "$openCall",
+              "operation": "@core#open.v1",
               "permitted": true,
-              "target": "00000000-0000-4000-8000-000000000116"
+              "target": "00000000-0000-4000-8000-000000000004"
             },
             "id": "01900000-0000-4000-8000-000000003500",
             "specversion": "1.0",
@@ -7745,48 +7750,13 @@
             "data": {
               "attempt": 1,
               "caller": "00000000-0000-4000-8000-000000000005",
-              "conduit": "00000000-0000-4000-8000-000000000140",
+              "conduit": "00000000-0000-4000-8000-000000000007",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "idempotencyKey": "setup-agent-a-12800",
-              "invocation": "01900000-0000-4000-8000-000000003501",
-              "operation": "@core#set-up.v1",
-              "target": "00000000-0000-4000-8000-000000000116"
+              "invocation": "$openCall",
+              "operation": "@core#open.v1",
+              "target": "00000000-0000-4000-8000-000000000004"
             },
             "id": "01900000-0000-4000-8000-000000003502",
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:01:35Z"
-          },
-          {
-            "type": "access-decision",
-            "data": {
-              "caller": "00000000-0000-4000-8000-000000000005",
-              "conduit": "00000000-0000-4000-8000-000000000007",
-              "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003504",
-              "operation": "@core#open.v1",
-              "permitted": true,
-              "serving": "01900000-0000-4000-8000-000000003501",
-              "target": "00000000-0000-4000-8000-000000000004"
-            },
-            "id": "01900000-0000-4000-8000-000000003503",
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:01:35Z"
-          },
-          {
-            "type": "invocation-dispatched",
-            "data": {
-              "attempt": 1,
-              "caller": "00000000-0000-4000-8000-000000000005",
-              "conduit": "00000000-0000-4000-8000-000000000007",
-              "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003504",
-              "operation": "@core#open.v1",
-              "serving": "01900000-0000-4000-8000-000000003501",
-              "target": "00000000-0000-4000-8000-000000000004"
-            },
-            "id": "01900000-0000-4000-8000-000000003505",
             "specversion": "1.0",
             "source": "urn:conduit:first-build",
             "time": "2026-11-09T12:01:35Z"
@@ -7798,14 +7768,13 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000007",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003504",
-              "object": "01900000-0000-4000-8000-000000003403",
+              "invocation": "$openCall",
+              "object": "$replacement",
               "operation": "@core#open.v1",
-              "serving": "01900000-0000-4000-8000-000000003501",
               "state": "ready",
-              "target": "01900000-0000-4000-8000-000000003403"
+              "target": "$replacement"
             },
-            "id": "01900000-0000-4000-8000-000000003506",
+            "id": "01900000-0000-4000-8000-000000003503",
             "specversion": "1.0",
             "source": "urn:conduit:first-build",
             "time": "2026-11-09T12:01:35Z"
@@ -7817,14 +7786,13 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000007",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003504",
-              "object": "01900000-0000-4000-8000-000000003403",
+              "invocation": "$openCall",
+              "object": "$replacement",
               "operation": "@core#open.v1",
               "outcome": "succeeded",
-              "serving": "01900000-0000-4000-8000-000000003501",
               "target": "00000000-0000-4000-8000-000000000004"
             },
-            "id": "01900000-0000-4000-8000-000000003507",
+            "id": "01900000-0000-4000-8000-000000003504",
             "specversion": "1.0",
             "source": "urn:conduit:first-build",
             "time": "2026-11-09T12:01:35Z"
@@ -7835,75 +7803,21 @@
               "caller": "00000000-0000-4000-8000-000000000005",
               "conduit": "00000000-0000-4000-8000-000000000007",
               "consumer": "00000000-0000-4000-8000-000000000005",
-              "invocation": "01900000-0000-4000-8000-000000003504",
-              "object": "01900000-0000-4000-8000-000000003403",
+              "invocation": "$openCall",
+              "object": "$replacement",
               "operation": "@core#open.v1",
               "outcome": "succeeded",
-              "serving": "01900000-0000-4000-8000-000000003501",
               "target": "00000000-0000-4000-8000-000000000004"
             },
-            "id": "01900000-0000-4000-8000-000000003508",
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:01:35Z"
-          },
-          {
-            "type": "object-change",
-            "data": {
-              "action": "setup-ended",
-              "caller": "00000000-0000-4000-8000-000000000005",
-              "conduit": "00000000-0000-4000-8000-000000000140",
-              "consumer": "00000000-0000-4000-8000-000000000005",
-              "idempotencyKey": "setup-agent-a-12800",
-              "invocation": "01900000-0000-4000-8000-000000003501",
-              "object": "00000000-0000-4000-8000-000000000109",
-              "operation": "@core#set-up.v1",
-              "outcome": "succeeded",
-              "target": "00000000-0000-4000-8000-000000000109"
-            },
-            "id": "01900000-0000-4000-8000-000000003509",
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:01:35Z"
-          },
-          {
-            "type": "invocation-ended",
-            "data": {
-              "attempt": 1,
-              "caller": "00000000-0000-4000-8000-000000000005",
-              "conduit": "00000000-0000-4000-8000-000000000140",
-              "consumer": "00000000-0000-4000-8000-000000000005",
-              "idempotencyKey": "setup-agent-a-12800",
-              "invocation": "01900000-0000-4000-8000-000000003501",
-              "object": "00000000-0000-4000-8000-000000000109",
-              "operation": "@core#set-up.v1",
-              "outcome": "succeeded",
-              "target": "00000000-0000-4000-8000-000000000116"
-            },
-            "id": "01900000-0000-4000-8000-000000003510",
-            "specversion": "1.0",
-            "source": "urn:conduit:first-build",
-            "time": "2026-11-09T12:01:35Z"
-          },
-          {
-            "type": "request-ended",
-            "data": {
-              "caller": "00000000-0000-4000-8000-000000000005",
-              "conduit": "00000000-0000-4000-8000-000000000140",
-              "consumer": "00000000-0000-4000-8000-000000000005",
-              "idempotencyKey": "setup-agent-a-12800",
-              "invocation": "01900000-0000-4000-8000-000000003501",
-              "object": "00000000-0000-4000-8000-000000000109",
-              "operation": "@core#set-up.v1",
-              "outcome": "succeeded",
-              "target": "00000000-0000-4000-8000-000000000116"
-            },
-            "id": "01900000-0000-4000-8000-000000003511",
+            "id": "01900000-0000-4000-8000-000000003505",
             "specversion": "1.0",
             "source": "urn:conduit:first-build",
             "time": "2026-11-09T12:01:35Z"
           }
         ]
+      },
+      "capture": {
+        "openCall": "/records/1/data/invocation"
       }
     },
     {

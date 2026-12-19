@@ -1,0 +1,191 @@
+id: first-start-control
+title: Only an open grant and a revision allow a control within its template limits
+layers: [convention, language]
+promises: [OPS-020, REV-011, TPL-010]
+from: first-start
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments:
+          manifest:
+            apiVersion: github.com/shrav-k/conduit/v0
+            address: example.org/meter
+            implementations:
+              server: {implements: ["#set-limit.v1"], command: [meter]}
+          documents:
+            - apiVersion: github.com/shrav-k/conduit/v0
+              kind: Operation
+              metadata: {name: set-limit.v1}
+              spec:
+                changes: {limit: /limit}
+                inputSchema:
+                  type: object
+                  properties:
+                    revision: {$ref: "@core#revision.v1"}
+                    limit: {type: integer, maximum: 100}
+                  required: [revision, limit]
+                  additionalProperties: false
+            - apiVersion: github.com/shrav-k/conduit/v0
+              kind: Capability
+              metadata: {name: tuning.v1}
+              spec: {operations: ["#set-limit.v1"]}
+            - apiVersion: github.com/shrav-k/conduit/v0
+              kind: Type
+              metadata: {name: meter.v1}
+              spec:
+                family: Resource
+                machine: {kinds: [computer]}
+                schema: {type: object, properties: {limit: {type: integer}}}
+                protocols: {mcp: {}}
+                offers: ["#tuning.v1"]
+                controls: ["#set-limit.v1"]
+                implementation: {"#set-limit.v1": "#server"}
+            - apiVersion: github.com/shrav-k/conduit/v0
+              kind: Resource
+              metadata: {name: bounded}
+              spec:
+                type: "#meter.v1"
+                config: {limit: 10}
+                controls:
+                  "#set-limit.v1":
+                    inputs: {limit: {schema: {maximum: 50}}}
+            - apiVersion: github.com/shrav-k/conduit/v0
+              kind: Resource
+              metadata: {name: meter}
+              from: "#bounded"
+              owner: core
+              machine: local
+            - apiVersion: github.com/shrav-k/conduit/v0
+              kind: Conduit
+              metadata: {name: tuning}
+              spec: {protocol: mcp, operations: ["#set-limit.v1"]}
+            - apiVersion: github.com/shrav-k/conduit/v0
+              kind: Conduit
+              metadata: {name: adjust}
+              from: "#tuning"
+              consumer: {kind: Interface, name: root}
+              target: {kind: Resource, name: meter}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision, data: {permitted: true}}
+        - {type: invocation-dispatched}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: core.inspect.v1
+        arguments: {object: {kind: Resource, name: meter}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {declared: {config: {limit: 10}}, status: {state: registered}}
+      records:
+        - {type: access-decision, data: {permitted: true}}
+        - {type: invocation-dispatched}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+    capture:
+      rev: /reply/structuredContent/revision
+      meter: /reply/structuredContent/id
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: adjust.set-limit.v1
+        arguments: {revision: $rev, limit: 50}
+    expect:
+      reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+      records:
+        - {type: access-decision, data: {permitted: false, ruleId: ACC-001}}
+        - {type: request-ended, data: {reason: refused}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: access.open.v1
+        arguments: {conduit: adjust}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision, data: {permitted: true}}
+        - {type: invocation-dispatched}
+        - {type: object-change, data: {action: opened}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: adjust.set-limit.v1
+        arguments: {limit: 30}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-033}]}
+      records:
+        - {type: access-decision, data: {target: $meter, dispatched: false, ruleId: OPS-033}}
+        - {type: request-ended, data: {reason: invalid}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: adjust.set-limit.v1
+        arguments: {revision: $rev, limit: 51}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-033}]}
+      records:
+        - {type: access-decision, data: {target: $meter, dispatched: false, ruleId: OPS-033}}
+        - {type: request-ended, data: {reason: invalid}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: adjust.set-limit.v1
+        arguments: {revision: $rev, limit: 50}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: unavailable}
+        structuredContent: {diagnostics: [{ruleId: CON-024}]}
+      records:
+        - {type: access-decision, data: {target: $meter, permitted: true}}
+        - {type: request-ended, data: {reason: unavailable}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: core.inspect.v1
+        arguments: {object: {kind: Resource, name: meter}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {revision: $rev, declared: {config: {limit: 10}}, status: {state: registered}}
+      records:
+        - {type: access-decision, data: {permitted: true}}
+        - {type: invocation-dispatched}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []

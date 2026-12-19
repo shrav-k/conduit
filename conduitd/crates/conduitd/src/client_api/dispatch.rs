@@ -11,33 +11,6 @@ use conduit_controller::{
 const NEED: &str = "CNF-001: obtain current approval for this request";
 const INVALID: &str = "OPS-023: expected a route, versioned export and closed operation inputs";
 
-pub(super) struct Physical {
-    homes: BTreeSet<String>,
-    directory: std::path::PathBuf,
-}
-pub(super) fn physical(store: &Store) -> Result<Physical> {
-    Ok(Physical {
-        homes: homes(store)?,
-        directory: store.directory.clone(),
-    })
-}
-fn homes(store: &Store) -> Result<BTreeSet<String>> {
-    let root = store.directory.join("objects");
-    let why = "ACC-037: cannot establish which Resource homes exist";
-    match std::fs::symlink_metadata(&root) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
-        Ok(m) if m.is_dir() => (),
-        _ => return Err(why.into()),
-    }
-    std::fs::read_dir(root)
-        .map_err(|_| why)?
-        .map(|entry| {
-            let name = entry.map_err(|_| why)?.file_name();
-            name.into_string().map_err(|_| why.into())
-        })
-        .collect()
-}
-
 pub(super) fn identity(state: &State, who: &Principal) -> Result<access::Identity> {
     who.recheck(state)?;
     let c = &state.trust.active()?.clients[who.client()];
@@ -122,7 +95,7 @@ fn supply_archive(
     state: &State,
     ctx: &Context,
     input: &mut Input,
-    physical: &Physical,
+    directory: &std::path::Path,
 ) -> Result<Option<Vec<u8>>> {
     use conduit_controller::archives::{ArchiveInput, FetchCompletion};
     let Input::Invoke { request, .. } = input else {
@@ -156,8 +129,7 @@ fn supply_archive(
         return Ok(None);
     };
     let digest = args["digest"].as_str().ok_or(invalid)?;
-    let catalog = physical
-        .directory
+    let catalog = directory
         .join("archive-catalog")
         .join(digest.trim_start_matches("sha256:"));
     *archive = Some(ArchiveInput {
@@ -181,18 +153,19 @@ pub(super) fn preview(
     state: &State,
     request: &Confirmation<'_>,
     now: Time,
-    physical: &Physical,
+    directory: &std::path::Path,
     call: &Call,
 ) -> Result<Resolved> {
     let mut resolved = None;
     let mut input = input(state, request, now, None, call)?;
-    supply_archive(state, request.context, &mut input, physical)?;
+    supply_archive(state, request.context, &mut input, directory)?;
+    let mut trial = state.clone();
+    Store::observe_resource_data_at(directory, &mut trial);
     let transition = step_reviewed(
-        state.clone(),
+        trial,
         input,
         request.context,
         Some(Review {
-            homes: &physical.homes,
             verify: &mut |_, plan| {
                 resolved = Some(call.bind(plan));
                 Ok(None)
@@ -273,7 +246,6 @@ impl Writer<'_> {
         now: Time,
         receiver: Option<&mut Vec<Intent>>,
     ) -> Result<Value> {
-        let physical = physical(&self.store)?;
         let bytes = self.store.committed_bytes();
         let candidate = self.store.confirmations.proof(&request, proof.as_ref());
         let ctx = request.context;
@@ -281,10 +253,9 @@ impl Writer<'_> {
         let (reply, spent) = self.update_with_store(receiver, |trial, times, store| {
             let state = &mut trial.state;
             let mut input = input(state, &request, now, bytes, &call)?;
-            let archive = supply_archive(state, ctx, &mut input, &physical)?;
+            let archive = supply_archive(state, ctx, &mut input, &store.directory)?;
             let mut checked = false;
             let review = Review {
-                homes: &physical.homes,
                 verify: &mut |s, plan| {
                     checked = true;
                     Ok(candidate.as_ref().and_then(|issued| {
@@ -294,6 +265,7 @@ impl Writer<'_> {
                     }))
                 },
             };
+            store.observe_resource_data(state);
             let mut t = step_reviewed(std::mem::take(state), input, ctx, Some(review))?;
             if t.external_intents
                 .iter()

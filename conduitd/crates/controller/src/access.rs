@@ -838,9 +838,7 @@ pub(crate) fn routing<'a>(
                 && o["name"] == args["template"]["metadata"]["name"]
                 && o.get("spec").is_some()
         })?,
-        Some("set-up.v1" | "retire.v1" | "register-replacement.v1" | "sign-in.v1") => {
-            view.object(&args["object"])?
-        }
+        Some("set-up.v1" | "retire.v1" | "sign-in.v1") => view.object(&args["object"])?,
         Some("open.v1" | "close.v1") => view.fixed(&args["conduit"], "Conduit")?,
         Some("declare-lost.v1") => view.fixed(&args["machine"], "Machine")?,
         _ => None,
@@ -853,15 +851,8 @@ pub(crate) fn routing<'a>(
                 || machine_object(o)
         }),
         Some(
-            "register.v1"
-            | "replace.v1"
-            | "unregister.v1"
-            | "register-replacement.v1"
-            | "install.v1"
-            | "declare-lost.v1"
-            | "purge.v1"
-            | "admit-client.v1"
-            | "remove-client.v1",
+            "register.v1" | "replace.v1" | "unregister.v1" | "install.v1" | "declare-lost.v1"
+            | "purge.v1" | "admit-client.v1" | "remove-client.v1",
         ) => Some(mgmt),
         Some("set-up.v1" | "retire.v1" | "sign-in.v1") => match named {
             Some(o)
@@ -898,12 +889,6 @@ pub(crate) fn routing<'a>(
             }
             None => None,
         },
-        Some("retire-with-resources.v1") => view
-            .object(&path["target"])?
-            .filter(|o| o["kind"] == "Pool" && o["state"] != "retired"),
-        Some("retire-with-agents.v1") => view
-            .object(&path["target"])?
-            .filter(|o| o["kind"] == "Fleet" && o["state"] != "retired"),
         Some("open.v1" | "close.v1" | "lift.v1") => Some(view.management("access")?),
         Some("reconcile.v1") => {
             let invocation = state
@@ -1194,7 +1179,10 @@ fn evaluate_path(
         op,
         context,
     )?;
-    if publication_decision.action == "omit-unavailable-tool" {
+    if matches!(
+        publication_decision.action.as_str(),
+        "omit-unavailable-tool" | "omit-missing-contract"
+    ) {
         return Ok(Verdict::reason("refused", "ACC-001"));
     }
     let root = view.management("root")?;
@@ -1224,15 +1212,9 @@ fn evaluate_path(
                 return Ok(verdict);
             }
         }
-        if (registration || op == context.qualified("register-replacement.v1"))
+        if registration
             && request.arguments["template"]["kind"] == "Agent"
             && request.arguments["template"].get("from").is_some()
-        {
-            return Ok(Verdict::reason("refused", "ACC-057"));
-        }
-        if op == context.qualified("register-replacement.v1")
-            && values(&request.arguments, "documents")
-                .any(|d| d["kind"] == "Agent" && d.get("from").is_some())
         {
             return Ok(Verdict::reason("refused", "ACC-057"));
         }
@@ -1281,8 +1263,6 @@ fn evaluate_path(
         return Ok(Verdict::reason("refused", "LGN-004"));
     }
     let (route, named) = routing(state, view, path, op, &request.arguments, context)?;
-    let pool_replacement = op == context.qualified("register-replacement.v1")
-        && named.is_some_and(|o| o["kind"] == "Pool");
     if route.is_none_or(|r| r["id"] != path["target"]) {
         return Ok(Verdict::reason("refused", "ACC-033"));
     }
@@ -1462,8 +1442,6 @@ fn evaluate_path(
             context,
             root_own,
         )
-    } else if op == context.qualified("register-replacement.v1") {
-        crate::registration::reserved_replacement(state, &request.arguments, context, root_own)
     } else {
         None
     };
@@ -1471,10 +1449,6 @@ fn evaluate_path(
         let mut verdict = Verdict::reason("refused", restriction.rule);
         verdict.registration_location = Some(restriction.location());
         return Ok(verdict);
-    }
-    // LIF-034 also protects the container named implicitly by a cascade.
-    if crate::cascade::handles(op, context) && target["first_start"] == true {
-        return Ok(Verdict::reason("refused", "LIF-034"));
     }
     if named.is_some_and(|o| {
         o["first_start"] == true
@@ -1484,6 +1458,14 @@ fn evaluate_path(
                 || op == context.qualified("declare-lost.v1") && o["kind"] == "Machine")
     }) {
         return Ok(Verdict::reason("refused", "LIF-034"));
+    }
+    // OPS-023: after caller, route and first-start protection, before validity or conflict.
+    if op == context.qualified("unregister.v1")
+        && named.is_some_and(|o| {
+            crate::retirement::data(state, o) == Some(crate::ResourceData::Retained)
+        })
+    {
+        return Ok(Verdict::reason("refused", "LIF-035"));
     }
     if let Some(conduit) = named.filter(|_| opening || closing) {
         // ACC-024 follows ordinary close and bound coverage. The Machine
@@ -1650,16 +1632,12 @@ fn evaluate_path(
             }
         }
     }
-    if pool_replacement {
-        return Ok(Verdict::reason("invalid", "LIF-009"));
-    }
     if [
         "inspect.v1",
         "set-up.v1",
         "retire.v1",
         "replace.v1",
         "unregister.v1",
-        "register-replacement.v1",
         "open.v1",
         "close.v1",
         "declare-lost.v1",

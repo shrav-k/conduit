@@ -233,7 +233,7 @@ The table lists further shapes the schemas encode. Their reasons are in the
 | `server-package.v1` is server.json's Package with its descriptions, examples and defaults left out | `server-package.v1` | MAN-010 |
 | A diagnostic's `ruleId` is a promise ID in form, and a logical location's `fullyQualifiedName` is a JSON Pointer | `diagnostic.v1` | IFC-025 |
 | A record's `data` holds the fields of REC-002 under the names that IFC-006 gives Conduit's keys, with `consumer`, `target`, `outcome` and `reason` beside them, the invocation served in `serving`, as IFC-020 names its key, and the inputs and outputs that the type's `records` keeps in `inputs` and `outputs`; the record's time is the CloudEvent's `time` | `record.v1` | REC-002, IFC-020, CTR-004 |
-| `nested` in a result gives the ID of the object that holds the declared Conduit and the declaration's name; an actor names that object in `register-replacement.v1` by its reference, and never by that ID | `object.v1` | LIF-031 |
+| `nested` in a result gives the ID of the object that holds the declared Conduit and the declaration's name | `object.v1` | LIF-031 |
 | A label's key and value have the syntax of Kubernetes's label keys and values | `labels.v1` | OBJ-022, MCH-021 |
 
 ## Examples

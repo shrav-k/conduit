@@ -142,7 +142,7 @@ fn replacement(shell: &Shell, executor: &dyn Executor, name: &str, operations: V
         json!({"template":template,"manifest":project.manifest,"revision":o["revision"]}),
     ));
 }
-fn replace_nested(shell: &Shell, executor: &dyn Executor, name: &str) {
+fn replace_grant(shell: &Shell, executor: &dyn Executor, name: &str) {
     // DL2/IFC-012: select a Conduit from the shared committed snapshot.
     let consumer = id(shell, "Agent", name, false);
     let path = shell
@@ -178,17 +178,28 @@ fn replace_nested(shell: &Shell, executor: &dyn Executor, name: &str) {
         "access.lift.v1",
         json!({"id":stone}),
     ));
-    let v = success(invoke(
+    assert!(!tools(shell, name).iter().any(|n| n.starts_with("project.")));
+    let from = if name == "agent-b" {
+        "directory-read-write"
+    } else {
+        "directory-read"
+    };
+    let link = format!("{name}-project");
+    success(invoke(
         shell,
         executor,
-        "management.register-replacement.v1",
-        json!({"object":{"kind":"Agent","name":name},"nested":"project"}),
+        "management.register.v1",
+        json!({"documents":[{
+            "apiVersion":"github.com/shrav-k/conduit/v0","kind":"Conduit","metadata":{"name":link},
+            "from":from,"as":"project","consumer":{"kind":"Agent","name":name},
+            "target":{"kind":"Resource","name":"shared"}
+        }]}),
     ));
     success(invoke(
         shell,
         executor,
         "access.open.v1",
-        json!({"conduit":v["structuredContent"]["object"]["name"]}),
+        json!({"conduit":link}),
     ));
 }
 fn assert_notices(shell: &Shell, observer: &Observed, name: &str) {
@@ -224,16 +235,16 @@ fn t4_replace_keeps_other_holders_and_tool_names_with_private_notices() {
         .push(json!("example.org/s1/filesystem#file.write.v1"));
     replacement(&shell, &observer, "directory-read", write);
     assert!(observer.notices.lock().unwrap().is_empty());
-    replace_nested(&shell, &observer, "agent-a");
+    replace_grant(&shell, &observer, "agent-a");
     assert!(tools(&shell, "agent-a").contains(&"project.file.write.v1".into()));
     assert_eq!(tools(&shell, "agent-c"), old_c);
     assert_eq!(tools(&shell, "agent-b"), old_b);
     assert_notices(&shell, &observer, "agent-a");
     replacement(&shell, &observer, "directory-read-write", read);
-    replace_nested(&shell, &observer, "agent-b");
+    replace_grant(&shell, &observer, "agent-b");
     assert!(!tools(&shell, "agent-b").contains(&"project.file.write.v1".into()));
     assert_notices(&shell, &observer, "agent-b");
-    replace_nested(&shell, &observer, "agent-c");
+    replace_grant(&shell, &observer, "agent-c");
     assert!(tools(&shell, "agent-c").contains(&"project.file.write.v1".into()));
     assert_notices(&shell, &observer, "agent-c");
 }
@@ -322,109 +333,262 @@ fn unregister_run_templates_removes_them_without_stopping_objects() {
     );
     assert_eq!(object(&shell, "Agent", "agent-b", false)["state"], "ready");
 }
-#[test]
-fn retirement_closes_targets_immediately_and_unregister_keeps_records() {
-    unregister_retries_state_directory_deletion(false);
+fn resource_args(name: &str) -> Value {
+    json!({"object":{"kind":"Resource","name":name}})
+}
+
+fn home(shell: &Shell, store: &std::path::Path, kind: &str, name: &str) -> PathBuf {
+    store
+        .join("objects")
+        .join(id(shell, kind, name, false).as_str().unwrap())
 }
 
 #[test]
-fn reopen_retries_failed_state_directory_deletion_before_returning() {
-    unregister_retries_state_directory_deletion(true);
+fn retained_resource_survives_shutdown_unregister_purge_and_reopen() {
+    for confirm in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let store = temp.path().join("store");
+        let open = || {
+            Shell::open(
+                &store,
+                boundary::context(&repo()).unwrap(),
+                Config::default(),
+            )
+            .unwrap()
+        };
+        let shell = open();
+        fixture(&shell, false);
+        let observer = Observed {
+            confirm,
+            ..Default::default()
+        };
+        let blocked = invoke(
+            &shell,
+            &observer,
+            "management.retire.v1",
+            json!({"object":{"kind":"Pool","name":"workspace"}}),
+        );
+        let message = blocked["structuredContent"]["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(message.contains("Resource/shared") && message.contains("Resource/history"));
+        let fleet = invoke(
+            &shell,
+            &observer,
+            "management.retire.v1",
+            json!({"object":{"kind":"Fleet","name":"s1"}}),
+        );
+        let message = fleet["structuredContent"]["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            message.contains("Agent/agent-a") && message.contains("Agent/agent-b"),
+            "{fleet}"
+        );
+        let before = object(&shell, "Resource", "shared", false);
+        let args = resource_args("shared");
+        let unregister = json!({"object":args["object"],"expectedId":before["id"],"revision":before["revision"]});
+        let live = invoke(
+            &shell,
+            &observer,
+            "management.unregister.v1",
+            unregister.clone(),
+        );
+        assert_eq!(
+            live["structuredContent"]["diagnostics"][0]["ruleId"],
+            "LIF-017"
+        );
+        let dir = home(&shell, &store, "Resource", "shared");
+        std::fs::create_dir(&dir).unwrap();
+        let marker = dir.join("synthetic-state");
+        std::fs::write(&marker, b"kept").unwrap();
+        let _ = invoke(&shell, &observer, "root-workspace.set-up.v1", args.clone());
+        let retired = invoke(&shell, &observer, "root-workspace.retire.v1", args.clone());
+        assert_eq!(
+            retired["_meta"][format!("{}outcome", shell.context.meta_prefix)],
+            if confirm { "succeeded" } else { "unknown" },
+            "{retired}"
+        );
+        let retirement =
+            retired["_meta"][format!("{}invocation", shell.context.meta_prefix)].clone();
+        assert!(
+            !tools(&shell, "agent-a")
+                .iter()
+                .any(|n| n.starts_with("project."))
+        );
+        let stones = shell.state().unwrap().tombstones.clone();
+        assert!(stones.values().any(|s| s["object"]["id"] == before["id"]));
+        let check = |shell: &Shell| {
+            let snapshot = shell.state().unwrap();
+            let current = object(shell, "Resource", "shared", false);
+            assert_eq!(current["revision"], before["revision"]);
+            assert_eq!(current["state"], "retired");
+            for input in [
+                unregister.clone(),
+                json!({"object":args["object"],"revision":"stale"}),
+                json!({"object":args["object"]}),
+            ] {
+                let refusal = invoke(shell, &observer, "management.unregister.v1", input);
+                assert_eq!(
+                    refusal["_meta"][format!("{}reason", shell.context.meta_prefix)],
+                    "refused",
+                    "{refusal}"
+                );
+                let diagnostic = &refusal["structuredContent"]["diagnostics"][0];
+                assert_eq!(diagnostic["ruleId"], "LIF-035");
+                assert!(
+                    diagnostic["message"]["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains("purge.v1")
+                );
+            }
+            let state = shell.state().unwrap();
+            assert!(state.objects == snapshot.objects);
+            assert!(state.invocations == snapshot.invocations);
+            assert_eq!(state.tombstones, stones);
+            assert_eq!(state.records.last().unwrap()["data"]["ruleId"], "LIF-035");
+            assert_eq!(observer.stops.lock().unwrap().len(), 1);
+            assert_eq!(std::fs::read(&marker).unwrap(), b"kept");
+        };
+        check(&shell);
+        // CNF-010 also applies to a cutoff that matches nothing. Neither
+        // a retry nor reopening the store can stand in for a signature.
+        let purge = |shell: &Shell, before: &str, key: Option<&str>| {
+            let snapshot = shell.state().unwrap();
+            let request = json!({"kind":"invoke","request":{
+                "identity":{"kind":"object","id":id(shell,"Interface","root",false)},
+                "tool":"management.purge.v1","arguments":{"before":before}},"key":key});
+            let refusal = shell.submit(request, &observer).unwrap();
+            assert_eq!(refusal["isError"], true, "{refusal}");
+            assert_eq!(
+                refusal["_meta"][format!("{}reason", shell.context.meta_prefix)],
+                "unavailable"
+            );
+            let diagnostic = &refusal["structuredContent"]["diagnostics"][0];
+            assert_eq!(diagnostic["ruleId"], "CNF-010");
+            assert!(
+                diagnostic["message"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("hardware")
+            );
+            let state = shell.state().unwrap();
+            assert!(state.records.starts_with(&snapshot.records));
+            assert_eq!(state.records.last().unwrap()["data"]["ruleId"], "CNF-010");
+            assert!(
+                !state
+                    .records
+                    .iter()
+                    .any(|r| r["data"]["action"] == "records-purged")
+            );
+            assert!(state.record_gaps.is_empty());
+            assert!(state.invocations == snapshot.invocations);
+            assert!(state.objects == snapshot.objects);
+            assert_eq!(state.tombstones, stones);
+            assert_eq!(std::fs::read(&marker).unwrap(), b"kept");
+        };
+        purge(&shell, "1970-01-01T00:00:00Z", None);
+        purge(&shell, "2099-01-01T00:00:00Z", Some("record-cutoff"));
+        let prior = shell.state().unwrap();
+        drop(shell);
+        let shell = open();
+        assert!(shell.state().unwrap().records.starts_with(&prior.records));
+        purge(&shell, "2099-01-01T00:00:00Z", Some("record-cutoff"));
+        if !confirm {
+            success(invoke(
+                &shell,
+                &observer,
+                "root-workspace.reconcile.v1",
+                json!({"invocation":retirement,"occurred":true,"checked":"stop observed"}),
+            ));
+        }
+        let inspected = success(invoke(
+            &shell,
+            &observer,
+            "root-workspace.inspect.v1",
+            args.clone(),
+        ));
+        let status = &inspected["structuredContent"]["status"];
+        assert_eq!(status["shutdown"], "confirmed");
+        assert_eq!(status["removalBlocker"], "resource-data");
+        check(&shell);
+        let moved = store.join("offline");
+        std::fs::rename(&dir, &moved).unwrap();
+        let refusal = invoke(&shell, &observer, "management.unregister.v1", unregister);
+        assert_eq!(
+            refusal["structuredContent"]["diagnostics"][0]["ruleId"],
+            "LIF-035"
+        );
+        assert_eq!(
+            std::fs::read(moved.join("synthetic-state")).unwrap(),
+            b"kept"
+        );
+    }
 }
 
-fn unregister_retries_state_directory_deletion(retry_on_reopen: bool) {
+#[test]
+fn only_removal_of_a_temporary_home_authorizes_directory_cleanup() {
     let temp = tempfile::tempdir().unwrap();
-    let shell = Shell::open(
-        &temp.path().join("store"),
-        boundary::context(&repo()).unwrap(),
-        Config::default(),
-    )
-    .unwrap();
+    let store = temp.path().join("store");
+    let open = || {
+        Shell::open(
+            &store,
+            boundary::context(&repo()).unwrap(),
+            Config::default(),
+        )
+        .unwrap()
+    };
+    let shell = open();
     fixture(&shell, false);
-    let observer = Observed::default();
-    let blocked = invoke(
-        &shell,
-        &observer,
-        "management.retire.v1",
-        json!({"object":{"kind":"Pool","name":"workspace"}}),
-    );
-    assert_eq!(
-        blocked["_meta"][format!("{}reason", shell.context.meta_prefix)],
-        "conflict"
-    );
-    let message = blocked["structuredContent"]["diagnostics"][0]["message"]["text"]
-        .as_str()
-        .unwrap();
-    assert!(message.contains("Resource/shared") && message.contains("Resource/history"));
-    let before = object(&shell, "Resource", "shared", false);
-    // INST-009/LIF-035: state survives retirement while shutdown is unconfirmed.
-    let state_dir = temp
-        .path()
-        .join("store/objects")
-        .join(before["id"].as_str().unwrap());
-    std::fs::create_dir(&state_dir).unwrap();
-    std::fs::write(state_dir.join("synthetic-state"), "test").unwrap();
-    let conflict = invoke(
-        &shell,
-        &observer,
-        "management.unregister.v1",
-        json!({"object":{"kind":"Resource","name":"shared"},"revision":before["revision"]}),
-    );
-    assert_eq!(
-        conflict["_meta"][format!("{}reason", shell.context.meta_prefix)],
-        "conflict"
-    );
-    // The setup is dispatched, though no npm process is run by this unit test.
-    let _ = invoke(
-        &shell,
-        &observer,
-        "root-workspace.set-up.v1",
-        json!({"object":{"kind":"Resource","name":"shared"}}),
-    );
-    let retired = invoke(
-        &shell,
-        &observer,
-        "root-workspace.retire.v1",
-        json!({"object":{"kind":"Resource","name":"shared"}}),
-    );
-    assert_eq!(
-        retired["_meta"][format!("{}outcome", shell.context.meta_prefix)],
-        "unknown",
-        "{retired}"
-    );
-    assert_eq!(
-        object(&shell, "Resource", "shared", false)["state"],
-        "retired"
-    );
-    assert!(state_dir.exists());
-    assert!(
-        !tools(&shell, "agent-a")
-            .iter()
-            .any(|n| n.starts_with("project."))
-    );
-    let invalid = invoke(
-        &shell,
-        &observer,
-        "management.register-replacement.v1",
-        json!({"object":{"kind":"Agent","name":"agent-a"},"nested":"project"}),
-    );
-    assert_eq!(
-        invalid["_meta"][format!("{}reason", shell.context.meta_prefix)],
-        "invalid"
-    );
-    assert_eq!(
-        invalid["structuredContent"]["diagnostics"][0]["ruleId"],
-        "CON-025"
-    );
-    let count = shell.state().unwrap().records.len();
-    use std::os::unix::fs::PermissionsExt;
-    // Fail a real recursive delete without relying on a fault-only implementation.
-    std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let orphan = store.join("objects/00000000-0000-4000-8000-000000000099");
+    let agent = home(&shell, &store, "Agent", "agent-a");
+    let held = home(&shell, &store, "Resource", "shared");
+    let retry = home(&shell, &store, "Agent", "agent-b");
+    for d in [&orphan, &agent, &held, &retry] {
+        std::fs::create_dir(d).unwrap();
+    }
     success(invoke(
         &shell,
-        &observer,
-        "management.unregister.v1",
-        json!({"object":{"kind":"Resource","name":"shared"},"revision":before["revision"]}),
+        &MissingExecutor,
+        "s1.retire.v1",
+        json!({"object":{"kind":"Agent","name":"agent-a"}}),
+    ));
+    assert!(!agent.exists());
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(retry.join("temporary"), b"disposable").unwrap();
+    std::fs::set_permissions(&retry, std::fs::Permissions::from_mode(0o500)).unwrap();
+    success(invoke(
+        &shell,
+        &MissingExecutor,
+        "s1.retire.v1",
+        json!({"object":{"kind":"Agent","name":"agent-b"}}),
+    ));
+    // A runner can give other kinds a private directory too.
+    success(invoke(
+        &shell,
+        &MissingExecutor,
+        "management.register.v1",
+        json!({"documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Machine",
+            "metadata":{"name":"other"},"from":format!("{}#computer",shell.context.core_package),
+            "platform":"linux/arm64"}]}),
+    ));
+    let machine = home(&shell, &store, "Machine", "other");
+    std::fs::create_dir(&machine).unwrap();
+    std::fs::write(machine.join("temporary"), b"disposable").unwrap();
+    success(invoke(
+        &shell,
+        &MissingExecutor,
+        "management.retire.v1",
+        json!({"object":{"kind":"Machine","name":"other"}}),
+    ));
+    assert!(!machine.exists());
+    let empty = id(&shell, "Resource", "history", false);
+    success(invoke(
+        &shell,
+        &MissingExecutor,
+        "root-workspace.retire.v1",
+        resource_args("history"),
     ));
     assert!(
         shell
@@ -432,50 +596,153 @@ fn unregister_retries_state_directory_deletion(retry_on_reopen: bool) {
             .unwrap()
             .objects
             .iter()
-            .all(|o| o["id"] != before["id"])
+            .all(|o| o["id"] != empty)
     );
-    assert!(shell.state().unwrap().records.len() > count);
-    assert!(
-        state_dir.exists(),
-        "failed deletion must leave a retry marker"
+    success(invoke(
+        &shell,
+        &MissingExecutor,
+        "root-workspace.retire.v1",
+        resource_args("shared"),
+    ));
+    assert_eq!(
+        object(&shell, "Resource", "shared", false)["shutdown"],
+        "confirmed"
     );
+    assert!(retry.exists());
     drop(shell);
-    if retry_on_reopen {
-        std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    std::fs::set_permissions(&retry, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let _shell = open();
+    assert!(!retry.exists());
+    assert!(orphan.is_dir() && held.is_dir());
+}
+
+#[test]
+fn uncertain_home_blocks_removal_after_conflicts() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = temp.path().join("store");
     let shell = Shell::open(
-        &temp.path().join("store"),
+        &store,
         boundary::context(&repo()).unwrap(),
         Config::default(),
     )
     .unwrap();
-    if retry_on_reopen {
-        // INST-009/LIF-035 and DL16: reopening itself must retry cleanup.
-        assert!(
-            !state_dir.exists(),
-            "reopen must delete the directory before returning"
-        );
-    } else {
-        assert!(state_dir.exists());
-        std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-        shell
-            .submit(json!({"kind":"export-records"}), &MissingExecutor)
-            .unwrap();
-        assert!(
-            !state_dir.exists(),
-            "a later commit retries the failed deletion"
-        );
-    }
-    assert_eq!(observer.stops.lock().unwrap().len(), 2);
-    // No setup was dispatched for history: retirement removes it with no stop.
+    fixture(&shell, false);
+    let dir = home(&shell, &store, "Resource", "history");
+    std::os::unix::fs::symlink("unavailable", &dir).unwrap();
+    let args = resource_args("history");
+    let observer = Observed::default();
     success(invoke(
         &shell,
         &observer,
         "root-workspace.retire.v1",
-        json!({"object":{"kind":"Resource","name":"history"}}),
+        args.clone(),
     ));
-    assert_eq!(observer.stops.lock().unwrap().len(), 2);
+    let retired = object(&shell, "Resource", "history", false);
+    assert_eq!(retired["status"]["removalBlocker"], "unknown");
+    for (revision, reason, rule) in [
+        (json!("stale"), "conflict", "REV-002"),
+        (retired["revision"].clone(), "unavailable", "LIF-035"),
+    ] {
+        let reply = invoke(
+            &shell,
+            &observer,
+            "management.unregister.v1",
+            json!({"object":args["object"],"revision":revision}),
+        );
+        assert_eq!(
+            reply["_meta"][format!("{}reason", shell.context.meta_prefix)],
+            reason,
+            "{reply}"
+        );
+        assert_eq!(reply["structuredContent"]["diagnostics"][0]["ruleId"], rule);
+    }
+    assert_eq!(object(&shell, "Resource", "history", false), retired);
+    assert!(dir.is_symlink());
+    assert!(observer.stops.lock().unwrap().is_empty());
+    std::fs::remove_file(&dir).unwrap();
+    let mut remove = json!({"object":args["object"],"revision":retired["revision"],"expectedId":id(&shell,"Resource","shared",false)});
+    let stale = invoke(
+        &shell,
+        &observer,
+        "management.unregister.v1",
+        remove.clone(),
+    );
+    assert_eq!(
+        stale["structuredContent"]["diagnostics"][0]["ruleId"],
+        "LIF-037"
+    );
+    assert!(observer.stops.lock().unwrap().is_empty());
+    remove["expectedId"] = retired["id"].clone();
+    success(invoke(
+        &shell,
+        &observer,
+        "management.unregister.v1",
+        remove,
+    ));
+    assert!(
+        shell
+            .state()
+            .unwrap()
+            .objects
+            .iter()
+            .all(|o| o["id"] != retired["id"])
+    );
+    assert_eq!(observer.stops.lock().unwrap().len(), 1);
 }
+
+#[test]
+fn unregister_rechecks_the_id_when_the_stop_returns() {
+    struct LateHome(PathBuf);
+    impl Executor for LateHome {
+        fn builtin_runner(
+            &self,
+            intent: &Value,
+            _: Option<&conduitd::RunIdentity>,
+        ) -> Result<Execution> {
+            assert!(intent["operation"].as_str().unwrap().ends_with("#stop.v1"));
+            std::fs::create_dir(&self.0).unwrap();
+            Ok(Execution::SetupReport(
+                json!({"kind":"stop","outcome":"succeeded"}),
+            ))
+        }
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let store = temp.path().join("store");
+    let shell = Shell::open(
+        &store,
+        boundary::context(&repo()).unwrap(),
+        Config::default(),
+    )
+    .unwrap();
+    fixture(&shell, false);
+    let args = resource_args("shared");
+    let observer = Observed::default();
+    let _ = invoke(&shell, &observer, "root-workspace.set-up.v1", args.clone());
+    let _ = invoke(&shell, &observer, "root-workspace.retire.v1", args.clone());
+    let retired = object(&shell, "Resource", "shared", false);
+    let late = LateHome(home(&shell, &store, "Resource", "shared"));
+    let result = invoke(
+        &shell,
+        &late,
+        "management.unregister.v1",
+        json!({"object":args["object"],"revision":retired["revision"]}),
+    );
+    assert_eq!(
+        result["_meta"][format!("{}outcome", shell.context.meta_prefix)],
+        "failed",
+        "{result}"
+    );
+    assert_eq!(
+        result["structuredContent"]["diagnostics"][0]["ruleId"],
+        "LIF-035"
+    );
+    assert!(late.0.is_dir());
+    assert_eq!(
+        object(&shell, "Resource", "shared", false)["id"],
+        retired["id"]
+    );
+}
+
 #[test]
 fn t5_public_install_is_live_and_existing_objects_keep_versions() {
     let temp = tempfile::tempdir().unwrap();

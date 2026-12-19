@@ -203,6 +203,10 @@ impl Writer<'_> {
         let ((notifications, asks), intents) =
             publisher.commit(self.locked, trial, false, |writer, t| {
                 written.map_err(|e| e.message)?;
+                // Match shell cleanup only after durable removal (LIF-035).
+                if t.state.started {
+                    writer.store.clean_state_directories(&t.state)?;
+                }
                 #[cfg(test)]
                 if let Publisher::Shell(shell) = publisher
                     && !t.external_intents.is_empty()

@@ -184,7 +184,6 @@
                 "@core#set-up.v1",
                 "@core#retire.v1",
                 "@core#reconcile.v1",
-                "@core#register-replacement.v1",
                 "@core#install.v1",
                 "@core#declare-lost.v1",
                 "@core#purge.v1",
@@ -237,7 +236,6 @@
               "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
-                "@core#register-replacement.v1",
                 "@core#inspect.v1",
                 "@core#list.v1",
                 "@core#set-up.v1",

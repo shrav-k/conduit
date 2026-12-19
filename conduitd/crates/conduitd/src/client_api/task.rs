@@ -447,7 +447,7 @@ impl Writer<'_> {
                 .proof(&request, proof.as_ref())
                 .ok_or(REQUIRED)?;
             let out = receiver.ok_or("IFC-064: cancellation needs the implementation channel")?;
-            self.update_with_store(Some(out), |trial, times, _| {
+            self.update_with_store(Some(out), |trial, times, store| {
                 let state = &mut trial.state;
                 let (i, _) = req.find(state, ctx, who, now)?;
                 let plan = resolve(state, &request, now)?;
@@ -461,6 +461,7 @@ impl Writer<'_> {
                 for id in &pending {
                     a.unfinished.remove(id);
                 }
+                store.observe_resource_data(state);
                 let t = conduit_controller::step_owned(
                     std::mem::take(state),
                     Input::Cancel {
@@ -572,7 +573,7 @@ impl Writer<'_> {
         let out = receiver.ok_or("IFC-064: input needs the implementation channel")?;
         drop(current);
         let pending = self.store.confirmations.for_task(&req.task_id);
-        let (result, offers) = self.update_with_store(Some(out), |trial, times, _| {
+        let (result, offers) = self.update_with_store(Some(out), |trial, times, store| {
             let state = &mut trial.state;
             let (i, _) = req.find(state, ctx, who, now)?;
             let id = json!(invocation);
@@ -584,6 +585,7 @@ impl Writer<'_> {
                 None
             };
             audit::continuation(state, who, i, "input", approval.as_ref(), now)?;
+            store.observe_resource_data(state);
             let mut t = conduit_controller::step_owned(
                 std::mem::take(state),
                 Input::Respond {

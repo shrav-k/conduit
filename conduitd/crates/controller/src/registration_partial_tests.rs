@@ -964,7 +964,6 @@ fn made(
         reserved_names: BTreeSet::new(),
         snapshots: vec![],
         trusted: false,
-        replacement_declaration: None,
         submitted_resources: BTreeMap::new(),
         defer_children: false,
     };

@@ -1,0 +1,3 @@
+- Removed: registration of replacement children and joint retirement of Pools or Fleets with members (D-49).
+- Fixed: preserve Resource homes across retirement, reconciliation, unregistration and restart. Require evidence of removal for temporary home cleanup (owner, 2026-12-15).
+- Security: preserve hardware-confirmed records purge and report it unavailable without active trust (CNF-010).

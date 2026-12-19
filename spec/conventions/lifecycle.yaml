@@ -101,7 +101,7 @@
     The controller makes a replacement automatically, on setup or on any other change to the
     declaring object.
   observable: >-
-    Until a replacement is registered, each setup reports conflict for that part under CON-004.
+    Each later setup reports conflict for that part under CON-004.
     Its diagnostic names the closed Conduit. Its consumer has no access through it. An optional
     part still reports the conflict.
 
@@ -457,7 +457,7 @@
     temporary home and contents, even on a volume, without a hardware-held key. Preserve shared
     logins and durable work in Resources (INST-009). Require signed confirmation for ending
     running work or retiring an Interface with clients. Idle retirement alone is unsigned
-    (CNF-012). Retirement, including `retire-with-resources.v1`, reconciliation and
+    (CNF-012). Retirement, reconciliation and
     unregistration never authorize erasure. Refuse `unregister.v1` while Resource data remains.
     Dispatch nothing and direct the authorized caller to erase it first with `purge.v1`.
   observable: >-

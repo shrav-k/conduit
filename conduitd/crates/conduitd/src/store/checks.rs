@@ -93,6 +93,22 @@ pub fn committed_document(directory: &Path) -> Value {
     super::read_committed_document(directory).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// Model a gap predating this test store. Keep every existing record intact.
+pub fn seed_record_gap(directory: &Path) {
+    let backend = held_kind(directory);
+    let store =
+        super::Store::open(directory, backend, super::backend::Marker::of(backend)).unwrap();
+    let mut stored = store.read().unwrap();
+    let source = &stored.state.records[0]["source"];
+    stored.state.record_gaps.push(serde_json::json!({
+        "cause":"purged", "before":"2000-01-01T00:00:00Z",
+        "records":[{"source":source, "id":"00000000-0000-4000-8000-000000000099"}]
+    }));
+    store
+        .write_state(&stored.state, &stored.output_times)
+        .unwrap();
+}
+
 /// The last commit, typed, with kept archives restored.
 #[cfg(test)]
 pub(crate) fn committed(directory: &Path) -> Stored {

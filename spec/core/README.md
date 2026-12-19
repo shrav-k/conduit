@@ -24,7 +24,7 @@ everything the promises say it exports, and everything first start needs.
 | [requirements.yaml](requirements.yaml) | The bound of a right to open |
 | [references.yaml](references.yaml) | The reference schemas: the Schema contracts that make a value a reference (OBJ-021), a secret reference among them (SEC-001). Each also accepts the resolved form `{kind, id}`, which only the controller writes |
 | [results.yaml](results.yaml) | Schema contracts: an object as a result names it, a diagnostic, a condition, a record, a call's usage, a call's limits, an object's limits, a login's guard report, why a call on a login was held, a login's guard state, an inventory, a tombstone, opening provenance and a trust domain |
-| [templates.yaml](templates.yaml) | The templates: first-start objects and Conduits, file Pools, defaults, scoped administration, explicit cascades and a value Resource |
+| [templates.yaml](templates.yaml) | The templates: first-start objects and Conduits, file Pools, defaults, scoped administration, and a value Resource |
 
 The package also exports the Schema contracts under [spec/schemas](../schemas/README.md),
 which are the schemas of documents themselves. They are part of this package because a `$ref`
@@ -134,15 +134,12 @@ request for either operation reports unavailable under IFC-064 before confirmati
 | `set-up.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | no | — | LIF-003, LIF-044, MCH-023 |
 | `retire.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | no | — | LIF-005, LIF-035, LIF-043 |
 | `reconcile.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `access-control.v1` | — | yes | — | OPS-014, ACC-033, LIF-028, REV-010 |
-| `register-replacement.v1` | `object-management.v1`, `pool-management.v1` | — | yes | — | OPS-029, LIF-031 |
 | `install.v1` | `object-management.v1` | — | yes | — | ACC-033, OPS-019, PRV-017 |
 | `declare-lost.v1` | `object-management.v1` | — | yes | yes | MCH-007, ACC-032 |
 | `purge.v1` | `object-management.v1` | Resource only | yes | yes | REC-004, LIF-031, LIF-035, CNF-010 |
-| `retire-with-resources.v1` | `pool-management.v1` | — | no | — | LIF-020, LIF-035, REV-014 |
 | `open.v1` | `access-control.v1` | — | yes | — | ACC-006 |
 | `close.v1` | `access-control.v1` | — | yes | — | ACC-012 |
 | `list.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | — | — | OPS-036, ACC-033 |
-| `retire-with-agents.v1` | `fleet-management.v1` | — | no | — | FLEET-016 |
 | `lift.v1` | `access-control.v1` | — | yes | — | ACC-053 |
 | `request-access.v1` | `access-control.v1` | — | yes | — | ACC-058 |
 | `withdraw-access-request.v1` | `access-control.v1` | — | yes | — | ACC-058 |
@@ -237,12 +234,12 @@ provider operations (ENR-002, MCH-018, ENR-008).
   an operation that changes a stored object takes the object's current revision as an input.
   One that names a revision that is not current reports conflict (REV-002), and one that names
   none reports invalid (REV-011). A revision is an opaque string, compared only for equality
-  (REV-001). Setting up, retiring, retiring a Pool together with its Resources, opening and
+  (REV-001). Setting up, retiring, opening and
   closing name no revision and advance none: they change an object's lifecycle state, not
   its definition or configuration (REV-012). `replace.v1` returns the template's revision
   after the request in the output `revision`, which is the one it had where the request
-  changed nothing (SUB-009); `register.v1` and `register-replacement.v1` give each object
-  they made its revision beside its ID (REV-001).
+  changed nothing (SUB-009); `register.v1` gives each object
+  it made its revision beside its ID (REV-001).
 - **Controls.** The core package has none. A control of another package states `changes`, a
   map from the name of an input to the JSON Pointer, into the configuration, of the setting
   that input sets, in which no two pointers are equal and none lies inside another, compared
@@ -287,8 +284,8 @@ provider operations (ENR-002, MCH-018, ENR-008).
   For Resource purge the original provider must also recognize the invocation, even on another
   Machine. If its reply is lost, only an authorized matching repeat under OPS-012 can make a
   new attempt. Recognize the same erasure by invocation, Resource ID and revision (LIF-035).
-  The final stop on unregister is outside its removal effect (LIF-036). Setup and retirement,
-  including cascades, lack the mark. `inspect.v1` states no `effect`.
+  The final stop on unregister is outside its removal effect (LIF-036). Setup and retirement
+  lack the mark. `inspect.v1` states no `effect`.
 - **Reserved to `root`.** Written `reservedToRoot: true` in the contract (CTR-002). ACC-032
   says what the mark means. An Operation contract of any package or project may carry it
   (CTR-009), and only a capability of its own package or project may list it (CTR-003).
@@ -304,8 +301,6 @@ provider operations (ENR-002, MCH-018, ENR-008).
   `preconditions.uid`: it names nothing and grants nothing, and where the reference resolves to
   an object with another ID, as after a name is given to another object (LIF-035), the request
   reports conflict and changes nothing.
-  `register-replacement.v1` names the consumer in `object` and its declared Conduit in
-  `nested`. A Pool holds no such declaration.
 - **The resolved form of a reference.** Where a value is a reference, the object stores
   `{kind: <Kind>, id: <ID>}` in its place (OBJ-009, OBJ-021). Every reference schema accepts
   that form, and only the controller writes it. An implementation receives it in its `arguments`,
@@ -313,7 +308,7 @@ provider operations (ENR-002, MCH-018, ENR-008).
   (IFC-006), and `inspect.v1` shows it under `declared`. An onward request may therefore hold
   it in an input of an operation of the core package, because the controller handed it to the object that sends
   it; a request that an actor makes on its own behalf may not (LIF-031).
-- **Diagnostics.** `register.v1`, `replace.v1`, `register-replacement.v1` and `install.v1`
+- **Diagnostics.** `register.v1`, `replace.v1` and `install.v1`
   declare the output `diagnostics`, for the diagnostics that did not prevent the request. What
   a request that is not dispatched says beyond its reason, it says in `diagnostics` in the
   `structuredContent` of its result, whether or not the operation declares an output of that
@@ -333,10 +328,7 @@ provider operations (ENR-002, MCH-018, ENR-008).
   invalid (OPS-029). Close Conduits targeting the object at retirement and its own at
   confirmed shutdown or removal. Until closure permit only use for retirement. Close
   both ends on declared loss (CON-008, ACC-039).
-  `retire-with-resources.v1` skips Resources with confirmed shutdown and retires the
-  others in reverse setup order. A blocker holds back only those ordered after it.
-  The Pool waits for confirmed shutdown of every member (LIF-020, REV-014).
-  The operation declares no output because a failed result holds none (IFC-025).
+  Retiring a Pool or Fleet requires confirmed shutdown of every member (LIF-020).
 - **Purging.** Root alone through `management` may request `purge.v1` with hardware
   confirmation (ACC-032, CNF-010). Supply only `before` to remove earlier records except
   purge records (REC-004), or only `resourceId` and the current `revision` to erase one
@@ -648,11 +640,9 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `set-up.v1` | Operation | OPS-019, ACC-033, LIF-003, LIF-044 |
 | `retire.v1` | Operation | OPS-019, ACC-033, LIF-005, LIF-035, LIF-043 |
 | `reconcile.v1` | Operation | OPS-014, REV-010 |
-| `register-replacement.v1` | Operation | OPS-029, LIF-031 |
 | `install.v1` | Operation | OPS-019, ACC-033 |
 | `declare-lost.v1` | Operation | MCH-007, ACC-032 |
 | `purge.v1` | Operation | REC-004, LIF-031, LIF-035, CNF-010 |
-| `retire-with-resources.v1` | Operation | LIF-020, LIF-035, REV-014 |
 | `open.v1` | Operation | ACC-006 |
 | `close.v1` | Operation | ACC-012 |
 | `setup-hook.v1` | Operation | LIF-045, TPL-003 |
@@ -762,19 +752,16 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `request-access.v1` | Operation | ACC-058 |
 | `withdraw-access-request.v1` | Operation | ACC-058 |
 | `access-request` | Conduit template | ACC-058 |
-| `retire-with-agents.v1` | Operation | LIF-020, FLEET-016, REV-014 |
 | `root-pool` | Conduit template | FLEET-005, ACC-024 |
 | `pool-manage` | Conduit template | LIF-013, ACC-033, ACC-055 |
 | `pool-view` | Conduit template | LIF-013, ACC-033 |
 | `fleet-manage` | Conduit template | LIF-013, ACC-033, ACC-055 |
 | `fleet-manage-own` | Conduit template | LIF-013, ACC-033, ACC-055 |
 | `fleet-view` | Conduit template | LIF-013, ACC-033 |
-| `retire-pool` | Conduit template | LIF-020, LIF-035, REV-014 |
 | `fleet.v1` | Type | FLEET-001, FLEET-004 |
 | `fleet` | Fleet template | FLEET-001 |
 | `pool` | Pool template | SCT-017 |
 | `root-fleet` | Conduit template | FLEET-005, ACC-024 |
-| `retire-fleet` | Conduit template | FLEET-016 |
 | `fleet-reference.v1` | Schema, a reference schema | FLEET-002, OBJ-006, OBJ-021 |
 | `enroll-machine.v1` | Operation | MCH-013, IFC-049: open enrollment and return its two IDs |
 | `admit-machine.v1` | Operation | MCH-017, MCH-018: compare the fingerprint and admit |

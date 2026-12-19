@@ -75,7 +75,6 @@ spec:
   protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#register.v1
-  - github.com/shrav-k/conduit/core#register-replacement.v1
   - github.com/shrav-k/conduit/core#inspect.v1
   - github.com/shrav-k/conduit/core#set-up.v1
   - github.com/shrav-k/conduit/core#retire.v1

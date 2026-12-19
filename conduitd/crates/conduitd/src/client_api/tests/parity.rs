@@ -373,9 +373,6 @@ fn matrix_input(name: &str, client: &Value) -> Value {
         "register.v1" => json!({"documents":[]}),
         "replace.v1" => json!({"template":{},"revision":"first"}),
         "unregister.v1" => json!({"object":{"kind":"Resource","name":"absent"},"revision":"first"}),
-        "register-replacement.v1" => {
-            json!({"object":{"kind":"Resource","name":"absent"},"nested":[]})
-        }
         "open.v1" | "close.v1" => json!({"conduit":"missing"}),
         "declare-lost.v1" => json!({"machine":"missing"}),
         "lift.v1" => json!({"id":"missing"}),
@@ -383,11 +380,7 @@ fn matrix_input(name: &str, client: &Value) -> Value {
         "request-access.v1" => json!({"operation":"list.v1"}),
         "withdraw-access-request.v1" => json!({"action":"absent"}),
         "answer.v1" => json!({"action":"absent","answer":"dismissed"}),
-        "list.v1"
-        | "renew-codes.v1"
-        | "store-size.v1"
-        | "retire-with-agents.v1"
-        | "retire-with-resources.v1" => json!({}),
+        "list.v1" | "renew-codes.v1" | "store-size.v1" => json!({}),
         _ => panic!("no HTTP exercise for {name}"),
     }
 }

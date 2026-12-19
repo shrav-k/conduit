@@ -436,7 +436,7 @@ async fn ready_grant_open_close_and_reconcile() {
 }
 
 #[tokio::test]
-async fn ready_nested_replacement_and_container_retirements() {
+async fn ready_closed_declaration_and_individual_container_retirements() {
     let (mut lab, ctx, _) = verifier_lab();
     let api = "github.com/shrav-k/conduit/v0";
     let args = json!({"documents":[
@@ -445,33 +445,29 @@ async fn ready_nested_replacement_and_container_retirements() {
         {"apiVersion":api,"kind":"Interface","metadata":{"name":"console"},"from":"#console-t"}
     ]});
     ready_call(&mut lab, &ctx, "management", "register.v1", args, 200).await;
-    lab.writer()
-        .update(|s| {
-            let n = s.objects.len();
-            s.objects.retain(|o| o["nested"]["name"] != "channel");
-            assert_eq!(n, s.objects.len() + 1);
-            Ok(())
-        })
-        .unwrap();
+    let child = lab
+        .state()
+        .objects
+        .iter()
+        .find(|o| o["nested"]["name"] == "channel")
+        .unwrap()["name"]
+        .clone();
     ready_call(
         &mut lab,
         &ctx,
-        "management",
-        "register-replacement.v1",
-        json!({"object":{"kind":"Interface","name":"console"},"nested":"channel"}),
+        "access",
+        "close.v1",
+        json!({"conduit":child}),
         200,
     )
     .await;
     assert!(
-        lab.state()
+        !lab.state()
             .objects
             .iter()
             .any(|o| o["nested"]["name"] == "channel")
     );
-    for (kind, name) in [
-        ("Pool", "retire-with-resources.v1"),
-        ("Fleet", "retire-with-agents.v1"),
-    ] {
+    for kind in ["Pool", "Fleet"] {
         let route = kind.to_lowercase();
         let object = format!("empty-{route}");
         let args = json!({"documents":[{"apiVersion":api,"kind":kind,"metadata":{"name":object},"from":format!("{}#{route}",ctx.core_package)}]});
@@ -485,30 +481,15 @@ async fn ready_nested_replacement_and_container_retirements() {
             200,
         )
         .await;
-        lab.writer()
-            .update(|s| {
-                let target = s
-                    .objects
-                    .iter()
-                    .find(|o| o["name"] == object && o["kind"] == kind)
-                    .unwrap();
-                let mut grant = s
-                    .objects
-                    .iter()
-                    .find(|o| o["id"] == MANAGEMENT)
-                    .unwrap()
-                    .clone();
-                grant["id"] = json!(route);
-                grant["name"] = json!(route);
-                grant["local_name"] = json!(route);
-                grant["target"] = target["id"].clone();
-                grant["operations"] = json!([format!("{}#{name}", ctx.core_package)]);
-                s.allocated_ids.insert(route.clone());
-                s.objects.push(grant);
-                Ok(())
-            })
-            .unwrap();
-        ready_call(&mut lab, &ctx, &route, name, json!({}), 200).await;
+        ready_call(
+            &mut lab,
+            &ctx,
+            "management",
+            "retire.v1",
+            json!({"object":{"kind":kind,"name":object}}),
+            200,
+        )
+        .await;
         assert!(
             lab.state()
                 .tombstones

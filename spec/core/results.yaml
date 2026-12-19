@@ -9,7 +9,7 @@
 #   object.v1      OBJ-003 (a generated name is learned from the result), TPL-116 (the nested
 #                  objects are made with the object). `nested` names the
 #                  declared Conduit that made a nested object, by the object that
-#                  holds it and its name, which `register-replacement.v1` takes.
+#                  holds it and its name.
 #   diagnostic.v1  IFC-025 (a result that reports invalid or conflict carries an error
 #                  diagnostic whose `ruleId` is the ID of the promise that decided it), OBJ-008,
 #                  OBJ-023, PKG-006, LIF-020, SEC-003 (a diagnostic names the place by its JSON

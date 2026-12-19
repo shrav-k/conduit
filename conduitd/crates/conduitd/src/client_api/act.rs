@@ -202,7 +202,7 @@ impl Confirmation<'_> {
         state: &State,
         now: Time,
         issued_at: Time,
-        homes: &dispatch::Physical,
+        directory: &std::path::Path,
         call: &dispatch::Call,
     ) -> Result<Resolved> {
         if private::is_exchange(self.operation) {
@@ -212,7 +212,7 @@ impl Confirmation<'_> {
             return task::resolve(state, self, now);
         }
         if !self.operation.identity() {
-            return dispatch::preview(state, self, now, homes, call);
+            return dispatch::preview(state, self, now, directory, call);
         }
         let plan = self
             .operation
@@ -325,7 +325,7 @@ impl Writer<'_> {
                 return Err(join::AGAIN.into());
             }
         }
-        let homes = dispatch::physical(&self.store)?;
+        let directory = self.store.directory.clone();
         let mut pending = std::mem::take(&mut self.store.confirmations);
         let result = self.update(|state| {
             let a = state.trust.active_mut()?;
@@ -334,7 +334,7 @@ impl Writer<'_> {
                 .retain(|id, c| now < c.expires && a.unfinished.contains_key(id));
             // The private half of a challenge never survives reopening.
             a.unfinished.retain(|id, _| pending.0.contains_key(id));
-            let plan = request.resolve(state, now, now, &homes, &call)?;
+            let plan = request.resolve(state, now, now, &directory, &call)?;
             pending.issue(state, &request, &plan, now, call, &mut Draws::Live)
         });
         self.store.confirmations = pending;
@@ -372,7 +372,7 @@ impl Writer<'_> {
             return Err(NEED.into());
         }
         task::check_input(&self.store, context, who, &issued.request, now)?;
-        let homes = dispatch::physical(&self.store)?;
+        let directory = self.store.directory.clone();
         self.update(|state| {
             let plan = Confirmation {
                 context,
@@ -380,7 +380,7 @@ impl Writer<'_> {
                 operation: &issued.request,
                 key: issued.key.as_deref(),
             }
-            .resolve(state, now, issued.issued_at, &homes, &issued.call)?;
+            .resolve(state, now, issued.issued_at, &directory, &issued.call)?;
             issued.accept(state, context, who, &plan, &answer, now)
         })?;
         let pending = &mut self.store.confirmations.0;

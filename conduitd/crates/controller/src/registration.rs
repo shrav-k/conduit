@@ -30,7 +30,7 @@ struct Held {
     contexts: Value,
     scope: String,
     // Freeze the input schemas governing object destinations, even if the template
-    // is later removed. LIF-021 needs these as well as the Type's config schema.
+    // is later removed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     object_inputs: BTreeMap<String, Value>,
 }
@@ -567,7 +567,6 @@ struct Builder<'a> {
     reserved_names: BTreeSet<(String, String)>,
     snapshots: Vec<Snapshot>,
     trusted: bool,
-    replacement_declaration: Option<DocumentPlace>,
     submitted_resources: BTreeMap<String, installation_values::SubmittedResource>,
     defer_children: bool,
 }
@@ -611,34 +610,11 @@ fn related_locations(diagnostic: &mut ReportedFault, pointers: impl IntoIterator
 
 fn authored_fault(
     label: &str,
-    mut failure: Fault,
+    failure: Fault,
     template_name: &str,
     declaration: Option<&DocumentPlace>,
-    replacement: Option<&DocumentPlace>,
 ) -> ReportedFault {
     if let Some(FaultPointer::Authored(place, pointers)) = failure.pointer {
-        if let Some(holder) = replacement {
-            if let Some(receiving) = pointers.iter().find_map(|pointer| {
-                if let Some(input) = pointer.strip_prefix("/inputs/") {
-                    Some(format!("input {input}"))
-                } else if pointer != "/inputs"
-                    && pointer != "/machine"
-                    && !pointer.starts_with("/objects/")
-                {
-                    Some(format!("destination {pointer}"))
-                } else {
-                    None
-                }
-            }) {
-                failure
-                    .text
-                    .push_str(&format!(" ({receiving} in template {template_name})"));
-            }
-            failure.text.push_str(&format!(
-                "; the replacement takes the value held at registration: replace {template_name} so it accepts it, or register {} again to resolve its values anew",
-                holder.name
-            ));
-        }
         let mut reported = place.locate(
             diagnostic(failure.rule, &place.name, &failure.text, "error"),
             "",
@@ -735,11 +711,7 @@ impl Builder<'_> {
         parent: Option<(&Value, &str, &str)>,
     ) -> Option<DocumentPlace> {
         if let Some((parent, slot, name)) = parent {
-            let Some(source) = self.sources.get(parent["id"].as_str()?) else {
-                // A replacement's holder already exists outside this expansion.
-                // Its held slot is the declaration, never the refused object.
-                return self.replacement_declaration.clone();
-            };
+            let source = self.sources.get(parent["id"].as_str()?)?;
             if let Some(template) = &source.template {
                 return Some(DocumentPlace {
                     name: template.clone(),
@@ -773,7 +745,6 @@ impl Builder<'_> {
                 declaration
                     .as_ref()
                     .or_else(|| source.and_then(|source| source.declaration.as_ref())),
-                self.replacement_declaration.as_ref(),
             );
         }
         if matches!(fault.pointer, Some(FaultPointer::ValueMachine)) {
@@ -1123,13 +1094,7 @@ impl Builder<'_> {
             Ok(applied) => applied,
             Err(f) => {
                 let reported = if matches!(f.pointer, Some(FaultPointer::Authored(..))) {
-                    authored_fault(
-                        label,
-                        f,
-                        template_name,
-                        value_declaration,
-                        self.replacement_declaration.as_ref(),
-                    )
+                    authored_fault(label, f, template_name, value_declaration)
                 } else {
                     let label = if f.rule == "TPL-104" {
                         parent.map_or(label, |(_, _, name)| name)
@@ -3306,7 +3271,6 @@ fn registration_restriction(
     snapshots: Vec<Snapshot>,
     context: &Context,
     root_own: bool,
-    replacement: Option<(&Value, &str)>,
 ) -> Option<RegistrationRestriction> {
     let builtin = context.builtin.as_ref()?;
     let (environment, indexes) = Catalog::diagnostic_context(builtin, &snapshots, &project);
@@ -3329,49 +3293,25 @@ fn registration_restriction(
         suffix: 0, objects: vec![], diagnostics: vec![], sources: BTreeMap::new(),
         templates: project.documents.iter().filter(|d| !packages::contract(d) && d.get("from").is_none())
             .map(|d| json!({"kind":d["kind"],"name":d["metadata"]["name"],"metadata":d["metadata"],"spec":d["spec"],"held":h})).collect(),
-        reserved_names: BTreeSet::new(), snapshots, trusted: true, replacement_declaration: None,
+        reserved_names: BTreeSet::new(), snapshots, trusted: true,
         submitted_resources: BTreeMap::new(), defer_children: false,
     };
     let mut candidates = vec![];
-    if let Some((parent, name)) = replacement {
-        if parent["kind"] == "Pool" {
-            return None;
-        }
-        let slot = "conduits";
-        let mut document = parent[slot][name].clone();
-        if !document.is_object() {
-            return None;
-        }
-        document["kind"] = json!("Conduit");
-        let held = serde_json::from_value(parent["held"].clone()).ok()?;
+    for document in &project.documents {
+        let Some(name) = document["metadata"]["name"].as_str() else {
+            continue;
+        };
         b.reservation_candidates(
-            &document,
-            &held,
-            Some((parent, slot, name)),
+            document,
+            &h,
+            None,
             DocumentPlace {
-                name: parent["name"].as_str()?.into(),
-                pointer: format!("/{slot}/{}", crate::schemas::token(name)),
+                name: name.into(),
+                pointer: String::new(),
             },
             &mut candidates,
             0,
         );
-    } else {
-        for document in &project.documents {
-            let Some(name) = document["metadata"]["name"].as_str() else {
-                continue;
-            };
-            b.reservation_candidates(
-                document,
-                &h,
-                None,
-                DocumentPlace {
-                    name: name.into(),
-                    pointer: String::new(),
-                },
-                &mut candidates,
-                0,
-            );
-        }
     }
     let mut objects = state.objects.clone();
     objects.extend(candidates.iter().map(|(object, _)| object.clone()));
@@ -3420,29 +3360,6 @@ pub(crate) fn reserved_submission(
         snapshots,
         context,
         root_own,
-        None,
-    )
-}
-
-pub(crate) fn reserved_replacement(
-    state: &State,
-    arguments: &Value,
-    context: &Context,
-    root_own: bool,
-) -> Option<RegistrationRestriction> {
-    let parent = crate::access::object(state, &arguments["object"])?;
-    let name = arguments["nested"].as_str()?;
-    registration_restriction(
-        state,
-        Project {
-            manifest: None,
-            documents: vec![],
-            directory: None,
-        },
-        packages::catalog_entries(state, state.preinstalled_snapshots.clone()),
-        context,
-        root_own,
-        Some((parent, name)),
     )
 }
 
@@ -3876,7 +3793,6 @@ pub(crate) fn prepare(
         reserved_names: named.keys().cloned().collect(),
         snapshots,
         trusted: false,
-        replacement_declaration: None,
         submitted_resources: BTreeMap::new(),
         defer_children: false,
     };
@@ -4655,7 +4571,8 @@ pub(crate) fn config_references(
     Ok(collected.into_inner())
 }
 
-/// OBJ-009 / LIF-021: collect references through the same governing schemas as resolution.
+#[cfg(test)]
+/// OBJ-009: collect references through the same governing schemas as resolution.
 /// In particular, an author's ordinary kind/id configuration map is not a reference.
 pub(crate) fn object_references(
     object: &Value,
@@ -4966,14 +4883,14 @@ pub(crate) fn supports_filter(
     }
 }
 
-// Shared by initial registration and replacement: newly made holders also keep
-// origins for their own nested objects, outside their declared definition.
+// DL2: keep the frozen declaration and private origins in the existing store
+// format until its next revision. Inspection omits the private origins.
 fn keep_nested_inputs(
     b: &mut Builder<'_>,
     resolved: &mut [Value],
     references: &References<'_>,
 ) -> Result<()> {
-    // The parent keeps the declaration used for a future nested replacement,
+    // The parent keeps its resolved declaration,
     // including default-filled arguments and references frozen to their IDs.
     for child in &b.objects {
         let Some(nested) = child.get("nested") else {
@@ -5020,146 +4937,6 @@ fn keep_nested_inputs(
         }
     }
     Ok(())
-}
-
-/// Reuse the registration resolver for an explicit nested replacement. The resolved
-/// declaration is trusted stored data; actor submissions still reject authored IDs.
-pub(crate) fn replacement(
-    t: &mut Transition,
-    a: &mut Allocation<'_>,
-    context: &Context,
-    parent: &Value,
-    name: &Value,
-) -> Result<Value> {
-    let slot = "conduits";
-    let name = name.as_str().ok_or("replacement slot is not a name")?;
-    let mut doc = parent[slot][name].clone();
-    doc["kind"] = json!("Conduit");
-    let held: Held = serde_json::from_value(parent["held"].clone()).map_err(|e| e.to_string())?;
-    let mut b = Builder {
-        context,
-        evidence: a.evidence,
-        state: t.state.clone(),
-        allocation: Allocation {
-            evidence: a.evidence,
-            cursor: a.cursor,
-        },
-        suffix: 0,
-        objects: vec![],
-        diagnostics: vec![],
-        sources: BTreeMap::new(),
-        templates: vec![],
-        reserved_names: BTreeSet::new(),
-        snapshots: packages::catalog_entries(&t.state, t.state.preinstalled_snapshots.clone()),
-        trusted: true,
-        replacement_declaration: Some(DocumentPlace {
-            name: parent["name"]
-                .as_str()
-                .ok_or("replacement holder has no name")?
-                .into(),
-            pointer: format!("/{slot}/{}", crate::schemas::token(name)),
-        }),
-        submitted_resources: BTreeMap::new(),
-        defer_children: false,
-    };
-    b.expand(&doc, &held, Some((parent, slot, name)), 0)?;
-    for object in &mut b.objects {
-        let h: Held = serde_json::from_value(object["held"].clone()).map_err(|e| e.to_string())?;
-        match implementations(
-            &h,
-            object,
-            object["kind"].as_str().unwrap(),
-            &context.core_package,
-        ) {
-            Ok(table) => object["resolved_implementations"] = table,
-            Err(f) => return Ok(json!({"rule":f.rule,"message":f.text})),
-        }
-        object["packages"] = h.package_list(
-            object,
-            object["kind"].as_str().unwrap(),
-            &object["resolved_implementations"],
-            &context.core_package,
-        )?;
-    }
-    if let Some(d) = b.diagnostics.first() {
-        return Ok(
-            json!({"rule":d.rule,"message":d["message"]["text"],"diagnostics":[d.diagnostic]}),
-        );
-    }
-    let all: Vec<_> = b.state.objects.iter().chain(&b.objects).cloned().collect();
-    let mut resolved = vec![];
-    for object in &b.objects {
-        let source = object["id"].as_str().and_then(|id| b.sources.get(id));
-        let mut guard_faults = vec![];
-        let result = resolve_object(
-            &b.state,
-            object,
-            &all,
-            context,
-            true,
-            source,
-            &mut guard_faults,
-        );
-        for failure in guard_faults {
-            b.diagnostics.push(b.object_diagnostic(object, failure));
-        }
-        match result {
-            Ok(o) => resolved.push(o),
-            Err(f) => {
-                if !matches!(f.pointer, Some(FaultPointer::Authored(..))) {
-                    return Ok(json!({"rule":f.rule,"message":f.text}));
-                }
-                let d = b.object_diagnostic(object, f);
-                return Ok(
-                    json!({"rule":d.rule,"message":d["message"]["text"],"diagnostics":[d.diagnostic]}),
-                );
-            }
-        }
-    }
-    let references = References {
-        objects: &all,
-        core: &context.core_package,
-        unresolved: None,
-        collected: None,
-    };
-    keep_nested_inputs(&mut b, &mut resolved, &references)?;
-    if let Some(d) = b.diagnostics.first() {
-        return Ok(
-            json!({"rule":d.rule,"message":d["message"]["text"],"diagnostics":[d.diagnostic]}),
-        );
-    }
-    let all: Vec<_> = b.state.objects.iter().chain(&resolved).cloned().collect();
-    for o in resolved.iter().filter(|o| o["kind"] == "Conduit") {
-        if let Some((rule, message)) = check_conduit(o, &all, context)? {
-            return Ok(json!({"rule":rule,"message":message}));
-        }
-    }
-    let mut matching_state = b.state.clone();
-    matching_state.objects.extend(resolved.iter().cloned());
-    if let Some(stone) = resolved
-        .iter()
-        .find_map(|o| crate::inventory::matching(&matching_state, o))
-    {
-        return Ok(json!({"rule":"LIF-041","tombstone":stone}));
-    }
-    let object = resolved.first().ok_or("replacement produced no object")?;
-    let result = json!({"object":{"kind":object["kind"],"name":object["name"],"id":object["id"],"revision":object["revision"]},"diagnostics":[]});
-    let p = b
-        .state
-        .objects
-        .iter_mut()
-        .find(|o| o["id"] == parent["id"])
-        .unwrap();
-    p["slots"][slot][name] = json!({"kind":object["kind"],"id":object["id"]});
-    for object in &mut resolved {
-        crate::lifecycle::initial_run_condition(object, context, &b.allocation.evidence.time)?;
-    }
-    b.state.objects.extend(resolved);
-    // ACC-053 / ACC-055: replacement bounds must survive removal of their targets.
-    crate::access::keep_bound_targets(&mut b.state, context);
-    a.cursor = b.allocation.cursor;
-    t.state = b.state;
-    Ok(result)
 }
 
 #[cfg(test)]

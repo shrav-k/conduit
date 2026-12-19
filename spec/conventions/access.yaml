@@ -443,8 +443,8 @@
     Interface acting on its own behalf: an onward request, which serves another
     invocation, never is, whoever sends it. No Conduit opened for another consumer lists
     such an operation: a request to open one that does is not dispatched, and a request
-    that would register one, whether as a Conduit document, as an object's declared
-    Conduit or as a nested replacement's, is not dispatched and registers nothing. A
+    that would register one, whether as a Conduit document or as an object's declared
+    Conduit, is not dispatched and registers nothing. A
     request that is not dispatched for any of these causes reports refused.
   observable: >-
     Each holds whoever asks: the root Interface itself reports refused where it asks to
@@ -789,7 +789,7 @@
   observable: >-
     A delegate is refused whatever its bound, as is an onward request serving root. A refused
     opening leaves the Conduit registered; a refused registration makes nothing. This also
-    applies to a declared Conduit or nested replacement in a submission and a setup part under
+    applies to a declared Conduit in a submission and a setup part under
     ACC-005. With ACC-024, every requested opening, registration and closing of root's Conduits
     is root's own act. Controller-made first-start and default Conduits follow FST-002,
     FLEET-005 and CON-036.

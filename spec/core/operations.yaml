@@ -14,7 +14,7 @@
 #     including `if` and `then` (CTR-012). Omit `outputSchema` for no outputs.
 #     Omit `inputSchema` for no inputs except that `store-size.v1` and `renew-codes.v1`
 #     take closed empty objects so an unknown argument reports invalid (OPS-033, IFC-064).
-#   - One contract for one verb. `register.v1`, `register-replacement.v1`, `inspect.v1`,
+#   - One contract for one verb. `register.v1`, `inspect.v1`,
 #     `set-up.v1`, `retire.v1` and `reconcile.v1` are included both in the capability of
 #     `management` and in the capability of a Pool; ACC-033 says which of the two targets
 #     authorizes a request, from the object the request names. `reconcile.v1` is also
@@ -30,7 +30,7 @@
 #   - An operation that changes a stored object takes the object's current `revision` as an
 #     input (REV-002, REV-011), because a request's `arguments` are exactly the operation's
 #     inputs (IFC-001). `replace.v1` returns the revision after the request in the output
-#     `revision` (SUB-009). Setting up, retiring, retiring a Pool with its Resources, opening
+#     `revision` (SUB-009). Setting up, retiring, opening
 #     and closing name no revision and advance none (REV-012). The core package has no
 #     control: a control's `changes` and its `revision` are CTR-006.
 #   - No input of an operation of the core package states a `default` (CTR-002, OPS-026): each is supplied or
@@ -40,7 +40,7 @@
 #   - `deduplicates: true` promises at most one effect across attempts of one invocation
 #     (CTR-002, OPS-012, OPS-018). Usually the controller recognizes its own stored change.
 #     For `purge.v1` recognition extends through provider erasure (LIF-035). Setup and
-#     retirement, including cascades, make no such guarantee. Unregistration's effect is
+#     retirement make no such guarantee. Unregistration's effect is
 #     removal. The final stop is outside that effect and cannot prevent removal (LIF-036).
 #   - No operation of the core package starts model work (IMP-002), so none carries `startsModelWork`. No
 #     operation, of this package or of any other, arranges through the controller work that
@@ -269,8 +269,8 @@ spec:
       expectedId: {$ref: github.com/shrav-k/conduit/core#id.v1}
     required: [object, revision]
   effect: >-
-    Removes the template, or the retired object, from the objects that exist, and closes the
-    Conduits of which that object is the consumer.
+    Removes the template or eligible retired object and closes the
+    Conduits of which that object is the consumer. Preserves Resource data.
   deduplicates: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -314,7 +314,7 @@ metadata:
     `instance` if any, including its ID, label, Machine, isolation and visible facts (LIF-013).
     Only `ended` has end fields. For `lost` show `evidence` of the loss (INST-014 to INST-016).
     Only signed Machine loss retires the placement for loss and closes its Conduits (MCH-007).
-    Show the loss, shutdown and any retention blocker separately (LIF-024, LIF-035).
+    Show the loss, shutdown and any `removalBlocker` separately (LIF-024, LIF-035).
     A Machine shows `available` and `reachable` through its host chain. A blocking host is
     its `cause`. A host lists the guests it blocks in `blocking`. A Machine without a host
     other than the controller's Machine shows its place `under` that Machine. The visible
@@ -591,6 +591,8 @@ spec:
               socketHolders:
                 $ref: '#/properties/status/properties/facts/properties/neighbors'
             additionalProperties: false
+          removalBlocker:
+            enum: [resource-data, unknown]
           shutdown:
             enum:
             - confirmed
@@ -816,62 +818,6 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
-  name: register-replacement.v1
-  description: >-
-    Ask for a new declared Conduit whose object is retired or has been removed.
-    `object` names its consumer and `nested` names the declaration.
-    The new object has a new ID, a newly generated name and the state registered, and a
-    retired object keeps its own name until it is removed; nothing is set up or opened. It is
-    made from the template that the `from` of the nested declaration names, as that template
-    stands when the request is made: where that template no longer exists, the request reports
-    invalid. A request for a declared Conduit whose object is not retired is not
-    dispatched and reports conflict. A request whose `nested` names no nested declaration that
-    the object holds, or whose `object` is a first-start object, is not dispatched and reports
-    invalid. A Pool holds no such declaration. The request requires an open Conduit to
-    `management` listing this operation. A rejected request still carries `diagnostics`.
-    `object` gives, beside the new object's kind,
-    name and ID, its `revision`, the one `inspect.v1` then shows for it (REV-001), as an item of
-    the `objects` of `register.v1` does. A request for a new object that a rule on making an
-    object does not make reports invalid, as the registration of a document that the rule
-    rejects does, including where the target is retired. Only root on its own behalf
-    may register a root-consumed Conduit (ACC-054). No Conduit that lists an operation reserved to
-    root is registered for another consumer (ACC-032). Replacement lifts no tombstone: a
-    matching tombstone reports conflict under LIF-041.
-spec:
-  inputSchema:
-    type: object
-    properties:
-      object:
-        $ref: github.com/shrav-k/conduit/core#reference.v1
-      nested:
-        $ref: github.com/shrav-k/conduit/core#name.v1
-    required:
-    - object
-    - nested
-  outputSchema:
-    type: object
-    properties:
-      object:
-        allOf:
-        - $ref: github.com/shrav-k/conduit/core#object.v1
-        - properties:
-            revision:
-              $ref: github.com/shrav-k/conduit/core#revision.v1
-          required:
-          - revision
-      diagnostics:
-        type: array
-        items:
-          $ref: github.com/shrav-k/conduit/core#diagnostic.v1
-    required:
-    - object
-    - diagnostics
-  effect: Adds one object to the objects that exist.
-  deduplicates: true
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
   name: install.v1
   description: >-
     Make one version of a package available. Nothing is registered. Authorized against
@@ -1000,39 +946,6 @@ spec:
   destroysData: true
   deduplicates: true
   reservedToRoot: true
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
-  name: retire-with-resources.v1
-  description: >-
-    Retire the Pool that is the target of the request together with the Resources it owns. Each
-    Resource whose shutdown is not confirmed is retired, in the reverse of the order of setup: a
-    Resource before any Resource that it refers to, names in `runtime`, or to which it is the
-    consumer of a Conduit, among those the Pool owns. Among Resources that depend on each other
-    in a cycle the order is the controller's. A Resource that is already retired, with its shutdown
-    not confirmed, is retired again, by a further retirement; a Resource whose shutdown is
-    confirmed receives no further retirement, even when LIF-035 retains it. A retirement of a
-    Resource whose setup, retirement or change is in progress reports conflict in place of being
-    dispatched.
-    Where a retirement that this request dispatched has ended without the shutdown of its
-    Resource confirmed, or one reported a reason in place of being dispatched, no retirement is
-    dispatched for a Resource that the order puts after that Resource, and every other Resource
-    is retired. The Pool is retired only if the shutdown of every one of them is confirmed, so a
-    request made again finishes what this one could not. A cancelled request dispatches no
-    further retirement, and each retirement in progress still asks for its stop. Authorized
-    against that Pool, by a Conduit that need list only this operation: the retirements of the
-    Resources are part of it, so the Conduit need not list `retire.v1`. Each of those
-    retirements is an invocation of `retire.v1` of its own, with its own outcome, and so is the
-    Pool's. Where Resources remain whose shutdown is not confirmed, the Pool's retirement is not
-    dispatched, the outcome of this request is failed, and the diagnostics of its result name
-    each of them, those whose retirement was not dispatched among them: a result whose outcome
-    is failed holds no outputs, so the operation declares none.
-    Preserve all Resource data throughout (CNF-010, LIF-035).
-spec:
-  effect: >-
-    Retires the Pool, once the shutdown of every Resource it owns is confirmed. The retirement
-    of each Resource is an invocation of `retire.v1` of its own, with its own effects.
 
 # --- Operations of `access`.
 ---
@@ -2012,27 +1925,6 @@ spec:
     - action
   effect: Answers the caller's own access-request action withdrawn.
   deduplicates: true
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
-  name: retire-with-agents.v1
-  description: >-
-    Retire the target Fleet together with its Agents (FLEET-016). Retire
-    each Agent whose shutdown is unconfirmed before any Agent of that Fleet that it refers to or is
-    the consumer of a Conduit to. The controller orders cycles and unrelated members. Retire an already
-    retired Agent again where its shutdown is unconfirmed. A setup, retirement or change in progress
-    reports conflict. If a retirement ends without shutdown confirmed or is not dispatched, dispatch
-    none ordered after it and retire the other Agents. Retire the Fleet only once every Agent shutdown
-    is confirmed. Each Agent retirement and the Fleet retirement is its own invocation of retire.v1.
-    Cancellation dispatches no further retirement, and retirements in progress still ask for stop.
-    Authority is against that Fleet and need list only this cascade. If any Agent shutdown is unconfirmed,
-    the cascade outcome is failed and its diagnostics name each Agent in the way, including those
-    not dispatched. A failed result holds no outputs, so none are declared.
-spec:
-  effect: >-
-    Retires the Fleet once the shutdown of every Agent it owns is confirmed. Each Agent retirement
-    has its own invocation and effects.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation

@@ -241,21 +241,5 @@
     "from": "login-holder",
     "owner": "logins",
     "machine": "local"
-  },
-  {
-    "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Conduit",
-    "metadata": {
-      "name": "retire-logins"
-    },
-    "from": "github.com/shrav-k/conduit/core#retire-pool",
-    "consumer": {
-      "kind": "Interface",
-      "name": "root"
-    },
-    "target": {
-      "kind": "Pool",
-      "name": "logins"
-    }
   }
 ]

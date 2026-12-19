@@ -716,25 +716,24 @@ fn login_resource_retirement_conflict() {
     );
     let project = retired_fixture!("conventions/fleets/e3b/login-resource-retire", "");
     run_case(source, project.clone(), usize::MAX);
-    let (state, c, _) = run_case(source, project, 3);
+    let (state, c, _) = run_case(source, project, 2);
     let root = &subject(&state, "Interface", "root")["id"];
-    for (tool, args) in [
-        (
-            "logins.retire.v1",
-            json!({"object":{"kind":"Resource","name":"login"}}),
-        ),
-        ("retire-logins.retire-with-resources.v1", json!({})),
-    ] {
-        let refused = invoke(&state, &c, 170, root, tool, args);
-        let diag = first_diagnostic(&refused.reply);
-        assert_eq!(diag["ruleId"], "LGN-011");
-        assert!(
-            diag["message"]["text"]
-                .as_str()
-                .unwrap()
-                .contains("Agent/a")
-        );
-    }
+    let refused = invoke(
+        &state,
+        &c,
+        170,
+        root,
+        "logins.retire.v1",
+        json!({"object":{"kind":"Resource","name":"login"}}),
+    );
+    let diag = first_diagnostic(&refused.reply);
+    assert_eq!(diag["ruleId"], "LGN-011");
+    assert!(
+        diag["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Agent/a")
+    );
 }
 
 #[test]

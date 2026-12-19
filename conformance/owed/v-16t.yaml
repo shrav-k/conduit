@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "CNF-010",
+      "kind": "unbuilt",
+      "reason": "Test hardware-only record purge, secret replacement and declared deletion versus empty removal. V-16t checks hardware-only Resource purge bound to one ID and revision. Verify that both forms of purge.v1 carry the destructive mark and require hardware confirmation, and that retirement, reconciliation and unregistration carry no erasure mark. Retire an idle Agent unsigned. Verify that deleting only its temporary home, even on a volume, has no destructive declaration and needs no hardware-held key. Contrast ending running work and destructive erasure of Resource data. V-16a and V-18i check that confirmed retirement and signed reconciliation preserve Resource homes without a destructive mark or deferred deletion. Verify unregistration refuses even if signed while data remains. Contrast setup, open, empty removal and temporary Agent cleanup. With no root key change, expect destroysData true and requiredKeyClass hardware for a direct marked package operation with no parts and for a marked nested operation in an unmarked parent. For an unmarked operation with only destructiveHint expect false and any."
+    },
+    {
       "id": "LGN-013",
       "kind": "ahead-of-build",
       "reason": "The Agent login contract case covers declarations only. Retire and reconcile a login Resource, retain its volume and model login after confirmation, refuse signed unregistration, then require hardware-confirmed purge before separate removal. Agent cleanup preserves shared logins."
@@ -14,6 +19,11 @@
       "id": "LIF-036",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: change-retirement. After V-16t, unregister while disconnected and contrast an undelivered stop with a received stop owed across provider restart. Check removal despite uncertainty and no effect on a namesake."
+    },
+    {
+      "id": "OPS-004",
+      "kind": "no-input",
+      "reason": "Unknown endings appeared in the request and setup cases V-03a retired, but no case claimed a complete partial-effect evidence taxonomy. Scripted results cannot establish actual partial effects; qualify them at conduitd's edge."
     },
     {
       "id": "OPS-018",

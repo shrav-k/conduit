@@ -1577,7 +1577,12 @@ class GateTests(unittest.TestCase):
         _, output, _ = self.invoke(installed='gitleaks')
         self.assertEqual(self.row('secrets')['result'], 'PASS')
         head = self.git('rev-parse', 'HEAD')
-        self.fake.version = 'v8.24.2\n'
+        # A prerelease label cannot coincide with a load average in stdout or the record.
+        private = 'planted-version'
+        pin = f'8.24.2-{private}.1'
+        workflow = (self.root / gate.WORKFLOW).read_text()
+        self.write(str(gate.WORKFLOW), workflow.replace('8.24.2', pin))
+        self.fake.version = f'v{pin}\n'
         version_logs = []
 
         def inspect_scan(call):
@@ -1586,13 +1591,15 @@ class GateTests(unittest.TestCase):
 
         self.fake.inspect = inspect_scan
         code, output, error = self.invoke('--derive-private-names', installed='gitleaks',
-                                          machine=FakeMachine(account=('8.24', '')))
+                                          machine=FakeMachine(account=(private, '')))
         self.fake.inspect = None
+        self.write(str(gate.WORKFLOW), workflow)
+        self.fake.version = 'v8.24.2\n'
         self.assertEqual(code, 0)
         self.assertEqual(self.row('secrets')['result'], 'PASS')
         self.assertTrue(self.row('secrets')['required'])
-        self.assertEqual(version_logs, ['v[redacted].2\n'])
-        self.assert_private(output + error + self.logs() + self.record_path().read_text(), '8.24')
+        self.assertEqual(version_logs, ['v8.24.2-[redacted].1\n'])
+        self.assert_private(output + error + self.logs() + self.record_path().read_text(), private)
 
         self.fake.scan_exit = 1
         self.fake.report = [dict(RuleID='planted-rule', File='planted-alpha/x.txt', StartLine=1,
@@ -3136,24 +3143,33 @@ class GateTests(unittest.TestCase):
                     self.assertFalse(any(name == 'tool tests' for name in seen))
 
     def queue_processes(self, directory, failing=None):
+        if failing:
+            os.mkfifo(directory / 'ready')
         script = self.parent / 'queue-stand-in.py'
         script.write_text("""import os, pathlib, signal, sys, time
 root, name, failing = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+signal.signal(signal.SIGTERM, lambda sig, frame: None)
+print('stand-in running', flush=True)
 child = os.fork()
 if child == 0:
     def ended(sig, frame):
-        (root / (name + '.ended')).touch()
+        ended_at = time.clock_gettime(time.CLOCK_MONOTONIC)
+        (root / (name + '.ended')).write_text(str(ended_at))
         os._exit(0)
     signal.signal(signal.SIGTERM, ended)
-    (root / (name + '.ready')).touch()
-    time.sleep(30)
+    if failing == '-':
+        (root / (name + '.ready')).touch()
+    else:
+        # Keep the writer open so the reader cannot see EOF between children.
+        ready = (root / 'ready').open('wb', buffering=0)
+        ready.write(b'1')
+    signal.pause()
     os._exit(3)
-signal.signal(signal.SIGTERM, lambda sig, frame: None)
-print('stand-in running', flush=True)
 if name == failing:
-    deadline = time.monotonic() + 3
-    while len(list(root.glob('*.ready'))) < 2 and time.monotonic() < deadline:
-        time.sleep(0.01)
+    # Both children must be able to record SIGTERM before either group can end.
+    with (root / 'ready').open('rb') as ready:
+        if ready.read(2) != b'11':
+            sys.exit(2)
     os.kill(child, signal.SIGTERM)
     os.waitpid(child, 0)
     sys.exit(1)
@@ -3164,8 +3180,9 @@ os.waitpid(child, 0)
         def stand_in(name, args, kwargs, fallback):
             if name not in names:
                 return fallback()
+            # The timeout only bounds a broken barrier or missing cancellation.
             return gate.run_command([sys.executable, str(script), str(directory), names[name],
-                                     names.get(failing, '-')], **dict(kwargs, timeout=4))
+                                     names.get(failing, '-')], **dict(kwargs, timeout=30))
 
         return names, stand_in
 
@@ -3179,15 +3196,21 @@ os.waitpid(child, 0)
                 names, stand_in = self.queue_processes(directory, failing)
                 self.fake = fake
                 self.queue_runner(stand_in)
-                started = time.monotonic()
                 with mock.patch.object(gate, 'GRACE', 1):
                     code, output, _ = self.invoke('--merge-queue')
+                # On macOS, Python 3.9 gives each process its own time.monotonic() origin.
+                finished = time.clock_gettime(time.CLOCK_MONOTONIC)
                 self.assertEqual(code, 1)
-                self.assertLess(time.monotonic() - started, 6)
                 self.assertEqual(self.record()['stopped_at'], failing)
+                self.assertEqual(self.row(failing)['exit'], 1)
                 for row_name, name in names.items():
-                    self.assertTrue((directory / (name + '.ended')).exists(), name)
+                    ended = directory / (name + '.ended')
+                    self.assertTrue(ended.exists(), name)
                     if row_name == failing:
+                        # Bound cancellation from the failure, excluding startup and the barrier.
+                        elapsed = finished - float(ended.read_text())
+                        self.assertGreaterEqual(elapsed, 0)
+                        self.assertLess(elapsed, 6)
                         continue
                     row = self.row(row_name)
                     self.assertEqual(row['result'], 'NOT RUN')

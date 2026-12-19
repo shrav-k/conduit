@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-19, through #746).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-19, through #747).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -570,6 +570,8 @@ V-18e merged (#721).
 - V-ttf merged (#746). The merge-queue test waits for both children to install their
   SIGTERM handlers and measures cancellation on a shared clock. The redaction test
   uses a prerelease label that cannot match a load average.
+- V-mem merged (#747). Usage guard fixtures keep only the values they check from each
+  transition. The S1 test drains its trace after each input.
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -792,6 +794,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | merged (#702) |
 | V-35g | Implement section 1's included-first Codex guard under LGN-006, LGN-010 and IMP-013. Take the role-margin contract and case from V-35s. Use the shared decision and proof below (items 578, 587, 595 and 623) | Codex | S (0.5) [estimate] | V-20a, V-08f and V-18w cut T. Merge after V-17b and V-20b. Before V-24's rehearsal and V-29 | merged (#739) |
 | V-ccr | Hotfix: the Claude Code wrapper's guard bounds every wait by its deadline and reaps its reader child; fixes main's flaky `guard_usage_read_failures_answer_cannot_tell` (item 955). | Codex | S | V-35g | merged (#745) |
+| V-mem | Hotfix for the usage guard tests. Keep only the values each fixture needs from a transition so concurrent tests fit in memory on both stores (item 1013). | Codex | S/M | V-35g | merged (#747) |
 | V-29 | **The switch sitting** (items 264 to 266, owner, 2026-12-14). Follow section 1. The owner enrolls root, keeps the codes offline, admits the guest, signs the live bundle and signs in afresh through Conduit after notice and the device-code check. Verify the expected model account. Run V-27's fetch-only trial, independent verification and escape test under the spending rule. Check V-35g on every live start. The owner keeps the trial's full JSON Lines export and its SHA-256 off the Mac (item 501) [default]. The owner keeps or defers remaining register rows by owing order. In preparation the coordinator sets `newPromisesOwed` to `refused` [default] | owner | — | Every switch input, excluding all beside and may-slip rows and every app order. Require V-26kt, V-07b, V-15 and V-16t in order, V-14v, V-18a-r, V-35g with a supported client report, V-24's scratch proof, the attended key check, section 1's repository checkpoint, device-code eligibility and the register checks (every promise has a case or row, none owed by a switch input) | brief ready. Blocked on switch inputs including V-35g's proof (items 625 and 678) |
 | V-34r | Research for V-34a: Claude Code's sign-in in a headless container with the code kept to the owner's screen; its refresh, in place or by rename; the hosts to allow and refuse; its telemetry switches; a version pin; a non-root user. Text, no slot. **Beside** | coordinator | S | — | done (item 411); its questions answered (item 485) |
 | V-34a | `agent-claude-code` on V-20c's shared wrapper crate; a Claude Code layer on V-21's base image; its typed-code sign-in under V-07t: the owner types the browser-issued code privately back to the waiting CLI, and it never reaches an Agent. Pin the newest Claude Code release at dispatch. Report the personal-account result separately; managed seats wait for the Team-account rule (item 485). **Beside**: in the lowest ranks, pausing like the SQLite orders | Codex | M [estimate] | V-20c, V-21, V-34r, V-07t | not started; brief ready (item 487) |

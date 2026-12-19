@@ -405,7 +405,7 @@ pub struct Shell {
     #[cfg(test)]
     output_time: Option<DateTime<Utc>>,
     #[cfg(test)]
-    trace: Mutex<Option<Vec<Transition>>>,
+    trace: Mutex<Option<tests::Trace>>,
     #[cfg(test)]
     dispatch_fault: Mutex<Option<&'static str>>,
     #[cfg(test)]
@@ -1467,8 +1467,7 @@ impl Shell {
                     .map_err(|_| "trace lock poisoned")?
                     .as_mut()
                 {
-                    // DL2: retain a transition only when its test explicitly requests a trace.
-                    trace.push(t.clone());
+                    trace(t);
                 }
                 if let Some((id, value)) = read_value
                     && t.records.iter().any(|r| {

@@ -1,0 +1,1 @@
+- Fixed: usage guard fixtures keep the values they check without retaining a copy of controller state for every setup step (D-58).

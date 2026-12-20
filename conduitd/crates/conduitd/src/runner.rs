@@ -662,6 +662,14 @@ impl Runner {
             .or_else(|| runs.providers.get(subject).map(|p| p.instance.id))
     }
 
+    #[cfg(feature = "store-checks")]
+    pub fn test_transport_closed(&self, subject: &str) -> bool {
+        let runs = self.inner.runs.lock().unwrap();
+        runs.get(subject)
+            .expect("missing test run")
+            .transport_closed()
+    }
+
     pub fn running_count(&self) -> usize {
         self.inner
             .runs

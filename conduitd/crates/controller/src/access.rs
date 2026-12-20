@@ -302,6 +302,7 @@ pub(crate) fn keep_bound_targets(state: &mut State, context: &Context) {
 /// are never normalized; templates borrow their unchanged stored representation.
 pub struct PublicationView<'a> {
     pub(crate) admitted_clients: bool,
+    instances: &'a crate::instances::History,
     objects: &'a [Value],
     context: &'a Context,
     normalized: Vec<OnceCell<Result<Cow<'a, Value>>>>,
@@ -311,6 +312,7 @@ impl<'a> PublicationView<'a> {
         // IFC-033: no records, invocations, snapshots or package files enter the view.
         Self {
             admitted_clients: matches!(state.trust, crate::authority::Trust::Active(_)),
+            instances: &state.instances,
             objects: &state.objects,
             context,
             normalized: (0..state.objects.len()).map(|_| OnceCell::new()).collect(),
@@ -832,6 +834,22 @@ pub(crate) fn routing<'a>(
     let mgmt = view.management("management")?;
     let core_op = op.strip_prefix(&format!("{}#", context.core_package));
     let named = match core_op {
+        Some("inspect.v1") if args.get("instance").is_some() => {
+            let row = crate::instances::resolve(view.instances, &args["instance"], |key| {
+                let Some(o) = view.object(&json!(key))? else {
+                    return Ok(false);
+                };
+                let target = view
+                    .owner(o)?
+                    .filter(|p| p["state"] != "retired")
+                    .unwrap_or(mgmt);
+                view.current_path(id(&path["consumer"]), target, op)
+            })?;
+            match row {
+                Ok(row) => view.object(&json!(row.key.object))?,
+                Err(_) => None,
+            }
+        }
         Some("inspect.v1" | "unregister.v1") => view.object(&args["object"])?,
         Some("replace.v1") => view.find(|o| {
             o["kind"] == args["template"]["kind"]
@@ -863,6 +881,9 @@ pub(crate) fn routing<'a>(
             _ => Some(mgmt),
         },
         Some("inspect.v1") => match named {
+            None if args.get("instance").is_some() => view.object(&path["target"])?.filter(|p| {
+                matches!(p["kind"].as_str(), Some("Pool" | "Fleet")) || p["id"] == mgmt["id"]
+            }),
             Some(o)
                 if machine_object(o)
                     && o["state"] != "retired"
@@ -1645,6 +1666,7 @@ fn evaluate_path(
     .iter()
     .any(|name| op == context.qualified(name))
         && named.is_none()
+        && !(op == context.qualified("inspect.v1") && args.get("instance").is_some())
     {
         // A successful close removes its subject. Only the exact retained
         // repeat may still resolve it, under the current path's whole bound.
@@ -1926,6 +1948,7 @@ mod notification_tests {
             core_package: "test.core".into(),
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
+            own_launch_receiver: false,
             record_source: "urn:test".into(),
             core_environment: schemas::Environment {
                 scopes: BTreeMap::from([(

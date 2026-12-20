@@ -31,8 +31,7 @@
     long it waits before counting every Machine except the controller's own as omitted, under
     MCH-011; how it binds a report to one Machine, provider and observation, rejects stale
     replies, names each fact's source and learns its own hostname at first start (MCH-021);
-    and how often it observes Instances by ID (INST-008) or polls `inspect-run.v1` on the
-    earlier runtime interface (PRV-009). Omission alone preserves lifecycle (OBS-003).
+    and how often it polls `inspect-instance.v1` by ID (INST-008, INST-016). Omission alone preserves lifecycle (OBS-003).
     What a request reports meanwhile, to an object placed on a machine reported
     unreachable or omitted, is MCH-011. State the maximum join token lifetime (MCH-013)
     separately from the maximum enrollment duration. Every enrollment expires. Exceeding
@@ -185,12 +184,17 @@
     root nor another Interface has an Instance credential.
 
 - id: DL15
-  subject: Generated names
+  subject: Generated names and Instance IDs
   document: >-
     The length of the suffix that OBJ-003 has the controller generate, the characters it uses, and
     how far the template's part of a generated name is shortened. Whatever is chosen, the name
     satisfies OBJ-001 and OBJ-002. The generator of the Kubernetes API server, which appends
     five lowercase alphanumeric characters, is one choice that meets it.
+    The controller encodes an Instance ID (INST-012) as a lowercase UUIDv7. It uses the
+    greater of the supplied Unix time in milliseconds and the previous ID's millisecond
+    plus one. The placement record ID supplies the remaining entropy through SHA-256.
+    Each start commits the highest ID with its Instance. A clock rollback and removal of
+    records leave that order intact. Exhaustion or a repeated ID prevents the start.
 - id: DL16
   subject: The controller's own runner
   document: >-
@@ -202,7 +206,7 @@
     needs other variables in place of `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER`,
     such as Windows, which it passes in their place, as the stdio clients of the Model Context
     Protocol's SDKs pass `SYSTEMROOT`, `TEMP` and `USERPROFILE` there; which registry types of a
-    `package` item it runs, such as `npm` or `pypi`, as a runtime provider's contract states
+    `package` item it runs, such as `npm` or `pypi`, as a Machine provider's contract states
     them under INST-003; it runs one only where its `transport` is of the `type` `stdio`, and
     rejects other transports under INST-003. Describe the unit it stops and which processes can
     leave that unit (INST-010). The runner never restarts an ended Instance (PRV-010). Describe
@@ -253,7 +257,7 @@
     of providers holds of the whole: the processes of that runner run on one machine at a
     time; each server of a provider is held
     by one part at a time; and one run serves one object, under INST-001, so the runs of the
-    objects on the controller's configured Machine, whichever runtime provider made them,
+    objects on the controller's configured Machine, whichever Machine provider made them,
     including the processes of its own runner, are on one machine at a time:
     before the controller asks for the run of any such object on another machine, or stops,
     inspects or reaches one there, every run on the machine that held them has ended, as

@@ -389,7 +389,7 @@
         "kind": "setup-report",
         "invocation": "$setup_copy",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         },
         "evidence": {
@@ -485,7 +485,7 @@
         "kind": "setup-report",
         "invocation": "$setup_copy",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         },
         "evidence": {
@@ -801,7 +801,7 @@
         "kind": "setup-report",
         "invocation": "$setup_other",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         },
         "evidence": {
@@ -897,7 +897,7 @@
         "kind": "setup-report",
         "invocation": "$setup_other",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         },
         "evidence": {
@@ -1213,7 +1213,7 @@
         "kind": "setup-report",
         "invocation": "$setup_a",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         },
         "evidence": {
@@ -1309,7 +1309,7 @@
         "kind": "setup-report",
         "invocation": "$setup_a",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         },
         "evidence": {
@@ -1625,7 +1625,7 @@
         "kind": "setup-report",
         "invocation": "$setup_b",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         },
         "evidence": {
@@ -1721,7 +1721,7 @@
         "kind": "setup-report",
         "invocation": "$setup_b",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         },
         "evidence": {
@@ -2037,7 +2037,7 @@
         "kind": "setup-report",
         "invocation": "$setup_c",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         },
         "evidence": {
@@ -2133,7 +2133,7 @@
         "kind": "setup-report",
         "invocation": "$setup_c",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         },
         "evidence": {

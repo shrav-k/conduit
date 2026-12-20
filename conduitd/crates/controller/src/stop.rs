@@ -151,8 +151,8 @@ pub(crate) fn ask(
                 continue;
             }
             if t.state.invocations[i].get("provider_restart").is_some() {
-                // INST-007's internal runner work is indexed here, but is not a
-                // dispatched tool invocation and has no operation or waiting caller.
+                // INST-007 restart work has no dispatched tool operation.
+                // Only a direct startup sweep owns a separate reply ticket.
                 let v = &t.state.invocations[i];
                 t.external_intents.push(
                     json!({"kind":"cancel-setup-parts","invocation":v["id"],"subject":v["object"]}),
@@ -174,6 +174,16 @@ pub(crate) fn ask(
     for i in cut_entries {
         let v = &mut t.state.invocations[i];
         if v.get("provider_restart").is_some() {
+            if v["provider_restart"]["sweep"] == true {
+                t.request_replies.push(RequestReply {
+                    invocation: v["id"].as_str().ok_or("cut restart lacks ID")?.into(),
+                    attempt: v["attempt"].as_u64().ok_or("cut restart lacks attempt")?,
+                    reply: json!({"outcome":v["state"],"diagnostics":[{
+                        "level":"error","ruleId":"OPS-037",
+                        "message":{"text":"The controller stopped before Resource setup completed. Its outcome is unknown."}
+                    }]}),
+                });
+            }
             continue;
         }
         let id = v["id"]
@@ -221,7 +231,8 @@ pub(crate) fn ask(
 pub(crate) fn take_waiting_stop(t: &mut Transition, i: usize, c: &Context) -> Option<Value> {
     if !cutting(&t.state)
         || t.state.invocations[i]["retirement"]["phase"] != "stop"
-        || t.state.invocations[i]["provider_wait"]["intent"]["operation"] != c.qualified("stop.v1")
+        || t.state.invocations[i]["provider_wait"]["intent"]["operation"]
+            != c.qualified("stop-instance.v1")
     {
         return None;
     }
@@ -268,8 +279,9 @@ pub(crate) fn evidence(input: &Input) -> Option<&Evidence> {
         | Input::Respond { evidence, .. }
         | Input::SignInWaitEnded { evidence, .. }
         | Input::GuardAskDeadline { evidence, .. }
-        | Input::BuiltinRunStopped { evidence, .. }
-        | Input::BuiltinSecretProviderExited { evidence, .. }
+        | Input::InstanceTeardown { evidence, .. }
+        | Input::InstanceObserved { evidence, .. }
+        | Input::ControllerBoot { evidence }
         | Input::Recover { evidence }
         | Input::Stop { evidence, .. } => Some(evidence),
         _ => None,

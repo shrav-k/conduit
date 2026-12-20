@@ -213,7 +213,6 @@ impl Writer<'_> {
                 {
                     shell.checkpoint("client-publication")?;
                 }
-                let bindings = pipeline::bindings(writer, &t.external_intents)?;
                 let notices = match publisher {
                     Publisher::Shell(shell) => {
                         pipeline::notices(&before, &previous_asks, &t.state, &shell.context)?
@@ -224,7 +223,7 @@ impl Writer<'_> {
                 writer.publish(&t.request_replies);
                 memory.state = Arc::new(std::mem::take(&mut t.state));
                 writer.store.remember(memory);
-                Ok((notices, bindings))
+                Ok(notices)
             })?;
         self.notifications.extend(notifications);
         self.asks.extend(asks);

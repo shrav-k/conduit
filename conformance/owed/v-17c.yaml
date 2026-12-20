@@ -1,0 +1,14 @@
+{
+  "promises": [
+    {
+      "id": "IMP-007",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-cancellation, requests-reconcile-unfenced-restart, requests-repair-read-success, requests-restart-interrupted, requests-stop-grace-period-ends, requests-unknown-write. With V-16a's restart path, recover before reports or sweeps. Verify controller-restarted on affected live rows, one fresh Resource attempt with new checks and reads, no retry on refusal, no Agent start and no replay. Check original caller and data.setup, fresh invocation IDs and no serving on placement and reads. An unresolved stop survives the boot end and blocks the single attempt. Settlement alone must not trigger a retry."
+    },
+    {
+      "id": "INST-006",
+      "kind": "unbuilt",
+      "reason": "Verify private delivery for a Resource's own launch, protected names and exclusion of secret values from the environment and arguments at the actual process boundary."
+    }
+  ]
+}

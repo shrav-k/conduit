@@ -8,7 +8,7 @@
     "spec": {
       "protocol": "mcp",
       "operations": [
-        "github.com/shrav-k/conduit/core#run.v1"
+        "github.com/shrav-k/conduit/core#start-instance.v1"
       ]
     }
   }

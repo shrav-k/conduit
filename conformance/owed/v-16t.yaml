@@ -11,6 +11,36 @@
       "reason": "The Agent login contract case covers declarations only. Retire and reconcile a login Resource, retain its volume and model login after confirmation, refuse signed unregistration, then require hardware-confirmed purge before separate removal. Agent cleanup preserves shared logins."
     },
     {
+      "id": "LIF-005",
+      "kind": "unbuilt",
+      "reason": "Inspect a retired object during delayed shutdown and after an uncertain result, while the object still exists."
+    },
+    {
+      "id": "LIF-007",
+      "kind": "unbuilt",
+      "reason": "Check name retention and continued inspection while shutdown is unconfirmed, then name reuse after removal."
+    },
+    {
+      "id": "LIF-014",
+      "kind": "unbuilt",
+      "reason": "Exercise pending and unknown shutdown, confirmation and removal through the public retirement operation."
+    },
+    {
+      "id": "LIF-016",
+      "kind": "unbuilt",
+      "reason": "Check that retirement releases only the retiring object's holdings and leaves unrelated holdings usable."
+    },
+    {
+      "id": "LIF-018",
+      "kind": "unbuilt",
+      "reason": "Show that time cannot confirm an uncertain shutdown and only an authorized reconciliation or further retirement can confirm it."
+    },
+    {
+      "id": "LIF-023",
+      "kind": "ahead-of-build",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. The report case checks loss of reachability only. V-13c contrasts silence and provider disappearance with signed loss of an entire guest subtree, no stops and no retirement from Instance loss alone."
+    },
+    {
       "id": "LIF-034",
       "kind": "ahead-of-build",
       "reason": "explain-refusal-tiers checks retirement of core. first-start-controller-machine covers the controller Machine and store. Complete V-16a's lifecycle check with all six first-start IDs, including V-13s's store. Try retirement and unregistration as root and declaration of controller Machine loss. Check refusal before conflict without dispatch or change. Preserve V-14m's contrast between a closable Machine default and ACC-024 protection of first-start declarations and Fleet and Pool defaults."
@@ -19,6 +49,16 @@
       "id": "LIF-036",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: change-retirement. After V-16t, unregister while disconnected and contrast an undelivered stop with a received stop owed across provider restart. Check removal despite uncertainty and no effect on a namesake."
+    },
+    {
+      "id": "LIF-042",
+      "kind": "unbuilt",
+      "reason": "Check one parent invocation per setup and retirement with ordered child effects, including an interrupted hook."
+    },
+    {
+      "id": "LIF-043",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: change-retirement-hook-failed, change-retirement-hook-failed-remote. Exercise V-16a's stop after failed, uncertain and canceled retire hooks. Check the same Instance ID and a successful stop with an effect, unknown composite outcome and unconfirmed shutdown. Compare no prior setup and no provider call. With an unresolved earlier stop, check that a needed Instance and eligible retire hook are unavailable without launch reads or a new start. Still request the applicable stop."
     },
     {
       "id": "OPS-004",

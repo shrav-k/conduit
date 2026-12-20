@@ -31,6 +31,9 @@ pub enum Completion {
         sent: bool,
     },
     EpochRefused,
+    InstanceRefused {
+        cause: crate::instances::LaunchBlock,
+    },
     NotSent,
     NoReceiver,
     Missing,
@@ -51,6 +54,9 @@ impl std::fmt::Debug for Completion {
             Self::LeaseExpired { sent } => {
                 f.debug_struct("LeaseExpired").field("sent", sent).finish()
             }
+            Self::InstanceRefused { cause } => {
+                f.debug_tuple("InstanceRefused").field(cause).finish()
+            }
             Self::NotSent => f.write_str("NotSent"),
             Self::EpochRefused => f.write_str("EpochRefused"),
             Self::NoReceiver => f.write_str("NoReceiver"),
@@ -59,22 +65,92 @@ impl std::fmt::Debug for Completion {
     }
 }
 
-/// IFC-009: a tool result is read only once it decodes as the pinned MCP SDK's typed
-/// `CallToolResult`, every content block and its annotations included. Anything else
-/// settles as unknown. The decoder's error is dropped unread, because it can quote the
-/// reply. The SDK reads structured content as any JSON value, so a null stands in for it
-/// while the rest decodes, and a private value is not copied for the check.
-pub fn decodes_as_tool_result(result: &mut Value) -> bool {
-    let Some(fields) = result.as_object_mut() else {
+// Use the MCP union for every block. Serde also reads a tagged block or a struct from a
+// positional array, null as an absent optional member and a one-key object as an enum
+// value, so check those wire shapes directly. tests/provider_calls/blocks.rs generates
+// the malformed shapes from the MCP schema's members, for both readers.
+fn valid_block(block: &Value) -> bool {
+    if !block.is_object() {
         return false;
-    };
-    // `take` leaves the key present, so the SDK still sees that the field was sent.
-    let structured = fields.get_mut("structuredContent").map(Value::take);
-    let typed = rmcp::model::CallToolResult::deserialize(&*result).is_ok();
-    if let Some(value) = structured {
-        result["structuredContent"] = value;
     }
-    typed
+
+    if !block.get("_meta").is_none_or(Value::is_object)
+        || !block.get("annotations").is_none_or(|a| {
+            a.is_object()
+                && a.get("audience").is_none_or(|roles| {
+                    roles
+                        .as_array()
+                        .is_some_and(|roles| roles.iter().all(Value::is_string))
+                })
+                && a.get("lastModified").is_none_or(Value::is_string)
+                && a.get("priority")
+                    .is_none_or(|p| p.as_f64().is_some_and(|p| (0.0..=1.0).contains(&p)))
+        })
+    {
+        return false;
+    }
+    match block["type"].as_str() {
+        Some("resource") => {
+            let resource = &block["resource"];
+            resource.is_object()
+                && resource.get("_meta").is_none_or(Value::is_object)
+                && resource.get("mimeType").is_none_or(Value::is_string)
+                && resource.get("text").is_none_or(Value::is_string)
+                && resource.get("blob").is_none_or(Value::is_string)
+        }
+        Some("resource_link") => {
+            ["title", "description", "mimeType", "size", "icons"]
+                .iter()
+                .all(|field| !block.get(field).is_some_and(Value::is_null))
+                && block["icons"].as_array().is_none_or(|icons| {
+                    icons.iter().all(|icon| {
+                        icon.is_object()
+                            && ["mimeType", "sizes"]
+                                .iter()
+                                .all(|field| !icon.get(field).is_some_and(Value::is_null))
+                            && icon.get("theme").is_none_or(Value::is_string)
+                    })
+                })
+        }
+        Some("text" | "image" | "audio") => true,
+        _ => false,
+    }
+}
+
+/// IFC-009. Check the original wire shapes before the SDK can supply defaults.
+/// Structured output is already checked as an object. Pass a stand-in to the
+/// SDK for its arbitrary JSON field, keeping the original in its wiping owner.
+pub struct ToolResult<'a> {
+    pub is_error: Option<bool>,
+    pub structured_content: Option<&'a Value>,
+}
+
+pub fn tool_result(result: &Value) -> Option<ToolResult<'_>> {
+    let fields = result.as_object()?;
+    if !result["content"].as_array()?.iter().all(valid_block)
+        || !response_ends_call(result)
+        || !result.get("isError").is_none_or(Value::is_boolean)
+        || !result.get("structuredContent").is_none_or(Value::is_object)
+        || !result.get("_meta").is_none_or(Value::is_object)
+    {
+        return None;
+    }
+    let fields = fields.iter().map(|(name, value)| {
+        (
+            name.as_str(),
+            if name == "structuredContent" {
+                &Value::Null
+            } else {
+                value
+            },
+        )
+    });
+    let reader = serde::de::value::MapDeserializer::<_, serde_json::Error>::new(fields);
+    let typed = rmcp::model::CallToolResult::deserialize(reader).ok()?;
+    Some(ToolResult {
+        is_error: typed.is_error,
+        structured_content: result.get("structuredContent"),
+    })
 }
 
 /// OPS-008. Every transport looks up the same invocation, including requests
@@ -585,9 +661,7 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
                 let inputs = value.as_object_mut().ok_or("invalid run inputs")?;
                 inputs.remove("secrets");
                 inputs.remove("identity");
-                if op == c.qualified("run.v2")
-                    && let Some(archive) = inputs.get_mut("archive").and_then(Value::as_object_mut)
-                {
+                if let Some(archive) = inputs.get_mut("archive").and_then(Value::as_object_mut) {
                     archive.retain(|key, _| key == "digest");
                 }
             }
@@ -2608,7 +2682,14 @@ fn invoke_inner(
             ));
         }
         if t.state.invocations[reconciled]["operation"] == c.qualified("retire.v1") {
-            let object = t.state.invocations[reconciled]["object"].clone();
+            let prior = &t.state.invocations[reconciled];
+            let object = prior["object"].clone();
+            if let Some(row) = crate::instances::by_id(&t.state, &prior["instance"])
+                .filter(|r| r.key.object == object)
+            {
+                let key = row.key.clone();
+                crate::instances::append(&mut t.state, &key, crate::instances::Event::Reconciled)?;
+            }
             if access::object(&t.state, &object).is_some() {
                 crate::retirement::confirm(t, a, c, i, &object)?;
             }
@@ -3122,7 +3203,10 @@ pub(crate) fn complete(
     }
     let no_send = matches!(
         completion,
-        Completion::NotSent | Completion::EpochRefused | Completion::LeaseExpired { sent: false }
+        Completion::NotSent
+            | Completion::InstanceRefused { .. }
+            | Completion::EpochRefused
+            | Completion::LeaseExpired { sent: false }
     );
     if no_send
         && v["attempt"] == attempt
@@ -3167,6 +3251,13 @@ pub(crate) fn complete(
         ));
         t.reply = json!({"ignored":true});
         return Ok(());
+    }
+    if let Completion::InstanceRefused { cause } = completion {
+        let mut a = Allocation {
+            evidence,
+            cursor: 0,
+        };
+        return record_fault_unavailable(t, &mut a, c, i, UnsentDispatch::Instance(cause));
     }
     if matches!(completion, Completion::NotSent) {
         if dispatch_reserved(&v)
@@ -3313,6 +3404,12 @@ fn complete_call(
     };
     match completion {
         Completion::ProtocolError { code: -32020, .. } if repairing => {
+            // The first, read-only call was answered. Its confirmation
+            // cannot authorize (or mask refusal of) the repair send.
+            t.state.invocations[i]
+                .as_object_mut()
+                .unwrap()
+                .remove("dispatchConfirmed");
             t.state.invocations[i]["wire_retried"] = json!(true);
             let mut call = intent(&v, &t.state, c)?;
             call["kind"] = json!("refresh-tools-and-call");
@@ -3377,18 +3474,18 @@ fn complete_call(
             }
             lapse = Some(sign_in::Trigger::UrlElicitation);
         }
-        Completion::Result { result } | Completion::ClientToken { result } => {
+        Completion::Result { result } | Completion::ClientToken { result }
+            if tool_result(&result).is_some() =>
+        {
             if plain {
-                content = result.get("content").cloned().unwrap_or(json!([]));
-                if result.get("resultType").is_none_or(|v| v == "complete") {
-                    outcome = if result["isError"] == true {
-                        if readonly { "failed" } else { "unknown" }
-                    } else {
-                        "succeeded"
-                    };
-                    if outcome != "unknown" {
-                        rule = None;
-                    }
+                content = result["content"].clone();
+                outcome = if result["isError"] == true {
+                    if readonly { "failed" } else { "unknown" }
+                } else {
+                    "succeeded"
+                };
+                if outcome != "unknown" {
+                    rule = None;
                 }
             } else {
                 let meta = &result["_meta"];
@@ -3440,7 +3537,6 @@ fn complete_call(
                     rule = None;
                 }
                 if rule.is_none()
-                    && response_ends_call(&result)
                     && matches!(outcome, "failed" | "unknown")
                     && sign_in::lapse_diagnostic(&result)
                     && !late_poll
@@ -3622,6 +3718,7 @@ pub(crate) enum UnsentDispatch {
     ReadBack,
     NotSent,
     Delivery(&'static str),
+    Instance(crate::instances::LaunchBlock),
     Stopping,
 }
 
@@ -3650,12 +3747,19 @@ fn reject_unsent(
     let restored = restore_or_remove_invocation(&mut t.state, i, &v);
     if matches!(
         stage,
-        UnsentDispatch::ReadBack | UnsentDispatch::NotSent | UnsentDispatch::Delivery(_)
+        UnsentDispatch::ReadBack
+            | UnsentDispatch::NotSent
+            | UnsentDispatch::Delivery(_)
+            | UnsentDispatch::Instance(_)
     ) {
         let operation = v["operation"]
             .as_str()
             .ok_or("invocation has no operation")?;
-        let diagnostic = if let UnsentDispatch::Delivery(cause) = stage {
+        let diagnostic = if let UnsentDispatch::Instance(block) = stage {
+            let (rule, reason) = block.reason();
+            json!({"ruleId":rule,"level":"error","message":{"text":format!(
+                "{operation} was not sent ({rule}). {reason} Inspect the Instance before retrying.")}})
+        } else if let UnsentDispatch::Delivery(cause) = stage {
             json!({"ruleId":"REC-007","level":"error","message":{"text":format!(
                 "{operation} is unavailable under REC-007. {cause} No call was sent. Retry after the controller is ready.")}})
         } else if matches!(stage, UnsentDispatch::NotSent) {
@@ -3670,7 +3774,7 @@ fn reject_unsent(
             c,
             &route,
             "unavailable",
-            "REC-007",
+            diagnostic["ruleId"].as_str().unwrap_or("REC-007"),
             None,
             None,
             Some(json!([diagnostic])),
@@ -4120,10 +4224,7 @@ pub(crate) fn cancel_with_allocation(
     if t.state.invocations[i].get("setup").is_some()
         || t.state.invocations[i].get("retirement").is_some()
     {
-        let waiting_stop = crate::stop::take_waiting_stop(t, i, c);
-        crate::lifecycle::cancel(t, a, c, i)?;
-        crate::stop::send_waiting_stop(t, waiting_stop);
-        return Ok(());
+        return crate::lifecycle::cancel(t, a, c, i);
     }
     t.external_intents
         .push(json!({"kind":"cancel","invocation":id,"attempt":t.state.invocations[i]["attempt"]}));
@@ -4137,18 +4238,14 @@ pub(crate) fn cancel_with_allocation(
     if in_adapter {
         return uncertain_handoff(t, a, c, i);
     }
+    let confirmation = confirmation.as_ref().filter(|r| tool_result(r).is_some());
     let failed = t.state.invocations[i]["plain"] != true
-        && confirmation.as_ref().is_some_and(|r| {
-            response_ends_call(r)
-                && r["isError"] == true
+        && confirmation.is_some_and(|r| {
+            r["isError"] == true
                 && r["_meta"][mark(c, "outcome")] == "failed"
                 && r["_meta"].get(mark(c, "reason")).is_none()
         });
-    if confirmation
-        .as_ref()
-        .is_none_or(|reply| !response_ends_call(reply))
-        && awaiting_implementation(&t.state.invocations[i])
-    {
+    if confirmation.is_none() && awaiting_implementation(&t.state.invocations[i]) {
         t.state.invocations[i]["unanswered_or_succeeded"] = json!(true);
     }
     let cause = if failed {
@@ -4315,6 +4412,9 @@ pub(crate) fn recover(t: &mut Transition, evidence: &Evidence, c: &Context) -> R
                 if removed {
                     next -= 1;
                 }
+                continue;
+            }
+            if crate::retirement::interrupted(t, &mut a, c, i)? {
                 continue;
             }
             if awaiting_implementation(&t.state.invocations[i]) {
@@ -5104,7 +5204,7 @@ mod tests {
         let ready = step(&t.state, control_completion(t, advertised_extension(c)), c).unwrap();
         assert_eq!(ready.reply["pending"], true);
         let answer = Completion::Result {
-            result: json!({"_meta":{mark(c, "outcome"):outcome},"isError":outcome!="succeeded"}),
+            result: json!({"content":[],"_meta":{mark(c, "outcome"):outcome},"isError":outcome!="succeeded"}),
         };
         let ended = step(&ready.state, control_completion(&ready, answer), c).unwrap();
         assert_eq!(ended.reply["_meta"][mark(c, "outcome")], outcome);
@@ -5364,7 +5464,7 @@ mod tests {
             &pending,
             &c,
             Completion::Result {
-                result: json!({"_meta":{mark(&c,"outcome"):"succeeded"},"structuredContent":{"answer":42}}),
+                result: json!({"content":[],"_meta":{mark(&c,"outcome"):"succeeded"},"structuredContent":{"answer":42}}),
             },
         );
         for expired in [false, true] {
@@ -5867,10 +5967,10 @@ mod tests {
     fn later_control_settles_unknown_setting() {
         let (mut state, c) = settings_fixture();
         let succeeded = || Completion::Result {
-            result: json!({"_meta":{mark(&c, "outcome"):"succeeded"}}),
+            result: json!({"content":[],"_meta":{mark(&c, "outcome"):"succeeded"}}),
         };
         let failed = Completion::Result {
-            result: json!({"_meta":{mark(&c, "outcome"):"failed"},"isError":true}),
+            result: json!({"content":[],"_meta":{mark(&c, "outcome"):"failed"},"isError":true}),
         };
         for (id, completion, unknown) in [
             ("first", Completion::Missing, Some("first")),
@@ -6236,7 +6336,7 @@ mod tests {
     fn plain_effectful_error_result_names_ifc010() {
         plain_unknown(
             Completion::Result {
-                result: json!({"isError":true}),
+                result: json!({"content":[],"isError":true}),
             },
             json!({"effect":"write"}),
         );
@@ -6283,7 +6383,7 @@ mod tests {
             &pending,
             &c,
             Completion::Result {
-                result: json!({"isError":true}),
+                result: json!({"content":[],"isError":true}),
             },
         );
         assert_ending(&ended, &c, "unknown", Some("IFC-010"));
@@ -6323,6 +6423,28 @@ mod tests {
     }
 
     #[test]
+    fn a_wire_object_still_needs_typed_content() {
+        assert!(tool_result(&json!({"content":[{"type":"text","text":12}]})).is_none());
+        assert!(tool_result(&json!({"content":[{"type":"text","text":"ok"}]})).is_some());
+    }
+
+    #[test]
+    fn malformed_annotations_leave_the_write_unknown_without_retry() {
+        let (t, c) = call_fixture(false, json!({"effect":"write"}));
+        for annotations in [
+            json!({"priority":null}),
+            json!({"priority":2}),
+            json!({"audience":null}),
+            json!({"lastModified":null}),
+        ] {
+            let result = json!({"_meta":{"test/outcome":"succeeded"},"content":[{"type":"text","text":"ok","annotations":annotations}]});
+            let end = answer(&t, &c, Completion::Result { result });
+            assert_ending(&end, &c, "unknown", Some("OPS-007"));
+            assert!(end.external_intents.is_empty());
+        }
+    }
+
+    #[test]
     fn aware_missing_and_malformed_results_name_ops007() {
         let (t, c) = call_fixture(
             false,
@@ -6333,13 +6455,13 @@ mod tests {
             rpc(-32602, Value::Null),
             Completion::Result { result: json!({}) },
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"failed","test/reason":"unavailable"},"isError":true}),
+                result: json!({"content":[],"_meta":{"test/outcome":"failed","test/reason":"unavailable"},"isError":true}),
             },
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"failed"},"isError":false}),
+                result: json!({"content":[],"_meta":{"test/outcome":"failed"},"isError":false}),
             },
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"succeeded"},"structuredContent":{}}),
+                result: json!({"content":[],"_meta":{"test/outcome":"succeeded"},"structuredContent":{}}),
             },
         ] {
             assert_ending(&answer(&t, &c, completion), &c, "unknown", Some("OPS-007"));
@@ -6391,7 +6513,7 @@ mod tests {
             rpc(-32602, Value::Null),
             rpc(-32021, json!({"requiredCapabilities":{"sampling":{}}})),
             Completion::Result {
-                result: json!({"isError":true}),
+                result: json!({"content":[],"isError":true}),
             },
         ] {
             assert_ending(&answer(&t, &c, completion), &c, "failed", None);
@@ -6418,7 +6540,7 @@ mod tests {
             &t,
             &c,
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"failed"},"isError":true}),
+                result: json!({"content":[],"_meta":{"test/outcome":"failed"},"isError":true}),
             },
         );
         assert_ending(&ended, &c, "failed", None);
@@ -6427,14 +6549,14 @@ mod tests {
     #[test]
     fn aware_nonterminal_result_does_not_take_the_lapse_path() {
         let (t, c) = call_fixture(false, json!({}));
-        let task = json!({"resultType":"task","task":{"taskId":"t"},
+        let task = json!({"content":[],"resultType":"task","task":{"taskId":"t"},
             "_meta":{"test/outcome":"failed"},"isError":true});
         let mut keyed = task.clone();
         keyed["structuredContent"] = json!({"diagnostics":[{"ruleId":"LGN-003","level":"error"}]});
         let [plain, lapse] =
             [task, keyed].map(|result| answer(&t, &c, Completion::Result { result }));
         for ended in [&plain, &lapse] {
-            assert_ending(ended, &c, "failed", None);
+            assert_ending(ended, &c, "unknown", Some("OPS-007"));
             assert!(ended.state.pending_actions.is_empty());
             assert!(
                 !serde_json::to_string(&ended.records)
@@ -6455,7 +6577,7 @@ mod tests {
         for (confirmation, outcome, rule) in [
             (None, "unknown", Some("OPS-027")),
             (
-                Some(json!({"_meta":{"test/outcome":"failed"},"isError":true})),
+                Some(json!({"content":[],"_meta":{"test/outcome":"failed"},"isError":true})),
                 "failed",
                 None,
             ),
@@ -6646,7 +6768,7 @@ mod tests {
                         &pending,
                         &c,
                         Completion::Result {
-                            result: json!({"_meta":{"test/outcome":"failed"},"isError":true}),
+                            result: json!({"content":[],"_meta":{"test/outcome":"failed"},"isError":true}),
                         },
                     )
                     .state
@@ -6791,7 +6913,7 @@ mod tests {
             &pending,
             &c,
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"unknown"},"isError":true}),
+                result: json!({"content":[],"_meta":{"test/outcome":"unknown"},"isError":true}),
             },
         );
         for ended in [&controller, &stated] {
@@ -6822,7 +6944,7 @@ mod tests {
             &pending,
             &c,
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"succeeded"},"isError":false}),
+                result: json!({"content":[],"_meta":{"test/outcome":"succeeded"},"isError":false}),
             },
         );
         assert_eq!(ended.state.invocations[0]["state"], "succeeded");
@@ -6849,7 +6971,7 @@ mod tests {
         assert_eq!(published["kind"], "Operation");
         let first = invoke_repeat(&state, &c, &request);
         let stated = |outcome: &str| Completion::Result {
-            result: json!({"_meta":{"test/outcome":outcome},"isError":true}),
+            result: json!({"content":[],"_meta":{"test/outcome":outcome},"isError":true}),
         };
         for (completion, want) in [
             (Completion::Missing, "unknown"),
@@ -6877,7 +6999,7 @@ mod tests {
             &first,
             &c,
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"succeeded"},"isError":false}),
+                result: json!({"content":[],"_meta":{"test/outcome":"succeeded"},"isError":false}),
             },
         );
         assert_eq!(succeeded.state.invocations[0]["state"], "succeeded");
@@ -6887,7 +7009,7 @@ mod tests {
             &repeat,
             &c,
             Completion::Result {
-                result: json!({"_meta":{"test/outcome":"failed"},"isError":true}),
+                result: json!({"content":[],"_meta":{"test/outcome":"failed"},"isError":true}),
             },
         );
         assert_eq!(ended.reply["_meta"]["test/outcome"], "unknown");
@@ -6931,7 +7053,7 @@ mod tests {
             &redispatched,
             &c,
             Completion::Result {
-                result: json!({"_meta":{"test/reason":"unavailable","test/restriction":restriction},"isError":true}),
+                result: json!({"content":[],"_meta":{"test/reason":"unavailable","test/restriction":restriction},"isError":true}),
             },
         );
         assert_eq!(filtered.reply["_meta"]["test/reason"], "unavailable");
@@ -6965,7 +7087,7 @@ mod tests {
             .invocations
             .push(setup.state.invocations[0].clone());
         let result = Completion::Result {
-            result: json!({"_meta":{"test/reason":"refused","test/restriction":restriction},"isError":true}),
+            result: json!({"content":[],"_meta":{"test/reason":"refused","test/restriction":restriction},"isError":true}),
         };
         let refused = answer(&pending, &c, result.clone());
         assert_eq!(refused.state.invocations.len(), 1);
@@ -7074,6 +7196,7 @@ mod tests {
             v["target"] = json!("resource-id");
             v["state"] = json!("in-progress");
             v["attempt"] = json!(1);
+            v["dispatchConfirmed"] = json!(true);
             v["plain"] = json!(true);
             v["contract"] = json!({"spec":{}});
             v["implementation"] = json!({"source":"project","item":{"command":"server"}});
@@ -7100,6 +7223,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(t.state.invocations[0]["state"], "in-progress");
+            assert!(t.state.invocations[0].get("dispatchConfirmed").is_none());
             assert_eq!(t.external_intents[0]["kind"], "refresh-tools-and-call");
             t.external_intents.clear();
             let completion = if answered {
@@ -7153,6 +7277,7 @@ mod tests {
             core_package: core.into(),
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
+            own_launch_receiver: false,
             record_source: "urn:test".into(),
             core_environment: env.clone(),
         };
@@ -7181,7 +7306,7 @@ mod tests {
     #[test]
     fn records_exclude_run_secrets_and_identity_but_retain_ordinary_inputs() {
         let (t, c) = recording_fixture(
-            "run.v1",
+            "start-instance.v1",
             json!({"type":"object"}),
             json!({"secrets":{"token":"synthetic-secret"},"identity":{"proof":"synthetic-proof"},"object":"object-id"}),
         );

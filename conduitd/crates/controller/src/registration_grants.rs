@@ -36,17 +36,13 @@ fn clause(allowed: &[&str], op: &str, value: &Value) -> Checked<()> {
 }
 
 pub(super) fn provider(h: &Held, op: &str) -> bool {
-    [
-        "runtime-provider.v1",
-        "machine-provider.v1",
-        "package-source.v1",
-    ]
-    .iter()
-    .any(|name| {
-        list(&h.indexes["core"][*name]["spec"], "operations")
-            .iter()
-            .any(|member| member == op)
-    })
+    ["machine-provider.v1", "package-source.v1"]
+        .iter()
+        .any(|name| {
+            list(&h.indexes["core"][*name]["spec"], "operations")
+                .iter()
+                .any(|member| member == op)
+        })
 }
 
 pub(super) struct Resolved {
@@ -202,7 +198,7 @@ pub(super) fn check(
                 )
                 .map_err(|(rule, text)| at(fault(rule, text), &e.pointer))?;
                 let q = format!("{}#{local}", h.environment.scopes[&scope].address);
-                forbid_provider(h, &q, core).map_err(|f| at(f, &e.pointer))?;
+                forbid_provider(h, &q, core).map_err(|f| fail(f.rule, f.text))?;
                 if (q == format!("{core}#get-secret.v1")) != (protocol == Protocol::Secret) {
                     return Err(fail(
                         invalid,
@@ -440,13 +436,9 @@ pub(super) fn resolve(o: &mut Value, h: &Held, all: &[Value], core: &str) -> Che
                 secret = true;
                 continue;
             }
-            if [
-                "runtime-provider.v1",
-                "machine-provider.v1",
-                "package-source.v1",
-            ]
-            .iter()
-            .any(|n| q == format!("{core}#{n}"))
+            if ["machine-provider.v1", "package-source.v1"]
+                .iter()
+                .any(|n| q == format!("{core}#{n}"))
             {
                 provider = true;
                 continue;

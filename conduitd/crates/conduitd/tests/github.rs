@@ -1,12 +1,13 @@
 #![cfg(unix)]
 
 mod conduitd_support;
+#[path = "conduitd_support/launch.rs"]
+mod launch;
 mod package_target;
 mod wait_support;
 
 use package_target::package_target_dir;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::Write,
@@ -26,7 +27,6 @@ const API: &str = "github.com/shrav-k/conduit/v0";
 const CORE: &str = "github.com/shrav-k/conduit/core";
 const FILE: &str = "example.org/conduit/secrets-file";
 const GITHUB: &str = "example.org/conduit/github";
-const OUTCOME: &str = "io.github.shrav-k.conduit/outcome";
 
 async fn cargo(directory: &Path, args: &[&str]) -> Vec<u8> {
     let output = wait_support::async_output(
@@ -172,16 +172,6 @@ impl Fixture<'_> {
             String::from_utf8_lossy(&output.stderr)
         );
         output
-    }
-
-    fn seen(&self) -> Vec<Value> {
-        let bytes = fs::read(self.home.join("seen")).unwrap();
-        no_marker(&bytes, self.marker);
-        String::from_utf8(bytes)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect()
     }
 
     async fn serve(&self, port: u16) -> Child {
@@ -331,7 +321,7 @@ async fn submit_project(
             || d["kind"] == "Conduit" && d["target"]["kind"] == "Resource"
     });
     let mut steps = Vec::new();
-    for batch in [providers, consumers] {
+    for (setup, batch) in [(true, providers), (false, consumers)] {
         fs::write(
             directory.join("objects.yaml"),
             batch
@@ -341,21 +331,69 @@ async fn submit_project(
                 .join("\n---\n"),
         )
         .unwrap();
-        let output = fixture
-            .success("submit", &[directory.to_str().unwrap()])
-            .await;
+        let output = fixture.cli("submit", &[directory.to_str().unwrap()]).await;
         for marker in markers {
             no_marker(&output.stdout, marker);
             no_marker(&output.stderr, marker);
         }
-        steps.extend(
-            String::from_utf8(output.stdout)
-                .unwrap()
-                .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap()),
-        );
+        assert_eq!(output.status.success(), setup);
+        let rows: Vec<Value> = String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        if !setup {
+            let step = rows.last().unwrap();
+            assert_eq!(step["step"], "setup Resource/allowed");
+            assert_eq!(step["outcome"], "unknown");
+            let refusal = rows
+                .iter()
+                .find(|r| r["isError"] == true)
+                .expect("setup refusal");
+            launch::assert_withheld(
+                &conduitd::store_checks::committed_document(&fixture.store),
+                refusal,
+                "allowed",
+                "GITHUB_PERSONAL_ACCESS_TOKEN",
+                "token",
+            );
+        }
+        steps.extend(rows);
     }
     steps
+}
+
+async fn no_delivery(fixture: &Fixture<'_>, markers: &[String], expected: usize) {
+    assert!(!fixture.home.join("seen").exists());
+    let output = fixture.success("records", &[]).await;
+    for marker in markers {
+        no_marker(&output.stdout, marker);
+        no_marker(&output.stderr, marker);
+    }
+    let records: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    let reads: Vec<_> = records
+        .iter()
+        .filter(|r| {
+            r["type"] == "request-ended"
+                && r["data"]["operation"] == format!("{CORE}#get-secret.v1")
+        })
+        .collect();
+    assert_eq!(reads.len(), expected);
+    for read in reads {
+        assert_eq!(read["data"]["ruleId"], "SEC-025");
+        assert_eq!(read["data"]["dispatched"], false);
+        assert!(read["data"]["consumer"].is_string());
+        assert!(
+            !records
+                .iter()
+                .any(|r| r["subject"] == read["data"]["consumer"]
+                    && r["data"]["action"] == "instance-state")
+        );
+    }
 }
 
 fn reply(output: &Output) -> Value {
@@ -404,111 +442,8 @@ async fn github_through_the_controller() {
     let directory = root.join("project");
     let docs = project(&directory, &marker_file, &file_digest, &github_digest);
     let steps = submit_project(&fixture, &directory, docs, std::slice::from_ref(&marker)).await;
-    assert_setup(
-        &steps,
-        &["Pool/github-pool", "Resource/token", "Resource/allowed"],
-    );
-
-    assert!(
-        !fixture.home.join("seen").exists(),
-        "front started upstream before a read"
-    );
-    for (tool, args, number) in [
-        ("allowed-read.issue.read.v1", r#"{"number":1}"#, 1),
-        ("allowed-read.pull-request.list.v1", r#"{"limit":5}"#, 5),
-    ] {
-        let result = reply(&fixture.success("call", &[tool, args]).await);
-        assert_eq!(result["_meta"][OUTCOME], "succeeded");
-        assert_eq!(
-            result["structuredContent"],
-            json!({"data":{"owner":"octo","repo":"allowed","number":number}})
-        );
-    }
-    let seen = fixture.seen();
-    assert_eq!(seen.len(), 3);
-    assert!(
-        seen[0]["digest"] == format!("{:x}", Sha256::digest(marker.as_bytes())),
-        "controller did not deliver the file-store marker"
-    );
-    assert_eq!(
-        seen[0]["arguments"],
-        json!(["stdio", "--read-only", "--toolsets", "issues,pull_requests"])
-    );
-    assert_eq!(
-        seen[0]["environment"],
-        json!(["GITHUB_PERSONAL_ACCESS_TOKEN", "HOME", "PATH"])
-    );
-    assert_eq!(
-        seen[1],
-        json!({"tool":"issue_read","arguments":{"method":"get","owner":"octo","repo":"allowed","issue_number":1}})
-    );
-    assert_eq!(
-        seen[2],
-        json!({"tool":"list_pull_requests","arguments":{"owner":"octo","repo":"allowed","perPage":5}})
-    );
-
-    assert!(
-        !fixture
-            .cli(
-                "call",
-                &[
-                    "allowed-read.issue.read.v1",
-                    r#"{"number":1,"repository":"octo/other"}"#
-                ]
-            )
-            .await
-            .status
-            .success()
-    );
-    let tools = reply(&fixture.success("tools", &[]).await);
-    let names: Vec<_> = tools["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|tool| tool["name"].as_str())
-        .collect();
-    assert!(names.contains(&"allowed-issues.issue.read.v1"));
-    assert!(!names.contains(&"allowed-issues.pull-request.read.v1"));
-    let refused = fixture
-        .cli(
-            "call",
-            &["allowed-issues.pull-request.read.v1", r#"{"number":1}"#],
-        )
-        .await;
-    assert!(!refused.status.success());
-    assert!(
-        refused
-            .stderr
-            .windows(b"refused".len())
-            .any(|window| window == b"refused")
-            || refused
-                .stdout
-                .windows(b"refused".len())
-                .any(|window| window == b"refused")
-    );
-    assert!(
-        fixture.seen() == seen,
-        "a rejected call reached the backing server"
-    );
-
-    let output = fixture.success("records", &[]).await;
-    let records = String::from_utf8(output.stdout).unwrap();
-    for operation in ["issue.read.v1", "pull-request.list.v1"] {
-        let operation = format!("{GITHUB}#{operation}");
-        assert!(
-            records
-                .lines()
-                .map(|line| serde_json::from_str::<Value>(line).unwrap())
-                .any(|record| record["type"] == "request-ended"
-                    && record["data"]["operation"] == operation
-                    && record["data"]["outcome"] == "succeeded"
-                    && record["data"]["conduit"].is_string()
-                    && record["data"].get("outputs").is_none())
-        );
-    }
-
-    let pid = seen[0]["process"].as_i64().unwrap() as i32;
-    assert_eq!(unsafe { libc::kill(pid, 0) }, 0);
+    assert_setup(&steps, &["Pool/github-pool", "Resource/token"]);
+    no_delivery(&fixture, std::slice::from_ref(&marker), 1).await;
     assert_eq!(
         unsafe { libc::kill(serve.id().unwrap() as i32, libc::SIGTERM) },
         0
@@ -518,17 +453,10 @@ async fn github_through_the_controller() {
             .await
             .success()
     );
-    wait_support::future("stand-in exit", wait_support::HANG, async {
-        while unsafe { libc::kill(pid, 0) } == 0 {
-            sleep(Duration::from_millis(15)).await;
-        }
-    })
-    .await;
     scan(&fixture.store, &marker);
     for path in ["serve.stdout", "serve.stderr"] {
         no_marker(&fs::read(fixture.home.join(path)).unwrap(), &marker);
     }
-    println!("stand-in call: {}", seen[1]);
 }
 
 #[tokio::test]
@@ -599,46 +527,30 @@ async fn pull_requests_through_roots_write_conduit() {
     let steps = submit_project(&fixture, &directory, docs, &markers).await;
     assert_setup(
         &steps,
-        &[
-            "Pool/github-pool",
-            "Resource/token",
-            "Resource/write-token",
-            "Resource/allowed",
-            "Resource/writer",
-        ],
+        &["Pool/github-pool", "Resource/token", "Resource/write-token"],
     );
-    let outputs = [
-        json!({"number":1,"url":"https://github.com/octo/allowed/pull/1"}),
-        json!({"sha":"3333333333333333333333333333333333333333"}),
-    ];
-    for ((name,args),expected) in [
-        ("pull-request.create.v1",json!({"head":"topic/change","title":"Change title","body":"Change body"})),
-        ("pull-request.merge.v1",json!({"number":1,"expectedHead":"1111111111111111111111111111111111111111","title":"Squash title","message":"Squash message"})),
-    ].into_iter().zip(&outputs) {
-        let output = fixture.success("call",&[&format!("allowed-write.{name}"),&args.to_string()]).await;
-        for marker in &markers { no_marker(&output.stdout,marker); no_marker(&output.stderr,marker); }
-        let result = reply(&output);
-        assert_eq!(result["_meta"][OUTCOME],"succeeded");
-        assert_eq!(&result["structuredContent"],expected);
+    let output = fixture
+        .cli(
+            "call",
+            &[
+                "github-admin.set-up.v1",
+                r#"{"object":{"kind":"Resource","name":"writer"}}"#,
+            ],
+        )
+        .await;
+    for marker in &markers {
+        no_marker(&output.stdout, marker);
+        no_marker(&output.stderr, marker);
     }
-    let seen = fixture.seen();
-    assert_eq!(seen.len(), 5);
-    assert!(
-        seen[0]["digest"] == format!("{:x}", Sha256::digest(markers[1].as_bytes())),
-        "wrong write credential"
+    assert!(!output.status.success());
+    launch::assert_withheld(
+        &conduitd::store_checks::committed_document(&fixture.store),
+        &reply(&output),
+        "writer",
+        "GITHUB_PERSONAL_ACCESS_TOKEN",
+        "write-token",
     );
-    assert_eq!(
-        seen[0]["arguments"],
-        json!([
-            "stdio",
-            "--tools",
-            "list_pull_requests,create_pull_request,pull_request_read,merge_pull_request"
-        ])
-    );
-    assert_eq!(
-        seen[0]["environment"],
-        json!(["GITHUB_PERSONAL_ACCESS_TOKEN", "HOME", "PATH"])
-    );
+    no_delivery(&fixture, &markers, 2).await;
     let tools_output = fixture.success("tools", &[]).await;
     for marker in &markers {
         no_marker(&tools_output.stdout, marker);
@@ -650,25 +562,6 @@ async fn pull_requests_through_roots_write_conduit() {
         !name.starts_with("allowed-read.")
             || !(name.ends_with("create.v1") || name.ends_with("merge.v1"))
     }));
-    let records = fixture.success("records", &[]).await;
-    for marker in &markers {
-        no_marker(&records.stdout, marker);
-        no_marker(&records.stderr, marker);
-    }
-    let records: Vec<Value> = String::from_utf8(records.stdout)
-        .unwrap()
-        .lines()
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect();
-    for (name, expected) in ["pull-request.create.v1", "pull-request.merge.v1"]
-        .into_iter()
-        .zip(&outputs)
-    {
-        assert!(records.iter().any(|r| r["type"] == "request-ended"
-            && r["data"]["operation"] == format!("{GITHUB}#{name}")
-            && r["data"]["outcome"] == "succeeded"
-            && r["data"]["outputs"] == *expected));
-    }
     assert_eq!(
         unsafe { libc::kill(serve.id().unwrap() as i32, libc::SIGTERM) },
         0
@@ -678,20 +571,10 @@ async fn pull_requests_through_roots_write_conduit() {
             .await
             .success()
     );
-    wait_support::future("stand-in exit", wait_support::HANG, async {
-        for pid in seen.iter().filter_map(|r| r["process"].as_i64()) {
-            while unsafe { libc::kill(pid as i32, 0) } == 0 {
-                sleep(Duration::from_millis(15)).await;
-            }
-        }
-    })
-    .await;
     for marker in &markers {
         scan(&fixture.store, marker);
-        for name in ["seen", "serve.stdout", "serve.stderr"] {
+        for name in ["serve.stdout", "serve.stderr"] {
             no_marker(&fs::read(fixture.home.join(name)).unwrap(), marker);
         }
     }
-    println!("stand-in create: {}", seen[2]);
-    println!("stand-in merge: {}", seen[4]);
 }

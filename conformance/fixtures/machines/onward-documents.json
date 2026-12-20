@@ -1,0 +1,321 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "turn.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "conversation.v1"
+    },
+    "spec": {
+      "operations": [
+        "#turn.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "scripted-agent.v1"
+    },
+    "spec": {
+      "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "schema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "offers": [
+        "#conversation.v1"
+      ],
+      "requires": [],
+      "implementation": {
+        "#turn.v1": "#scripted-turn"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Agent",
+    "metadata": {
+      "name": "agent-template"
+    },
+    "spec": {
+      "type": "#scripted-agent.v1",
+      "config": {}
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Fleet",
+    "metadata": {
+      "name": "fleet"
+    },
+    "from": "github.com/shrav-k/conduit/core#fleet"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Agent",
+    "metadata": {
+      "name": "agent"
+    },
+    "from": "agent-template",
+    "owner": "fleet",
+    "machine": "local"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "turn"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": [
+        "#turn.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "root-turn"
+    },
+    "from": "turn",
+    "consumer": {
+      "kind": "Interface",
+      "name": "root"
+    },
+    "target": {
+      "kind": "Agent",
+      "name": "agent"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "setup"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": [
+        "github.com/shrav-k/conduit/core#set-up.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "manage-ledger"
+    },
+    "from": "setup",
+    "consumer": {
+      "kind": "Agent",
+      "name": "agent"
+    },
+    "target": {
+      "kind": "Pool",
+      "name": "library"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "place-first"
+    },
+    "from": "setup",
+    "consumer": {
+      "kind": "Agent",
+      "name": "agent"
+    },
+    "target": {
+      "kind": "Machine",
+      "name": "local"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "place-again"
+    },
+    "from": "setup",
+    "consumer": {
+      "kind": "Agent",
+      "name": "agent"
+    },
+    "target": {
+      "kind": "Machine",
+      "name": "local"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "locator.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "offers": [
+        "github.com/shrav-k/conduit/core#secret.v1"
+      ],
+      "requires": [],
+      "schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "implementation": {
+        "github.com/shrav-k/conduit/core#get-secret.v1": "#provider",
+        "github.com/shrav-k/conduit/core#set-secret.v1": "#provider"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "vault-template"
+    },
+    "spec": {
+      "type": "#locator.v1",
+      "config": {
+        "path": "/fixture"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "vault"
+    },
+    "owner": "library",
+    "machine": "local",
+    "from": "vault-template"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "reader.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "github.com/shrav-k/conduit/core#secret-reference.v1"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "offers": [
+        "#conversation.v1"
+      ],
+      "requires": [],
+      "implementation": {
+        "#turn.v1": "#reader-exec"
+      },
+      "protocols": {
+        "mcp": {}
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "reader-template"
+    },
+    "spec": {
+      "type": "#reader.v1",
+      "inputs": {
+        "source": {
+          "schema": {
+            "$ref": "github.com/shrav-k/conduit/core#secret-reference.v1"
+          },
+          "to": [
+            "/config/source"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "reader"
+    },
+    "owner": "library",
+    "machine": "local",
+    "arguments": {
+      "source": {
+        "kind": "Resource",
+        "name": "vault"
+      }
+    },
+    "from": "reader-template"
+  }
+]

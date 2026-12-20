@@ -1,7 +1,8 @@
 //! Explicit retirement/removal plans. Shutdown work is reported by the boundary.
 use crate::{
-    Allocation, Context, Result, State, Transition, access, decision, explain, lifecycle, pending,
-    requests,
+    Allocation, Context, Result, State, Transition, access, decision, explain,
+    instances::{self, Event, Operation, StopReply},
+    lifecycle, pending, requests,
 };
 use serde_json::{Value, json};
 
@@ -10,7 +11,10 @@ pub(crate) fn data(s: &State, o: &Value) -> Option<crate::ResourceData> {
         return None;
     }
     // A missing path after restart cannot undo committed ownership.
-    if o["status"]["removalBlocker"] == "resource-data" || !o["volume"].is_null() {
+    if o["status"]["removalBlocker"] == "resource-data"
+        || !o["volume"].is_null()
+        || instances::holds_home(s, &o["id"])
+    {
         return Some(crate::ResourceData::Retained);
     }
     s.resource_data.get(o["id"].as_str()?).copied()
@@ -21,14 +25,36 @@ pub(crate) fn preflight(
     o: &Value,
     unregister: bool,
 ) -> Option<(&'static str, &'static str)> {
+    if unregister && data(s, o) == Some(crate::ResourceData::Retained) {
+        return Some(("refused", "LIF-035"));
+    }
     if o.get("spec").is_some() {
         return None;
+    }
+    if o["kind"] == "Resource"
+        && o["id"]
+            .as_str()
+            .is_some_and(|id| !crate::instances::live_for_provider(s, id).is_empty())
+    {
+        return Some(("conflict", "PRV-013"));
     }
     if s.objects.iter().any(|x| {
         x["id"] != o["id"]
             && (access::id(&x["machine"]) == &o["id"] || access::id(&x["host"]) == &o["id"])
     }) {
         return Some(("conflict", "MCH-006"));
+    }
+    // The signed activation path is not present yet. Check under the writer
+    // before changing the object.
+    if matches!(o["kind"].as_str(), Some("Agent" | "Resource"))
+        && s.invocations.iter().any(|v| {
+            v["state"] == "in-progress"
+                && (access::id(&v["target"]) == &o["id"] || access::id(&v["sender"]) == &o["id"])
+                && v.get("hook").is_none()
+                && !(v["object"] == o["id"] && v.get("retirement").is_some())
+        })
+    {
+        return Some(("unavailable", "LIF-043"));
     }
     if unregister && o["state"] != "retired" {
         return Some(("conflict", "LIF-017"));
@@ -44,9 +70,9 @@ pub(crate) fn preflight(
         return Some(("conflict", "LIF-020"));
     }
     if !unregister
-        && s.objects.iter().any(|x| {
-            access::id(&x["runtime"]) == &o["id"] || crate::login_resource::id(x) == Some(&o["id"])
-        })
+        && s.objects
+            .iter()
+            .any(|x| crate::login_resource::id(x) == Some(&o["id"]))
     {
         return Some(("conflict", "LGN-011"));
     }
@@ -55,10 +81,20 @@ pub(crate) fn preflight(
 pub(crate) fn blocking_diagnostic(s: &State, route: &Value, rule: &str) -> Option<String> {
     let reference = route["arguments"].get("object")?;
     let object = access::object(s, reference)?;
+    if rule == "PRV-013" {
+        let ids = crate::instances::live_for_provider(s, object["id"].as_str()?)
+            .into_iter()
+            .map(|k| k.instance)
+            .collect::<Vec<_>>();
+        return Some(format!(
+            "Live Instances {} still use this Machine provider (PRV-013). Stop them before replacing or retiring it.",
+            ids.join(", ")
+        ));
+    }
     let field = match rule {
         "LIF-020" => "owner",
         "MCH-006" => "machine",
-        "LGN-011" => "runtime",
+        "LGN-011" => "login_resource",
         _ => return None,
     };
     let blockers: Vec<_> = s
@@ -183,8 +219,12 @@ pub(crate) fn confirm(
     access::keep_bound_targets(&mut t.state, c);
     close_ends(t, a, c, i, id, true)?;
     if let Some(blocker) = blocker {
+        let held_home = instances::holds_home(&t.state, id);
         let object = t.state.objects.iter_mut().find(|o| o["id"] == *id).unwrap();
         object["shutdown"] = json!("confirmed");
+        if held_home {
+            object["status"]["removal"] = json!("removal waits for a hardware-key erasure");
+        }
         let reason = match blocker {
             crate::ResourceData::Retained => "resource-data",
             crate::ResourceData::Unknown => "unknown",
@@ -245,12 +285,12 @@ pub(crate) fn execute(
         json!({}),
         vec![o["id"].as_str().unwrap().into()],
     ));
+    instances::retired(&mut t.state, &o["id"]);
     t.state.invocations[i]["retirement"] =
         json!({"phase":"begin","unregister":unregister,"parts":[]});
     if unregister {
-        if o.get("spec").is_some() {
-            return settle(t, a, c, i, o);
-        }
+        // This is a fresh request, possibly for a unit from a prior boot.
+        t.state.invocations[i]["retirement"]["stopEpoch"] = json!(t.state.epoch()?);
         return stop(t, a, c, i, o);
     }
     if o["shutdown"] == "confirmed" {
@@ -263,7 +303,7 @@ pub(crate) fn execute(
     } else {
         None
     };
-    let lost = access::object(&t.state, &o["machine"]).is_some_and(|n| n["state"] == "retired");
+    let lost = instances::lost(&t.state, o);
     let shutdown = if lost { "unknown" } else { "pending" };
     t.state.invocations[i]["retirement_of"] = o["id"].clone();
     let retired =
@@ -366,8 +406,8 @@ pub(crate) fn execute(
             || implementation["item"].get("package").is_some()
         {
             t.state.invocations[i]["setup"] = json!({"item":implementation});
-            t.state.invocations[i]["retirement"]["phase"] = json!("inspect-run");
-            return lifecycle::emit(t, a, c, i, "inspect-run.v1", json!({}), None);
+            t.state.invocations[i]["retirement"]["phase"] = json!("inspect-instance");
+            return lifecycle::begin_start(t, a, c, i);
         }
         return hook(t, a, c, i, o);
     }
@@ -404,9 +444,52 @@ fn stop(
     i: usize,
     o: &Value,
 ) -> Result<()> {
-    if run(o).is_some() {
-        t.state.invocations[i]["retirement"]["phase"] = json!("stop");
-        return lifecycle::emit(t, a, c, i, "stop.v1", json!({}), None);
+    let unregister = t.state.invocations[i]["retirement"]["unregister"] == true;
+    loop {
+        let v = &t.state.invocations[i];
+        let row = if unregister {
+            instances::last_stop_target(&t.state, &o["id"], &v["retirement"]["lastStop"])
+        } else {
+            instances::latest(&t.state, &o["id"]).filter(|r| r.needs_stop())
+        };
+        let Some(row) = row else {
+            if !unregister && run(o).is_some() {
+                add(t, i, "stop", "succeeded");
+            }
+            break;
+        };
+        let key = row.key.clone();
+        let decision = instances::dispatch(
+            &t.state,
+            &key,
+            Operation::Stop,
+            v["id"].as_str().unwrap_or_default(),
+            None,
+            unregister,
+        );
+        let v = &mut t.state.invocations[i];
+        if unregister {
+            v["retirement"]["lastStop"] = json!(key.instance);
+        }
+        v["instance"] = json!(key.instance);
+        v["retirement"]["phase"] = json!("stop");
+        instances::stopping(t, a, c, &key)?;
+        if let Err(block) = decision {
+            let (rule, text) = block.reason();
+            let outcome = instances::stop_reply(t, a, c, &key, StopReply::Unavailable)?;
+            add(t, i, "stop", outcome);
+            let parts = t.state.invocations[i]["retirement"]["parts"]
+                .as_array_mut()
+                .unwrap();
+            let part = parts.last_mut().unwrap();
+            part["instance"] = json!(key.instance);
+            part["diagnostics"] = json!([{"ruleId":rule,"level":"error","message":{"text":text}}]);
+            if unregister {
+                continue;
+            }
+            break;
+        }
+        return lifecycle::emit(t, a, c, i, "stop-instance.v1", json!({}), None);
     }
     settle(t, a, c, i, o)
 }
@@ -419,7 +502,7 @@ fn settle(
 ) -> Result<()> {
     let v = t.state.invocations[i].clone();
     let parts = v["retirement"]["parts"].as_array().unwrap();
-    let lost = access::object(&t.state, &o["machine"]).is_some_and(|n| n["state"] == "retired");
+    let lost = instances::lost(&t.state, o);
     // Removal is not retirement: OPS-037's retirement settlement exception does
     // not make an interrupted unregister succeed or remove its object.
     let outcome = if crate::stop::cutting(&t.state) && v["retirement"]["unregister"] == true {
@@ -494,6 +577,20 @@ fn settle(
     };
     requests::finish(t, a, c, i, outcome, json!({}), json!([]), cause)
 }
+fn after_stop(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    o: &Value,
+) -> Result<()> {
+    let v = &t.state.invocations[i];
+    if v["retirement"]["unregister"] == true && !crate::stop::cutting(&t.state) {
+        return stop(t, a, c, i, o);
+    }
+    settle(t, a, c, i, o)
+}
+
 pub(crate) fn hook_ended(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -520,7 +617,7 @@ pub(crate) fn report(
         .clone();
     let phase = v["retirement"]["phase"].as_str().unwrap();
     let (operation, outcome) = match &report {
-        lifecycle::Report::InspectRun { .. } => (c.qualified("inspect-run.v1"), "succeeded"),
+        lifecycle::Report::InspectRun { .. } => (c.qualified("inspect-instance.v1"), "succeeded"),
         lifecycle::Report::Run { outcome, .. } => {
             let operation = lifecycle::reported_run_operation(&v, c);
             if v["provider_call"]["operation"] == operation {
@@ -531,7 +628,9 @@ pub(crate) fn report(
             }
             (operation, outcome.as_str())
         }
-        lifecycle::Report::Stop { outcome, .. } => (c.qualified("stop.v1"), outcome.as_str()),
+        lifecycle::Report::Stop { outcome, .. } => {
+            (c.qualified("stop-instance.v1"), outcome.as_str())
+        }
         _ => unreachable!("provider discovery is handled before retirement parts"),
     };
     if !["succeeded", "failed", "unknown"].contains(&outcome) {
@@ -547,14 +646,14 @@ pub(crate) fn report(
         json!({"partOperation":operation,"outcome":outcome}),
     )?;
     match report {
-        lifecycle::Report::InspectRun { state } if phase == "inspect-run" => {
+        lifecycle::Report::InspectRun { state } if phase == "inspect-instance" => {
             if state == "running" {
                 return hook(t, a, c, i, &o);
             }
             if state == "stopped" && v["cancelled"] != true {
                 return crate::secrets::prepare_run(t, a, c, i);
             }
-            if state != "unknown" && state != "stopped" {
+            if state != "unknown" && state != "stopped" && state != "starting" {
                 return Err("invalid run state".into());
             }
             add(t, i, "hook", "unavailable");
@@ -568,7 +667,7 @@ pub(crate) fn report(
         }
         lifecycle::Report::Stop { outcome, .. } if phase == "stop" => {
             add(t, i, "stop", &outcome);
-            return settle(t, a, c, i, &o);
+            return after_stop(t, a, c, i, &o);
         }
         _ if v["cancelled"] == true => return Ok(()),
         _ => return Err("report does not match retirement part".into()),
@@ -620,9 +719,9 @@ pub(crate) fn provider_unavailable(
     match v["retirement"]["phase"].as_str() {
         Some("stop") => {
             unavailable(t, "stop");
-            settle(t, a, c, i, &o)
+            after_stop(t, a, c, i, &o)
         }
-        Some("inspect-run" | "read-secrets") => {
+        Some("inspect-instance" | "read-secrets") => {
             unavailable(t, "hook");
             stop(t, a, c, i, &o)
         }
@@ -696,6 +795,49 @@ pub(crate) fn cancel(
     Ok(())
 }
 
+fn lost_reply(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<&'static str> {
+    let v = &t.state.invocations[i];
+    let Some(row) =
+        instances::by_id(&t.state, &v["instance"]).filter(|r| r.key.object == v["object"])
+    else {
+        return Ok("unknown");
+    };
+    let key = row.key.clone();
+    instances::stop_reply(t, a, c, &key, StopReply::Lost)
+}
+
+pub(crate) fn interrupted(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<bool> {
+    let v = &t.state.invocations[i];
+    if v["retirement"]["phase"] != "stop" {
+        return Ok(false);
+    }
+    let object = access::object_by_id(&t.state, &v["object"]).cloned();
+    let unregister = v["retirement"]["unregister"] == true;
+    let outcome = lost_reply(t, a, c, i)?;
+    if unregister {
+        // A crash before the remaining last stops cannot authorize removal.
+        return Ok(false);
+    }
+    if let Some(o) = object
+        && outcome == "succeeded"
+    {
+        add(t, i, "stop", outcome);
+        settle(t, a, c, i, &o)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 // OPS-037 waits for no stop report. Keep its unknown effect and use OPS-022's
 // ordinary settlement.
 fn cut_stop(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
@@ -703,14 +845,37 @@ fn cut_stop(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -
         .ok_or("retirement object disappeared")?
         .clone();
     let waiting_stop = crate::stop::take_waiting_stop(t, i, c);
-    crate::stop::send_waiting_stop(t, waiting_stop);
     // IFC-055 / REC-001: the required stop is dispatched with this cut, even
     // though its enclosing retirement is settled before the executor sends it.
     // Keep its unknown end here: OPS-013 ignores both readiness and later results.
     let mut facts = t.state.invocations[i]["provider_call"].clone();
-    if facts["operation"] == c.qualified("stop.v1") {
+    if facts["operation"] == c.qualified("stop-instance.v1") {
         let made = facts.as_object_mut().unwrap().remove("made") == Some(json!(true));
         if !made {
+            let v = &t.state.invocations[i];
+            let key = match instances::provider_claim(
+                &t.state,
+                v,
+                Operation::Stop,
+                waiting_stop.as_ref(),
+            ) {
+                Ok(key) => key,
+                Err(block) => {
+                    let operation = c.qualified("stop-instance.v1");
+                    t.external_intents.retain(|intent| {
+                        intent["invocation"] != v["id"] || intent["operation"] != operation
+                    });
+                    return lifecycle::denied_claim(t, a, c, i, &operation, block);
+                }
+            };
+            instances::append(
+                &mut t.state,
+                &key,
+                Event::Claim {
+                    operation: Operation::Stop,
+                },
+            )?;
+            crate::stop::send_waiting_stop(t, waiting_stop);
             facts["phase"] = json!("made");
             requests::record(t, a, c, "provider-call", facts.clone())?;
         }
@@ -722,7 +887,8 @@ fn cut_stop(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -
         facts["ruleId"] = json!("OPS-037");
         requests::record(t, a, c, "provider-call", facts)?;
     }
-    add(t, i, "stop", "unknown");
+    let outcome = lost_reply(t, a, c, i)?;
+    add(t, i, "stop", outcome);
     settle(t, a, c, i, &o)
 }
 
@@ -734,11 +900,18 @@ pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     pub(crate) fn fixture(lost: bool, prior_hook: Option<&str>) -> (Transition, Context, Evidence) {
+        let (mut t, c, evidence) = before_start(lost, prior_hook);
+        instances::running(&mut t.state, &c, "subject");
+        (t, c, evidence)
+    }
+
+    fn before_start(lost: bool, prior_hook: Option<&str>) -> (Transition, Context, Evidence) {
         let c = Context {
             builtin: None,
             core_package: "test.core".into(),
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
+            own_launch_receiver: false,
             record_source: "urn:test:retirement".into(),
             core_environment: Environment {
                 scopes: BTreeMap::new(),
@@ -756,7 +929,7 @@ pub(crate) mod tests {
             state: State {
                 objects: vec![
                     object,
-                    json!({"id":"machine","state":if lost {"retired"} else {"ready"},"status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
+                    json!({"id":"machine","name":"machine","first_start":true,"kind":"Machine","state":if lost {"retired"} else {"ready"},"status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
                 ],
                 invocations,
                 ..State::default()
@@ -781,7 +954,126 @@ pub(crate) mod tests {
 
     fn assert_only_stop(t: &Transition, c: &Context) {
         assert_eq!(t.external_intents.len(), 1, "{:?}", t.external_intents);
-        assert_eq!(t.external_intents[0]["operation"], c.qualified("stop.v1"));
+        assert_eq!(
+            t.external_intents[0]["operation"],
+            c.qualified("stop-instance.v1")
+        );
+    }
+
+    #[test]
+    fn stop_reply_and_role_end_settle_once_in_either_order() {
+        use crate::instances::{self, Cause, Observation};
+        for (first, cause, want) in [
+            (true, Cause::Exited, "exited"),
+            (false, Cause::Exited, "retired"),
+            (true, Cause::LeaseEnded, "lease-ended"),
+        ] {
+            let (mut t, c, mut e) = fixture(false, None);
+            let mut a = Allocation {
+                evidence: &e,
+                cursor: 0,
+            };
+            let object = t.state.objects[0].clone();
+            let key = instances::latest(&t.state, &object["id"])
+                .unwrap()
+                .key
+                .clone();
+            t.state.invocations[1]["retirement"] =
+                json!({"phase":"stop","unregister":false,"parts":[]});
+            stop(&mut t, &mut a, &c, 1, &object).unwrap();
+            assert_only_stop(&t, &c);
+            if first {
+                instances::observe(&mut t, &mut a, &c, &key, Observation::end(cause)).unwrap();
+            }
+            let used = a.cursor;
+            e.ids.drain(..used);
+            lifecycle::report(
+                &mut t,
+                &e,
+                "parent",
+                lifecycle::Report::StopInstance {
+                    instance: key.instance.clone(),
+                    object: key.object.clone(),
+                    machine: key.machine.clone(),
+                    outcome: "succeeded".into(),
+                },
+                &c,
+            )
+            .unwrap();
+            if !first {
+                let mut a = Allocation {
+                    evidence: &e,
+                    cursor: t.records.len(),
+                };
+                instances::observe(&mut t, &mut a, &c, &key, Observation::end(cause)).unwrap();
+            }
+            assert_eq!(t.state.invocations[1]["state"], "succeeded");
+            let ends: Vec<_> = t
+                .records
+                .iter()
+                .filter(|r| {
+                    r["data"]["instance"] == key.instance && r["data"]["endCause"].is_string()
+                })
+                .collect();
+            assert_eq!(ends.len(), 1);
+            assert_eq!(ends[0]["data"]["endCause"], want);
+        }
+    }
+
+    #[test]
+    fn confirmation_closes_both_ends_without_erasing_an_instance_home_or_settling_debt() {
+        use crate::instances::{Cause, Observation};
+        let (mut t, c, evidence) = before_start(false, None);
+        let id = json!("subject");
+        t.state.objects[0]["kind"] = json!("Resource");
+        let key = instances::starting(&mut t.state, &c, "subject");
+        instances::retain_home(&mut t.state, &key).unwrap();
+        let mut a = Allocation {
+            evidence: &evidence,
+            cursor: 0,
+        };
+        instances::stop_reply(&mut t, &mut a, &c, &key, StopReply::Owed).unwrap();
+        instances::observe(
+            &mut t,
+            &mut a,
+            &c,
+            &key,
+            Observation::end(Cause::StartFailed),
+        )
+        .unwrap();
+        for (name, consumer, target) in [
+            ("incoming", "machine", "subject"),
+            ("outgoing", "subject", "machine"),
+        ] {
+            t.state
+                .objects
+                .push(json!({"id":name,"name":name,"kind":"Conduit",
+                "consumer":consumer,"target":target,"open":true,"protocol":"mcp","operations":[]}));
+        }
+        t.state
+            .resource_data
+            .insert("subject".into(), crate::ResourceData::Unknown);
+        confirm(&mut t, &mut a, &c, 1, &id).unwrap();
+
+        let resource = access::object_by_id(&t.state, &id).unwrap();
+        assert_eq!(resource["state"], "retired");
+        assert_eq!(resource["shutdown"], "confirmed");
+        assert_eq!(resource["status"]["removalBlocker"], "resource-data");
+        assert!(instances::holds_home(&t.state, &id));
+        let row = instances::latest(&t.state, &id).unwrap();
+        assert_eq!(row.end.as_ref().unwrap().end_cause, Cause::StartFailed);
+        assert!(row.owed);
+        let (confirmed, earlier) = t.records.split_last().unwrap();
+        assert_eq!(confirmed["data"]["action"], "shutdown-confirmed");
+        assert_eq!(confirmed["data"]["removalBlocker"], "resource-data");
+        for path in ["incoming", "outgoing"] {
+            assert!(access::object_by_id(&t.state, &json!(path)).is_none());
+            assert!(
+                earlier
+                    .iter()
+                    .any(|r| r["data"]["target"] == path && r["data"]["action"] == "closed")
+            );
+        }
     }
 
     #[test]
@@ -1048,7 +1340,7 @@ pub(crate) mod tests {
             1,
             requests::Completion::Result {
                 result: json!({
-                    "isError":true,"_meta":{"test/outcome":"failed"},
+                    "content":[],"isError":true,"_meta":{"test/outcome":"failed"},
                     "structuredContent":{"diagnostics":[{"ruleId":"LGN-003","level":"error"}]}
                 }),
             },
@@ -1294,6 +1586,7 @@ pub(crate) mod tests {
             core_package: "test.core".into(),
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
+            own_launch_receiver: false,
             record_source: "urn:test:retirement".into(),
             core_environment: Environment {
                 scopes: BTreeMap::new(),
@@ -1303,7 +1596,7 @@ pub(crate) mod tests {
         let state = State {
             objects: vec![
                 object,
-                json!({"id":"machine","status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
+                json!({"id":"machine","kind":"Machine","name":"machine","first_start":true,"state":"ready","status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
             ],
             invocations: vec![
                 json!({"id":"parent","attempt":1,"object":"subject","state":"in-progress","sender":"root","caller":"root","target":"management","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}},"retirement":{"phase":"hook","parts":[]}}),
@@ -1332,13 +1625,14 @@ pub(crate) mod tests {
             evidence: &evidence,
             cursor: 0,
         };
+        crate::instances::running(&mut t.state, &c, "subject");
         cancel(&mut t, &mut a, &c, 0).unwrap();
         assert_eq!(t.state.invocations[1]["state"], "unknown");
         assert_eq!(t.state.invocations[0]["retirement"]["phase"], "stop");
         assert!(
             t.external_intents
                 .iter()
-                .any(|i| i["operation"] == c.qualified("stop.v1"))
+                .any(|i| i["operation"] == c.qualified("stop-instance.v1"))
         );
         report(
             &mut t,
@@ -1353,4 +1647,40 @@ pub(crate) mod tests {
         .unwrap();
         assert_eq!(t.state.invocations[0]["state"], "unknown");
     }
+}
+#[test]
+fn verify_cut_lost_stop() {
+    let (mut t, c, evidence) = tests::fixture(true, None);
+    let mut a = Allocation {
+        evidence: &evidence,
+        cursor: 0,
+    };
+    let subject = t.state.objects[0].clone();
+    let k = crate::instances::latest(&t.state, &subject["id"])
+        .unwrap()
+        .key
+        .clone();
+    crate::instances::observe(
+        &mut t,
+        &mut a,
+        &c,
+        &k,
+        crate::instances::Observation::Gone {
+            evidence: crate::instances::Loss::MachineLost,
+        },
+    )
+    .unwrap();
+    execute(&mut t, &mut a, &c, 1, &subject).unwrap();
+    assert_eq!(t.state.objects[0]["shutdown"], "unknown");
+    assert_eq!(
+        t.state.invocations[1]["retirement"]["parts"][0]["outcome"],
+        "unavailable"
+    );
+    assert_eq!(
+        t.external_intents.len(),
+        1,
+        "MCH-012 still requires the stop, got parts {}",
+        t.state.invocations[1]["retirement"]["parts"]
+    );
+    assert_eq!(t.external_intents[0]["inputs"]["instance"], k.instance);
 }

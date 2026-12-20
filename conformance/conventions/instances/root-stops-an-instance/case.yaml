@@ -309,42 +309,28 @@
       "expect": {
         "reply": {
           "pending": true
-        }
+        },
+        "external_intents": [
+          {
+            "operation": "@core#start-instance.v1",
+            "inputs": {
+              "identity": {
+                "fileNames": [
+                  "ca.crt",
+                  "jwks.json",
+                  "controller-id",
+                  "token"
+                ]
+              }
+            }
+          }
+        ]
       },
       "capture": {
-        "setup": "/reply/invocation"
-      }
-    },
-    {
-      "input": {
-        "kind": "setup-report",
-        "evidence": {
-          "time": "2026-11-21T12:02:10Z",
-          "ids": [
-            "00000000-0000-4000-c018-000000000301",
-            "00000000-0000-4000-c018-000000000302",
-            "00000000-0000-4000-c018-000000000303",
-            "00000000-0000-4000-c018-000000000304",
-            "00000000-0000-4000-c018-000000000305",
-            "00000000-0000-4000-c018-000000000306",
-            "00000000-0000-4000-c018-000000000307",
-            "00000000-0000-4000-c018-000000000308",
-            "00000000-0000-4000-c018-000000000309",
-            "00000000-0000-4000-c018-000000000310",
-            "00000000-0000-4000-c018-000000000311",
-            "00000000-0000-4000-c018-000000000312"
-          ]
-        },
-        "invocation": "$setup",
-        "report": {
-          "kind": "inspect-instance",
-          "instances": []
-        }
-      },
-      "expect": {
-        "reply": {
-          "pending": true
-        }
+        "setup": "/reply/invocation",
+        "instance": "/records/3/data/instance",
+        "subject": "/records/3/data/object",
+        "machine": "/records/3/data/machine"
       }
     },
     {
@@ -389,14 +375,12 @@
               "state": "registered",
               "instance": {
                 "label": "ledger@local",
-                "state": "starting"
+                "state": "starting",
+                "id": "$instance"
               }
             }
           }
         }
-      },
-      "capture": {
-        "instance": "/reply/structuredContent/status/instance/id"
       }
     },
     {
@@ -424,7 +408,9 @@
           "kind": "start-instance",
           "instance": "$instance",
           "outcome": "succeeded",
-          "providerId": "ledger-process-4711"
+          "providerId": "ledger-process-4711",
+          "object": "$subject",
+          "machine": "$machine"
         }
       },
       "expect": {

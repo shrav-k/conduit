@@ -66,6 +66,7 @@ pub(super) fn context() -> Context {
             .filter(|doc| !packages::contract(doc))
             .map(named)
             .collect(),
+        own_launch_receiver: false,
         record_source: "urn:conduit:first-build".into(),
         core_environment: schemas::Environment {
             scopes: BTreeMap::from([("core".into(), scope)]),
@@ -203,6 +204,48 @@ fn substitute(value: &mut Value, captures: &BTreeMap<String, Value>) {
     }
 }
 
+// The held request fixtures predate controller-issued IDs. Keep their step
+// numbers for callers. First setup has no incumbent to inspect. Each completion
+// must name the same ID as the outstanding invocation.
+pub(super) fn instance_step(state: &State, input: &mut Value) -> bool {
+    // These retired scripts also predate mandatory MCP content. Translate
+    // only their terminal replies with an explicit success/error flag.
+    if input["kind"] == "complete" && input["completion"]["kind"] == "result" {
+        let result = &mut input["completion"]["result"];
+        if result["isError"].is_boolean()
+            && result.get("resultType").is_none_or(|tag| tag == "complete")
+            && result.get("content").is_none()
+        {
+            result["content"] = json!([]);
+        }
+    }
+    if input["kind"] != "setup-report" {
+        return true;
+    }
+    let kind = match input["report"]["kind"].as_str() {
+        Some("inspect-instance") => {
+            assert_eq!(input["report"]["state"], "stopped");
+            return false;
+        }
+        Some("start-instance") => "start-instance",
+        Some("stop-instance") => "stop-instance",
+        _ => return true,
+    };
+    let v = state
+        .invocations
+        .iter()
+        .find(|v| v["id"] == input["invocation"])
+        .unwrap();
+    let r = crate::instances::latest(state, &v["object"]).unwrap();
+    assert_eq!(v["instance"], r.key.instance);
+    let report = &mut input["report"];
+    report["kind"] = json!(kind);
+    report["instance"] = json!(r.key.instance);
+    report["object"] = json!(r.key.object);
+    report["machine"] = json!(r.key.machine);
+    true
+}
+
 pub(super) fn run_case(
     source: &str,
     project: packages::Project,
@@ -252,6 +295,9 @@ fn replay(
     {
         let mut input = item["input"].clone();
         substitute(&mut input, &captures);
+        if !instance_step(&state, &mut input) {
+            continue;
+        }
         let input = if input["kind"] == "register-project" {
             Input::RegisterProject {
                 snapshots: vec![],
@@ -484,31 +530,14 @@ fn login_resource_run_binding() {
     );
     assert!(secrets["environment"].get("LOGIN_DIRECTORY").is_none());
     let actor = &subject(&base.state, "Interface", "root")["id"];
-    for (mode, condition) in [
-        ("agent-runtime", "the Agent names a runtime"),
-        ("resource-runtime", "the Resource names a runtime"),
-        (
-            "different-machine",
-            "the Agent and the Resource have different placements",
-        ),
-    ] {
-        let (id, field, value) = match mode {
-            "agent-runtime" => (
-                &agent["id"],
-                "runtime",
-                json!({"kind":"Resource","id":resource["id"]}),
-            ),
-            "resource-runtime" => (
-                &resource["id"],
-                "runtime",
-                json!({"kind":"Resource","id":resource["id"]}),
-            ),
-            _ => (
-                &agent["id"],
-                "machine",
-                json!({"kind":"Machine","id":"other-machine"}),
-            ),
-        };
+    {
+        let mode = "different-machine";
+        let condition = "the Agent and the Resource have different placements";
+        let (id, field, value) = (
+            &resource["id"],
+            "machine",
+            json!({"kind":"Machine","id":"other-machine"}),
+        );
         let mut state = base.state.clone();
         state.objects.iter_mut().find(|o| &o["id"] == id).unwrap()[field] = value;
         let setup = invoke(
@@ -602,7 +631,7 @@ fn login_resource_lapse_and_hold() {
         &c,
         164,
         &hook,
-        json!({"isError":false,"_meta":{format!("{META}outcome"):"succeeded"},"structuredContent":{"modelAccount":"example-account"}}),
+        json!({"content":[],"isError":false,"_meta":{format!("{META}outcome"):"succeeded"},"structuredContent":{"modelAccount":"example-account"}}),
     );
     assert_eq!(
         checked.reply["_meta"][format!("{META}outcome")],
@@ -753,7 +782,7 @@ fn login_resource_retirement_never_runs_with_an_ineligible_directory() {
         .objects
         .iter_mut()
         .find(|o| o["id"] == resource)
-        .unwrap()["runtime"] = json!({"kind":"Resource","id":resource});
+        .unwrap()["machine"] = json!({"kind":"Machine","id":"other-machine"});
     let turn = c.qualified("retire-hook.v1");
     state.objects.iter_mut().find(|o| o["id"] == agent).unwrap()["resolved_implementations"]
         [turn] =
@@ -768,40 +797,11 @@ fn login_resource_retirement_never_runs_with_an_ineligible_directory() {
             .contains("INST-009")
     );
     let retire = invoke(&setup.state, &c, 181, &root, "workers.retire.v1", subject);
-    let pending = if retire
-        .external_intents
-        .iter()
-        .any(|intent| intent["operation"] == c.qualified("inspect-run.v1"))
-    {
-        step(
-            &retire.state,
-            Input::SetupReport {
-                evidence: evidence(182),
-                invocation: retire.reply["invocation"].as_str().unwrap().into(),
-                report: lifecycle::Report::InspectRun {
-                    state: "stopped".into(),
-                },
-            },
-            &c,
-        )
-        .unwrap()
-    } else {
-        retire
-    };
     assert!(
-        !pending
-            .external_intents
-            .iter()
-            .any(|intent| intent["operation"] == c.qualified("run.v1")
-                || intent["inputs"].get("loginDirectories").is_some()),
-        "retirement must not run a hook with the ineligible login directory"
+        retire.external_intents.is_empty(),
+        "no login directory, launch or stop for an object with no issued ID"
     );
-    assert!(
-        pending
-            .external_intents
-            .iter()
-            .any(|intent| intent["operation"] == c.qualified("stop.v1"))
-    );
+    assert!(crate::instances::latest(&retire.state, &agent).is_none());
 }
 
 #[test]

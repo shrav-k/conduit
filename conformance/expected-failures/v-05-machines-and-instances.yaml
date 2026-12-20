@@ -1,16 +1,8 @@
 {
   "cases": [
     {
-      "id": "instances-restart-ends-instances",
-      "reason": "INST-007, INST-015: the build has no Instance and ends no Instance at a controller restart; step 5 first fails because inspect-instance is not supported; V-16a makes it pass and removes this entry"
-    },
-    {
       "id": "instances-root-stops-an-instance",
-      "reason": "INST-014, INST-016, INST-018: the build has no Instance, end cause or root's stop operation; step 5 first fails because inspect-instance is not supported; V-16a (the Instance and its end) and V-18c (root's stop with its commands) make it pass, and whichever lands later removes this entry"
-    },
-    {
-      "id": "instances-setup-makes-an-instance",
-      "reason": "INST-012, INST-013, INST-017: the build has no Instance, Instance state or provider ID; step 5 first fails because inspect-instance is not supported; V-16a makes it pass and removes this entry"
+      "reason": "INST-014, INST-016, INST-018: step 8 asks management to stop the running Instance. V-18c supplies the signed operation and checks the provider stop and end evidence."
     }
   ]
 }

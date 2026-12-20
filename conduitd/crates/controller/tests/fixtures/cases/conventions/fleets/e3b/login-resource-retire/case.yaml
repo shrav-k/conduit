@@ -672,7 +672,7 @@
         },
         "invocation": "$setupA",
         "report": {
-          "kind": "inspect-run",
+          "kind": "inspect-instance",
           "state": "stopped"
         }
       },
@@ -808,7 +808,7 @@
         },
         "invocation": "$setupA",
         "report": {
-          "kind": "run",
+          "kind": "start-instance",
           "outcome": "succeeded"
         }
       },
@@ -1094,7 +1094,7 @@
         },
         "invocation": "$retireA",
         "report": {
-          "kind": "stop",
+          "kind": "stop-instance",
           "outcome": "unknown"
         }
       },
@@ -1686,7 +1686,7 @@
         },
         "invocation": "$unregisterA",
         "report": {
-          "kind": "stop",
+          "kind": "stop-instance",
           "outcome": "succeeded"
         }
       },

@@ -178,9 +178,7 @@ impl Contracts {
                 for op in operations {
                     let target = if package == self.core {
                         match capability {
-                            "machine-provider.v1" | "runtime-provider.v1" | "package-source.v1" => {
-                                "provider only"
-                            }
+                            "machine-provider.v1" | "package-source.v1" => "provider only",
                             "secret.v1" => "secret store",
                             _ if family == "Resource" => name.rsplit_once('.').unwrap().0,
                             _ => family,
@@ -205,7 +203,6 @@ impl Contracts {
         // Some capabilities are intrinsic or have no installed provider yet.
         for (capability, target) in [
             ("machine-placement.v1", "Machine"),
-            ("runtime-provider.v1", "provider only"),
             ("machine-provider.v1", "provider only"),
             ("package-source.v1", "provider only"),
         ] {
@@ -267,7 +264,7 @@ impl Contracts {
             ),
             ("set-secret.v1", "secret store") => ("store program (no Conduit)", "controller"),
             (_, "provider only") => ("provider only", "controller"),
-            ("run.v2" | "enroll.v1" | "accept-machine.v1" | "remove-machine.v1", "") => {
+            ("enroll.v1" | "accept-machine.v1" | "remove-machine.v1", "") => {
                 ("provider only", "controller")
             }
             (_, "") if name.ends_with("-hook.v1") => ("hook only", "controller"),

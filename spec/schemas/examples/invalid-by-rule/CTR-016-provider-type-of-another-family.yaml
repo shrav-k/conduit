@@ -16,4 +16,4 @@ spec:
   schema:
     type: object
   offers:
-    - github.com/shrav-k/conduit/core#runtime-provider.v1
+    - github.com/shrav-k/conduit/core#machine-provider.v1

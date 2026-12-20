@@ -1,5 +1,5 @@
 //! Controller startup and the serving lifecycle shared by the two programs.
-use crate::{Config, MissingExecutor, Result, Shell, boundary, runner::Runner, user_config};
+use crate::{MissingExecutor, Result, Shell, boundary, runner::Runner, user_config};
 use crate::{
     daemon_config::{self, Configuration},
     store,
@@ -374,9 +374,6 @@ fn run_controller(mut config: Configuration) -> Result<()> {
         ));
     }
     config.runtime.controller_url = fixed;
-    let stored = Config::for_store(directory)?;
-    config.runtime.controller_https_url = stored.controller_https_url;
-    config.runtime.validate_serve()?;
     let stored = store::read_committed(directory)?;
     stored.state.trust.active().map_err(|_|"CNF-002: this store has no complete signed founding. Use the controller console. Nothing was changed.")?;
     config.check_stored_machine(&stored.state.objects)?;
@@ -393,6 +390,7 @@ fn run_controller(mut config: Configuration) -> Result<()> {
 
 fn serve(shell: Arc<Shell>, store: &Path, config_dir: &Path, secrets: fs::File) -> Result<()> {
     crate::server::preflight(&shell)?;
+    shell.boot()?;
     // The checked declaration stays in the store. Observe the computer running
     // this controller before startup can dispatch any setup.
     let machine = crate::local_machine(Default::default())?;
@@ -503,37 +501,43 @@ pub fn set_up_objects(
     shutdown: Option<&tokio_util::sync::CancellationToken>,
 ) -> Result<bool> {
     let mut success = true;
+
     let state = shell.state()?;
     let root = object_id(&state, "root")?;
     let restart = registered.is_none() && state.trust.active().is_ok();
+    let eligible = conduit_controller::instances::pending(&state);
     for kind in ["Pool", "Fleet", "Resource", "Agent", "Interface"] {
         for object in state.objects.iter().filter(|v| {
+            let runnable = v["resolved_implementations"]
+                .as_object()
+                .is_some_and(|items| {
+                    items.values().any(|item| {
+                        item["source"] != "controller"
+                            && (item["item"].get("command").is_some()
+                                || item["item"].get("package").is_some())
+                    })
+                });
             v["kind"] == kind
-                && (v["state"] == "registered"
-                    || (registered.is_none()
-                        && kind == "Resource"
-                        && v["state"] == "ready"
-                        && v["resolved_implementations"]
-                            .as_object()
-                            .is_some_and(|items| {
-                                items.values().any(|item| {
-                                    item["source"] != "controller"
-                                        && (item["item"].get("command").is_some()
-                                            || item["item"].get("package").is_some())
-                                })
-                            })))
                 && v.get("spec").is_none()
-                && registered.is_none_or(|items| items.iter().any(|new| new["id"] == v["id"]))
+                && (if let Some(items) = registered {
+                    !runnable
+                        && v["state"] == "registered"
+                        && items.iter().any(|new| new["id"] == v["id"])
+                } else if runnable {
+                    eligible.iter().any(|id| v["id"] == *id)
+                } else {
+                    v["state"] == "registered"
+                })
         }) {
             if shutdown.is_some_and(|s| s.is_cancelled()) {
                 return Ok(success);
             }
             // A founded installation can restart from launch evidence, never
             // initiate fresh setup on behalf of a client during startup.
-            if restart && object["state"] != "ready" {
+            if restart && !eligible.iter().any(|id| object["id"] == *id) {
                 continue;
             }
-            let ticket = if object["state"] == "ready" {
+            let ticket = if eligible.iter().any(|id| object["id"] == *id) {
                 shell.begin(
                     json!({"kind":"restart-resource","object":object["id"]}),
                     executor,

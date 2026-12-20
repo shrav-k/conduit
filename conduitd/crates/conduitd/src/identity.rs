@@ -206,7 +206,7 @@ impl Authority {
         &self,
         store: &Store,
         descriptor: &Value,
-        address: &str,
+        address: Option<&str>,
         state: &State,
         context: &Context,
     ) -> Result<RunIdentity> {
@@ -216,16 +216,9 @@ impl Authority {
         if Uuid::parse_str(object).is_err() || !exists(state, object) {
             return Err("identity subject is not an established object".into());
         }
-        let schema = context
-            .core_environment
-            .scopes
-            .values()
-            .flat_map(|s| s.contracts.values())
-            .find(|v| v["kind"] == "Operation" && v["metadata"]["name"] == "run.v1")
-            .ok_or("missing run contract")?["spec"]["inputSchema"]["properties"]["identity"]
-            .clone();
-        let env = &schema["properties"]["environment"]["required"];
-        let files = &schema["properties"]["files"]["required"];
+        let names = context.identity_descriptor(&json!(object))?;
+        let env = &names["environmentNames"];
+        let files = &names["fileNames"];
         if descriptor["environmentNames"] != *env || descriptor["fileNames"] != *files {
             return Err("identity descriptor differs from held run contract".into());
         }
@@ -250,11 +243,22 @@ impl Authority {
         };
         let ownership = RunDirectory(std::sync::Mutex::new(entry));
         created?;
+        let controller = format!("spiffe://{}/conduit/controller", self.data.trust_domain);
+        let mut environment = BTreeMap::from([(
+            env[1].as_str().ok_or("invalid identity variable")?.into(),
+            directory.to_string_lossy().into_owned(),
+        )]);
+        if let Some(url) = address {
+            environment.insert(
+                env[0].as_str().ok_or("invalid identity variable")?.into(),
+                url.into(),
+            );
+        }
         let contents = [
             self.data.certificate.clone(),
             self.jwks()?.to_string(),
-            format!("spiffe://{}/conduit/controller", self.data.trust_domain),
-            self.token(object, address)?,
+            controller.clone(),
+            self.token(object, address.unwrap_or(&controller))?,
         ];
         let mut materialized = BTreeMap::new();
         for (name, content) in files.iter().zip(contents) {
@@ -269,16 +273,7 @@ impl Authority {
             pin: None,
             ownership,
             files: materialized,
-            environment: BTreeMap::from([
-                (
-                    env[0].as_str().ok_or("invalid identity variable")?.into(),
-                    address.into(),
-                ),
-                (
-                    env[1].as_str().ok_or("invalid identity variable")?.into(),
-                    directory.to_string_lossy().into_owned(),
-                ),
-            ]),
+            environment,
             directory,
         })
     }
@@ -320,13 +315,13 @@ impl Authority {
             .scopes
             .values()
             .flat_map(|s| s.contracts.values())
-            .find(|v| v["kind"] == "Operation" && v["metadata"]["name"] == "run.v1")
+            .find(|v| v["kind"] == "Operation" && v["metadata"]["name"] == "start-instance.v1")
             .ok_or("missing run contract")?["spec"]["inputSchema"]["properties"]["identity"]["properties"]
-            ["files"];
+            ["gate"];
         let names = certificate_names();
         for name in names {
             if schema["properties"].get(name).is_none()
-                || schema["required"]
+                || !schema["required"]
                     .as_array()
                     .is_some_and(|a| a.iter().any(|v| v == name))
             {
@@ -393,15 +388,6 @@ impl Authority {
     pub(crate) fn is_client_token(&self, value: &str) -> bool {
         self.signed_claims(value.trim())
             .is_some_and(|claims| claims.get("client_id").is_some())
-    }
-    #[cfg(test)]
-    pub(crate) fn client_token_for_audience(
-        &self,
-        object: &str,
-        client: &str,
-        address: &str,
-    ) -> Result<String> {
-        self.sign_claims(&self.object_id(object), address, Some(client))
     }
     fn verified_object(&self, token: &str, address: &str, state: &State) -> Option<Identity> {
         let claims = self.signed_claims(token)?;
@@ -497,10 +483,7 @@ mod certificate_tests {
         let shell = crate::Shell::open(
             &temp.path().join("store"),
             crate::boundary::context(&repository).unwrap(),
-            crate::Config {
-                controller_https_url: Some("https://controller.test/mcp".into()),
-                ..crate::Config::default()
-            },
+            crate::Config::default(),
         )
         .unwrap();
         shell.submit(json!({"kind":"first-start","machine":crate::local_machine(BTreeMap::new()).unwrap()}), &crate::MissingExecutor).unwrap();
@@ -512,9 +495,7 @@ mod certificate_tests {
             .unwrap()["id"]
             .as_str()
             .unwrap();
-        let schema = &shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]["inputSchema"]
-            ["properties"]["identity"]["properties"];
-        let desc = json!({"materializeFor":object,"environmentNames":schema["environment"]["required"],"fileNames":schema["files"]["required"]});
+        let desc = shell.context.identity_descriptor(&json!(object)).unwrap();
         let own = shell.materialize_identity(&desc).unwrap();
         assert!(
             certificate_names()
@@ -588,7 +569,10 @@ mod certificate_tests {
             .unwrap();
         for address in [
             &shell.config.controller_url,
-            shell.config.controller_https_url.as_ref().unwrap(),
+            &format!(
+                "spiffe://{}/conduit/controller",
+                shell.authority.trust_domain()
+            ),
             &shell.authority.object_id(object),
         ] {
             assert!(matches!(

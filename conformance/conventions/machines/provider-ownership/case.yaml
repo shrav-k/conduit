@@ -8,7 +8,7 @@
     "MCH-001",
     "CTR-017"
   ],
-  "title": "Only core owns Machine and package-source providers, with one per service or scheme",
+  "title": "Only the core Pool can own the sole active Machine provider",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"

@@ -153,9 +153,14 @@ fn admitting_a_client_writes_one_private_token_file() {
     let token = fs::read_to_string(&path).unwrap();
     let parts: Vec<_> = token.split('.').collect();
     assert_eq!(parts.len(), 3);
-    let schema = &shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]["inputSchema"]
-        ["properties"]["identity"]["properties"];
-    let identity = shell.materialize_identity(&json!({"materializeFor":root(&shell),"environmentNames":schema["environment"]["required"],"fileNames":schema["files"]["required"]})).unwrap();
+    let identity = shell
+        .materialize_identity(
+            &shell
+                .context
+                .identity_descriptor(&json!(root(&shell)))
+                .unwrap(),
+        )
+        .unwrap();
     let jwks: Value =
         serde_json::from_slice(&fs::read(identity.directory.join("jwks.json")).unwrap()).unwrap();
     let key = &jwks["keys"][0];
@@ -565,18 +570,12 @@ struct ClientHttp {
     executor: Arc<server::ServingExecutor>,
     stop: tokio_util::sync::CancellationToken,
     task: tokio::task::JoinHandle<Result<()>>,
-    second: String,
 }
 impl ClientHttp {
     async fn start() -> Self {
         install_crypto_provider();
         let temp = tempfile::tempdir().unwrap();
-        let mut shell = established(temp.path());
-        let second = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let listen = second.local_addr().unwrap();
-        shell.config.controller_https_url = Some("https://controller.example:8443/mcp".into());
-        shell.config.https_listen = Some(listen);
-        drop(second);
+        let shell = established(temp.path());
         let shell = Arc::new(shell);
         let executor = Arc::new(server::ServingExecutor::new(Arc::new(MissingExecutor)));
         let stop = tokio_util::sync::CancellationToken::new();
@@ -599,7 +598,6 @@ impl ClientHttp {
             executor,
             stop,
             task,
-            second: format!("http://{listen}/mcp"),
         }
     }
     fn root_token(&self) -> String {
@@ -944,24 +942,23 @@ async fn a_removed_client_is_refused_at_the_next_request() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_client_token_is_refused_at_the_https_address() {
+async fn loopback_refuses_another_audience_or_a_non_interface_client() {
     let http = ClientHttp::start().await;
     let (client, token) = http.admit("root");
     http.initialize(&token).await;
     let alternate = http
         .shell
         .authority
-        .client_token_for_audience(
+        .admitted_client_token(
             &root(&http.shell),
             client["id"].as_str().unwrap(),
-            http.shell.config.controller_https_url.as_deref().unwrap(),
+            "https://other.example/mcp",
         )
         .unwrap();
-    for proof in [&token, &alternate] {
+    {
         let response = reqwest::Client::new()
-            .post(&http.second)
-            .header("host", "controller.example:8443")
-            .bearer_auth(proof)
+            .post(&http.shell.config.controller_url)
+            .bearer_auth(&alternate)
             .json(&inspect_call())
             .send()
             .await
@@ -1079,16 +1076,6 @@ async fn a_client_token_appears_in_no_reply_record_or_log() {
             .into_bytes(),
     ];
     let response = http.export(&token).await;
-    assert_eq!(response.status(), 401);
-    replies.push(response.bytes().await.unwrap().to_vec());
-    let response = reqwest::Client::new()
-        .post(&http.second)
-        .header("host", "controller.example:8443")
-        .bearer_auth(&token)
-        .json(&inspect_call())
-        .send()
-        .await
-        .unwrap();
     assert_eq!(response.status(), 401);
     replies.push(response.bytes().await.unwrap().to_vec());
     let token_path = http

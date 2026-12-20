@@ -9,7 +9,6 @@ pub mod daemon;
 mod daemon_config;
 pub mod diagnostics;
 pub mod http_bridge;
-mod https;
 mod identity;
 mod install;
 mod machine;
@@ -68,9 +67,6 @@ pub struct Config {
     pub max_output_bytes: usize,
     pub max_output_age: Duration,
     pub controller_url: String,
-    pub controller_https_url: Option<String>,
-    pub https_listen: Option<std::net::SocketAddr>,
-    pub https_roots: Option<String>,
     pub pass_environment: Vec<String>,
     pub initialize_timeout: Duration,
     pub call_timeout: Duration,
@@ -86,9 +82,6 @@ impl Default for Config {
             max_output_bytes: 64 * 1024 * 1024,
             max_output_age: Duration::from_secs(7 * 24 * 60 * 60),
             controller_url: "http://127.0.0.1:3000/mcp".into(),
-            controller_https_url: None,
-            https_listen: None,
-            https_roots: None,
             pass_environment: Vec::new(),
             initialize_timeout: Duration::from_secs(30),
             call_timeout: Duration::from_secs(120),
@@ -109,6 +102,17 @@ impl Config {
         Self::read_store(directory, true)
     }
 
+    fn warn_unused_listener_files(directory: &Path) {
+        if ["controller-https-url.json", "controller-https-roots.pem"]
+            .iter()
+            .any(|name| directory.join(name).symlink_metadata().is_ok())
+        {
+            eprintln!(
+                "The controller no longer uses controller-https-url.json or controller-https-roots.pem (DL13). These files were kept. You may remove them by hand."
+            );
+        }
+    }
+
     fn read_store(directory: &Path, require_fixed_url: bool) -> Result<Self> {
         let path = directory.join("controller-url.json");
         let mut config = Self::default();
@@ -124,7 +128,7 @@ impl Config {
                 }
             })?;
         }
-        config.read_https(directory)?;
+        Self::warn_unused_listener_files(directory);
         Ok(config)
     }
 }
@@ -389,6 +393,8 @@ impl From<PersistenceError> for String {
 
 pub struct Shell {
     git: machine::egress::Registry,
+    receivers: Receivers,
+    booted: std::sync::atomic::AtomicBool,
     directory: std::path::PathBuf,
     pub(crate) run_groups: Mutex<Vec<Arc<runner::ProcessGroup>>>,
     writer: Mutex<Writer>,
@@ -433,6 +439,13 @@ fn local_controller_url(address: &str) -> Result<url::Url> {
     Ok(url)
 }
 
+/// Only the shell may attach a receiver. No capability or value is
+/// obtained from configuration, a request, or restored controller state.
+#[derive(Default)]
+struct Receivers {
+    own_launch: Option<fn(&str)>,
+}
+
 impl Shell {
     pub fn open(directory: &Path, context: Context, config: Config) -> Result<Self> {
         Self::open_with_role(directory, context, config, None)
@@ -441,7 +454,7 @@ impl Shell {
     pub fn open_with_role(
         directory: &Path,
         context: Context,
-        mut config: Config,
+        config: Config,
         role: Option<&Path>,
     ) -> Result<Self> {
         let started = Instant::now();
@@ -474,8 +487,7 @@ impl Shell {
                 );
             }
         }
-        // DL13/IFC-042: resolve and validate the fixed audience under the writer lock.
-        config.fix_https(&store.directory)?;
+        Config::warn_unused_listener_files(&store.directory);
         if !address_exists {
             store::atomic_write(
                 &store.directory,
@@ -496,7 +508,20 @@ impl Shell {
                 creation_fence = Some(fence);
             }
         }
+        let mut context = context;
+        let receivers = Receivers::default();
+        #[cfg(test)]
+        let receivers = if context.own_launch_receiver {
+            Receivers {
+                own_launch: Some(|_| {}),
+            }
+        } else {
+            receivers
+        };
+        context.own_launch_receiver = receivers.own_launch.is_some();
         let shell = Self {
+            receivers,
+            booted: std::sync::atomic::AtomicBool::new(false),
             directory: store.directory.clone(),
             git: Default::default(),
             run_groups: Mutex::new(Vec::new()),
@@ -522,7 +547,8 @@ impl Shell {
             #[cfg(test)]
             client_file_fault: std::sync::atomic::AtomicBool::new(false),
         };
-        // A committed store, even a default image, is a restart boundary.
+        // A read or register can recover requests. Only serving the controller
+        // crosses the Instance restart boundary.
         if present {
             let recovered = shell.commit(json!({"kind":"recover"}))?;
             if !recovered.intents.is_empty() {
@@ -534,6 +560,19 @@ impl Shell {
 
     fn client_credential(&self, state: &State, value: &str) -> bool {
         self.authority.is_client_token(value) || client_api::client_material(state, value)
+    }
+
+    pub(crate) fn boot(&self) -> Result<()> {
+        if self.booted.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            return Err("INST-007: this controller has already begun boot. A second boot cannot authorize another restart.".into());
+        }
+        self.commit(json!({"kind":"controller-boot"}))?;
+        self.writer
+            .lock()
+            .map_err(|_| "writer lock poisoned")?
+            .store
+            .sweep_run_leftovers();
+        Ok(())
     }
 
     pub fn epoch(&self) -> Result<u64> {
@@ -644,7 +683,7 @@ impl Shell {
         let identity = self.authority.materialize(
             &writer.store,
             descriptor,
-            &self.config.controller_url,
+            Some(&self.config.controller_url),
             self.committed_state(writer)?.as_ref(),
             &self.context,
         )?;
@@ -655,19 +694,6 @@ impl Shell {
                 .ok_or("missing identity subject")?,
         )?;
         Ok(identity)
-    }
-
-    /// IFC-042: the same proof checks, with only the receiver's audience changed.
-    pub fn verify_https_token(
-        &self,
-        token: Option<&str>,
-    ) -> Result<conduit_controller::access::Identity> {
-        Ok(match self.config.controller_https_url.as_deref() {
-            Some(address) => self
-                .authority
-                .verify(token, address, self.state()?.as_ref()),
-            None => conduit_controller::access::Identity::None,
-        })
     }
 
     /// DL13/IFC-057: provider runs never receive the own-runner HTTP identity.
@@ -684,54 +710,20 @@ impl Shell {
         let object = descriptor["materializeFor"]
             .as_str()
             .ok_or("missing identity subject")?;
-        // IFC-042: no issuance path gives root the https audience.
+        // Only a workload can receive a provider identity.
         if state
             .objects
             .iter()
             .any(|o| o["id"] == object && o["kind"] == "Interface" && o["name"] == "root")
         {
-            return Err("root cannot receive the https token audience (IFC-042)".into());
+            return Err("root cannot receive a provider run's identity (IFC-022, IFC-057)".into());
         }
         self.client_token(writer, object)?;
-        let Some(address) = self.config.controller_https_url.as_deref() else {
-            return Ok(None);
-        };
-        let mut identity = self.authority.materialize(
-            &writer.store,
-            descriptor,
-            address,
-            &state,
-            &self.context,
-        )?;
-        // IFC-057/DL13: preserve the store root first, with every PEM block on its own lines.
-        if let Some(roots) = self.config.https_roots.as_deref() {
-            let path = identity.directory.join(
-                descriptor["fileNames"][0]
-                    .as_str()
-                    .ok_or("invalid identity file name")?,
-            );
-            let root = String::from_utf8(store::private_read(&path)?)
-                .map_err(|_| "invalid store root PEM")?;
-            let bundle = format!("{}\n{}", root.trim_end(), https::roots(roots)?);
-            store::atomic_write(
-                &identity.directory,
-                path.file_name()
-                    .and_then(|s| s.to_str())
-                    .ok_or("invalid identity file name")?,
-                bundle.as_bytes(),
-            )?;
-        }
+        let mut identity =
+            self.authority
+                .materialize(&writer.store, descriptor, None, &state, &self.context)?;
         self.authority
             .add_run_certificate(&mut identity, object, &self.context)?;
-        // Keep the augmented trust bundle in the in-memory provider payload as well.
-        let bundle_name = descriptor["fileNames"][0]
-            .as_str()
-            .ok_or("invalid identity file name")?;
-        identity.files.insert(
-            bundle_name.into(),
-            String::from_utf8(store::private_read(&identity.directory.join(bundle_name))?)
-                .map_err(|_| "invalid trust bundle")?,
-        );
         Ok(Some(identity))
     }
 
@@ -833,12 +825,15 @@ impl Shell {
                 | "setup-report"
                 | "stop"
                 | "recover"
+                | "controller-boot"
+                | "instance-observed"
                 | "restart-resource"
                 | "role-refused-epoch"
                 | "role-provider-stop"
                 | "role-git"
                 | "builtin-run-stopped"
                 | "builtin-secret-provider-exited"
+                | "instance-teardown"
                 | "access"
                 | "submit"
                 | "request"
@@ -1094,9 +1089,23 @@ impl Shell {
     fn persist_delivery(
         &self,
         writer: &mut Writer,
-        (id, n): &Attempt,
+        attempt: &Attempt,
         delivery: Delivery,
     ) -> Result<()> {
+        self.commit_delivery(writer, attempt, delivery, None)
+            .map(|_| ())
+    }
+
+    // A workload is authorized only here, on the exact state that will
+    // receive its dispatch confirmation. A refusal leaves the permit with
+    // the caller for the ordinary unsent completion.
+    fn commit_delivery(
+        &self,
+        writer: &mut Writer,
+        (id, n): &Attempt,
+        delivery: Delivery,
+        workload: Option<&conduit_controller::instances::Key>,
+    ) -> Result<Option<conduit_controller::instances::LaunchBlock>> {
         if self.outcome_unknown.is_cancelled() {
             return Err("D-04: store commit outcome unknown".into());
         }
@@ -1111,6 +1120,22 @@ impl Shell {
             Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
             &writer.held_records,
         )?;
+        if let Some(key) = workload {
+            if let Err(block) = conduit_controller::instances::workload(&state, key) {
+                return Ok(Some(block));
+            }
+            if !state.invocations.iter().any(|v| {
+                v["id"] == *id
+                    && v["attempt"] == *n
+                    && v["target"] == key.object
+                    && v["state"] == "in-progress"
+                    && v.get("guard_wait").is_none()
+            }) {
+                return Ok(Some(
+                    conduit_controller::instances::LaunchBlock::Reservation,
+                ));
+            }
+        }
         let evidence = conduit_controller::Evidence {
             time: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             ids: (0..(256 + state.invocations.len() * 4))
@@ -1122,7 +1147,7 @@ impl Shell {
         };
         let settlement = RecordFault::delivery(evidence, id.clone(), *n, delivery);
         let t = settlement.step(state, &self.context)?;
-        if delivery == Delivery::Handed && t.reply["ignored"] == true {
+        if (workload.is_some() || delivery == Delivery::Handed) && t.reply["ignored"] == true {
             return Err("CON-041: dispatch ended before adapter handoff".into());
         }
         match self.persist(writer, &mut stored, &t) {
@@ -1145,7 +1170,7 @@ impl Shell {
             Err(error) => return Err(error.into()),
         }
         writer.publish(&t.request_replies);
-        Ok(())
+        Ok(None)
     }
 
     #[cfg(test)]
@@ -1469,28 +1494,8 @@ impl Shell {
                 {
                     trace(t);
                 }
-                if let Some((id, value)) = read_value
-                    && t.records.iter().any(|r| {
-                        r["type"] == "request-ended"
-                            && r["data"]["invocation"] == id
-                            && r["data"]["operation"]
-                                == format!("{}#get-secret.v1", self.context.core_package)
-                            && r["data"]["outcome"] == "succeeded"
-                    })
-                {
-                    writer.read_values.insert(id, value);
-                }
                 #[cfg(test)]
                 self.checkpoint("bindings")?;
-                let bindings = pipeline::bindings(writer, &t.external_intents)?;
-                writer.read_values.retain(|id, _| {
-                    t.state.invocations.iter().any(|v| {
-                        v["state"] == "in-progress"
-                            && v["secret_reads"]["reads"]
-                                .as_object()
-                                .is_some_and(|reads| reads.values().any(|read| read == id.as_str()))
-                    })
-                });
                 #[cfg(test)]
                 self.checkpoint("pending")?;
                 let pending = if t.reply["pending"] == true {
@@ -1524,6 +1529,22 @@ impl Shell {
                 if let Err(PersistenceError::Unknown(message)) = retention {
                     return Err(message);
                 }
+            // Only a committed, successful read can reach the registered receiver.
+            // A failed write, late completion or classified client value delivers nothing.
+            if let (Some(receive), Some((id, value))) = (self.receivers.own_launch, read_value)
+                && failed.is_none()
+                && retention.is_ok()
+                && t.records.iter().any(|r| {
+                    r["type"] == "request-ended"
+                        && r["data"]["invocation"] == id
+                        && r["data"]["outcome"] == "succeeded"
+                        && r["data"]["operation"]
+                            .as_str()
+                            .is_some_and(|op| op.ends_with("#get-secret.v1"))
+                })
+            {
+                receive(&value);
+            }
                 writer.publish(&t.request_replies);
                 writer.waiters.retain(|_, cells| {
                     cells.retain(|cell| cell.strong_count() > 0);
@@ -1599,7 +1620,7 @@ impl Shell {
                         writer.unwritten = writer.unwritten.saturating_add(1);
                     }
                 }
-                Ok(((Ticket { invocation, cell }, notifications, fault_endings, guard_asks), bindings))
+                Ok((Ticket { invocation, cell }, notifications, fault_endings, guard_asks))
             })?;
         Ok(Some(Committed {
             ticket,
@@ -1608,54 +1629,6 @@ impl Shell {
             fault_endings,
             guard_asks,
         }))
-    }
-
-    fn complete_run_archive(&self, intent: &mut Value) -> Result<Option<Execution>> {
-        let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
-        let state = writer.store.snapshot()?;
-        let Some(invocation) = state.invocations.iter().find(|invocation| {
-            invocation["id"] == intent["invocation"]
-                && invocation["state"] == "in-progress"
-                && invocation["cancelled"] != true
-                && invocation["provider_call"]["operation"] == intent["operation"]
-                && invocation["provider_call"]["made"] != true
-        }) else {
-            return Ok(Some(Execution::Deferred));
-        };
-        let digest = intent["inputs"]["archive"]["digest"]
-            .as_str()
-            .ok_or("run.v2 archive has no digest")?;
-        match writer.store.archive_descriptor(digest) {
-            Ok(archive) => {
-                intent["inputs"]["archive"] = archive;
-                Ok(None)
-            }
-            Err(error) => {
-                let package = state
-                    .installed_packages
-                    .iter()
-                    .find(|entry| entry.package.digest == digest)
-                    .ok_or("run.v2 package is not installed")?;
-                let item = invocation["setup"]["item"]["selection"]
-                    .as_str()
-                    .and_then(|selection| selection.rsplit_once('#'))
-                    .map(|(_, name)| name)
-                    .ok_or("run.v2 item missing")?;
-                let provider = state
-                    .objects
-                    .iter()
-                    .find(|object| object["id"] == intent["provider"])
-                    .and_then(|object| object["name"].as_str())
-                    .ok_or("run.v2 provider missing")?;
-                let message = format!(
-                    "{item} on provider {provider}: run.v2: package {} {}: {error}",
-                    package.package.address, package.package.version
-                );
-                Ok(Some(Execution::SetupReport(
-                    json!({"kind":"provider-run-refused","operation":intent["operation"],"message":message}),
-                )))
-            }
-        }
     }
 
     fn drive_committed(
@@ -1679,8 +1652,7 @@ impl Shell {
             }
             while let Some(Intent {
                 permit,
-                descriptor: mut intent,
-                secrets,
+                descriptor: intent,
                 from_record_fault,
                 ..
             }) = queue.pop_front()
@@ -1702,16 +1674,12 @@ impl Shell {
                         })
                     {
                         Some(Execution::Complete(json!({"kind":"no-receiver"})))
-                    } else if intent["kind"] == "provider-call"
-                        && intent["operation"] == format!("{}#run.v2", self.context.core_package)
-                    {
-                        self.complete_run_archive(&mut intent)?
                     } else {
                         None
                     };
                 let kind = intent["kind"].as_str().ok_or("intent has no kind")?;
                 let run = preflight.is_none()
-                    && matches!(kind, "builtin-runner" | "provider-call")
+                    && kind == "builtin-runner"
                     && intent["operation"]
                         .as_str()
                         .is_some_and(|op| self.context.is_run_operation(op));
@@ -1719,25 +1687,19 @@ impl Shell {
                 // before entering any executor, which can call back synchronously.
                 let (identity, preflight) = if run {
                     let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
-                    if !conduit_controller::placement::current(
+                    if let Err(cause) = conduit_controller::instances::current(
                         self.committed_state(&writer)?.as_ref(),
-                        &intent["invocation"],
-                        &intent["subject"],
-                        &intent["placement"],
+                        &intent,
                     ) {
                         (
                             None,
                             Some(Execution::SetupReport(
-                                json!({"kind":"placement-lost","placement":intent["placement"]}),
+                                json!({"kind":"placement-lost","placement":intent["placement"],"cause":cause}),
                             )),
                         )
                     } else {
                         let descriptor = &intent["inputs"]["identity"];
-                        let identity = if kind == "provider-call" {
-                            self.provider_identity(&writer, descriptor)?
-                        } else {
-                            Some(self.run_identity(&writer, descriptor)?)
-                        };
+                        let identity = Some(self.run_identity(&writer, descriptor)?);
                         (identity, None)
                     }
                 } else {
@@ -1770,13 +1732,7 @@ impl Shell {
                     }
                     (None, "refresh-tools-and-call") => executor.refresh_tools_and_call(&intent)?,
                     (None, "builtin-runner") => {
-                        if let Some(mut secrets) = secrets {
-                            let mut run = Wiped::new(intent.clone());
-                            run["inputs"]["secrets"] = secrets.take();
-                            executor.builtin_runner(&run, identity.as_ref())?
-                        } else {
-                            executor.builtin_runner(&intent, identity.as_ref())?
-                        }
+                        executor.builtin_runner(&intent, identity.as_ref())?
                     }
                     (None, "provider-call") => {
                         executor.provider_call(&intent, identity.as_ref())?
@@ -1925,24 +1881,24 @@ fn missing(intent: &Value, context: &Context) -> Result<Execution> {
         Some("dispatch" | "refresh-tools-and-call") => {
             Execution::Complete(json!({"kind":"missing"}))
         }
-        Some("builtin-runner" | "provider-call")
-            if intent["operation"] == format!("{}#inspect-run.v1", context.core_package) =>
-        {
-            Execution::SetupReport(json!({"kind":"inspect-run","state":"unknown"}))
-        }
-        Some("builtin-runner" | "provider-call")
-            if intent["operation"]
+        Some("builtin-runner" | "provider-call") => {
+            let mut report = match intent["operation"]
                 .as_str()
-                .is_some_and(|op| context.is_run_operation(op)) =>
-        {
-            Execution::SetupReport(
-                json!({"kind":"run","operation":intent["operation"],"outcome":"failed"}),
-            )
-        }
-        Some("builtin-runner" | "provider-call")
-            if intent["operation"] == format!("{}#stop.v1", context.core_package) =>
-        {
-            Execution::SetupReport(json!({"kind":"stop","outcome":"unknown"}))
+                .and_then(|op| op.strip_prefix(&format!("{}#", context.core_package)))
+            {
+                Some("inspect-instance.v1") => json!({"kind":"inspect-instance","state":"unknown"}),
+                Some("start-instance.v1") => json!({"kind":"start-instance","outcome":"failed"}),
+                Some("stop-instance.v1") => json!({"kind":"stop-instance","outcome":"unknown"}),
+                _ => {
+                    return Err(
+                        "INST-008: missing executor for an unknown Instance operation".into(),
+                    );
+                }
+            };
+            for name in ["instance", "machine", "object"] {
+                report[name] = intent["inputs"][name].clone();
+            }
+            Execution::SetupReport(report)
         }
         Some("cancel" | "cancel-setup-parts") => Execution::Done,
         _ => return Err("embedding error: no missing-executor report for intent".into()),

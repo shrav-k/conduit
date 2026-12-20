@@ -25,10 +25,13 @@ pub(crate) fn label(object: &Value) -> String {
 pub(crate) fn run_diagnostic(state: &State, agent: &Value) -> Option<Value> {
     let resource = resource(state, agent)?;
     let conditions = [
-        (agent.get("runtime").is_some(), "the Agent names a runtime"),
         (
-            resource.get("runtime").is_some(),
-            "the Resource names a runtime",
+            state.objects.iter().any(|m| {
+                m["kind"] == "Machine"
+                    && m.get("host").is_some()
+                    && crate::machines::placed_on(agent, m)
+            }),
+            "the Agent is placed on a guest",
         ),
         (
             access::id(&agent["machine"]) != access::id(&resource["machine"]),

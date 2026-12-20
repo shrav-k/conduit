@@ -561,7 +561,9 @@
     unused, naming key and position. `description` joins with blank lines the Operation's
     `metadata.description`, `Target: <Kind> <name>, of Type <qualified reference>.` and the
     Type's `metadata.description`, skipping absent ones. `readOnlyHint: true` exactly for
-    non-controls with neither `effect` nor `startsModelWork: true`; copy the other three hints.
+    non-controls with neither `effect` nor `startsModelWork: true`. Copy `idempotentHint` and
+    `openWorldHint`. Publish an explicit `destroysData` as `destructiveHint`. When the Operation
+    omits `destroysData`, copy its `destructiveHint` if present (CTR-002, CNF-010).
   observable: >-
     The published schemas accept exactly the contract and template values offline (SCH-001,
     SCH-015, TPL-011), even with recursion, different package versions or pointers into narrowed
@@ -615,7 +617,7 @@
     it declares no extension of Conduit's. Where the result of a plain program whose item
     states `keyed` does not list the extension, only the hooks that `keyed` lists are not
     dispatched, and its other calls are sent as before. No plain program implements an
-    operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` (CTR-016,
+    operation of `machine-provider.v1` or `package-source.v1` (CTR-016,
     PKG-020), so every provider call declares the extension; what the part, the request or the
     call that needed it then reports is IFC-055's.
     A computer's provider is its machine role (MCH-020), which no server of the protocol
@@ -824,7 +826,7 @@
   layer: convention
   level: must
   when: >-
-    The controller invokes an operation of `runtime-provider.v1`, `machine-provider.v1` or
+    The controller invokes an operation of `machine-provider.v1` or
     `package-source.v1` (CTR-016), which is a provider call.
   then: >-
     A provider call is not a request: no Conduit permits it, no access decision is made for it
@@ -856,7 +858,7 @@
     end is already established or its absence is proven when the part settles. Preserve
     the first end and its cause. Assess each unresolved stop separately under INST-005.
     A request to install reports unavailable (PKG-024). A call that the controller would
-    make of its own accord is not made, and counts as a report not received (DL5, PRV-009).
+    make of its own accord is not made, and counts as a report not received (DL5, INST-016).
     The read of a secret is a request, not a provider call (SEC-011).
     A Machine provider can include a cause code in the result's
     `io.github.shrav-k.conduit/cause` metadata, one of: `input`, `metadata`, `command`,

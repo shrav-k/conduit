@@ -116,9 +116,7 @@ fn reply(bytes: &[u8], id: u64) -> Option<Value> {
     }
     if wire["result"].is_object() {
         if matches!(id, 3 | 5) {
-            if !valid_result(&mut wire["result"]) {
-                return None;
-            }
+            conduit_controller::requests::tool_result(&wire["result"])?;
             // Nothing reads a store's text once it is valid, and a failure may reflect input.
             crate::wipe(&mut wire["result"]["content"]);
             wire["result"]["content"] = json!([]);
@@ -453,7 +451,7 @@ pub(super) mod private {
     pub(crate) fn plain_answer(answer: Value, write: bool) -> Answer {
         let mut answer = Wiped::new(answer);
         let result = &mut answer["result"];
-        if !valid_result(result) {
+        if conduit_controller::requests::tool_result(result).is_none() {
             return Answer::Unknown;
         }
         if result["isError"] == true {
@@ -467,13 +465,36 @@ pub(super) mod private {
         if write && output.as_object().is_some_and(|m| m.is_empty()) {
             return Answer::Replaced;
         }
-        if !write
-            && output.as_object().is_some_and(|m| m.len() == 1)
-            && let Value::String(value) = output["value"].take()
-        {
-            return Answer::Read(Zeroizing::new(value));
+        if !write && output.as_object().is_some_and(|m| m.len() == 1) {
+            return take_read(&mut output["value"]);
         }
         Answer::Unknown
+    }
+
+    // Only a valid string can leave the wiping owner. A malformed value may
+    // itself contain private strings or keys at any depth.
+    fn take_read(value: &mut Value) -> Answer {
+        match value {
+            Value::String(text) => Answer::Read(Zeroizing::new(std::mem::take(text))),
+            _ => Answer::Unknown,
+        }
+    }
+
+    #[test]
+    fn malformed_read_stays_in_the_wiping_owner() {
+        let mut malformed = Wiped::new(json!({"value":[{"nested":"synthetic"}]}));
+        assert!(matches!(
+            take_read(&mut malformed["value"]),
+            Answer::Unknown
+        ));
+        assert_eq!(malformed["value"][0]["nested"], "synthetic");
+        let mut valid = Wiped::new(json!({"value":"synthetic"}));
+        let buffer = valid["value"].as_str().unwrap().as_ptr();
+        let Answer::Read(moved) = take_read(&mut valid["value"]) else {
+            panic!("the valid store value was refused");
+        };
+        assert_eq!(moved.as_ptr(), buffer);
+        assert_eq!(valid["value"], "");
     }
 
     pub(super) fn interpret(answer: Value, write: bool) -> Answer {
@@ -485,7 +506,7 @@ pub(super) mod private {
             };
         }
         let r = &mut answer["result"];
-        if !valid_result(r) {
+        if conduit_controller::requests::tool_result(r).is_none() {
             return Answer::Unknown;
         }
         let meta = &r["_meta"];
@@ -508,10 +529,7 @@ pub(super) mod private {
                         .as_object()
                         .is_some_and(|m| m.len() == 1) =>
             {
-                match r["structuredContent"]["value"].take() {
-                    Value::String(value) => Answer::Read(Zeroizing::new(value)),
-                    _ => Answer::Unknown,
-                }
+                take_read(&mut r["structuredContent"]["value"])
             }
             _ => Answer::Unknown,
         }
@@ -622,23 +640,6 @@ pub(super) mod private {
             }
         }
     }
-}
-
-// Keep the stricter envelope and required-content checks, then decode as the controller
-// does (IFC-009). A failure on either side settles unknown, and a set is never resent.
-fn valid_result(r: &mut Value) -> bool {
-    r.get("resultType").is_none_or(|v| v == "complete")
-        && r.get("isError").is_none_or(Value::is_boolean)
-        && r.get("_meta").is_none_or(Value::is_object)
-        && r["content"].as_array().is_some_and(|blocks| {
-            blocks.iter().all(|b| {
-                b["type"] == "text"
-                    && b["text"].is_string()
-                    && b.get("_meta").is_none_or(Value::is_object)
-                    && b.get("annotations").is_none_or(Value::is_object)
-            })
-        })
-        && conduit_controller::requests::decodes_as_tool_result(r)
 }
 
 #[cfg(test)]
@@ -1032,4 +1033,43 @@ mod tests {
         drop(cleanup);
         temp.close().unwrap();
     }
+}
+
+#[test]
+fn verify_cut_readers_agree_on_annotation_shape() {
+    let mut accepted = vec![];
+    for write in [true, false] {
+        for annotations in [
+            json!({}),
+            json!({"priority":null}),
+            json!({"priority":2}),
+            json!({"audience":null}),
+            json!({"lastModified":null}),
+        ] {
+            let mut result = json!({"isError":false,"content":[{"type":"text","text":"ack","annotations":annotations}],"_meta":{"io.github.shrav-k.conduit/outcome":"succeeded"}});
+            if !write {
+                result["structuredContent"] = json!({"value":"synthetic"});
+            }
+            let machine = super::provider::tool_result(&result).is_some();
+            let wire = format!("{}\n", json!({"jsonrpc":"2.0","id":3,"result":result}));
+            let store = reply(wire.as_bytes(), 3).is_some_and(|v| {
+                matches!(
+                    (write, private::interpret(v, write)),
+                    (true, private::Answer::Replaced) | (false, private::Answer::Read(_))
+                )
+            });
+            if annotations == json!({}) {
+                assert!(machine && store);
+            } else {
+                assert!(!machine);
+                if store {
+                    accepted.push((write, annotations));
+                }
+            }
+        }
+    }
+    assert!(
+        accepted.is_empty(),
+        "IFC-009 store accepted (write,annotations) {accepted:?}"
+    );
 }

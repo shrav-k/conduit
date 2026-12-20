@@ -1172,7 +1172,6 @@ impl Builder<'_> {
         for key in [
             "owner",
             "machine",
-            "runtime",
             "consumer",
             "target",
             "host",
@@ -1532,7 +1531,7 @@ fn known_value(
 }
 
 fn standard_argument(name: &str) -> bool {
-    ["owner", "machine", "runtime", "consumer", "target", "as"].contains(&name)
+    ["owner", "machine", "consumer", "target", "as"].contains(&name)
 }
 
 // A declaration is the child's complete supplier. Only the enclosing
@@ -2413,18 +2412,17 @@ fn resolve_object(
     };
     let kind = o["kind"].as_str().unwrap_or("").to_owned();
     let slot = o["nested"]["slot"].as_str().unwrap_or("").to_owned();
-    let supplied_runtime = o.get("runtime").cloned();
     let empty = ValueOrigins::new();
     let destinations = source.map_or(&empty, |source| &source.destinations);
     let input_values = source.map_or(&empty, |source| &source.input_values);
     let machine_provider =
         kind == "Resource" && offered(&o, core)?.contains(&format!("{core}#machine-provider.v1"));
     let placed = if machine_provider {
-        if o.get("machine").is_some() || supplied_runtime.is_some() {
+        if o.get("machine").is_some() {
             return Err(fault(
                 "MCH-019",
                 format!(
-                    "{} is supervised by the host role. Remove machine and runtime (MCH-019).",
+                    "{} is supervised by the host role. Remove machine (MCH-019).",
                     o["name"]
                 ),
             ));
@@ -2701,30 +2699,6 @@ fn resolve_object(
             declaration["target"] = refs.resolve(target, None, target.get("id").is_none())?;
         }
         o["conduits"][&local] = declaration;
-    }
-    if ["Agent", "Resource"].contains(&kind.as_str())
-        && let Some(runtime) = &supplied_runtime
-    {
-        let runtime = refs
-            .resolve(runtime, Some("Resource"), !trusted)
-            .map_err(|fault| fault.at_argument("runtime"))?;
-        let provider = all
-            .iter()
-            .find(|n| n["id"] == runtime["id"])
-            .ok_or_else(|| fault("PRV-006", "unknown runtime provider").at_argument("runtime"))?;
-        if provider["kind"] != "Resource"
-            || provider["state"] == "retired"
-            || !offered(provider, core)
-                .map_err(|fault| fault.at_argument("runtime"))?
-                .contains(&format!("{core}#runtime-provider.v1"))
-        {
-            return Err(fault(
-                "PRV-006",
-                format!("runtime {runtime} is not a live runtime provider"),
-            )
-            .at_argument("runtime"));
-        }
-        o["runtime"] = runtime;
     }
     if kind == "Conduit" {
         grant::resolve(&mut o, &h, all, core)?;
@@ -4248,9 +4222,6 @@ pub(crate) fn prepare(
             ))
         })
         .collect();
-    for object in &mut resolved {
-        crate::lifecycle::initial_run_condition(object, context, &b.allocation.evidence.time)?;
-    }
     b.state.objects.extend(resolved);
     crate::access::keep_bound_targets(&mut b.state, context);
     let before_records = t.records.len();
@@ -4437,7 +4408,6 @@ pub(crate) fn prepare(
             "SCH-009",
             "MCH-002",
             "PKG-007",
-            "PRV-006",
             "IFC-012",
             "IFC-014",
             "ACC-054",
@@ -4619,9 +4589,9 @@ pub(crate) fn object_references(
     }
     // These standard fields and nested targets are reference positions by definition,
     // independently of any author-defined configuration schema (OBJ-013, CON-001).
-    for value in [object.get("machine"), object.get("runtime")]
+    for value in object
+        .get("machine")
         .into_iter()
-        .flatten()
         .chain(items(object, "conduits").iter().map(|(_, c)| &c["target"]))
     {
         if let Some(id) = crate::access::id(value).as_str() {
@@ -4697,26 +4667,6 @@ pub(crate) fn publication_object(object: &Value, context: &Context) -> Result<Va
         }
     }
     Ok(view)
-}
-
-pub(crate) fn requires_operation(
-    object: &Value,
-    operation: &str,
-    context: &Context,
-) -> Result<bool> {
-    if object["resolved_implementations"].get(operation).is_none() {
-        return Ok(false);
-    }
-    let held: Held = serde_json::from_value(object["held"].clone()).map_err(|e| e.to_string())?;
-    let core = &context.core_package;
-    let (type_scope, ty, _) = held
-        .select(object["type"].as_str().ok_or("missing Type")?, "Type", core)
-        .map_err(|fault| fault.text)?;
-    Ok(list(&ty["spec"], "requires").iter().any(|reference| {
-        type_scope
-            .select(reference, "Operation", core)
-            .is_ok_and(|(_, _, qualified)| qualified == operation)
-    }))
 }
 
 fn check_conduit(

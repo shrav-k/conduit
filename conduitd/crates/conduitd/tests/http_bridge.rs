@@ -662,20 +662,20 @@ async fn invalid_pin_or_stale_marker_refuses_before_initialize() {
     let gate = Gate::start(options(cert.clone(), key, false)).await;
     let valid = pin(&cert);
     let other = pin(&authority.issue(OBJECT).0);
-    for (data, select) in [
-        (None, false),
-        (Some(String::new()), false),
-        (Some(valid.trim_end().into()), false),
-        (Some(format!("{}\n", "A".repeat(64))), false),
-        (Some(format!("{valid}\n")), false),
-        (Some(format!("{other}{valid}")), false),
-        (Some(format!("{valid}{valid}")), true),
-        (Some(format!("{valid}{other}{valid}")), true),
-        (Some(format!("{valid}{}\n", "z".repeat(64))), true),
-        (Some(other), false),
-        (Some("unreadable".into()), false),
-        (Some("stale".into()), false),
-        (Some("empty-marker".into()), false),
+    for data in [
+        None,
+        Some(String::new()),
+        Some(valid.trim_end().into()),
+        Some(format!("{}\n", "A".repeat(64))),
+        Some(format!("{valid}\n")),
+        Some(format!("{other}{valid}")),
+        Some(format!("{valid}{valid}")),
+        Some(format!("{valid}{other}{valid}")),
+        Some(format!("{valid}{}\n", "z".repeat(64))),
+        Some(other),
+        Some("unreadable".into()),
+        Some("stale".into()),
+        Some("empty-marker".into()),
     ] {
         let dir = tempfile::tempdir().unwrap();
         files(dir.path(), &authority, &cert);
@@ -690,8 +690,7 @@ async fn invalid_pin_or_stale_marker_refuses_before_initialize() {
             Some("empty-marker") => std::fs::write(dir.path().join("peer-proved"), []).unwrap(),
             Some(value) => std::fs::write(path, value).unwrap(),
         }
-        let flags: &[&str] = if select { &["--select-start"] } else { &[] };
-        let mut child = bridge(dir.path(), &gate.url, flags);
+        let mut child = bridge(dir.path(), &gate.url, &[]);
         let mut stdin = child.stdin.take().unwrap();
         let _ = stdin.write_all(format!("{INIT}\n").as_bytes()).await;
         let status = wait_support::async_child("refused pin", wait_support::HANG, &mut child).await;
@@ -701,21 +700,15 @@ async fn invalid_pin_or_stale_marker_refuses_before_initialize() {
 }
 
 #[tokio::test]
-async fn ambiguous_start_locks_one_leaf_across_connections() {
-    for incumbent_first in [true, false] {
+async fn instance_locks_its_only_leaf_across_connections() {
+    {
         let authority = TestAuthority::new();
         let (cert, key) = authority.issue(OBJECT);
         let (other, other_key) = authority.issue(OBJECT);
         let gate = Gate::start(options(cert.clone(), key, false)).await;
         let dir = tempfile::tempdir().unwrap();
         files(dir.path(), &authority, &cert);
-        let pins = if incumbent_first {
-            pin(&cert) + &pin(&other)
-        } else {
-            pin(&other) + &pin(&cert)
-        };
-        std::fs::write(dir.path().join("pin"), pins).unwrap();
-        let mut child = bridge(dir.path(), &gate.url, &["--select-start"]);
+        let mut child = bridge(dir.path(), &gate.url, &[]);
         let mut stdin = child.stdin.take().unwrap();
         let mut stdout = BufReader::new(child.stdout.take().unwrap()).lines();
         stdin

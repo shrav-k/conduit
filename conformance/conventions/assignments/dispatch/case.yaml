@@ -256,6 +256,8 @@ steps:
     reply:
       structuredContent:
         declared: {assignment: {name: first-job, deadline: '2099-01-01T00:00:00Z'}}
+        recordGaps: []
+        recordsComplete: true
         status: {assignment: {used: 0, remaining: 1, closed: false, enforcement: {turns: enforced, deadline: enforced}}}
     external_intents: []
 - input:
@@ -428,6 +430,8 @@ steps:
     reply:
       structuredContent:
         declared: {assignment: {name: first-job, deadline: '2099-01-01T00:00:00Z'}}
+        recordGaps: []
+        recordsComplete: true
         status: {assignment: {used: 1, remaining: 0, closed: false, enforcement: {turns: enforced, deadline: enforced}}}
     external_intents: []
 - input:
@@ -569,6 +573,8 @@ steps:
     reply:
       structuredContent:
         declared: {assignment: {name: second-job, deadline: '2099-01-01T00:00:00Z'}}
+        recordGaps: []
+        recordsComplete: true
         status: {assignment: {used: 2, remaining: 0, closed: false, enforcement: {turns: enforced, deadline: enforced}}}
     external_intents: []
 - input:

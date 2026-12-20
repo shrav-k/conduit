@@ -79,8 +79,8 @@ fn fixture_at(path: &Path, plain: bool, kept: &str) -> Shell {
             .insert(login, serde_json::from_value(permission).unwrap());
         for o in &mut state.objects {
             if o["name"] == "dispatch" {
-                o["_clients"] =
-                    json!([{"id":"00000000-0000-4000-a018-900000000001","name":"fixture"}]);
+                o["_clients"] = json!([{"id":"00000000-0000-4000-a018-900000000001",
+                    "name":"fixture","deviceKind":"device-p256","state":"active","lastUse":null}]);
             }
             if matches!(
                 o["name"].as_str(),
@@ -183,6 +183,97 @@ fn assert_used(shell: &Shell, used: u64) {
     let status = usage(shell, "first");
     assert_eq!(status["used"], used);
     assert_eq!(status["remaining"], 1 - used);
+}
+
+fn inspect_assignment(shell: &Shell, kind: &str, name: &str) -> Value {
+    let args = json!({"object":{"kind":kind,"name":name}});
+    let call = conduit_client::operation::Descriptor::core("inspect.v1")
+        .unwrap()
+        .prepare("management", &serde_json::to_vec(&args).unwrap())
+        .unwrap();
+    let reply = root(shell, "management.inspect.v1", args);
+    assert_eq!(reply["isError"], false, "{reply}");
+    let body = &reply["structuredContent"];
+    let decoded = call
+        .decode_for_test(&serde_json::to_vec(body).unwrap())
+        .expect("the client must decode the controller's full inspection");
+    assert_eq!(&decoded, body);
+    let mut extra = decoded.clone();
+    extra["declared"]["unexpected"] = json!(true);
+    assert!(
+        call.decode_for_test(&serde_json::to_vec(&extra).unwrap())
+            .is_none()
+    );
+    decoded
+}
+
+#[test]
+fn assignment_inspect_open() {
+    let temp = temporary();
+    let shell = fixture(temp.path(), true);
+    let output = inspect_assignment(&shell, "Conduit", "first");
+    assert_eq!(output["recordGaps"], json!([]));
+    assert_eq!(output["recordsComplete"], true);
+    assert_eq!(
+        output["declared"]["consumer"]["id"],
+        actor(&shell, "dispatch")
+    );
+    assert_eq!(output["declared"]["target"]["id"], actor(&shell, "worker"));
+    assert_eq!(output["declared"]["assignment"]["turns"], 1);
+    let usage = &output["status"]["assignment"];
+    assert_eq!(usage["used"], 0);
+    assert_eq!(usage["remaining"], 1);
+    assert_eq!(usage["closed"], false);
+}
+
+#[test]
+fn assignment_inspect_spent() {
+    let temp = temporary();
+    let shell = fixture(temp.path(), true);
+    shell
+        .begin(turn(&shell, "first", "sent"), &Receipts::default())
+        .unwrap();
+    let output = inspect_assignment(&shell, "Conduit", "first");
+    let usage = &output["status"]["assignment"];
+    assert_eq!(usage["used"], 1);
+    assert_eq!(usage["remaining"], 0);
+    assert_eq!(usage["closed"], false);
+}
+
+#[test]
+fn assignment_inspect_after_close() {
+    let temp = temporary();
+    let shell = fixture(temp.path(), true);
+    let id = actor(&shell, "first");
+    shell
+        .begin(turn(&shell, "first", "sent"), &Receipts::default())
+        .unwrap();
+    let closed = root(
+        &shell,
+        "access.close.v1",
+        json!({"conduit":{"kind":"Conduit","name":"first"}}),
+    );
+    assert_eq!(closed["isError"], false, "{closed}");
+    drop(shell);
+    store_checks::seed_record_gap(temp.path());
+    let shell = open(temp.path());
+    // CON-008 removes the Conduit. Root can still inspect its consumer's inventory.
+    let output = inspect_assignment(&shell, "Interface", "dispatch");
+    assert_eq!(output["recordsComplete"], false);
+    assert_eq!(output["recordGaps"][0]["cause"], "purged");
+    assert_eq!(
+        output["recordGaps"][0]["records"][0]["id"],
+        "00000000-0000-4000-8000-000000000099"
+    );
+    let stone = output["inventory"]["tombstones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|stone| stone["object"]["id"] == id)
+        .unwrap();
+    assert_eq!(stone["assignment"]["used"], 1);
+    assert_eq!(stone["assignment"]["remaining"], 0);
+    assert_eq!(stone["assignment"]["closed"], true);
 }
 
 #[test]

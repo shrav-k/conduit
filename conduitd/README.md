@@ -1546,10 +1546,11 @@ controller reports unavailable before dispatch. No refusal creates a gap.
 CloudEvents, `gaps` and `complete`. Its optional `unreadable` IDs simulate a temporarily
 unreadable range without deleting it. Record purge keeps permanent `object-change`
 certificates with `action: records-purged`, the cutoff and the IDs and sources removed.
-Inspection includes the resolved declaration, packages, lifecycle and observed
-status, conditions, the complete `unreconciled` list from invocation state, and all matching
-records in source order. `recordGaps` and `recordsComplete` report omissions conservatively:
-a known gap in the single record source is shown even if its object association was lost.
+Object and template inspections include the resolved declaration, packages, all matching
+records in source order, `recordGaps` and `recordsComplete` (REC-006). Objects also show
+lifecycle and observed status, conditions and the complete `unreconciled` list from invocation state.
+The controller lists every known gap in its single source even if it lost the association
+with the object. It sets `recordsComplete` to true exactly when `recordGaps` is empty.
 Neither inspection nor export initiates repair or provider work.
 
 The runner validates every emitted and retained record against the actual `record.v1`, then

@@ -419,7 +419,8 @@ presents the proof of an enforcement point on every HTTP request (IFC-017, IFC-0
 address at an `https` URL always accepts a token as the protocol's authorization, whichever
 machine the request comes from (IFC-042).
 
-`inspect.v1` returns `id`, `revision`, `packages`, `declared`, `status` and `records`, plus
+For objects and templates, `inspect.v1` returns `id`, `revision`, `packages`, `declared`,
+`records`, `recordGaps` and `recordsComplete`. It includes `status` for objects (LIF-012, LIF-013),
 `inventory` for objects other than Conduits, opening `provenance` for Conduits,
 `inventory.scope` for Interfaces and Agents, `inventory.administrators` for Pools (LIF-013,
 ACC-044), and `values` for an object that a `values` entry filled and whose source map
@@ -451,7 +452,10 @@ INST-016). A provider observation cannot replace this status. Inspection also in
 dispatched to the object or names it (LIF-013). `settings` holds each setting a control
 left unknown, by its JSON Pointer, with the control and the invocation, until a later
 control settles it (REV-009, REV-010). `records` is a list of `record.v1`, each a CloudEvent whose `data` holds the
-fields of a record (REC-002). Match a turn by `invocation` and `attempt` in both inspection
+fields of a record (REC-002). `recordGaps` lists known omissions by cause and identifies
+each missing record by source and ID. `recordsComplete` is true exactly when the list is
+empty. A loss is distinct from a purge (REC-003, REC-004, REC-006).
+Match a turn by `invocation` and `attempt` in both inspection
 and journal entries. An intervention has its own pair. Its `turn` links to the original
 pair, with `turnInstance` and `turnConduit` at dispatch and end. A `turnReceipt` settles
 only the intervention. Look for `turnStatus` on the original end (REC-010).
@@ -742,8 +746,8 @@ Every Machine offers `machine-placement.v1` (MCH-023).
   hold them are not. Not fixed either: where the result of inspecting a Conduit states, for
   each restriction, `enforced`, `conditional` or `advisory` (ACC-038, INST-011), how the
   status names a setup and its outcome, what retired an object and which event closed a
-  Conduit (LIF-004, LIF-005, CON-008, CON-011); where an object's `from` is reported
-  (FST-005); and how a gap in the records is shown (REC-006). These are settled with the
+  Conduit (LIF-004, LIF-005, CON-008, CON-011) and where an object's `from` is reported
+  (FST-005). These are settled with the
   conformance vectors: what a vector compares fixes the shape.
 - How a diagnostic names a document or an object beyond the JSON Pointer of its logical
   location, and the `source` and `type` of a record's CloudEvent: a controller names them.

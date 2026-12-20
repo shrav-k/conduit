@@ -1,0 +1,1 @@
+- Fixed: For objects and templates, `inspect.v1` requires `recordGaps` and `recordsComplete` and identifies known omissions by source and record ID (REC-006).

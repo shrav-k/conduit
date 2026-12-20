@@ -1089,6 +1089,7 @@ fn management_reply(query: Query) -> Result<Received<Body>, Local> {
             {"kind":"Resource","name":"management","template":false,"state":"ready","id":"catalog","revision":"r2"}
         ]}),
         Read::Inspect => json!({"id":"actor","revision":"r2","packages":[],"records":[],
+            "recordGaps":[],"recordsComplete":true,
             "declared":{},"status":{"state":"ready","unreconciled":[]},
             "inventory":{"targetOf":[],"tombstones":[],"scope":[],"consumes":[{
             "conduit":{"kind":"Conduit","id":"grant-management","name":"management"},

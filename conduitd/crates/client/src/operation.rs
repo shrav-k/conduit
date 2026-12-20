@@ -302,6 +302,24 @@ pub(crate) fn projection<T: DeserializeOwned + Serialize>(value: &Value) -> Opti
 
 fn valid_projection(operation: &str, result: &Value) -> bool {
     let view = if operation == core("inspect.v1") {
+        // Only resolved declarations lack apiVersion. Registration writes the
+        // same name twice, independently of the Conduit's local_name.
+        if let Some(declared) = result.get("declared")
+            && declared.get("apiVersion").is_none()
+        {
+            if declared["name"] != declared["metadata"]["name"] {
+                return false;
+            }
+            // The inspection can also carry the assignment's opening outside
+            // declared. Both must be requested openings (CON-039, ACC-044).
+            if declared.get("assignment").is_some()
+                && result
+                    .get("provenance")
+                    .is_some_and(|p| p.get("openedThrough").is_none())
+            {
+                return false;
+            }
+        }
         let Some(status) = result.get("status") else {
             return true;
         };
@@ -432,6 +450,59 @@ struct Contracts {
     operations: BTreeMap<String, OperationSchemas>,
     controller: BTreeSet<String>,
 }
+
+// LIF-013 returns the resolved object. A turn grant and its consumer have
+// controller fields that an author cannot supply in document.v1.
+fn inspection_declaration(docs: &[conduit_loader::Document]) -> Value {
+    let objects = docs
+        .iter()
+        .map(|doc| &doc.root)
+        .find(|root| {
+            root.get("metadata")
+                .and_then(|m| m.get("name"))
+                .and_then(|n| n.as_str())
+                == Some("object-document.v1")
+        })
+        .expect("object-document.v1")
+        .to_json();
+    let turn = &objects["spec"]["$defs"]["conduit"];
+    let resolved = |schema: &str| json!({"$ref":core(schema),"type":"object","required":["id"]});
+    let metadata = json!({"$ref":core("object-metadata.v1"),"required":["name"]});
+    json!({"anyOf":[
+        {"$ref":core("document.v1")},
+        {
+            "type":"object","additionalProperties":false,
+            "required":["kind","name","metadata","from","consumer","target","assignment","local_name","protocol","operations"],
+            "properties":{
+                "kind":{"const":"Conduit"},
+                "name":{"$ref":core("name.v1")},
+                "metadata":metadata,
+                "from":turn["dependentSchemas"]["assignment"]["properties"]["from"],
+                "consumer":resolved("interface-reference.v1"),
+                "target":resolved("agent-reference.v1"),
+                "assignment":turn["properties"]["assignment"],
+                "local_name":{"$ref":core("name.v1")},
+                "protocol":{"const":"mcp"},
+                "operations":{"const":["example.org/conduit/agent#turn.v1"]},
+                "requirements":{"type":"null"},
+                "provenance":{"$ref":core("provenance.v1"),"required":["openedThrough"]}
+            }
+        },
+        {
+            "type":"object","additionalProperties":false,
+            "required":["kind","name","metadata","from","type","config"],
+            "properties":{
+                "kind":{"const":"Interface"},
+                "name":{"$ref":core("name.v1")},
+                "metadata":metadata,
+                "from":resolved("interface-reference.v1"),
+                "type":{"const":core("interface.v1")},
+                "config":{"const":{}}
+            }
+        }
+    ]})
+}
+
 static CONTRACTS: LazyLock<Contracts> = LazyLock::new(|| {
     use conduit_loader::{Document, Names, Specification};
     let names = Names::from_node(
@@ -482,7 +553,7 @@ static CONTRACTS: LazyLock<Contracts> = LazyLock::new(|| {
             if direction == "output" {
                 close_output(&mut contract);
                 if name == "inspect.v1" {
-                    contract["properties"]["declared"] = json!({"$ref":core("document.v1")});
+                    contract["properties"]["declared"] = inspection_declaration(&docs);
                     // IFC-064 and CLT-005 supersede the temporary id/name-only items.
                     *contract
                         .pointer_mut("/properties/status/properties/clients/items")
@@ -725,7 +796,7 @@ fn public_result(operation: &str, v: &Value) -> bool {
 }
 
 // Only controller results and private exchanges have reserved delivery
-// fields. The inspected declaration has already passed document.v1.
+// fields. The inspected declaration has already passed its own closed schema.
 fn safe_fields(v: &Value, inspection: bool) -> bool {
     match v {
         Value::Array(values) => values.iter().all(|child| safe_fields(child, false)),
@@ -779,6 +850,14 @@ pub struct Call<T> {
     pub(crate) operation: String,
     pub(crate) idempotency: Option<String>,
     pub(crate) decode: Decoder<T>,
+}
+
+#[cfg(feature = "test-hooks")]
+impl Call<Value> {
+    /// Exercise the prepared decoder against a test controller's success body.
+    pub fn decode_for_test(&self, body: &[u8]) -> Option<Value> {
+        (self.decode)(body)
+    }
 }
 
 impl<T> Call<T> {
@@ -1490,6 +1569,7 @@ mod tests {
                 "inspect",
                 reference.clone(),
                 json!({"id":"actor","revision":"one","packages":[package],"records":[],
+                    "recordGaps":[],"recordsComplete":true,
                     "declared":declared,
                     "status":{"state":"ready","pending":pending,"steward":"root",
                         "clients":[{"id":"client","name":"test","deviceKind":"device-p256",
@@ -1732,6 +1812,44 @@ mod tests {
     }
 
     #[test]
+    fn instance_reply_has_no_record_completeness() {
+        let call = Descriptor::core("inspect.v1")
+            .unwrap()
+            .prepare("management", br#"{"instance":"run"}"#)
+            .unwrap();
+        let reads = |v: &Value| {
+            (
+                (call.decode)(&serde_json::to_vec(v).unwrap()).is_some(),
+                retained(call.operation(), json!({"outcome":"succeeded","outputs":v})),
+            )
+        };
+        let row = json!({"id":"run","label":"worker@lab","machine":"lab","object":"worker",
+            "startedAt":"2026-12-01T00:00:00Z","state":"running","isolation":"isolated"});
+        assert_eq!(reads(&row), (true, true));
+        let mut bad = row.clone();
+        bad["unexpected"] = json!(true);
+        assert_eq!(reads(&bad), (false, false));
+        let mut bad = row.clone();
+        bad["recordsComplete"] = json!(true);
+        let flag_only = reads(&bad);
+        bad["recordGaps"] =
+            json!([{"cause":"unreadable","records":[{"source":"urn:test","id":"prior"}]}]);
+        let claims_complete = reads(&bad);
+        bad.as_object_mut().unwrap().remove("recordsComplete");
+        let gaps_only = reads(&bad);
+        let mut bad = row.clone();
+        bad["recordsComplete"] = json!(false);
+        bad["recordGaps"] = json!([]);
+        let claims_incomplete = reads(&bad);
+        let results = [flag_only, claims_complete, gaps_only, claims_incomplete];
+        println!(
+            "flag only, gap + true, gaps only, empty + false: {:?}",
+            results
+        );
+        assert_eq!(results, [(false, false); 4]);
+    }
+
+    #[test]
     fn instance_projection_on_both_descriptors() {
         let mut row = json!({"id":"run","label":"worker@lab","machine":"lab","object":"worker",
             "startedAt":"2026-12-01T00:00:00Z","state":"running","isolation":"isolated"});
@@ -1771,6 +1889,82 @@ mod tests {
         );
     }
 
+    // Prepare once so a malformed reply never changes the request under test.
+    fn inspection(declared: Value) -> (Value, impl Fn(&Value) -> (bool, bool)) {
+        let args = json!({"object":{"kind":declared["kind"],"name":"sample"}});
+        let call = Descriptor::core("inspect.v1")
+            .unwrap()
+            .prepare("management", &serde_json::to_vec(&args).unwrap())
+            .unwrap();
+        let output = json!({"id":"object","revision":"one","packages":[],"declared":declared,
+            "records":[],"recordGaps":[],"recordsComplete":true});
+        let reads = move |v: &Value| {
+            let direct = (call.decode)(&serde_json::to_vec(v).unwrap()).is_some();
+            let saved = retained(call.operation(), json!({"outcome":"succeeded","outputs":v}));
+            (direct, saved)
+        };
+        assert_eq!(reads(&output), (true, true));
+        (output, reads)
+    }
+
+    #[test]
+    fn inspect_gap_requires_a_location() {
+        // An authored object can omit metadata, including the generated name.
+        let (mut output, reads) = inspection(json!({
+            "apiVersion":NAMES["apiVersion"],"kind":"Interface","from":"console"
+        }));
+        output["recordsComplete"] = json!(false);
+        output["recordGaps"] =
+            json!([{"cause":"unreadable","records":[{"source":"urn:test","id":"prior"}]}]);
+        assert_eq!(reads(&output), (true, true));
+        output["recordGaps"][0]["records"] = json!([]);
+        assert_eq!(reads(&output), (false, false));
+    }
+
+    fn resolved_turn() -> Value {
+        json!({
+            "kind":"Conduit","name":"sample","metadata":{"name":"sample"},"local_name":"alias",
+            "from":"example.org/conduit/agent#turn","protocol":"mcp",
+            "operations":["example.org/conduit/agent#turn.v1"],
+            "consumer":{"kind":"Interface","id":"dispatch"},"target":{"kind":"Agent","id":"worker"},
+            "assignment":{"name":"job","turns":1,"deadline":"2099-01-01T00:00:00Z"}
+        })
+    }
+
+    #[test]
+    fn inspect_resolved_names_must_match() {
+        let interface = json!({
+            "kind":"Interface","name":"sample","metadata":{"name":"sample"},
+            "from":{"kind":"Interface","id":"console"},"type":core("interface.v1"),"config":{}
+        });
+        for declared in [resolved_turn(), interface] {
+            let (mut output, reads) = inspection(declared);
+            for metadata in [json!({}), json!({"name":"other"})] {
+                output["declared"]["metadata"] = metadata;
+                assert_eq!(reads(&output), (false, false), "{}", output["declared"]);
+            }
+        }
+    }
+
+    #[test]
+    fn inspect_resolved_turn_requires_requested_provenance_when_present() {
+        let (mut output, reads) = inspection(resolved_turn());
+        let opening =
+            json!({"actor":"root","sentBy":"root","invocation":"open","openedThrough":["grant"]});
+        output["declared"]["provenance"] = opening.clone();
+        output["provenance"] = opening;
+        assert_eq!(reads(&output), (true, true));
+        for cause in ["first-start", "default"] {
+            let made = json!({"cause":cause});
+            assert!(schema("provenance.v1").is_valid(&made));
+            for path in ["/declared/provenance", "/provenance"] {
+                let mut invalid = output.clone();
+                *invalid.pointer_mut(path).unwrap() = made.clone();
+                assert_eq!(reads(&invalid), (false, false), "{path} {cause}");
+            }
+        }
+    }
+
     #[test]
     fn rc2_core_inspect_admissions() {
         let op = core("inspect.v1");
@@ -1787,6 +1981,8 @@ mod tests {
         let args = json!({"object":{"kind":"Interface","name":"operator"}});
         let mut output = json!({
             "id":"actor", "revision":"one", "packages":[], "declared":doc, "records":[],
+            "recordGaps":[{"cause":"unreadable","records":[{"source":"urn:test","id":"prior"}]}],
+            "recordsComplete":false,
             "status":{"state":"ready","clients":[],"confirmers":[],"steward":"root"}
         });
         let check = |v: &Value| {
@@ -1796,7 +1992,41 @@ mod tests {
                 .unwrap();
             (call.decode)(&serde_json::to_vec(v).unwrap()).is_some()
         };
+        assert!(retained(
+            &op,
+            json!({"outcome":"succeeded","outputs":output})
+        ));
         assert!(check(&output));
+        output["recordGaps"] = json!([]);
+        output["recordsComplete"] = json!(true);
+        assert!(check(&output));
+        for key in ["recordGaps", "recordsComplete"] {
+            let mut missing = output.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            assert!(!check(&missing));
+            assert!(!retained(
+                &op,
+                json!({"outcome":"succeeded","outputs":missing})
+            ));
+        }
+        for (key, bad) in [
+            ("recordGaps", json!({})),
+            (
+                "recordGaps",
+                json!([{"cause":"unreadable","records":[{"source":"urn:test","id":"prior"}]}]),
+            ),
+            ("recordsComplete", json!("true")),
+            ("recordsComplete", json!(false)),
+            ("unexpected", json!([])),
+        ] {
+            let mut invalid = output.clone();
+            invalid[key] = bad;
+            assert!(!check(&invalid));
+            assert!(!retained(
+                &op,
+                json!({"outcome":"succeeded","outputs":invalid})
+            ));
+        }
         output["status"]["clients"] = json!([row]);
         assert!(valid_projection(&op, &output));
         assert_eq!(
@@ -1823,6 +2053,7 @@ mod tests {
         let check = |item: Value, expected: bool| {
             let clients = json!([item]);
             let output = json!({"id":"actor","revision":"one","packages":[],"records":[],
+                "recordGaps":[],"recordsComplete":true,
                 "declared":{"apiVersion":NAMES["apiVersion"],"kind":"Interface",
                     "metadata":{"name":"viewer"},"from":"console"},
                 "status":{"state":"ready","clients":clients,"confirmers":[],"steward":"root"}});
@@ -2078,7 +2309,8 @@ mod tests {
 
     #[test]
     fn probe_inspect_declared_template_with_token_input() {
-        let output = json!({"id":"target","revision":"one","packages":[],"declared":git_mirror(),"records":[]});
+        let output = json!({"id":"target","revision":"one","packages":[],"declared":git_mirror(),
+            "records":[],"recordGaps":[],"recordsComplete":true});
         let op = core("inspect.v1");
         let d = Descriptor::new(&op, &json!({}), &json!({"const":output})).unwrap();
         let call = d
@@ -2137,7 +2369,8 @@ mod tests {
         assert!(!retained(
             &core("inspect.v1"),
             json!({"outcome":"succeeded","outputs":{
-            "id":"target","revision":"one","packages":[],"declared":{"kind":"Resource"},"records":[]}})
+            "id":"target","revision":"one","packages":[],"declared":{"kind":"Resource"},
+            "records":[],"recordGaps":[],"recordsComplete":true}})
         ));
         assert!(Descriptor::core("made-up.v1").is_err());
         assert!(Descriptor::core("admit-client.v1").is_err());
@@ -2161,8 +2394,8 @@ mod tests {
                 .is_ok()
         );
         let inspect = core("inspect.v1");
-        let result =
-            json!({"id":"target","revision":"one","packages":[],"declared":doc,"records":[]});
+        let result = json!({"id":"target","revision":"one","packages":[],"declared":doc,
+            "records":[],"recordGaps":[],"recordsComplete":true});
         let read = Descriptor::new(&inspect, &object, &json!({"const":result})).unwrap();
         assert!(
             (read

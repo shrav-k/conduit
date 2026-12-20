@@ -1,0 +1,1 @@
+- Fixed: provider inspection tests wait for the reader to see EOF and exercise a child that reads its reply after the next case is selected (D-60).

@@ -358,6 +358,12 @@ fn scripted_runtime_provider() {
             "tools/call" => {
                 let name = value["params"]["name"].as_str().unwrap();
                 if name == "inspect-run.v1" && mode == "inspect-table" {
+                    // Log Silent before its timeout, but take its reply only after
+                    // the parent has selected Lost. A mutable script would now give us EOF.
+                    let hold = directory.join("hold-inspection");
+                    deadline("parent selected the next inspection", || {
+                        !hold.try_exists().unwrap()
+                    });
                     let row = replies
                         .next()
                         .expect("inspection beyond the scripted replies");
@@ -904,6 +910,7 @@ fn runs_row(block: &Value) -> bool {
 
 fn check_cases<const N: usize>(cases: [inspection::Case; N]) {
     let fixture = Fixture::new("inspect-table");
+    let provider = id(&fixture.shell, "provider");
     // A timeout can return before the child reads its reply. Give it the whole sequence once.
     let replies = cases.map(|case| InspectionReply {
         response: case.reply(false),
@@ -915,10 +922,21 @@ fn check_cases<const N: usize>(cases: [inspection::Case; N]) {
     )
     .unwrap();
 
+    let hold = fixture.temp.path().join("hold-inspection");
+    let delay_first = replies[0].response.is_none() && !replies[0].eof;
+    if delay_first {
+        fs::write(&hold, []).unwrap();
+    }
+
     // Only new evidence can satisfy the next case, even for successive identical outcomes.
     let mut records = 0;
     let mut messages = 0;
-    for case in cases {
+    for (index, case) in cases.into_iter().enumerate() {
+        let held_peer = (delay_first && index == 1).then(|| {
+            let peer = fixture.runner.test_instance(&provider).unwrap();
+            fs::remove_file(&hold).unwrap();
+            peer
+        });
         let _reply = fixture.setup();
         let data = assert_provider_outcome_since(
             &fixture,
@@ -928,6 +946,14 @@ fn check_cases<const N: usize>(cases: [inspection::Case; N]) {
             records,
         );
         case.check(&data, &data["outputs"]);
+        if let Some(peer) = held_peer {
+            // A replacement peer could otherwise hide a premature EOF on Silent.
+            assert_eq!(
+                fixture.runner.test_instance(&provider),
+                Some(peer),
+                "Silent and Lost must use the same peer"
+            );
+        }
         let calls = log(fixture.temp.path());
         assert_eq!(
             calls[messages..]
@@ -943,6 +969,12 @@ fn check_cases<const N: usize>(cases: [inspection::Case; N]) {
         );
         records = fixture.shell.state().unwrap().records.len();
         messages = calls.len();
+        if case.eof() {
+            // The peer can exit while another process still holds its output pipe.
+            deadline("inspection reader observed EOF", || {
+                fixture.runner.test_transport_closed(&provider)
+            });
+        }
     }
 }
 

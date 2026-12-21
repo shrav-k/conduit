@@ -11,6 +11,7 @@ publish.workspace = true
 default = []
 attended = []
 feed-http2 = ["hyper/http2"]
+test-hooks = []
 
 [[example]]
 name = "attended_confirmer"

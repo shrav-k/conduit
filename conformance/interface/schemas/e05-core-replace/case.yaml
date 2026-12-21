@@ -17,7 +17,7 @@
     "INST-014",
     "INST-016"
   ],
-  "title": "Core replacement, purge and Machine loss inputs and Instance inspection",
+  "title": "Core replacement, purge and Machine loss inputs, Instance inspection and record gaps",
   "files": {},
   "steps": [
     {
@@ -329,6 +329,48 @@
                   "revision": "revision-a",
                   "packages": [],
                   "declared": {},
+                  "records": [],
+                  "recordGaps": [{
+                    "cause": "unreadable",
+                    "records": [{"source": "urn:example:ledger", "id": "earlier"}]
+                  }],
+                  "recordsComplete": false
+                },
+                "valid": true
+              },
+              {
+                "value": {
+                  "id": "ledger",
+                  "revision": "revision-a",
+                  "packages": [],
+                  "declared": {},
+                  "records": [],
+                  "recordGaps": [{"cause": "unreadable", "records": []}],
+                  "recordsComplete": false
+                },
+                "valid": false
+              },
+              {
+                "value": {
+                  "id": "ledger",
+                  "revision": "revision-a",
+                  "packages": [],
+                  "declared": {},
+                  "records": [],
+                  "recordGaps": [{
+                    "cause": "unreadable",
+                    "records": [{"source": "urn:example:ledger", "id": "earlier"}]
+                  }],
+                  "recordsComplete": true
+                },
+                "valid": false
+              },
+              {
+                "value": {
+                  "id": "ledger",
+                  "revision": "revision-a",
+                  "packages": [],
+                  "declared": {},
                   "status": {
                     "state": "ready",
                     "instance": {
@@ -337,7 +379,9 @@
                       "state": "running"
                     }
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": true
               },
@@ -360,7 +404,9 @@
                     },
                     "shutdown": "unknown"
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": true
               },
@@ -381,7 +427,9 @@
                       }
                     }
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": true
               },
@@ -400,7 +448,9 @@
                     },
                     "shutdown": "unknown"
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -421,7 +471,9 @@
                       "exitCode": 0
                     }
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": true
               },
@@ -440,7 +492,9 @@
                       "endMessage": "The program exited."
                     }
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -459,7 +513,9 @@
                       "endCause": "exited"
                     }
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -483,7 +539,9 @@
                     },
                     "shutdown": "unknown"
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -507,7 +565,9 @@
                     },
                     "shutdown": "unknown"
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -531,7 +591,9 @@
                     },
                     "shutdown": "unknown"
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -555,7 +617,9 @@
                     },
                     "shutdown": "unknown"
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -575,7 +639,9 @@
                       "endMessage": "The program stopped."
                     }
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               },
@@ -593,7 +659,9 @@
                       "state": "ready"
                     }
                   },
-                  "records": []
+                  "records": [],
+                  "recordGaps": [],
+                  "recordsComplete": true
                 },
                 "valid": false
               }

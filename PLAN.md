@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-21, through #751).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-21, through #752).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -593,6 +593,9 @@ V-18e merged (#721).
 - V-17b merged (#751). Each Agent holds its declared read-write filesystem Conduit
   to a login Resource on the same Machine. Closing one Agent's grant leaves the
   other Agent's grant intact. Both stores require a fresh version 8 document.
+- V-insp merged (#752). Object and template inspections report record gaps and
+  completeness. The shared client reads resolved turn assignments and basic
+  Interfaces, including the consumer's history after closure.
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -785,6 +788,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-18p | Durable proposals for new Pools, Resources and Interfaces, from the first project Pool onward, including the trial's Resources and dispatch Interface. Validate documents, grants, lifetimes and any single-use invitation. Proposing changes nothing. Recheck approval rights for every kind and apply the exact signed bundle once as the approver, all or nothing. Test races, replay, expiry and denials with reasons (items 236, 237, 239 and 260, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-08b, V-08t, V-08p, V-18a, V-13s, V-14m | first hold reached (item 407); signed approval waits for V-18a |
 | V-18i | Interface lifecycle beyond the trial. Prove recorded root transfer, replacement of a delegated steward, key rotation and compromise, client exit and retirement across Interfaces. Require root to sign for a suspect steward. If compromise of the first root key dates back to first start, preserve and list founding grants for root review while replacing the key. Keep each path closed until proved. Finish before V-29 (items 217, 228 to 235, 242, 248, 256 and 261, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-18p | not started |
 | V-18e | `conduit-client`, the crate shared by the CLI and app. Bind a proof to each socket request using V-18k's separate client key provider. Handle typed HTTP calls, challenges, handoff, tasks and errors (items 232, 245, 254 and 260, owner, 2026-12-14) | Codex until Claude 2 signs in | XL (3) [estimate] | V-02, V-08b, V-08t | merged (#721) |
+| V-insp | Hotfix for assignment inspection. Declare record gaps and completeness in `inspect.v1` and check the shared client against the controller before and after closure (item 1110). | Codex | S | V-18a, V-18e | merged (#752) |
 | V-18k | The Mac's separate request key provider and Secure Enclave confirmer. At S3 test whether Rust alone ensures user presence on every signature and keeps key material in the Enclave. If either fails, integrate V-18s. Before V-18b allow 15 minutes with the owner on a disposable installation. Test Touch ID and login password separately, cancellation and wrong-act refusal, then delete the test key (items 254 and 266, owner, 2026-12-14) | Codex on the Mac [default] | M (1), L (1.5) only with V-18s [estimate] | V-08b. If S3 requires Swift, V-18s before final integration and the attended check | merged (#710) |
 | V-18kc | V-18k's Linux path-safety correction. Check the confirmer installation's ancestors and private directories on a controlled tree on Linux and macOS (item 343) | Codex on Linux | S | V-18k | merged (#715) |
 | V-18s | **Conditional** Mac signer package. If V-18k's S3 finds Rust cannot guarantee both presence and confinement, ship a separate versioned, digest-pinned Swift program. It creates the Enclave key and signs exact bytes after confirmation over a narrow local client-side signer contract. The Rust client and app retain parsing, act binding, custody decisions and errors (item 266, owner, 2026-12-14) | Codex on the Mac [default] | M (1 for the package alone) [estimate] | V-08b and the S3 finding. Release before final integration and the switch if needed | merged (#708) |

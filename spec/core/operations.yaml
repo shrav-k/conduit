@@ -350,8 +350,9 @@ metadata:
     signal those calls reported. `guard` holds, for a Resource whose Type states `signIn` and
     for an Agent whose login place refers to one, its login's guard state in `guard-status.v1`
     form, or `checked` false where that login's Type states no `guard` (LGN-010). `records`
-    holds the records that name the object, each as a CloudEvent. Where `expectedId` is given
-    and the object named has another ID, the request reports conflict.
+    holds the records that name the object, each as a CloudEvent. For objects and templates,
+    always return `recordGaps` and `recordsComplete` (REC-006). Where `expectedId`
+    is given and the object named has another ID, the request reports conflict.
 
     An Agent is inspected through its owning Fleet, or management where that Fleet is retired.
     An object that does not exist has no owning Pool or Fleet. Every other object follows
@@ -634,13 +635,44 @@ spec:
         type: array
         items:
           $ref: github.com/shrav-k/conduit/core#record.v1
+      recordGaps:
+        description: >-
+          Known gaps in the record source, including those the controller cannot attribute
+          to a particular object. Give the cause and the source and ID of each omitted
+          record. A purge can give its cutoff in `before`. Never report loss as a purge
+          (REC-003, REC-004, REC-006).
+        type: array
+        items:
+          type: object
+          properties:
+            cause: {type: string, minLength: 1}
+            before: {type: string, format: date-time}
+            records:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                properties:
+                  source: {type: string, format: uri-reference, minLength: 1}
+                  id: {type: string, minLength: 1}
+                required: [source, id]
+                additionalProperties: false
+          required: [cause, records]
+          additionalProperties: false
+      recordsComplete:
+        description: True exactly when `recordGaps` is empty (REC-006).
+        type: boolean
       inventory:
         $ref: github.com/shrav-k/conduit/core#inventory.v1
       provenance:
         $ref: github.com/shrav-k/conduit/core#provenance.v1
     oneOf:
-    - required: [id, revision, packages, declared, records]
+    - required: [id, revision, packages, declared, records, recordGaps, recordsComplete]
+      if: {properties: {recordGaps: {maxItems: 0}}}
+      then: {properties: {recordsComplete: {const: true}}}
+      else: {properties: {recordsComplete: {const: false}}}
     - $ref: '#/properties/status/properties/instance'
+      properties: {recordGaps: false, recordsComplete: false}
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation

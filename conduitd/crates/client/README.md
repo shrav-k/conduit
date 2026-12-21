@@ -16,7 +16,10 @@ connection check.
 Use a typed request when one exists. For other bundled operations, use
 `Descriptor::core("inspect.v1")` or the corresponding versioned export. Register and
 replace check authored documents and manifests against the bundled contracts.
-Inspection checks the declared document on direct and retained replies.
+For direct and retained inspections of objects and templates, the client checks the
+declared document or the resolved form of a turn assignment or its basic Interface.
+It requires `recordGaps` and `recordsComplete` and rejects a completeness flag that
+disagrees with the list. Instance inspections return the Instance status separately.
 
 For a package, pass the qualified operation and its resolved schemas to
 `Descriptor::new`. The descriptor defaults to `unevaluatedProperties: false` on

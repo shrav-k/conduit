@@ -494,7 +494,8 @@ mod tests {
             schemas::environment(&repository, &json!({"environment":{"scopes":{}}}), &spec)
                 .unwrap();
         let operation = json!(format!("{}#inspect.v1", c.core_package));
-        let mut output = json!({"id":"00000000-0000-4000-8000-000000000001","revision":"r1","packages":[],"declared":{},"records":[]});
+        let mut output = json!({"id":"00000000-0000-4000-8000-000000000001","revision":"r1",
+            "packages":[],"declared":{},"records":[],"recordGaps":[],"recordsComplete":true});
         assert!(builtin_output(&operation, &output, &c).is_ok());
         output["status"] = json!({"conditions":[],"unreconciled":[]});
         assert!(builtin_output(&operation, &output, &c).is_err());
@@ -531,6 +532,7 @@ mod tests {
         let read = "example.org/demo#read.v1";
         let mut output = json!({
             "id":"object","revision":"r1","packages":[package],"declared":{},"records":[],
+            "recordGaps":[],"recordsComplete":true,
             "implementations":{read:{"selection":"example.org/demo#reader","package":package}}
         });
         output["packages"][0]["documents"] = documents.clone();

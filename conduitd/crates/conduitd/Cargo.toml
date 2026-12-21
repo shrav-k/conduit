@@ -96,7 +96,8 @@ security-framework-sys = { version = "=2.17.0", default-features = false, featur
 
 [dev-dependencies]
 # Round-trip journal projections through the shared reader.
-conduit-client = { path = "../client" }
+# Decode real inspection replies with the same descriptor as the CLI and app.
+conduit-client = { path = "../client", features = ["test-hooks"] }
 memchr = "2"
 # Exercise reads waiting on a provider restart across both test stores.
 conduit-controller = { path = "../controller", features = ["test-hooks"] }

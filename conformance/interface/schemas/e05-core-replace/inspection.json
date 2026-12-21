@@ -49,7 +49,9 @@
               "state": "running"
             }
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": true
       },
@@ -72,7 +74,9 @@
             },
             "shutdown": "unknown"
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": true
       },
@@ -93,7 +97,9 @@
               }
             }
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": true
       },
@@ -112,7 +118,9 @@
             },
             "shutdown": "unknown"
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -133,7 +141,9 @@
               "exitCode": 0
             }
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": true
       },
@@ -152,7 +162,9 @@
               "endMessage": "The program exited."
             }
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -171,7 +183,9 @@
               "endCause": "exited"
             }
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -195,7 +209,9 @@
             },
             "shutdown": "unknown"
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -219,7 +235,9 @@
             },
             "shutdown": "unknown"
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -243,7 +261,9 @@
             },
             "shutdown": "unknown"
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -267,7 +287,9 @@
             },
             "shutdown": "unknown"
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -287,7 +309,9 @@
               "endMessage": "The program stopped."
             }
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       },
@@ -305,7 +329,9 @@
               "state": "ready"
             }
           },
-          "records": []
+          "records": [],
+          "recordGaps": [],
+          "recordsComplete": true
         },
         "valid": false
       }

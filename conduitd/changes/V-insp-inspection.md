@@ -1,0 +1,1 @@
+- Fixed: The shared client decodes assignment inspections with record gaps and completeness, including the consumer's history after closure (REC-006, CON-040).

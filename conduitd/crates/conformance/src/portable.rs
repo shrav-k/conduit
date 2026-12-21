@@ -94,6 +94,7 @@ pub(super) fn check_case(case: &Case) -> Checked<()> {
             "respond",
             "setup-report",
             "cancel",
+            "instance-home",
             "restore-state",
             "stop",
             "list-tools",

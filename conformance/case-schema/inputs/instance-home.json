@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "instance-home"},
+    "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instance": {"type": "string", "minLength": 1},
+        "object": {"type": "string", "minLength": 1},
+        "machine": {"type": "string", "minLength": 1},
+        "epoch": {"type": "integer", "minimum": 1},
+        "provider": {"type": "string", "minLength": 1},
+        "placement": {"type": "string", "minLength": 1}
+      },
+      "required": ["instance", "object", "machine", "epoch", "provider", "placement"]
+    }
+  },
+  "required": ["kind", "key"]
+}

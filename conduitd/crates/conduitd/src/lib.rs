@@ -415,6 +415,8 @@ pub struct Shell {
     #[cfg(test)]
     evidence: Mutex<VecDeque<Value>>,
     #[cfg(test)]
+    retirement_proof: Mutex<Option<client_tests::RetirementProof>>,
+    #[cfg(test)]
     scripted_state_bytes: Option<u64>,
     #[cfg(test)]
     output_time: Option<DateTime<Utc>>,
@@ -545,6 +547,8 @@ impl Shell {
             outcome_unknown: tokio_util::sync::CancellationToken::new(),
             #[cfg(test)]
             evidence: Mutex::new(VecDeque::new()),
+            #[cfg(test)]
+            retirement_proof: Mutex::default(),
             #[cfg(test)]
             scripted_state_bytes: None,
             #[cfg(test)]
@@ -927,7 +931,19 @@ impl Shell {
                 Some(state) => state,
                 None => self.replay_held(store.read()?.state, held)?,
             };
-            store.observe_resource_data(&mut state);
+            if kind == "recover" {
+                // Recovery can settle an interrupted stop. Supply current
+                // evidence without changing objects on a failed dispatch.
+                Store::observe_resource_data_at(&store.directory, &mut state);
+            } else {
+                store.observe_resource_data(&mut state);
+            }
+            #[cfg(test)]
+            if kind == "invoke"
+                && let Some(proof) = self.retirement_proof.lock().unwrap().take()
+            {
+                state.test_confirmed_interface_retirement = proof.verify(&input["request"], &state);
+            }
             match conduit_controller::step_with_source(state, parsed, &self.context, exchange) {
                 Ok(mut t) => {
                     t.feed.prepend(batch);

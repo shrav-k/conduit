@@ -91,6 +91,7 @@ pub(crate) fn validate(v: &Value) -> Checked<()> {
         Some(
             "invoke"
                 | "list-tools"
+                | "instance-home"
                 | "setup-report"
                 | "complete"
                 | "respond"
@@ -136,6 +137,9 @@ pub(super) fn adapt(v: &Value) -> Checked<Input> {
                 .map(|_| field(v, "unreadable"))
                 .transpose()?
                 .unwrap_or_default(),
+        },
+        "instance-home" => Input::InstanceHome {
+            key: field(v, "key")?,
         },
         "setup-report" => Input::SetupReport {
             evidence: field(v, "evidence")?,

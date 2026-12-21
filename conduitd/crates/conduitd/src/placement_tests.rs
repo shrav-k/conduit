@@ -2395,11 +2395,12 @@ fn native_authority(private: bool, rows: impl IntoIterator<Item = Initialization
         }
         let viewer = json!(super::actor(&shell, "viewer"));
         let w = json!(super::actor(&shell, "fixture-provider"));
-        let lease_ended = |state: &State| {
-            state
-                .records
-                .iter()
-                .any(|r| r["subject"] == w && r["data"]["endCause"] == "lease-ended")
+        let lease_ended = |state: &State, instance: &str| {
+            state.records.iter().any(|r| {
+                r["subject"] == w
+                    && r["data"]["instance"] == instance
+                    && r["data"]["endCause"] == "lease-ended"
+            })
         };
         let scripted = super::Scripted {
             replies: std::sync::Mutex::new(
@@ -2451,7 +2452,7 @@ fn native_authority(private: bool, rows: impl IntoIterator<Item = Initialization
                 .is_some_and(|request| request["method"] == "initialize")
         };
         let ticket = shell.begin(setup(&viewer, "native"), &peer).unwrap();
-        if row == Lapse {
+        let initializing = if row == Lapse {
             crate::wait_support::until(
                 "peer received initialize",
                 std::time::Duration::from_secs(20),
@@ -2460,9 +2461,19 @@ fn native_authority(private: bool, rows: impl IntoIterator<Item = Initialization
             );
             let state = shell.state().unwrap();
             let prior = state.invocations.iter().find(|v| v["id"] == first).unwrap();
-            assert!(prior["lastLaunch"]["supersededBy"].is_string());
+            let placement = &prior["lastLaunch"]["supersededBy"];
+            assert!(placement.is_string());
+            let setup = state
+                .invocations
+                .iter()
+                .find(|v| v["placement"]["placement"] == *placement)
+                .unwrap();
+            let instance = setup["instance"].as_str().unwrap().to_owned();
             assert!(!peer.runner.test_renewal(300, 1, false));
-        }
+            Some(instance)
+        } else {
+            None
+        };
         let reply = ticket.wait().unwrap();
         assert_eq!(
             initialized(),
@@ -2471,7 +2482,7 @@ fn native_authority(private: bool, rows: impl IntoIterator<Item = Initialization
             peer.runner.diagnostics()
         );
         assert_eq!(peer.runner.running_count(), 0);
-        if row == Lapse {
+        if let Some(instance) = initializing.as_deref() {
             assert_eq!(
                 reply["error"]["data"]["diagnostics"][0]["ruleId"],
                 "ACC-001"
@@ -2482,7 +2493,7 @@ fn native_authority(private: bool, rows: impl IntoIterator<Item = Initialization
                 "machine role committed lease-ended for the initializing Resource",
                 std::time::Duration::from_secs(20),
                 std::time::Duration::from_millis(10),
-                || lease_ended(&shell.state().unwrap()),
+                || lease_ended(&shell.state().unwrap(), instance),
             );
         } else {
             let diagnostic = match row {
@@ -2521,10 +2532,10 @@ fn native_authority(private: bool, rows: impl IntoIterator<Item = Initialization
             json!({"kind":"controller-boot"}),
         )
         .state;
-        if row == Lapse {
+        if let Some(instance) = initializing.as_deref() {
             // The role confirmed lease-ended before boot. The old sender
             // stays suspended because this launch reached initialization.
-            assert!(lease_ended(&recovered));
+            assert!(lease_ended(&recovered, instance));
             assert!(
                 recovered
                     .invocations

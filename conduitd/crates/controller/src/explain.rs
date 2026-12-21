@@ -312,7 +312,7 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
     ("OPS-029", "A reference must name an object that exists."),
     (
         "OPS-014",
-        "Only occurred: true is accepted when reconciling an invocation.",
+        "Only occurred: true is accepted when reconciling an invocation. Describe what you checked.",
     ),
     (
         "OPS-030",
@@ -356,8 +356,8 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
         "Retiring a Machine provider requires all its Instances to end first.",
     ),
     (
-        "LIF-043",
-        "Ending work in progress requires a signature. Wait for that work to finish.",
+        "CNF-012",
+        "Ending work or retiring an Interface with clients requires a signature. Finish the work or remove the clients first.",
     ),
     (
         "MCH-011",

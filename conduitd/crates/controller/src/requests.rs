@@ -2174,10 +2174,29 @@ fn invoke_inner(
     } else {
         None
     };
-    let reconcile = op == c.qualified("reconcile.v1");
-    if reconcile && route["arguments"]["occurred"] == false {
-        return reject(t, a, c, &route, "invalid", "OPS-014", None, None);
-    }
+    // ACC-055 and ACC-056 have already been checked. All invalid
+    // reconciliation inputs precede even a conflicting key (OPS-023).
+    let reconcile = if op == c.qualified("reconcile.v1") {
+        let args = &route["arguments"];
+        if args["occurred"] == false
+            || args["checked"]
+                .as_str()
+                .is_some_and(|s| s.trim().is_empty())
+        {
+            return reject(t, a, c, &route, "invalid", "OPS-014", None, None);
+        }
+        let Some(i) = t
+            .state
+            .invocations
+            .iter()
+            .position(|v| v["id"] == args["invocation"])
+        else {
+            return reject(t, a, c, &route, "invalid", "OPS-029", None, None);
+        };
+        Some(i)
+    } else {
+        None
+    };
     let digest = packages::bytes_digest(
         &serde_json_canonicalizer::to_vec(&json!({"operation":op,"arguments":route["arguments"]}))
             .map_err(|e| e.to_string())?,
@@ -2296,6 +2315,17 @@ fn invoke_inner(
             link_access(t, id, None);
         }
         if let Some(rule) = repeat_conflict {
+            // OPS-023: a different request cannot reuse this key. An invalid
+            // Resource selector takes precedence. Never resolve a kept repeat.
+            if changed_key
+                && op == c.qualified("purge.v1")
+                && route["arguments"].get("resourceId").is_some()
+                && let Some(rejection) =
+                    crate::records::preflight(&t.state, &route, c, a, &mut values)?
+                && rejection.reason == "invalid"
+            {
+                return reject_preflight(t, a, c, &route, rejection);
+            }
             if rule == "OPS-032" && old.get("guard_wait").is_some() {
                 return reject_diagnostics(
                     t,
@@ -2370,15 +2400,7 @@ fn invoke_inner(
     }
     // OPS-023: after authority/schema, decide reconciliation's invalid/conflict
     // before ordinary unavailability. A kept repeat performs no new reconciliation.
-    let reconciled = if reconcile && (previous.is_none() || redispatch) {
-        let i = t
-            .state
-            .invocations
-            .iter()
-            .position(|v| v["id"] == route["arguments"]["invocation"]);
-        let Some(i) = i else {
-            return reject(t, a, c, &route, "invalid", "OPS-029", None, None);
-        };
+    let reconciled = if let Some(i) = reconcile.filter(|_| previous.is_none() || redispatch) {
         if t.state.invocations[i]["state"] != "unknown" {
             return reject(t, a, c, &route, "conflict", "OPS-030", None, None);
         }
@@ -2571,7 +2593,7 @@ fn invoke_inner(
         return Err("missing selected implementation".into());
     }
     if implementation["source"] == "controller"
-        && !reconcile
+        && reconcile.is_none()
         && !crate::lifecycle::handles(op, c)
         && !crate::records::handles(op, c)
         && op != c.qualified("install.v1")
@@ -2788,7 +2810,7 @@ fn invoke_inner(
             a,
             c,
             "invocation-ended",
-            json!({"target":t.state.invocations[reconciled]["target"],"invocation":args["invocation"],"outcome":"succeeded","actor":route["consumer"],"checked":args["checked"],"reconciled":true}),
+            json!({"target":t.state.invocations[reconciled]["target"],"attempt":t.state.invocations[reconciled]["attempt"],"invocation":args["invocation"],"outcome":"succeeded","actor":route["consumer"],"checked":args["checked"],"reconciled":true}),
         )?;
         let mut rules = vec!["OPS-014", "OPS-030", "ACC-033"];
         if crate::revisions::is_control(&t.state.invocations[reconciled]["contract"]["spec"]) {
@@ -2802,52 +2824,27 @@ fn invoke_inner(
             json!({"checked":args["checked"]}),
             vec![],
         ));
-        if t.state.invocations[reconciled]["operation"] == c.qualified("open.v1") {
-            let original = t.state.invocations[reconciled].clone();
-            let provenance = match original.get("opening_provenance") {
-                Some(p) => p.clone(),
-                None => crate::inventory::provenance(&t.state, &original, c)?,
-            };
-            // ACC-033 row 12: settle a removed subject without touching a replacement.
-            if let Some(subject) = access::object_by_id(&t.state, &original["object"]) {
-                // LIF-028 / CON-031: retirement cannot be undone by an old opening.
-                let consumer_retired = access::object_by_id(&t.state, &subject["consumer"])
-                    .is_none_or(|consumer| consumer["state"] == "retired");
-                let id = subject["id"].clone();
-                let subject = t.state.objects.iter_mut().find(|o| o["id"] == id).unwrap();
-                if subject.get("provenance").is_none() {
-                    subject["provenance"] = provenance;
-                }
-                subject["open"] = json!(!consumer_retired);
-                subject["state"] = json!(if consumer_retired {
-                    "registered"
-                } else {
-                    "ready"
-                });
-            }
-            t.decisions.push(decision(
-                "reconcile-original-opening",
-                &["ACC-044", "ACC-033", "LIF-028", "CON-031"],
-                &[],
-                json!({"object":original["object"]}),
-                vec![],
-            ));
-        }
-        if t.state.invocations[reconciled]["operation"] == c.qualified("retire.v1") {
-            let prior = &t.state.invocations[reconciled];
-            let object = prior["object"].clone();
-            if let Some(row) = crate::instances::by_id(&t.state, &prior["instance"])
+        // LIF-028: the original outcome is the entire change for an open
+        // or a setup. Never install the proposed grant or its provenance.
+        let original = &t.state.invocations[reconciled];
+        let mut content = json!([]);
+        if original["operation"] == c.qualified("retire.v1")
+            || original["operation"] == c.qualified("close.v1")
+        {
+            let object = original["object"].clone();
+            if let Some(row) = crate::instances::by_id(&t.state, &original["instance"])
                 .filter(|r| r.key.object == object)
             {
                 let key = row.key.clone();
                 crate::instances::append(t, &key, crate::instances::Event::Reconciled)?;
             }
-            if access::object(&t.state, &object).is_some() {
+            if access::object_by_id(&t.state, &object).is_some() {
                 crate::retirement::confirm(t, a, c, i, &object)?;
+                content = crate::retirement::confirmation(&t.state, &object);
             }
         }
         compact_ended_invocation(&mut t.state.invocations[reconciled], c);
-        finish(t, a, c, i, "succeeded", json!({}), json!([]), None)?;
+        finish(t, a, c, i, "succeeded", json!({}), content, None)?;
     } else if let Some(trial) = installation {
         if let Some(inputs) = crate::client_ids::confirmation_inputs(&route["arguments"])
             && let Some(access) = t.records.iter_mut().rev().find(|record| {
@@ -5436,6 +5433,32 @@ mod tests {
         .unwrap();
         assert_eq!(result.reply["isError"], false);
         result
+    }
+
+    #[test]
+    fn reconciling_an_open_neither_opens_nor_installs_provenance() {
+        let (mut t, c) = interrupted_setup();
+        let v = &mut t.state.invocations[0];
+        v["operation"] = json!(c.qualified("open.v1"));
+        v["management"] = json!(true);
+        v["opening_provenance"] = json!({"test":true});
+        let o = t
+            .state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "o1")
+            .unwrap();
+        o["kind"] = json!("Conduit");
+        o["consumer"] = json!("agent");
+        o["target"] = json!("owners");
+        o["open"] = json!(false);
+        let original = o.clone();
+        let reconciled = held_copy_reconcile(&t.state, &c, &json!("s1"));
+        assert_eq!(
+            access::object_by_id(&reconciled.state, &json!("o1")),
+            Some(&original)
+        );
+        assert_eq!(reconciled.state.invocations[0]["state"], "succeeded");
     }
 
     #[test]

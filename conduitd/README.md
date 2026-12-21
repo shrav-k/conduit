@@ -1511,8 +1511,9 @@ stale completions. Succeeded plain content is retained with outputs until explic
 expiry. Reconciliation uses current ACC-033 authority and records checked evidence.
 
 Dispatch, parameter-header repair and cancellation return intents only; the shell must
-persist state and records before carrying them out. Control reconciliation now uses REV-010 and current Pool/Fleet authority (ACC-033);
-setup/open reconciliation remains unfinished. Records purge is
+persist state and records before carrying them out. Control reconciliation uses REV-010
+and current Pool or Fleet authority (ACC-033). Reconciling a setup or open records its
+outcome and leaves readiness and grants unchanged. Records purge is
 described under I2-08 below. The old core-tier request cases were retired (D-07). The
 [finding log](https://github.com/shrav-k/conduit/blob/f1cb473493fbb7b8667686d6fdf639ae96579ec3/docs/proposals/first-build/log-increment-2.md#i2-06-request-endings-work-order-015)
 records the admin’s narrowing of header repair and the return-review regressions.
@@ -1531,17 +1532,26 @@ Instance unknown. The role materializes native identity only after commit and a
 currency check. For a launch that needs its own secret, the controller checks access to
 each Resource. Without a private delivery channel the run part ends unavailable (SEC-025,
 LIF-044) before any read, provider restart or launch. The diagnostic names the bindings
-and routes. Retirement stops a Resource while preserving its home. Its status says
-“removal waits for a hardware-key erasure” and unregister refuses under LIF-035.
-Hardware authorization belongs to purge. Empty removal needs no erasure signature.
+and routes. Retirement preserves a Resource's home. Inspection shows the original
+retirement invocation in `status.retirement`, its shutdown state in `status.shutdown`
+and any removal blocker in `status.removal`. Only `purge.v1` can erase Resource data.
+The Resource form takes `resourceId` and `revision` together and requires proof of
+erasure from the provider. The separate `before` form applies only to earlier records.
+The admitted-client path verifies hardware confirmation for a record cutoff.
+Without that verifier, a new cutoff returns unavailable under CNF-010 and creates
+no gap. Resource purge remains unavailable pending provider erasure support.
+Unregister refuses under LIF-035 while data remains. Empty removal needs no erasure signature.
 
 Closing removes the Conduit immediately and records the consumer's lost reach without
 changing its lifecycle or revision. Pending results still complete through their retained
-invocation; later requests check access again. Actor-authored resolved references remain
-invalid. Full inspection is described under I2-08 below. General retirement and
-lifecycle reconciliation were outside I2-07's setup/open/close slice; as of 2026-11-10,
-[Change a serving project](#change-a-serving-project) describes the public retirement paths
-added by order 025. Lifecycle reconciliation remains unfinished.
+invocation. Later requests check access again. Actor-authored resolved references remain
+invalid. Full inspection is described under I2-08 below.
+
+To reconcile an unknown retirement, send `reconcile.v1` through the original authorizing
+target, or through `management` after removal or retirement of the owner. Supply the
+invocation ID, `occurred` set to true and a description of what you checked, including
+the relevant Instance state. The result confirms shutdown. The original record, any
+unknown hook outcome and the provider's Instance history remain independent.
 
 Setup propagates hook reasons and cancellation outcomes and collects every dispatched part
 after retirement. Required parts prevented by retirement count as unsuccessful; no later
@@ -1763,16 +1773,20 @@ pins and form. Existing objects keep the versions they resolved; history keeps 0
 manifest/contracts at its inspected revision. Existing objects keep their held definitions.
 Closing a declared Conduit or lifting its tombstone never recreates it.
 
-`retire` closes target Conduits at once and stops the run. Confirmed shutdown removes an
-eligible object. A Resource with retained data stays retired. Inspection shows its shutdown
-and removal blocker separately. `unregister` removes templates and eligible retired objects at
-their current revision. It refuses while Resource data remains (LIF-035). Only `purge.v1`
-can erase that data. Resource purge by ID and revision awaits V-16t.
+`retire` closes target Conduits at once and requests shutdown. Confirmation closes the
+object's remaining Conduits and removes an eligible object. A Resource with retained data
+stays retired and inspectable. Inspection shows its shutdown and removal blocker separately.
+`unregister` requires the current revision, refuses retained Resource data under LIF-035
+and reports conflict for a live object without retained data. Only `purge.v1` can erase
+Resource data. Before unregistration removes an object, the controller requests one last
+stop for each retained Instance ID from the original provider, regardless of state (LIF-036).
+Both operations preserve records. A tombstone holds the name until an authorized `lift.v1`
+through `access`.
+
 The controller cannot verify storage at a provider or on another Machine until V-22
 supplies that proof. A Resource whose storage is uncertain stays retired and blocks
 retirement and unregistration of its Machine (MCH-006), even after a loss declaration.
-Retirement and unregistration preserve records. The local runner removes temporary homes
-only after a committed removal identifies the Agent, Interface, Hook or Machine by ID.
-It leaves unrecognized directories alone.
+The local runner removes temporary homes only after a committed removal identifies the
+Agent, Interface, Hook or Machine by ID. It leaves unrecognized directories alone.
 
 A missing serving controller makes every command above exit nonzero.

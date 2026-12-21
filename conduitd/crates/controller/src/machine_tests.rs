@@ -1583,7 +1583,8 @@ fn feed_instance_follows_reachability_and_role_stop() {
         evidence: &e,
         cursor: 0,
     };
-    let key = instances::reserve(&mut t, a, &c, i, "provider").unwrap();
+    let provider = named_mut(&mut t.state, "lab-host")["id"].clone();
+    let key = instances::reserve(&mut t, a, &c, i, provider.as_str().unwrap()).unwrap();
     instances::observe(
         &mut t,
         a,

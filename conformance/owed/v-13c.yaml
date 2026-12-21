@@ -11,6 +11,11 @@
       "reason": "The status schema checks evidence presence and end fields only. Inspect the same placement after Instance loss alone and after signed Machine loss. Show evidence without endCause, endMessage, exitCode or signal in either. Only the latter retires, closes and leaves unconfirmed shutdown unknown. Verify status and records, including prior confirmed shutdown and no start on a retired placement."
     },
     {
+      "id": "LIF-023",
+      "kind": "ahead-of-build",
+      "reason": "instances-retirement checks that time alone does not retire or remove an object. The report case checks loss of reachability only. V-13c contrasts silence and provider disappearance with signed loss of an entire guest subtree, no stops and no retirement from Instance loss alone."
+    },
+    {
       "id": "MCH-007",
       "kind": "ahead-of-build",
       "reason": "Exercise signed loss and repetition, naming client and signer while retaining guest and placed-object loss without stops. Network checks renewal refusal. Declare loss with both a confirmed retained Resource and an unconfirmed shutdown. Preserve confirmation, mark only the latter unknown and show the loss cause on both. V-16t checks the remaining removal blocker. The schema case checks the machine input only. Compare disconnection, proven Instance disappearance and signed loss of a host with a running guest placement and an open Conduit. Only the declaration retires the subtree and closes both ends without a stop. Inspect the same Instance ID, lost with evidence and no end fields. Keep prior terminal facts."

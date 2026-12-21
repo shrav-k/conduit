@@ -1,0 +1,126 @@
+id: instances-retire-cutoff
+title: A record cutoff requires root and hardware confirmation before removing any records
+layers: [convention]
+promises: [CNF-010, REC-004]
+from: first-start
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments:
+          documents:
+            - {apiVersion: "github.com/shrav-k/conduit/v0", kind: Interface, metadata: {name: observer-template}, spec: {type: "@core#interface.v1"}}
+            - {apiVersion: "github.com/shrav-k/conduit/v0", kind: Interface, metadata: {name: observer}, from: observer-template}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {objects: [{kind: Interface, name: observer-template}, {kind: Interface, name: observer}]}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#register.v1"}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+    capture: {observer: /reply/structuredContent/objects/1/id}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments:
+          documents:
+            - apiVersion: "github.com/shrav-k/conduit/v0"
+              kind: Conduit
+              metadata: {name: cutoff}
+              spec: {protocol: mcp, operations: ["@core#purge.v1"]}
+            - apiVersion: "github.com/shrav-k/conduit/v0"
+              kind: Conduit
+              metadata: {name: observer-cutoff}
+              from: cutoff
+              consumer: {kind: Interface, name: observer}
+              target: {kind: Resource, name: management}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: ACC-032}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: false}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: ACC-032}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $observer}
+        tool: observer-cutoff.purge.v1
+        arguments: {before: "2026-12-01T12:00:05Z"}
+    expect:
+      reply:
+        error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}
+      records:
+        - {type: access-decision, data: {caller: $observer, permitted: false}}
+        - {type: request-ended, data: {caller: $observer, reason: refused, ruleId: ACC-001}}
+      external_intents: []
+  - input:
+      kind: invoke
+      evidence: {time: "2026-12-01T12:00:06Z"}
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {before: "2026-12-01T12:00:05Z"}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: unavailable}
+        structuredContent: {diagnostics: [{ruleId: CNF-010}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - {type: request-ended, data: {caller: $root, reason: unavailable, ruleId: CNF-010}}
+      external_intents: []
+  - input: {kind: export-records}
+    expect:
+      reply:
+        complete: true
+        gaps: []
+        records:
+          # Founding records predate the cutoff.
+          - {type: object-change, data: {action: registered, target: $corePool}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $corePool}}
+          - {type: object-change, data: {action: registered, target: $local}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $local}}
+          - {type: object-change, data: {action: registered, target: $management}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $management}}
+          - {type: object-change, data: {action: registered, target: $accessTarget}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $accessTarget}}
+          - {type: object-change, data: {action: registered, target: $root}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $root}}
+          - {type: object-change, data: {action: registered, target: $managementRoute}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $managementRoute}}
+          - {type: object-change, data: {action: registered, target: $accessRoute}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $accessRoute}}
+          - {type: object-change, data: {action: registered, target: $coreRoute}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $coreRoute}}
+          - {type: object-change, data: {action: registered, target: $placementRoute}}
+          - {type: object-change, data: {action: lifecycle-changed, target: $placementRoute}}
+          - {type: object-change, data: {action: registered}}
+          - {type: object-change, data: {action: lifecycle-changed}}
+          # Registration and the two refusals fall exactly at the cutoff.
+          - {type: access-decision, time: "2026-12-01T12:00:05Z", data: {caller: $root}}
+          - {type: invocation-dispatched, data: {operation: "@core#register.v1"}}
+          - {type: object-change, data: {action: registered}}
+          - {type: object-change, data: {action: registered, target: $observer}}
+          - {type: invocation-ended, data: {outcome: succeeded}}
+          - {type: request-ended, data: {outcome: succeeded}}
+          - {type: access-decision, data: {ruleId: ACC-032}}
+          - {type: request-ended, data: {reason: refused, ruleId: ACC-032}}
+          - {type: access-decision, data: {caller: $observer, ruleId: ACC-001}}
+          - {type: request-ended, data: {caller: $observer, reason: refused, ruleId: ACC-001}}
+          - {type: access-decision, time: "2026-12-01T12:00:06Z", data: {caller: $root, target: $management}}
+          - {type: request-ended, data: {operation: "@core#purge.v1", reason: unavailable, ruleId: CNF-010}}
+      records: []
+      external_intents: []

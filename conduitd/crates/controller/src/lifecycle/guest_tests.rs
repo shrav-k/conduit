@@ -113,6 +113,8 @@ fn admitted_guest() -> (Transition, Context, Key) {
 
 fn next_evidence(t: &Transition) -> Evidence {
     let mut e = evidence();
+    e.ids
+        .extend((50..100).map(|n| format!("00000000-0000-4000-8046-a0000000{n:04}")));
     e.ids.retain(|id| !t.state.allocated_ids.contains(id));
     e
 }
@@ -498,6 +500,47 @@ fn owed_stop_keeps_stopping_and_blocks_a_new_start() {
     let r = instances::by_id(&t.state, &json!(k.instance)).unwrap();
     assert_eq!(r.phase, Phase::Stopping);
     assert!(r.owed);
+    let mut restored = transition(serde_json::from_value(json!(t.state)).unwrap());
+    let a = &mut Allocation {
+        evidence: &next_evidence(&restored),
+        cursor: 0,
+    };
+    instances::boot(&mut restored, a, &c).unwrap();
+    assert!(
+        instances::by_id(&restored.state, &json!(k.instance))
+            .unwrap()
+            .owed
+    );
+    assert!(
+        instances::reserve(&mut restored, a, &c, 0, &k.provider)
+            .unwrap_err()
+            .contains("INST-004")
+    );
+    // Before placement or any reads, the public start path also refuses.
+    let mut retry = transition(restored.state.clone());
+    let a_retry = &mut Allocation {
+        evidence: &next_evidence(&retry),
+        cursor: 0,
+    };
+    crate::secrets::prepare_run(&mut retry, a_retry, &c, 0).unwrap();
+    assert!(retry.external_intents.is_empty());
+    assert_eq!(
+        retry.state.invocations[0]["setup"]["parts"][0]["diagnostics"][0]["ruleId"],
+        "INST-001"
+    );
+    instances::observe(
+        &mut restored,
+        a,
+        &c,
+        &k,
+        Observation::end(instances::Cause::Retired),
+    )
+    .unwrap();
+    assert!(
+        !instances::by_id(&restored.state, &json!(k.instance))
+            .unwrap()
+            .owed
+    );
     assert!(instances::may_spawn(&t.state, &k, "setup").is_err());
 }
 
@@ -606,6 +649,7 @@ fn guest_teardown_remains_owed_until_group_absence() {
     assert!(!instances::by_id(&t.state, &json!(k.instance)).unwrap().owed);
     assert!(!instances::teardown(&mut t, a, &c, &k, false).unwrap());
 }
+
 fn verify_cut_facts(
     cause: &str,
     flag: &str,
@@ -1439,4 +1483,634 @@ fn role_reply_from_an_old_epoch_is_only_a_receipt() {
         .unwrap()["status"] = json!({"epoch": k.epoch + 1});
     let t = role_answer(t, &c, &k, "unknown", "owed");
     assert!(!instances::by_id(&t.state, &json!(k.instance)).unwrap().owed);
+}
+
+#[test]
+fn unregister_does_not_follow_a_changed_or_missing_provider() {
+    for change in [
+        "absent",
+        "revision",
+        "unready",
+        "epoch",
+        "extension",
+        "owed",
+        "exit",
+        "sent",
+    ] {
+        let (mut t, c, k) = admitted_guest();
+        let a = &mut Allocation {
+            evidence: &next_evidence(&t),
+            cursor: 0,
+        };
+        instances::observe(
+            &mut t,
+            a,
+            &c,
+            &k,
+            Observation::Running { provider_id: None },
+        )
+        .unwrap();
+        t.state.invocations[0]["state"] = json!("succeeded");
+        let provider = t
+            .state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == k.provider)
+            .unwrap();
+        match change {
+            "absent" => t.state.objects.retain(|o| o["id"] != k.provider),
+            "revision" => provider["revision"] = json!("new"),
+            "unready" => provider["state"] = json!("registered"),
+            _ => {}
+        }
+        let o = access::object_by_id(&t.state, &json!(k.object))
+            .unwrap()
+            .clone();
+        t.state.invocations.push(json!({"id":"remove","state":"in-progress","attempt":1,"operation":c.qualified("unregister.v1"),"sender":"root","caller":"root","target":"management","object":k.object,"contract":{"spec":{"effect":"unregister"}}}));
+        crate::retirement::execute(&mut t, a, &c, 1, &o).unwrap();
+        if matches!(change, "epoch" | "extension" | "sent" | "owed" | "exit") {
+            assert_eq!(t.external_intents.pop().unwrap()["instanceKey"], json!(k));
+            let operation = c.qualified("stop-instance.v1");
+            t.state.invocations[1]["cancelled"] = json!(true);
+            let reply = match change {
+                "epoch" => Report::EpochRefused,
+                "extension" => Report::ProviderDiscoveryUnavailable { operation },
+                _ => {
+                    let e = next_evidence(&t);
+                    report(
+                        &mut t,
+                        &e,
+                        "remove",
+                        Report::ProviderCallReady {
+                            operation,
+                            placement: json!(k.placement),
+                        },
+                        &c,
+                    )
+                    .unwrap();
+                    assert_eq!(t.reply["accepted"], true);
+                    if change == "exit" {
+                        let a = &mut Allocation {
+                            evidence: &next_evidence(&t),
+                            cursor: 0,
+                        };
+                        instances::observe(
+                            &mut t,
+                            a,
+                            &c,
+                            &k,
+                            Observation::end(instances::Cause::Exited),
+                        )
+                        .unwrap();
+                    }
+                    if change == "owed" {
+                        Report::ProviderReply {
+                            record: json!({"type":"provider-call","subject":k.object,"data":{
+                                "operation":c.qualified("stop-instance.v1"),"instance":k.instance,"machine":k.machine,
+                                "provider":k.provider,"attempt":k.placement,"outcome":"unknown"}}),
+                            observation: Some(json!({"instance":k.instance,"state":"owed"})),
+                            bridge: None,
+                        }
+                    } else {
+                        Report::LeaseExpired {
+                            provider: None,
+                            not_started: false,
+                            extension_rejected: false,
+                        }
+                    }
+                }
+            };
+            let e = next_evidence(&t);
+            report(&mut t, &e, "remove", reply, &c).unwrap();
+        }
+        assert!(t.external_intents.is_empty(), "{change}");
+        assert_eq!(t.state.invocations[1]["state"], "succeeded", "{change}");
+        assert_eq!(
+            t.state.invocations[1]["retirement"]["parts"][0]["outcome"],
+            if change == "exit" {
+                "succeeded"
+            } else if matches!(change, "sent" | "owed") {
+                "unknown"
+            } else {
+                "unavailable"
+            },
+            "{change}"
+        );
+        assert!(access::object_by_id(&t.state, &json!(k.object)).is_none());
+        assert_eq!(
+            t.state.invocations[1]["retirement"]["parts"][0]["instance"], k.instance,
+            "{change}"
+        );
+        let row = instances::by_id(&t.state, &json!(k.instance)).unwrap();
+        // INST-005: an unknown delivery leaves debt even after an exit.
+        assert_eq!(
+            row.owed,
+            matches!(change, "owed" | "sent" | "exit"),
+            "{change}"
+        );
+        if change == "sent" {
+            assert_eq!(row.phase, Phase::Unknown);
+        }
+        assert_eq!(
+            row.retirement.unwrap().outcome(),
+            t.state.invocations[1]["retirement"]["parts"][0]["outcome"],
+            "{change}"
+        );
+        if change == "exit" {
+            assert_eq!(
+                row.end.as_ref().unwrap().end_cause,
+                instances::Cause::Exited
+            );
+        }
+        if row.owed {
+            let mut restored = transition(serde_json::from_value(json!(t.state)).unwrap());
+            let a = &mut Allocation {
+                evidence: &next_evidence(&restored),
+                cursor: 0,
+            };
+            instances::boot(&mut restored, a, &c).unwrap();
+            assert!(
+                instances::by_id(&restored.state, &json!(k.instance))
+                    .unwrap()
+                    .owed
+            );
+            assert!(restored.external_intents.is_empty());
+            instances::observe(
+                &mut restored,
+                a,
+                &c,
+                &k,
+                Observation::end(instances::Cause::Retired),
+            )
+            .unwrap();
+            assert!(
+                !instances::by_id(&restored.state, &json!(k.instance))
+                    .unwrap()
+                    .owed
+            );
+        }
+    }
+}
+
+#[test]
+fn verify_unready_at_claim() {
+    let (mut t, c, k) = admitted_guest();
+    t.state
+        .objects
+        .iter_mut()
+        .find(|o| o["id"] == k.provider)
+        .unwrap()["state"] = json!("registered");
+    ready(&mut t, &c, &k);
+    assert_eq!(t.reply["stale"], true);
+    assert_eq!(t.reply["ruleId"], "MCH-011");
+    assert!(!t.records.iter().any(|r| r["type"] == "provider-call"));
+}
+
+fn guest_report(t: &mut Transition, c: &Context, id: &str, reply: Report) {
+    let e = next_evidence(t);
+    report(t, &e, id, reply, c).unwrap();
+}
+
+fn running_guest(kind: &str) -> (Transition, Context, Key) {
+    let (mut t, c, guest) = guest_fixture();
+    t.state.objects[1]["kind"] = json!(kind);
+    t.state.objects[1]["resolved_implementations"] = json!({"work":{"item":{"command":["demo"]}}});
+    crate::machines::admit_fixture(&mut t.state, guest.machine, guest.pin);
+    let a = &mut Allocation {
+        evidence: &next_evidence(&t),
+        cursor: 0,
+    };
+    emit(&mut t, a, &c, 0, "start-instance.v1", json!({}), None).unwrap();
+    let k: Key =
+        serde_json::from_value(t.external_intents.pop().unwrap()["instanceKey"].take()).unwrap();
+    ready(&mut t, &c, &k);
+    assert_eq!(t.reply["accepted"], true);
+    if kind == "Resource" {
+        assert!(instances::holds_home(&t.state, &json!(k.object)));
+    }
+    guest_report(
+        &mut t,
+        &c,
+        "setup",
+        guest_reply(&c, &k, "start-instance.v1", "succeeded", Some("running")),
+    );
+    assert_eq!(t.state.invocations[0]["state"], "succeeded");
+    (t, c, k)
+}
+
+fn stop_guest(t: &mut Transition, c: &Context, k: &Key, id: &str, unregister: bool) {
+    let operation = if unregister {
+        "unregister.v1"
+    } else {
+        "retire.v1"
+    };
+    let o = access::object_by_id(&t.state, &json!(k.object))
+        .unwrap()
+        .clone();
+    let i = t.state.invocations.len();
+    t.state.invocations.push(json!({"id":id,"state":"in-progress","attempt":1,"operation":c.qualified(operation),"sender":"root","caller":"root","target":"management","object":k.object,"contract":{"spec":{"effect":"retire"}}}));
+    let a = &mut Allocation {
+        evidence: &next_evidence(t),
+        cursor: 0,
+    };
+    crate::retirement::execute(t, a, c, i, &o).unwrap();
+}
+
+fn claim_stop(t: &mut Transition, c: &Context, k: &Key, id: &str) {
+    let stop = t.external_intents.pop().unwrap();
+    assert_eq!(stop["instanceKey"], json!(k));
+    assert_eq!(stop["operation"], c.qualified("stop-instance.v1"));
+    guest_report(
+        t,
+        c,
+        id,
+        Report::ProviderCallReady {
+            operation: c.qualified("stop-instance.v1"),
+            placement: json!(k.placement),
+        },
+    );
+    assert_eq!(t.reply["accepted"], true);
+}
+
+#[test]
+fn verify_pin_at_emit() {
+    let (mut t, c, k) = running_guest("Agent");
+    crate::machines::admit_fixture(&mut t.state, &k.machine, "changed");
+    stop_guest(&mut t, &c, &k, "remove", true);
+    assert!(t.external_intents.is_empty());
+    assert_eq!(
+        t.state.invocations[1]["retirement"]["parts"][0]["outcome"],
+        "unavailable"
+    );
+}
+
+fn reboot_guest(t: &mut Transition, c: &Context) {
+    t.state = serde_json::from_value(json!(t.state)).unwrap();
+    let a = &mut Allocation {
+        evidence: &next_evidence(t),
+        cursor: 0,
+    };
+    instances::boot(t, a, c).unwrap();
+    instances::validate(&t.state).unwrap();
+    assert!(t.external_intents.is_empty());
+}
+
+#[test]
+fn verify_guest_volume() {
+    let (mut t, c, k) = running_guest("Resource");
+    assert!(
+        instances::stop_ended(&t.state, &k)
+            .unwrap_err()
+            .contains("INST-008")
+    );
+    stop_guest(&mut t, &c, &k, "retire", false);
+    claim_stop(&mut t, &c, &k, "retire");
+    guest_report(
+        &mut t,
+        &c,
+        "retire",
+        guest_reply(&c, &k, "stop-instance.v1", "succeeded", Some("stopped")),
+    );
+    assert_eq!(t.state.invocations[1]["state"], "succeeded");
+    reboot_guest(&mut t, &c);
+    let o = access::object_by_id(&t.state, &json!(k.object)).unwrap();
+    assert_eq!(o["shutdown"], "confirmed");
+    assert_eq!(
+        crate::retirement::preflight(&t.state, o, true),
+        Some(("refused", "LIF-035"))
+    );
+}
+
+#[test]
+fn exit_does_not_pay_a_provider_debt() {
+    let (mut t, c, k) = running_guest("Agent");
+    stop_guest(&mut t, &c, &k, "retire", false);
+    claim_stop(&mut t, &c, &k, "retire");
+    guest_report(&mut t, &c, "retire", stop_reply(&c, &k, "owed"));
+    let a = &mut Allocation {
+        evidence: &next_evidence(&t),
+        cursor: 0,
+    };
+    instances::observe(&mut t, a, &c, &k, Observation::end(Cause::Exited)).unwrap();
+    assert!(instances::by_id(&t.state, &json!(k.instance)).unwrap().owed);
+    assert!(!instances::teardown(&mut t, a, &c, &k, false).unwrap());
+    assert!(instances::teardown(&mut t, a, &c, &k, true).unwrap());
+    assert!(!instances::teardown(&mut t, a, &c, &k, true).unwrap());
+    let row = instances::by_id(&t.state, &json!(k.instance)).unwrap();
+    assert!(!row.owed);
+    assert_eq!(row.phase, Phase::Ended);
+    assert_eq!(row.end.as_ref().unwrap().end_cause, Cause::Exited);
+}
+
+#[test]
+fn verify_retirement_boot_debt() {
+    let (mut t, c, k) = running_guest("Agent");
+    stop_guest(&mut t, &c, &k, "retire", false);
+    claim_stop(&mut t, &c, &k, "retire");
+    guest_report(
+        &mut t,
+        &c,
+        "retire",
+        guest_reply(&c, &k, "stop-instance.v1", "unknown", Some("owed")),
+    );
+    reboot_guest(&mut t, &c);
+    let row = instances::by_id(&t.state, &json!(k.instance)).unwrap();
+    assert_eq!(json!(row)["builtInRole"], true);
+    assert_eq!(row.phase, Phase::Ended);
+    assert_eq!(
+        row.end.as_ref().unwrap().end_cause,
+        Cause::ControllerRestarted
+    );
+    assert!(row.owed);
+}
+
+fn stop_reply(c: &Context, k: &Key, reply: &str) -> Report {
+    match reply {
+        "lost" => Report::LeaseExpired {
+            provider: None,
+            not_started: false,
+            extension_rejected: false,
+        },
+        "owed" => guest_reply(c, k, "stop-instance.v1", "unknown", Some("owed")),
+        "succeeded" => guest_reply(c, k, "stop-instance.v1", "succeeded", Some("stopped")),
+        other => guest_reply(c, k, "stop-instance.v1", other, None),
+    }
+}
+
+fn check_stop_race(first: Option<Cause>, response: StopReply) {
+    let reply = match response {
+        StopReply::Lost => "lost",
+        StopReply::Owed => "owed",
+        StopReply::Succeeded => "succeeded",
+        StopReply::Failed => "failed",
+        StopReply::Unknown => "unknown",
+        StopReply::Unavailable => unreachable!(),
+    };
+    let (mut t, c, k) = running_guest("Agent");
+    stop_guest(&mut t, &c, &k, "retire", false);
+    claim_stop(&mut t, &c, &k, "retire");
+    match first {
+        Some(Cause::Exited) => {
+            let a = &mut Allocation {
+                evidence: &next_evidence(&t),
+                cursor: 0,
+            };
+            instances::observe(&mut t, a, &c, &k, Observation::end(Cause::Exited)).unwrap();
+        }
+        Some(Cause::ControllerRestarted) => reboot_guest(&mut t, &c),
+        None => (),
+        _ => unreachable!(),
+    };
+    guest_report(&mut t, &c, "retire", stop_reply(&c, &k, reply));
+    let row = instances::by_id(&t.state, &json!(k.instance)).unwrap();
+    instances::model::check_guest_history(row);
+    let end = first.or((reply == "succeeded").then_some(Cause::Retired));
+    let expected = if end.is_some() {
+        "succeeded"
+    } else if reply == "failed" {
+        "failed"
+    } else {
+        "unknown"
+    };
+    assert_eq!(
+        row.end.as_ref().map(|end| end.end_cause),
+        end,
+        "{first:?}/{reply}"
+    );
+    assert_eq!(row.phase == Phase::Ended, end.is_some());
+    assert_eq!(
+        t.state.invocations[1]["state"], expected,
+        "{first:?}/{reply}"
+    );
+    assert_eq!(
+        row.owed,
+        matches!(reply, "owed" | "unknown" | "lost"),
+        "{first:?}/{reply}"
+    );
+    let provider = if matches!(reply, "lost" | "owed") {
+        "unknown"
+    } else {
+        reply
+    };
+    let facts: Vec<_> = t
+        .records
+        .iter()
+        .map(|r| &r["data"])
+        .filter(|d| d["operation"] == c.qualified("stop-instance.v1") && d["phase"] == "ended")
+        .collect();
+    assert_eq!(facts.len(), 1);
+    assert_eq!(facts[0]["outcome"], provider);
+    assert_eq!(facts[0]["outputs"]["state"] == "owed", reply == "owed");
+    assert_eq!(
+        t.records
+            .iter()
+            .filter(|r| r["data"]["instance"] == k.instance && r["data"]["state"] == "ended")
+            .count(),
+        usize::from(end.is_some())
+    );
+    assert_eq!(
+        t.records
+            .iter()
+            .filter(|r| r["data"]["action"] == "retirement-ended")
+            .count(),
+        1
+    );
+    instances::validate(&t.state).unwrap();
+    let before = t.records.len();
+    guest_report(&mut t, &c, "retire", stop_reply(&c, &k, reply));
+    assert_eq!(t.reply["ignored"], true);
+    assert_eq!(t.records.len(), before);
+}
+
+#[test]
+fn end_retirement_and_debt_are_independent() {
+    for first in instances::model::PRIOR_ENDS {
+        for reply in instances::model::STOP_REPLIES {
+            check_stop_race(first, reply);
+        }
+    }
+}
+
+#[test]
+fn verify_retirement_exit_failed() {
+    check_stop_race(Some(Cause::Exited), StopReply::Failed);
+}
+
+#[test]
+fn verify_retirement_exit_owed() {
+    check_stop_race(Some(Cause::Exited), StopReply::Owed);
+}
+
+// INST-005 permits a provider to block all starts on its Machine. The
+// scripted provider remembers receipt independently of the controller.
+fn successor_claim(t: &mut Transition, c: &Context, object: &Value, id: &str) -> Key {
+    let i = t.state.invocations.len();
+    t.state.invocations.push(json!({"id":id,"state":"in-progress","attempt":1,
+        "operation":c.qualified("set-up.v1"),"sender":"root","caller":"root","target":"owners","object":object,
+        "setup":{"phase":"work","run_phase":"run","cursor":0,"parts":[],"item":{"selection":"test#agent","item":{"command":["demo"]}}}}));
+    let a = &mut Allocation {
+        evidence: &next_evidence(t),
+        cursor: 0,
+    };
+    assert!(placement::start(t, a, c, i).unwrap());
+    emit(t, a, c, i, "start-instance.v1", json!({}), None).unwrap();
+    let intent = t.external_intents.pop().unwrap();
+    let k: Key = serde_json::from_value(intent["instanceKey"].clone()).unwrap();
+    assert_eq!(object, &k.object);
+    guest_report(
+        t,
+        c,
+        id,
+        Report::ProviderCallReady {
+            operation: c.qualified("start-instance.v1"),
+            placement: json!(k.placement),
+        },
+    );
+    assert_eq!(t.reply["accepted"], true);
+    k
+}
+
+fn duplicate_old_stop(t: &mut Transition, c: &Context, old: &Key) {
+    let saved = t.state.clone();
+    let count = t.records.len();
+    for id in ["retire", "remove"] {
+        guest_report(t, c, id, stop_reply(c, old, "succeeded"));
+        assert_eq!(t.reply["ignored"], true);
+    }
+    assert!(t.state == saved);
+    assert_eq!(t.records.len(), count);
+    assert!(t.external_intents.is_empty());
+}
+
+#[test]
+fn removal_and_guest_start_race() {
+    for (received, before_commit) in [(true, true), (true, false), (false, true), (false, false)] {
+        let (mut t, c, old) = running_guest("Agent");
+        let mut successor = access::object_by_id(&t.state, &json!(old.object))
+            .unwrap()
+            .clone();
+        stop_guest(&mut t, &c, &old, "retire", false);
+        claim_stop(&mut t, &c, &old, "retire");
+        guest_report(&mut t, &c, "retire", stop_reply(&c, &old, "lost"));
+        assert_eq!(t.state.invocations[1]["state"], "unknown");
+        stop_guest(&mut t, &c, &old, "remove", true);
+        claim_stop(&mut t, &c, &old, "remove");
+        let ledger = received.then(|| old.clone());
+        guest_report(
+            &mut t,
+            &c,
+            "remove",
+            stop_reply(&c, &old, if received { "owed" } else { "lost" }),
+        );
+        assert_eq!(t.state.invocations[2]["removed_temporary_home"], old.object);
+        assert!(access::object_by_id(&t.state, &json!(old.object)).is_none());
+        assert!(
+            t.state
+                .objects
+                .iter()
+                .all(|o| !access::open(o) || access::id(&o["consumer"]) != &old.object)
+        );
+        reboot_guest(&mut t, &c);
+        let prior = instances::by_id(&t.state, &json!(old.instance)).unwrap();
+        assert_eq!(prior.phase, Phase::Ended);
+        // The controller cannot infer non-delivery from a missing reply.
+        // Only the scripted provider knows whether it received this stop.
+        assert!(prior.owed);
+        let stone = crate::inventory::matching(&t.state, &successor).unwrap()["id"].clone();
+        let path = access::object_by_id(&t.state, &json!("root-access"))
+            .unwrap()
+            .clone();
+        crate::inventory::lift(&mut t, &path, &json!("root"), &stone, &c);
+        assert!(crate::inventory::matching(&t.state, &successor).is_none());
+        // Reuse the declaration only. The daemon namesake test exercises
+        // registration and filesystem cleanup through the public requests.
+        let new_id = json!("new-agent");
+        successor["id"] = new_id.clone();
+        successor["state"] = json!("registered");
+        t.state.objects.push(successor);
+        assert!(!instances::holds_home(&t.state, &new_id));
+        let grant = json!({"id":"new-access","kind":"Conduit","name":"new-access",
+            "consumer":new_id,"target":"access","open":true,"state":"ready",
+            "protocol":"mcp","operations":[c.qualified("list.v1")]});
+        t.state.objects.push(grant.clone());
+        if let Some(debt) = ledger {
+            let blocked = successor_claim(&mut t, &c, &new_id, "blocked");
+            assert_eq!(blocked.machine, debt.machine);
+            guest_report(
+                &mut t,
+                &c,
+                "blocked",
+                guest_reply(&c, &blocked, "start-instance.v1", "failed", None),
+            );
+            assert_eq!(t.state.invocations.last().unwrap()["state"], "failed");
+            assert_eq!(
+                instances::by_id(&t.state, &json!(blocked.instance))
+                    .unwrap()
+                    .end
+                    .as_ref()
+                    .unwrap()
+                    .end_cause,
+                Cause::StartFailed
+            );
+            let a = &mut Allocation {
+                evidence: &next_evidence(&t),
+                cursor: 0,
+            };
+            assert!(instances::teardown(&mut t, a, &c, &debt, true).unwrap());
+        }
+        let next = successor_claim(&mut t, &c, &new_id, "successor");
+        assert_ne!(next.instance, old.instance);
+        assert_ne!(next.placement, old.placement);
+        if before_commit {
+            duplicate_old_stop(&mut t, &c, &old);
+        }
+        let mut start = guest_reply(&c, &next, "start-instance.v1", "succeeded", Some("running"));
+        let Report::ProviderReply {
+            observation: Some(ref mut obs),
+            ..
+        } = start
+        else {
+            unreachable!()
+        };
+        obs["url"] = json!("https://127.0.0.1:8123/mcp");
+        obs["providerId"] = json!("new-unit");
+        guest_report(&mut t, &c, "successor", start);
+        if !before_commit {
+            duplicate_old_stop(&mut t, &c, &old);
+        }
+        duplicate_old_stop(&mut t, &c, &old);
+        assert_eq!(t.state.invocations.last().unwrap()["state"], "succeeded");
+        let row = instances::latest(&t.state, &new_id).unwrap();
+        assert_eq!(row.key, next);
+        assert_eq!(row.phase, Phase::Running);
+        assert_eq!(json!(row)["providerId"], "new-unit");
+        assert_eq!(row.grant["object"], new_id);
+        assert_eq!(row.grant["conduit"], "grant");
+        assert_eq!(access::object_by_id(&t.state, &grant["id"]), Some(&grant));
+        assert_eq!(json!(row)["home"], true);
+        let prior = instances::by_id(&t.state, &json!(old.instance)).unwrap();
+        assert_eq!(prior.owed, !received);
+        assert_eq!(
+            prior.end.as_ref().unwrap().end_cause,
+            Cause::ControllerRestarted
+        );
+        assert!(t.records.iter().any(|r| r["subject"] == new_id
+            && r["data"]["instance"] == next.instance
+            && r["data"]["outputs"]["url"] == "https://127.0.0.1:8123/mcp"));
+        let stops: Vec<_> = t
+            .records
+            .iter()
+            .filter(|r| {
+                r["data"]["operation"] == c.qualified("stop-instance.v1")
+                    && r["data"]["phase"] == "made"
+            })
+            .collect();
+        assert_eq!(stops.len(), 2);
+        assert!(
+            stops
+                .iter()
+                .all(|r| r["subject"] == old.object && r["data"]["instance"] == old.instance)
+        );
+        instances::validate(&t.state).unwrap();
+    }
 }

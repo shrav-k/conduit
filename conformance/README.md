@@ -126,6 +126,7 @@ later input or assertion. Missing pointers and forward references fail.
 | `founded-client` | The name of a registered Interface and the name of the joining client. |
 | `list-tools`, `invoke` | Identity, and for invocation the tool and arguments, with any explicit key or archive. |
 | `complete`, `respond`, `cancel`, `setup-report` | The relevant invocation and actual completion, response, cancellation or provider report. |
+| `instance-home` | The machine role reports a native home during start. Supply the Instance, object, Machine, epoch, provider and placement from the starting record. |
 | `stop`, `restore-state`, `export-records` | Stop facts, recovery of state reached in the case, or record availability evidence. |
 
 See the [input schemas](case-schema/inputs/) for exact members. Omitted evidence

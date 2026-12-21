@@ -1,0 +1,2 @@
+- Changed: Retirement and reconciliation report confirmed shutdown separately from a Resource's removal blocker. Inspection distinguishes retained data from uncertain home ownership (D-06).
+- Changed: Repeating a confirmed retirement keeps the confirmation. Uncertain storage ownership blocks unregistration (D-04).

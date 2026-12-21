@@ -238,6 +238,17 @@ fn limits_status_outlasts_a_purge_and_takes_the_later_of_equal_times() {
         before["state"], "observed",
         "a's turns are shown in its status"
     );
+    let refused = root_call(
+        &state,
+        &c,
+        223,
+        "management.purge.v1",
+        json!({"before":"2026-11-21T13:04:00Z"}),
+    );
+    assert_eq!(
+        refused.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "CNF-010"
+    );
     // Model a store whose observations outlived the underlying records.
     let mut purged = state;
     assert!(
@@ -621,6 +632,17 @@ fn limits_signals_keep_the_newest_value_other_than_null() {
         assert_eq!(statuses[1], baseline[1]);
     }
     let before = checked_limits(&state, &c);
+    let refused = root_call(
+        &state,
+        &c,
+        320,
+        "management.purge.v1",
+        json!({"before":"2026-11-21T13:08:00Z"}),
+    );
+    assert_eq!(
+        refused.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "CNF-010"
+    );
     // Model a store whose observations outlived the underlying records.
     let mut purged = state;
     assert!(

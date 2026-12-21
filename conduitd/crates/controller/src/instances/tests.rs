@@ -473,7 +473,7 @@ fn only_the_current_start_may_claim_a_home_and_resource_erasure_needs_proof() {
             .push(json!({"state":"in-progress","sender":"o","target":"other"}));
         assert_eq!(
             crate::retirement::preflight(&t.state, &t.state.objects[1], false),
-            Some(("unavailable", "LIF-043"))
+            Some(("unavailable", "CNF-012"))
         );
         t.state.invocations.pop();
         t.state
@@ -481,7 +481,7 @@ fn only_the_current_start_may_claim_a_home_and_resource_erasure_needs_proof() {
             .push(json!({"state":"in-progress","target":"o"}));
         assert_eq!(
             crate::retirement::preflight(&t.state, &t.state.objects[1], false),
-            Some(("unavailable", "LIF-043"))
+            Some(("unavailable", "CNF-012"))
         );
     }
 }
@@ -499,7 +499,7 @@ fn disconnect_masks_only_live_evidence_without_altering_lifecycle() {
     // caller, sender and provider before the Machine disconnects.
     let op = c.qualified("set-up.v1");
     t.state.objects.extend([
-        json!({"kind":"Resource","id":"provider","state":"ready"}),
+        json!({"kind":"Resource","id":"provider","revision":"pin","state":"ready"}),
         json!({"kind":"Agent","id":"worker","state":"ready"}),
         json!({"kind":"Conduit","id":"grant","revision":"r","state":"ready",
                "open":true,"consumer":"worker","target":"m","protocol":"mcp","operations":[op]}),
@@ -764,6 +764,12 @@ fn a_late_absence_can_release_only_the_correlated_barrier() {
     let mut wrong = k.clone();
     wrong.placement.push('x');
     assert!(!teardown(&mut t, a, &c, &wrong, true).unwrap());
+    assert!(
+        stop_ended(&t.state, &wrong)
+            .unwrap_err()
+            .contains("INST-008")
+    );
+    assert_eq!(stop_ended(&t.state, &k), Ok(Some(false)));
     assert!(t.state.instances.rows[&k.instance].blocks_start());
     observe(&mut t, a, &c, &k, Observation::end(Cause::Exited)).unwrap();
     assert!(t.state.instances.rows[&k.instance].blocks_start());
@@ -774,6 +780,7 @@ fn a_late_absence_can_release_only_the_correlated_barrier() {
         Cause::ControllerRestarted
     );
     assert!(!row.blocks_start());
+    assert_eq!(stop_ended(&t.state, &k), Ok(Some(true)));
     assert_eq!(
         t.records
             .iter()
@@ -909,6 +916,24 @@ fn unregister_stops_each_retained_id_once_and_keeps_the_first_end() {
             Cause::Exited
         );
         assert_eq!(t.state.instances.rows[&first.instance].owed, lost);
+        assert_eq!(stop_ended(&t.state, &first), Ok(Some(!lost)));
+        let reports: Vec<_> = t
+            .records
+            .iter()
+            .map(|r| &r["data"])
+            .filter(|r| r["action"] == "retirement-part-reported")
+            .map(|r| r["instance"].clone())
+            .collect();
+        assert_eq!(reports, [json!(second.instance), json!(first.instance)]);
+        let ended = t
+            .records
+            .iter()
+            .find(|r| r["data"]["action"] == "retirement-ended")
+            .unwrap();
+        let parts = ended["data"]["parts"].as_array().unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0]["instance"], second.instance);
+        assert_eq!(parts[1]["instance"], first.instance);
         if lost {
             assert_eq!(
                 t.state.instances.rows[&second.instance].loss,
@@ -930,6 +955,10 @@ fn unregister_stops_older_instance_when_newer_stop_is_blocked() {
     };
     t.state.objects[0]["first_start"] = json!(false);
     crate::machines::admit_fixture(&mut t.state, "m", "test-runtime");
+    t.state.objects.extend([
+        json!({"kind":"Resource","id":"provider","state":"ready","revision":"rev"}),
+        json!({"kind":"Resource","id":"missing-provider","state":"ready","revision":"rev"}),
+    ]);
     let older = reserve(&mut t, &mut a, &c, 0, "provider").unwrap();
     observe(&mut t, &mut a, &c, &older, Observation::end(Cause::Exited)).unwrap();
     t.state.invocations[0]["placement"]["placement"] = json!("another");
@@ -937,9 +966,7 @@ fn unregister_stops_older_instance_when_newer_stop_is_blocked() {
     observe(&mut t, &mut a, &c, &newer, Observation::end(Cause::Exited)).unwrap();
 
     // Only the older Instance's original provider is available at removal.
-    t.state
-        .objects
-        .push(json!({"kind":"Resource","id":"provider","state":"ready","revision":"rev"}));
+    t.state.objects.retain(|o| o["id"] != newer.provider);
     let (calls, blocked) = model::last_stops(
         &[
             (&newer.instance, &newer.provider),
@@ -1024,4 +1051,127 @@ fn unregister_without_an_instance_makes_no_provider_call() {
     );
     assert!(t.external_intents.is_empty());
     assert_eq!(t.state.invocations[1]["state"], "succeeded");
+}
+
+#[test]
+fn a_stop_distinguishes_missing_history_from_an_unissued_id() {
+    let (mut t, c, e) = fixture();
+    let key = reserve(
+        &mut t,
+        &mut Allocation {
+            evidence: &e,
+            cursor: 0,
+        },
+        &c,
+        0,
+        "m",
+    )
+    .unwrap();
+    assert_eq!(stop_ended(&t.state, &key), Ok(Some(false)));
+    t.state = serde_json::from_value(json!(t.state)).unwrap();
+    t.state.instances.rows.clear();
+    assert_eq!(stop_ended(&t.state, &key), Ok(None));
+    let unknown = Key {
+        instance: "unissued".into(),
+        ..key
+    };
+    assert!(
+        stop_ended(&t.state, &unknown)
+            .unwrap_err()
+            .contains("INST-012")
+    );
+}
+
+#[test]
+fn an_interface_with_clients_requires_signed_retirement() {
+    let (t, _, _) = fixture();
+    let interface = json!({"kind":"Interface","id":"client-host","_clients":[{"id":"client"}]});
+    assert_eq!(
+        crate::retirement::preflight(&t.state, &interface, false),
+        Some(("unavailable", "CNF-012"))
+    );
+}
+
+#[cfg(feature = "test-hooks")]
+#[test]
+fn fixture_confirmation_is_for_one_interface_and_one_transition_only() {
+    let (mut t, c, _) = fixture();
+    let mut interface =
+        json!({"kind":"Interface","id":"other","state":"retired","_clients":[{"id":"client"}]});
+    t.state.test_confirmed_interface_retirement = Some("client-host".into());
+    let refusal = Some(("unavailable", "CNF-012"));
+    assert_eq!(
+        crate::retirement::preflight(&t.state, &interface, false),
+        refusal
+    );
+    interface["id"] = json!("client-host");
+    assert_eq!(
+        crate::retirement::preflight(&t.state, &interface, true),
+        refusal
+    );
+    assert_eq!(
+        crate::retirement::preflight(&t.state, &interface, false),
+        None
+    );
+    let mut stored = serde_json::to_value(&t.state).unwrap();
+    assert!(stored.get("test_confirmed_interface_retirement").is_none());
+    stored["test_confirmed_interface_retirement"] = json!("client-host");
+    assert!(serde_json::from_value::<State>(stored).is_err());
+    let next = crate::step_owned(
+        t.state,
+        crate::Input::ExportRecords { unreadable: vec![] },
+        &c,
+    )
+    .unwrap();
+    assert_eq!(
+        crate::retirement::preflight(&next.state, &interface, false),
+        refusal
+    );
+}
+
+#[test]
+fn uncertain_home_keeps_a_retired_resource() {
+    let (mut t, c, _) = fixture();
+    t.state
+        .resource_data
+        .insert("o".into(), crate::ResourceData::Unknown);
+    assert_eq!(
+        crate::retirement::preflight(&t.state, &t.state.objects[1], true),
+        Some(("conflict", "LIF-017"))
+    );
+    t.state.objects[1]["state"] = json!("retired");
+    let route = json!({"operation":c.qualified("unregister.v1"),"arguments":{"object":{"kind":"Resource","name":"demo"},"revision":t.state.objects[1]["revision"]}});
+    assert_eq!(
+        crate::lifecycle::preflight(&t.state, &route, &c).unwrap(),
+        Some(("unavailable", "LIF-035"))
+    );
+}
+
+#[test]
+fn verify_sig_diagnostic() {
+    let (t, c, _) = fixture();
+    let interface = json!({"kind":"Interface","id":"client-host","_clients":[{"id":"client"}]});
+    let (reason, rule) = crate::retirement::preflight(&t.state, &interface, false).unwrap();
+    assert_eq!((reason, rule), ("unavailable", "CNF-012"));
+    let route = json!({"operation":c.qualified("retire.v1"),"tool":"management.retire.v1"});
+    let diagnostic = crate::explain::diagnostic(&t.state, &route, &c, reason, rule).unwrap();
+    assert_eq!(diagnostic["ruleId"], rule);
+    assert!(
+        diagnostic["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("signature")
+    );
+}
+
+#[test]
+fn verify_sig_work() {
+    let (mut t, _, _) = fixture();
+    t.state
+        .invocations
+        .push(json!({"state":"in-progress","target":"o","sender":"worker"}));
+    assert_eq!(
+        crate::retirement::preflight(&t.state, &t.state.objects[1], false),
+        Some(("unavailable", "CNF-012"))
+    );
 }

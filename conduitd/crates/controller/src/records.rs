@@ -96,11 +96,23 @@ pub(crate) fn preflight(
                 )
             } else if resource["revision"] != args["revision"] {
                 return Ok(Some(PreflightRejection::new("conflict", "REV-002")));
+            } else if resource["shutdown"] != "confirmed" {
+                (
+                    "conflict",
+                    "LIF-035",
+                    "Confirm Resource shutdown before erasing its data.",
+                )
+            } else if !matches!(s.trust, crate::authority::Trust::Active(_)) {
+                (
+                    "unavailable",
+                    "CNF-010",
+                    crate::explain::cause("unavailable", "CNF-010")?,
+                )
             } else {
                 (
                     "unavailable",
                     "LIF-035",
-                    "Resource erasure awaits provider cleanup in V-16t. No data was erased.",
+                    "The provider cannot yet confirm Resource erasure. No data was erased.",
                 )
             };
         let mut rejection = PreflightRejection::new(reason, rule);
@@ -1028,6 +1040,7 @@ pub(crate) fn execute(
             "_clients",
             "login_name",
             "login_link",
+            "_resource_home",
             "held",
             "schema_environment",
             "contract_scope",
@@ -1101,6 +1114,16 @@ pub(crate) fn execute(
         if let Some(bound) = crate::assignment::status(&t.state, &o, false) {
             status["assignment"] = bound;
         }
+        if o["kind"] == "Resource" && o["state"] == "retired" {
+            // Stored results and change records describe their own instant.
+            // Inspect projects the latest observation, even if the blocker cleared.
+            status.as_object_mut().unwrap().remove("removal");
+            status.as_object_mut().unwrap().remove("removalBlocker");
+            if let Some(blocker) = crate::retirement::data(&t.state, &o) {
+                status["removalBlocker"] = json!(blocker.reason());
+                status["removal"] = json!(blocker.message());
+            }
+        }
         if o["kind"] == "Interface" {
             if let crate::authority::Trust::Active(authority) = &t.state.trust {
                 let subject = o["id"].as_str().ok_or("CLT-005: missing Interface ID")?;
@@ -1147,6 +1170,9 @@ pub(crate) fn execute(
         }
         if let Some(state) = o.get("state") {
             status["state"] = state.clone();
+        }
+        if let Some(retirement) = o.get("retirement") {
+            status["retirement"] = retirement.clone();
         }
         if let Some(shutdown) = o.get("shutdown") {
             status["shutdown"] = shutdown.clone();
@@ -1539,6 +1565,9 @@ mod answer_tests {
         let contracts = &mut c.core_environment.scopes.get_mut("core").unwrap().contracts;
         for name in names {
             let mut spec = json!({"inputSchema":{"type":"object"}});
+            if name == "purge.v1" {
+                spec["reservedToRoot"] = json!(true);
+            }
             if name == "inspect.v1" {
                 spec["outputSchema"] = json!({"type":"object"});
             }
@@ -1618,6 +1647,78 @@ mod answer_tests {
             c,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn retirement_repeat_uses_the_original_fleet_and_requires_its_grant() {
+        let (state, c) = setup_fixture();
+        let retire = |s: &State, step| {
+            invoke(
+                s,
+                &c,
+                step,
+                NOW,
+                ("root", "group.retire.v1"),
+                json!({"object":{"kind":"Agent","name":"agent"}}),
+                Some("held"),
+            )
+        };
+        let first = retire(&state, 1);
+        assert_eq!(
+            first.reply["_meta"]["test/outcome"], "succeeded",
+            "{}",
+            first.reply
+        );
+        let mut gap = first.state;
+        assert!(access::object_by_id(&gap, &json!("agent")).is_none());
+        for (next, owner) in [(false, "fleet"), (true, "another")] {
+            if next {
+                gap.objects
+                    .push(json!({"id":"another","kind":"Fleet","name":"another","state":"ready"}));
+                gap.objects.push(
+                    json!({"id":"new","name":"agent","kind":"Agent","owner":owner,"state":"ready"}),
+                );
+            }
+            let again = retire(&gap, 2);
+            assert_eq!(again.reply, first.reply);
+            assert_eq!(again.state.invocations, gap.invocations);
+            assert!(again.external_intents.is_empty());
+        }
+        gap.objects.retain(|o| o["id"] != "group");
+        let denied = retire(&gap, 3);
+        assert_eq!(
+            denied.reply["error"]["data"]["diagnostics"][0]["ruleId"], "ACC-001",
+            "{}",
+            denied.reply
+        );
+        assert!(denied.external_intents.is_empty());
+    }
+
+    #[test]
+    fn purge_authority_precedes_invalid_selector_and_revision() {
+        let (mut state, c) = setup_fixture();
+        state.objects.push(json!({"kind":"Conduit","name":"denied","local_name":"denied","id":"denied","consumer":"agent",
+            "target":"management","open":true,"state":"ready","protocol":"mcp","operations":[c.qualified("purge.v1")]}));
+        let t = invoke(
+            &state,
+            &c,
+            9,
+            ENDED,
+            ("agent", "denied.purge.v1"),
+            json!({"resourceId":"absent","revision":"old"}),
+            None,
+        );
+        assert_eq!(
+            t.reply["_meta"][format!("{}reason", c.meta_prefix)],
+            "refused",
+            "{}",
+            t.reply
+        );
+        assert_eq!(
+            t.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+            "ACC-032"
+        );
+        assert!(t.external_intents.is_empty());
     }
 
     fn answer_record(records: &Value) -> &Value {

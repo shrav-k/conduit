@@ -1,0 +1,426 @@
+id: instances-retirement
+title: Retirement holds a name across an interrupted hook until authorized settlement
+layers: [language, convention]
+promises: [LIF-005, LIF-007, LIF-014, LIF-016, LIF-018, LIF-023, LIF-042, LIF-043, REC-004]
+from: retirement-fleet
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: unused}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {status: {state: registered}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+    capture: {unused: /reply/structuredContent/id}
+  - input: {kind: restore-state, evidence: {time: "2036-12-01T12:00:00Z"}}
+    expect:
+      reply: {restored: true}
+      records: []
+      external_intents: []
+  - input:
+      kind: invoke
+      evidence: {time: "2036-12-01T12:00:01Z"}
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: unused}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $unused, status: {state: registered}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.set-up.v1
+        arguments: {object: {kind: Agent, name: peer}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {consumer: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, consumer: $root, target: $fleet, operation: "@core#set-up.v1", attempt: 1}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: object-change, data: {action: instance-state, state: starting, machine: $local}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", inputs: {machine: $local}, epoch: 1}
+    capture:
+      peer: /records/3/data/object
+      peerSetup: /reply/invocation
+      peerUnit: /records/3/data/instance
+  - input:
+      kind: setup-report
+      invocation: $peerSetup
+      report: {kind: start-instance, instance: $peerUnit, object: $peer, machine: $local, outcome: succeeded}
+    expect:
+      reply: {_meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $peerSetup}}
+      records:
+        - {type: object-change, data: {instance: $peerUnit, object: $peer, state: running, setup: $peerSetup}}
+        - {type: object-change, data: {action: setup-part-reported, invocation: $peerSetup, partOperation: "@core#start-instance.v1"}}
+        - {type: object-change, data: {action: setup-ended, invocation: $peerSetup, target: $peer}}
+        - {type: invocation-ended, data: {invocation: $peerSetup, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $peerSetup, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.set-up.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {consumer: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, consumer: $root, target: $fleet, operation: "@core#set-up.v1", attempt: 1}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: object-change, data: {action: instance-state, state: starting, machine: $local}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", inputs: {machine: $local}, epoch: 1}
+    capture:
+      agent: /records/3/data/object
+      agentSetup: /reply/invocation
+      agentUnit: /records/3/data/instance
+  - input:
+      kind: setup-report
+      invocation: $agentSetup
+      report: {kind: start-instance, instance: $agentUnit, object: $agent, machine: $local, outcome: succeeded}
+    expect:
+      reply: {_meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $agentSetup}}
+      records:
+        - {type: object-change, data: {instance: $agentUnit, object: $agent, state: running, setup: $agentSetup}}
+        - {type: object-change, data: {action: setup-part-reported, invocation: $agentSetup, partOperation: "@core#start-instance.v1"}}
+        - {type: object-change, data: {action: setup-ended, invocation: $agentSetup, target: $agent}}
+        - {type: invocation-ended, data: {invocation: $agentSetup, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $agentSetup, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.retire.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {consumer: $root, caller: $root, target: $fleet, operation: "@core#retire.v1", attempt: 1}}
+        - {type: object-change, data: {target: $agent, action: retired, state: retired, shutdown: pending}}
+      external_intents:
+        - {operation: "@core#inspect-instance.v1", subject: $agent, inputs: {instance: $agentUnit, object: $agent, machine: $local}}
+    capture: {retire: /reply/invocation}
+  - input:
+      kind: setup-report
+      invocation: $retire
+      report: {kind: inspect-instance, instance: $agentUnit, object: $agent, machine: $local, state: running}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: object-change, data: {invocation: $retire, action: retirement-part-reported}}
+      external_intents:
+        - {kind: dispatch, target: $agent, call: {method: server/discover}}
+    capture: {hook: /reply/hook}
+  - input:
+      kind: complete
+      invocation: $hook
+      attempt: 1
+      completion: {kind: result, result: {capabilities: {extensions: {io.github.shrav-k.conduit/implementation-interface: {revision: v0}}}}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: invocation-dispatched, data: {invocation: $hook, target: $agent, serving: $retire, operation: "@core#retire-hook.v1", caller: $root, consumer: $root}}
+      external_intents:
+        - {kind: dispatch, invocation: $hook, target: $agent, attempt: 1, call: {method: tools/call, params: {name: retire-hook.v1}}}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $agent, status: {state: retired, shutdown: pending, retirement: $retire}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.retire.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: REV-014}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: REV-014}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments: {documents: [{apiVersion: "github.com/shrav-k/conduit/v0", kind: Agent, metadata: {name: agent}, from: agent-template, owner: fleet, machine: local}]}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: LIF-041}, {ruleId: OBJ-002}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: LIF-041}}
+      external_intents: []
+  - input: {kind: cancel, invocation: $retire}
+    expect:
+      reply: {pending: true, invocation: $retire}
+      records:
+        - {type: invocation-ended, data: {invocation: $hook, outcome: unknown, serving: $retire}}
+        - {type: request-ended, data: {invocation: $hook, outcome: unknown}}
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, state: stopping}}
+      external_intents:
+        - {kind: cancel-setup-parts, subject: $agent, invocation: $retire}
+        - {kind: cancel, invocation: $hook, attempt: 1}
+        - {operation: "@core#stop-instance.v1", invocation: $retire, inputs: {instance: $agentUnit, object: $agent, machine: $local}}
+  - input: {kind: cancel, invocation: $retire}
+    expect:
+      reply: {pending: true, invocation: $retire}
+      records: []
+      external_intents: []
+  - input:
+      kind: setup-report
+      invocation: $retire
+      report: {kind: stop-instance, instance: $agentUnit, object: $agent, machine: $local, outcome: succeeded}
+    expect:
+      reply: {_meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $retire}}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: ended, endCause: retired}}
+        - {type: object-change, data: {action: retirement-part-reported, invocation: $retire, outcome: succeeded}}
+        - type: object-change
+          data:
+            action: retirement-ended
+            invocation: $retire
+            outcome: unknown
+            parts:
+              - {name: cancelled, outcome: unknown}
+              - {name: stop, outcome: succeeded, effect: true}
+        - {type: invocation-ended, data: {invocation: $retire, outcome: unknown, attempt: 1}}
+        - {type: request-ended, data: {invocation: $retire, outcome: unknown}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: peer}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $peer, status: {state: ready, instance: {id: $peerUnit, state: running}}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $agent, status: {state: retired, retirement: $retire, shutdown: unknown, unreconciled: [$retire, $hook], instance: {id: $agentUnit, state: ended, endCause: retired}}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input: {kind: restore-state, records_purged: true, evidence: {time: "2037-12-01T12:00:00Z"}}
+    expect:
+      reply: {restored: true}
+      records:
+        - {type: object-change, data: {instance: $peerUnit, state: ended, endCause: controller-restarted}}
+      external_intents: []
+  - input:
+      kind: invoke
+      evidence: {time: "2037-12-01T12:00:01Z"}
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $agent, recordsComplete: false, status: {state: retired, retirement: $retire, shutdown: unknown, unreconciled: [$retire, $hook], instance: {id: $agentUnit, state: ended, endCause: retired}}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.reconcile.v1
+        arguments: {invocation: $retire, occurred: true, checked: "Verified the old Instance ended and the retirement took effect"}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: ACC-033}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: ACC-033}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.reconcile.v1
+        arguments: {invocation: $retire, occurred: false, checked: "Verified the old Instance ended and the retirement took effect"}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-014}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: OPS-014}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.reconcile.v1
+        arguments: {invocation: $retire, occurred: true, checked: "Verified the old Instance ended and the retirement took effect"}
+    expect:
+      reply: {isError: false, content: [{type: text, text: "Shutdown confirmed (LIF-035)."}]}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#reconcile.v1", target: $fleet}}
+        - type: invocation-ended
+          data: {invocation: $retire, attempt: 1, object: $agent, outcome: succeeded, reconciled: true, actor: $root, checked: "Verified the old Instance ended and the retirement took effect"}
+        - {type: object-change, data: {action: removed, target: $agent, shutdown: confirmed}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-029}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: OPS-029}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments: {documents: [{apiVersion: "github.com/shrav-k/conduit/v0", kind: Agent, metadata: {name: agent}, from: agent-template, owner: fleet, machine: local}]}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: LIF-041}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: LIF-041}}
+      external_intents: []
+    capture: {stone: /reply/structuredContent/diagnostics/0/properties/tombstone}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: access.lift.v1
+        arguments: {id: $stone}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments: {documents: [{apiVersion: "github.com/shrav-k/conduit/v0", kind: Agent, metadata: {name: agent}, from: agent-template, owner: fleet, machine: local}]}
+    expect:
+      reply: {isError: false, structuredContent: {objects: [{kind: Agent, name: agent}]}}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change, data: {action: registered}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+    capture: {successor: /reply/structuredContent/objects/0/id}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $successor, status: {state: registered, unreconciled: []}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.retire.v1
+        arguments: {object: {kind: Agent, name: unused}}
+    expect:
+      reply: {isError: false, content: [{type: text, text: "Shutdown confirmed (LIF-035)."}]}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, consumer: $root, target: $fleet, operation: "@core#retire.v1"}}
+        - {type: object-change, data: {action: retired, target: $unused}}
+        - {type: object-change, data: {action: removed, target: $unused, shutdown: confirmed}}
+        - {type: object-change, data: {action: retirement-ended, parts: [], outcome: succeeded}}
+        - {type: invocation-ended, data: {operation: "@core#retire.v1", outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []

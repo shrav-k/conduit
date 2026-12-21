@@ -8,12 +8,22 @@
     {
       "id": "INST-009",
       "kind": "unbuilt",
-      "reason": "Prove that a real provider volume survives a second Instance and restart, remains separate from another object and is removed only with authorized removal."
+      "reason": "Prove that a real provider volume survives a second Instance and restart, remains separate from another object and is erased only by a confirmed Resource purge. Check temporary Agent volume cleanup separately and preserve the shared login volume."
     },
     {
       "id": "INST-020",
       "kind": "unbuilt",
       "reason": "A provider's maximum lifetime and the end cause `expired` are unbuilt; the docker provider's lifetime default builds them, and its case comes with it."
+    },
+    {
+      "id": "LGN-013",
+      "kind": "ahead-of-build",
+      "reason": "The retirement case checks the shared login Resource through Agent removal, reconciliation and restart. V-22 section 3.4 item 2 assigns the private home volume by object ID. Prove the shared model login survives Agent cleanup and confirmed shutdown on that volume. With V-41 section 4's hardware-confirmed erasure, refuse even signed unregistration while data remains, erase only the selected volume, then remove separately."
+    },
+    {
+      "id": "LIF-036",
+      "kind": "ahead-of-build",
+      "reason": "The controller case checks the last stop by ID, uncertain removal, restart and name reuse. V-22 section 3.2 items 1, 5 and 6 require a durable provider ledger and draining on reconnect. Contrast disconnection before delivery with a received stop still owed after removal and provider restart. Drain only the received stop against its original ID and leave the successor untouched."
     },
     {
       "id": "MCH-021",

@@ -1,0 +1,202 @@
+id: first-start-protected
+title: Even root cannot retire or unregister any of the six founding objects
+layers: [convention]
+promises: [LIF-034]
+from: first-start
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.retire.v1
+        arguments: {object: {kind: Pool, name: core}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Pool, name: core}, revision: stale}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.retire.v1
+        arguments: {object: {kind: Machine, name: local}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Machine, name: local}, revision: stale}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: core.retire.v1
+        arguments: {object: {kind: Resource, name: management}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Resource, name: management}, revision: stale}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: core.retire.v1
+        arguments: {object: {kind: Resource, name: access}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Resource, name: access}, revision: stale}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: core.retire.v1
+        arguments: {object: {kind: Resource, name: store}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Resource, name: store}, revision: stale}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.retire.v1
+        arguments: {object: {kind: Interface, name: root}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Interface, name: root}, revision: stale}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.declare-lost.v1
+        arguments: {machine: {kind: Machine, name: local}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-034}]}
+      records:
+        - {type: access-decision, data: {permitted: false, caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-034}}
+      external_intents: []

@@ -1,0 +1,49 @@
+id: instances-retire-missing-reply
+title: A lost hook reply leaves shutdown unknown after the exact Instance ends
+layers: [language, convention]
+promises: [LIF-043]
+from: retirement-hook
+files: {}
+steps:
+  - input:
+      kind: complete
+      invocation: $hook
+      attempt: 1
+      completion: {kind: missing}
+    expect:
+      reply: {pending: true, invocation: $retire}
+      records:
+        - {type: invocation-ended, data: {invocation: $hook, outcome: unknown, serving: $retire}}
+        - {type: request-ended, data: {invocation: $hook, outcome: unknown}}
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, state: stopping}}
+      external_intents:
+        - {operation: "@core#stop-instance.v1", invocation: $retire, subject: $agent, inputs: {instance: $agentUnit, object: $agent, machine: $local}}
+  - input:
+      kind: setup-report
+      invocation: $retire
+      report: {kind: stop-instance, instance: $agentUnit, object: $agent, machine: $local, outcome: succeeded}
+    expect:
+      reply: {_meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $retire}}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: ended, endCause: retired}}
+        - {type: object-change, data: {action: retirement-part-reported, invocation: $retire, outcome: succeeded}}
+        - {type: object-change, data: {action: retirement-ended, invocation: $retire, outcome: unknown, parts: [{name: hook, outcome: unknown, effect: true}, {name: stop, outcome: succeeded, effect: true}]}}
+        - {type: invocation-ended, data: {invocation: $retire, outcome: unknown, attempt: 1}}
+        - {type: request-ended, data: {invocation: $retire, outcome: unknown}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $agent, status: {state: retired, retirement: $retire, shutdown: unknown, unreconciled: [$retire, $hook], instance: {id: $agentUnit, state: ended, endCause: retired}}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []

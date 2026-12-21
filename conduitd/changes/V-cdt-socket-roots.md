@@ -1,0 +1,1 @@
+- Fixed: socket tests use private random directories so processes that share a PID cannot remove each other's stores (D-58).

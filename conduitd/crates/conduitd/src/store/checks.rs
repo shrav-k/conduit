@@ -1,15 +1,19 @@
-//! For tests only (the store-checks feature): the test store's selector, the two store files,
-//! and readers of the last commit that work on either store.
+//! For tests only (the store-checks feature): the store selector, store files,
+//! readers of the last commit and private socket roots.
 use super::backend::{Backend, StoreKind, held};
+use super::{CleanupDirectory, CleanupEntry};
 #[cfg(test)]
 use super::{Stored, backend::Marker};
 use super::{file, read_any, sqlite};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    ffi::OsStr,
+    ffi::{CString, OsStr},
+    fs, io,
     os::unix::fs::MetadataExt,
+    os::unix::net::SocketAddr,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
 };
 
 /// Register the Rust test receiver before the shell is shared.
@@ -200,52 +204,129 @@ pub fn changed(directory: &Path, before: &Mark) -> bool {
     !unchanged(directory, before)
 }
 
-/// Private socket tests need a bounded absolute path with no symlink
-/// ancestors, regardless of the length of the build's temporary directory
-/// (sun_path holds 104 bytes on macOS). TMPDIR never chooses it. Each test
-/// process gets its own owner-only root under the user's private temporary
-/// directory. The root is removed when the process exits, including the
-/// read-only program folders that `TempDir` cannot remove.
+/// One private, short socket root per test process. PID namespaces can
+/// share a temporary directory, so never reclaim a name found at startup.
 pub fn socket_root() -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    static ROOT: Mutex<Option<SocketRoot>> = Mutex::new(None);
     extern "C" fn remove_root() {
-        if let Some(root) = ROOT.get() {
-            remove_tree(root);
+        if let Ok(root) = ROOT.try_lock()
+            && let Some(root) = root.as_ref()
+        {
+            let _ = root.remove();
         }
     }
-    ROOT.get_or_init(|| {
-        let root = private_temporary().join(format!("cdt-{}", std::process::id()));
-        // No live process shares this ID, so an existing root is stale.
-        remove_tree(&root);
-        std::fs::create_dir(&root).unwrap();
-        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut root = ROOT.lock().unwrap();
+    if root.is_none() {
         // SAFETY: registers a function that takes no arguments and does not unwind.
         assert_eq!(unsafe { libc::atexit(remove_root) }, 0);
-        root
-    })
-    .clone()
+    }
+    // A fork inherits both the cached root and the exit handler.
+    if root.as_ref().is_none_or(|r| r.pid != std::process::id()) {
+        *root =
+            Some(SocketRoot::create(&std::env::temp_dir()).expect("create private socket root"));
+    }
+    root.as_ref().unwrap().path.clone()
 }
 
-// Restore owner write access below `root`, then remove it. Errors are ignored:
-// this runs at exit, and a later process with the same ID removes leftovers.
-fn remove_tree(root: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    fn writable(path: &Path) {
-        let Ok(metadata) = std::fs::symlink_metadata(path) else {
-            return;
-        };
-        if metadata.is_dir() {
-            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
-            if let Ok(entries) = std::fs::read_dir(path) {
-                for entry in entries.flatten() {
-                    writable(&entry.path());
-                }
+struct SocketRoot {
+    path: PathBuf,
+    pid: u32,
+    entry: CleanupEntry,
+    marker: fs::File,
+}
+
+// Include tempfile's default child and the longest client address (the
+// missing store in tests/context.rs). SocketAddr reserves the platform's NUL.
+fn socket_address(root: &Path) -> io::Result<SocketAddr> {
+    SocketAddr::from_pathname(root.join(".tmpXXXXXX/not-a-store/client.sock"))
+}
+
+fn socket_parent(temporary: &Path, name: &str) -> PathBuf {
+    temporary
+        .canonicalize()
+        .ok()
+        .filter(|base| base.is_dir() && socket_address(&base.join(name)).is_ok())
+        .filter(|base| !cfg!(target_os = "macos") || trusted_ancestors(base))
+        .unwrap_or_else(private_temporary)
+}
+
+// The Darwin listener checks the whole path (IFC-061), including TMPDIR.
+fn trusted_ancestors(base: &Path) -> bool {
+    let owner = rustix::process::geteuid().as_raw();
+    base.ancestors().all(|path| {
+        fs::symlink_metadata(path).is_ok_and(|m| {
+            m.is_dir() && m.mode() & 0o022 == 0 && (m.uid() == 0 || m.uid() == owner)
+        })
+    })
+}
+
+impl SocketRoot {
+    fn create(temporary: &Path) -> io::Result<Self> {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        use rustix::fs::{Mode, mkdirat};
+
+        loop {
+            // One prefix byte and seven random characters leave room for the store.
+            let mut random = [0; 5];
+            getrandom::fill(&mut random).map_err(|e| io::Error::other(e.to_string()))?;
+            let name = format!("c{}", URL_SAFE_NO_PAD.encode(random));
+            let base = socket_parent(temporary, &name);
+            let path = base.join(&name);
+            socket_address(&path)?;
+            let parent = CleanupDirectory::open(&base)?;
+            let name = CString::new(name)?;
+            match mkdirat(&parent.file, &name, Mode::RWXU) {
+                Err(rustix::io::Errno::EXIST) => continue,
+                result => result?,
             }
+            let entry = CleanupEntry::capture(parent, &name)?.ok_or_else(super::changed_entry)?;
+            let dir = entry.directory.as_ref().ok_or_else(super::changed_entry)?;
+            let marker = dir.open_at(c".owner", libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL)?;
+            return Ok(Self {
+                path,
+                pid: std::process::id(),
+                entry,
+                marker,
+            });
         }
     }
-    writable(root);
-    let _ = std::fs::remove_dir_all(root);
+
+    fn remove(&self) -> io::Result<()> {
+        let dir = self
+            .entry
+            .directory
+            .as_ref()
+            .ok_or_else(super::changed_entry)?;
+        dir.verify()?;
+        // Keep the original marker open so its inode cannot be reused. Check
+        // before changing even a single permission below the root.
+        let marker = self.marker.metadata()?;
+        if self.pid != std::process::id()
+            || marker.nlink() != 1
+            || marker.len() != 0
+            || !CleanupDirectory::file_identity(&self.marker)?.same_inode(dir.stat(c".owner")?)
+        {
+            return Err(super::changed_entry());
+        }
+        writable(dir)?;
+        self.entry.remove()
+    }
+}
+
+// TempDir can leave read-only program folders. Use the store's pinned
+// descriptors for permission changes as well as removal, never following links.
+fn writable(dir: &Arc<CleanupDirectory>) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    dir.verify()?;
+    dir.file
+        .set_permissions(fs::Permissions::from_mode(0o700))?;
+    for name in dir.names()? {
+        let entry = dir.stat(&name)?;
+        if entry.is_directory() {
+            writable(&dir.child(&name, entry)?)?;
+        }
+    }
+    Ok(())
 }
 
 fn private_temporary() -> PathBuf {
@@ -270,4 +351,123 @@ fn private_temporary() -> PathBuf {
     }
     #[cfg(not(target_os = "macos"))]
     PathBuf::from("/tmp")
+}
+
+#[cfg(test)]
+mod socket_tests {
+    use super::*;
+    use std::os::unix::{fs::PermissionsExt, net::UnixListener};
+
+    #[test]
+    fn same_pid_roots_coexist_and_clean_up_independently() {
+        let parent = std::env::temp_dir();
+        // Separate initializations with this very same PID model two namespaces.
+        let first = SocketRoot::create(&parent).unwrap();
+        let kept = first.path.join("program");
+        fs::create_dir(&kept).unwrap();
+        fs::write(kept.join("file"), b"first").unwrap();
+        fs::set_permissions(&kept, fs::Permissions::from_mode(0o500)).unwrap();
+        let second = SocketRoot::create(&parent).unwrap();
+        assert_eq!(first.pid, second.pid);
+        assert_ne!(first.path, second.path);
+        assert_eq!(fs::read(kept.join("file")).unwrap(), b"first");
+        assert_eq!(fs::metadata(&first.path).unwrap().mode() & 0o777, 0o700);
+        first.remove().unwrap();
+        assert!(!first.path.exists());
+        assert!(second.path.join(".owner").is_file());
+        second.remove().unwrap();
+        assert!(!second.path.exists());
+    }
+
+    #[test]
+    fn foreign_root_survives_cleanup() {
+        let root = SocketRoot::create(&std::env::temp_dir()).unwrap();
+        let marker = root.path.join(".owner");
+        let saved = root.path.join("saved");
+        let live = root.path.join("live");
+        fs::write(&live, b"foreign").unwrap();
+        fs::write(&marker, b"foreign owner").unwrap();
+        let _ = root.remove();
+        assert!(live.exists(), "cleanup deleted a foreign root");
+        fs::write(&marker, b"").unwrap();
+        fs::hard_link(&marker, &saved).unwrap();
+        let _ = root.remove();
+        assert!(live.exists());
+        fs::remove_file(&saved).unwrap();
+        fs::rename(&marker, &saved).unwrap();
+        fs::File::create_new(&marker).unwrap();
+        let _ = root.remove();
+        assert!(live.exists(), "cleanup deleted a foreign root");
+        fs::remove_file(&marker).unwrap();
+        let _ = root.remove();
+        assert_eq!(fs::read(&live).unwrap(), b"foreign");
+        std::os::unix::fs::symlink(&saved, &marker).unwrap();
+        let _ = root.remove();
+        assert!(marker.is_symlink());
+        fs::rename(&saved, &marker).unwrap();
+        root.remove().unwrap();
+    }
+
+    #[test]
+    fn inherited_handler_and_replaced_directory_leave_the_root_alone() {
+        let mut root = SocketRoot::create(&std::env::temp_dir()).unwrap();
+        root.pid = root.pid.wrapping_add(1);
+        let _ = root.remove();
+        assert!(root.path.exists());
+        root.pid = std::process::id();
+        let other = SocketRoot::create(&std::env::temp_dir()).unwrap();
+        let moved = other.path.join("moved");
+        fs::rename(&root.path, &moved).unwrap();
+        fs::create_dir(&root.path).unwrap();
+        let _ = root.remove();
+        assert!(root.path.is_dir());
+        assert!(moved.join(".owner").is_file());
+        fs::remove_dir(&root.path).unwrap();
+        fs::rename(moved, &root.path).unwrap();
+        root.remove().unwrap();
+        other.remove().unwrap();
+    }
+
+    #[test]
+    fn socket_paths_fit_with_short_and_overlong_temporary_directories() {
+        let limit = if cfg!(target_os = "linux") { 107 } else { 103 };
+        let root = socket_root();
+        assert_eq!(socket_root(), root);
+        let name = root.file_name().unwrap().to_str().unwrap();
+        let short = Path::new("/");
+        assert_eq!(socket_parent(short, name), short);
+        let long = tempfile::Builder::new()
+            .prefix(&"x".repeat(limit))
+            .tempdir()
+            .unwrap();
+        let fallback = socket_parent(long.path(), name);
+        assert_eq!(fallback, private_temporary());
+        assert!(socket_address(&fallback.join(name)).is_ok());
+
+        let child = tempfile::tempdir_in(&root).unwrap();
+        for suffix in [
+            "s",
+            "bootstrap",
+            "p4294967295",
+            "client.sock",
+            "store/client.sock",
+            "cat-1/client.sock",
+            "not-a-store/client.sock",
+        ] {
+            let socket = child.path().join(suffix);
+            assert!(socket.as_os_str().len() <= limit, "{suffix}");
+            fs::create_dir_all(socket.parent().unwrap()).unwrap();
+            UnixListener::bind(&socket).unwrap();
+        }
+    }
+
+    #[test]
+    fn socket_budget_counts_bytes_up_to_the_last_usable_byte() {
+        let limit = if cfg!(target_os = "linux") { 107 } else { 103 };
+        let remaining = limit - "/.tmp123456/not-a-store/client.sock".len();
+        let at_limit = Path::new("/").join("x".repeat(remaining - 1));
+        assert!(socket_address(&at_limit).is_ok());
+        let too_long = Path::new("/").join(format!("{}é", "x".repeat(remaining - 2)));
+        assert!(socket_address(&too_long).is_err());
+    }
 }

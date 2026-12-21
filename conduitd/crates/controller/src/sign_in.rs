@@ -367,6 +367,7 @@ pub(crate) fn part_answered(
         let invocation = t.state.invocations[i].clone();
         if let Some(action) = pending::raise_sign_in(
             &mut t.state,
+            &mut t.feed,
             &object,
             account,
             &pointer,
@@ -1337,6 +1338,7 @@ fn hook_ended(
 
 pub(crate) fn answer_and_lift(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     object: &str,
     invocation: &Value,
     time: &str,
@@ -1345,6 +1347,7 @@ pub(crate) fn answer_and_lift(
     let answered = action.map(|action| {
         pending::store_answer(
             state,
+            batch,
             action,
             pending::invocation_answer("signed-in", invocation, time),
         )
@@ -1441,7 +1444,13 @@ pub(crate) fn signed_in(
     let object = invocation["object"]
         .as_str()
         .ok_or("sign-in subject has no ID")?;
-    let (action, lifted) = answer_and_lift(&mut t.state, object, &invocation, &a.evidence.time);
+    let (action, lifted) = answer_and_lift(
+        &mut t.state,
+        &mut t.feed,
+        object,
+        &invocation,
+        &a.evidence.time,
+    );
     requests::finish(
         t,
         a,
@@ -3388,6 +3397,7 @@ mod tests {
         };
         let action = pending::raise_sign_in(
             &mut state,
+            &mut Default::default(),
             &object,
             "primary-account",
             "/account",
@@ -3407,7 +3417,13 @@ mod tests {
         expected["answer"] =
             json!({"value":"signed-in","actor":"r","invocation":"g1","at":answered_at});
         assert_eq!(
-            answer_and_lift(&mut answered_state, "s1", &invocation, answered_at),
+            answer_and_lift(
+                &mut answered_state,
+                &mut Default::default(),
+                "s1",
+                &invocation,
+                answered_at
+            ),
             (Some(expected.clone()), true)
         );
         assert_eq!(
@@ -3422,6 +3438,7 @@ mod tests {
         assert_eq!(
             answer_and_lift(
                 &mut answered_state,
+                &mut Default::default(),
                 "s1",
                 &invocation,
                 "2026-11-12T12:00:02Z"
@@ -3433,7 +3450,13 @@ mod tests {
         let expiry = "2026-11-19T12:00:00Z";
         assert_eq!(action["expiry"], expiry);
         assert_eq!(
-            answer_and_lift(&mut state, "s1", &invocation, expiry),
+            answer_and_lift(
+                &mut state,
+                &mut Default::default(),
+                "s1",
+                &invocation,
+                expiry
+            ),
             (None, true)
         );
         let expired = pending::action_named(&state, id, Some(expiry), &context).unwrap();
@@ -3783,6 +3806,7 @@ mod tests {
         let object = t.state.objects[1].clone();
         let action = pending::void_sign_in(
             &mut t.state,
+            &mut t.feed,
             &object,
             BEFORE_POLL_EXPIRY,
             &json!({"id":"retirement","caller":"r"}),
@@ -3826,6 +3850,7 @@ mod tests {
         let invocation = t.state.invocations[0].clone();
         let action = pending::raise_sign_in(
             &mut t.state,
+            &mut t.feed,
             &object,
             "primary-account",
             "/account",

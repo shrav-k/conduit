@@ -1302,14 +1302,16 @@ pub(crate) fn filtered_shell(path: &Path) -> Shell {
         .collect();
     // Clear the fixture's setup outputs through the core, before testing retention.
     for id in ids {
-        let transition = shell
+        let mut transition = shell
             .transition(
                 Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
                 &writer.store,
                 json!({"kind":"expire-outputs","invocation":id}),
             )
             .unwrap();
-        shell.persist(&writer, &mut stored, &transition).unwrap();
+        shell
+            .persist(&writer, &mut stored, &mut transition)
+            .unwrap();
         stored.state = Arc::new(transition.state);
     }
     writer.store.remember(stored);
@@ -3636,6 +3638,7 @@ mod parity {
     type Seen = Vec<(Value, BTreeMap<String, String>)>;
 
     struct Pair {
+        seal: conduit_controller::feed::Seal,
         temps: [tempfile::TempDir; 2],
         shells: Vec<Shell>,
         seen: Seen,
@@ -3662,7 +3665,13 @@ mod parity {
             Shell::open(temps[1].path(), context(), config(crate::StoreKind::Sqlite)).unwrap();
         file.output_time = Some(Utc::now());
         sqlite.output_time = file.output_time;
+        let mut seal = conduit_controller::feed::Seal([0; 32]);
+        getrandom::fill(&mut seal.0).unwrap();
+        for shell in [&file, &sqlite] {
+            shell.writer.lock().unwrap().store.parity_seal = Some(seal.clone());
+        }
         let mut pair = Pair {
+            seal,
             temps,
             shells: vec![establish(file), establish(sqlite)],
             seen: Vec::new(),
@@ -3703,7 +3712,9 @@ mod parity {
         fn reopen(&mut self) {
             self.shells.clear();
             for temp in &self.temps {
-                self.shells.push(open(temp.path()));
+                let shell = open(temp.path());
+                shell.writer.lock().unwrap().store.parity_seal = Some(self.seal.clone());
+                self.shells.push(shell);
             }
             self.compare(&["recover"], false);
         }
@@ -3854,6 +3865,9 @@ mod parity {
                 {"id":"o-core","kind":"Pool","name":"core",
                  "status":{"trustDomain":"fixture.example","epoch":1}}],
             "records":[{"type":"r","n":1},{"type":"r","n":2}],"allocated_ids":["a-1","a-2"],
+            "cursor_seal": vec![7u8;32],
+            "journals":{"f":{"generation":1,"head":1,"floor":0,"boundary":""}},
+            "journal":[{"scope":"f","position":1,"id":"event-1","kind":"pending-added","change":{"action":"p-1"}}],
             "tombstones":{"t-1":{"kind":"Agent"}},"pending_actions":{"p-1":{"kind":"answer"}},
             "sign_in_holds":{"h-1":{"login":"l-1"}},
             "limit_observations":{"o-1":{"newest":{"observedAt":at},"windows":{}}},
@@ -3879,12 +3893,15 @@ mod parity {
                             .unwrap()
                             .push(json!({"copy":first}));
                     }
+                    document["journals"]["g"] =
+                        json!({"generation":1,"head":1,"floor":0,"boundary":""});
+                    document["journal"].as_array_mut().unwrap().push(json!({"scope":"g","position":1,"id":"event-2","kind":"pending-answered","change":{"action":"p-1"}}));
                     document["tombstones"]["t-2"] = json!({"kind":"Pool"});
                     document["assignment_usage"]["c-1"]["used"] = json!(1);
                     times.insert("i-3".into(), at.into());
                 }
                 2 => {
-                    for member in ["objects", "records", "invocations"] {
+                    for member in ["objects", "records", "invocations", "journal"] {
                         document[member].as_array_mut().unwrap().rotate_left(1);
                     }
                     document["pending_actions"]["p-1"]["kind"] = json!("dismiss");
@@ -3892,7 +3909,14 @@ mod parity {
                     times.remove("i-2");
                 }
                 3 => {
-                    for member in ["record_gaps", "tombstones", "assignment_usage"] {
+                    for member in [
+                        "record_gaps",
+                        "tombstones",
+                        "assignment_usage",
+                        "journals",
+                        "journal",
+                        "cursor_seal",
+                    ] {
                         document.as_object_mut().unwrap().remove(member);
                     }
                     document["records"] = json!([]);
@@ -4308,6 +4332,28 @@ fn machine_reports_survive_reopen_without_upgrading_old_stores_or_grants() {
     assert!(!records.to_string().contains("withheld-runtime"));
 }
 
+// V-18f §3.1.1–2 extends REC-009 to a change with no Fleet. Only the
+// opaque event ID comes from the writer. Predict the entire controller row.
+pub(crate) fn expect_controller_event(
+    before: &State,
+    after: &State,
+    kind: &str,
+    change: Value,
+) -> State {
+    let mut expected = before.clone();
+    let head = &mut expected.journals.get_mut("").unwrap().head;
+    *head += 1;
+    let id = &after.journal.last().unwrap().id;
+    assert_eq!(Uuid::parse_str(id).unwrap().get_version_num(), 4);
+    assert!(before.journal.iter().all(|entry| entry.id != *id));
+    let mut row = json!({"scope":"","position":*head,"id":id,"kind":kind,"change":change});
+    if kind == "record" {
+        row["record"] = change["record"].clone();
+    }
+    expected.journal.push(serde_json::from_value(row).unwrap());
+    expected
+}
+
 mod machine_history {
     use super::*;
     use conduit_controller::{Evidence, machines};
@@ -4412,7 +4458,14 @@ mod machine_history {
         after
             .machine_reports
             .insert(id.clone(), before.machine_reports[&id].clone());
-        assert_eq!(&after, before.as_ref());
+        // V-18f §3.1.1–2 requires the changed Machine status in controller history.
+        let expected = expect_controller_event(
+            &before,
+            &after,
+            "machine-status",
+            json!({"machine":id,"source":"controller","time":at(2)}),
+        );
+        assert_eq!(after, expected);
         assert_eq!(crate::store_checks::marker(temp.path()), marker);
         let inspect = |shell: &Shell, n| {
             call(
@@ -4509,13 +4562,13 @@ mod machine_history {
         let ticket = issue(shell, n);
         let provider = actor(shell, "local");
         let w = shell.writer.lock().unwrap();
-        let mut stored = w.store.read().unwrap();
+        let stored = w.store.read().unwrap();
         let facts = [machines::Fact {
             name: name.into(),
             value,
             observed_at: at(n),
         }];
-        let t = machines::machine_report(
+        let mut t = machines::machine_report(
             &stored.state,
             &ticket,
             &provider,
@@ -4524,8 +4577,12 @@ mod machine_history {
             &shell.context,
         );
         assert_eq!(t.reply, json!({"accepted":true}));
-        stored.state = t.state;
-        w.store.write(&stored).unwrap();
+        w.store.commit_state(&mut t, &stored.output_times).unwrap();
+        assert_eq!(t.state, w.store.read().unwrap().state);
+        let entry = t.state.journal.last().unwrap();
+        assert_eq!(entry.kind, "machine-status");
+        assert_eq!(entry.change["machine"], ticket.machine);
+        assert_eq!(entry.change["time"], at(n));
     }
 
     fn check_unknown(shell: &Shell, n: u8) {

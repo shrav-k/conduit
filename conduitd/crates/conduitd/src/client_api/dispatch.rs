@@ -202,9 +202,10 @@ pub(super) fn meta<'a>(reply: &'a Value, ctx: &Context, field: &str) -> &'a Valu
 pub(super) fn stage(
     trial: &mut Transition,
     times: &mut BTreeMap<String, String>,
-    t: Transition,
+    mut t: Transition,
     now: Time,
 ) {
+    t.feed.prepend(std::mem::take(&mut trial.feed));
     *trial = t;
     let state = &trial.state;
     for v in &state.invocations {

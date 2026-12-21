@@ -1083,9 +1083,10 @@ fn founded_client_approval_is_affirmative_single_use_and_bound_to_its_challenge(
             challenge: "another",
             token: proof.token,
         };
+        let mut batch = Batch::default();
         assert!(
             req.execute(
-                &mut state,
+                (&mut state, &mut batch),
                 Some(&wrong),
                 Some(&issued),
                 None,
@@ -1096,7 +1097,7 @@ fn founded_client_approval_is_affirmative_single_use_and_bound_to_its_challenge(
             "challenge"
         );
         req.execute(
-            &mut state,
+            (&mut state, &mut batch),
             Some(&proof),
             Some(&issued),
             None,

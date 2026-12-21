@@ -178,8 +178,10 @@ impl Answered {
 }
 
 impl Exchange<'_> {
-    fn record(&mut self, state: &mut State, start: usize) -> Result<()> {
-        audit::notices_with(state, start, &mut self.draws, || self.now)
+    // State-only steps have no document commit. Their proposals stay local.
+    // A returned Transition carries its approval facts ahead of dispatch.
+    fn record(&mut self, state: &mut State, batch: &mut Batch, start: usize) -> Result<()> {
+        audit::notices_with(state, batch, start, &mut self.draws, || self.now)
     }
 
     /// Complete the same console transaction as the writer. The ordinary
@@ -216,8 +218,10 @@ impl Exchange<'_> {
             &mut self.draws,
         )?;
         let completion = key.sign(display.completion.signing_bytes());
+        let mut batch = Batch::default();
         recovery::complete(
             &mut state,
+            &mut batch,
             self.context,
             1,
             ConsoleSignatures {
@@ -228,7 +232,7 @@ impl Exchange<'_> {
             self.now,
             &mut self.draws,
         )?;
-        self.record(&mut state, 0)?;
+        self.record(&mut state, &mut batch, 0)?;
         validate(&state)?;
         let a = state.trust.active()?;
         self.clients.controller = controller.into();
@@ -369,6 +373,7 @@ impl Exchange<'_> {
     fn management(
         &mut self,
         state: &mut State,
+        batch: &mut Batch,
         client: &str,
         op: Operation,
     ) -> Result<(Execution, Option<invitation::Handoff>)> {
@@ -377,7 +382,7 @@ impl Exchange<'_> {
         let (requirement, terms) = plan.resolve(state, None, self.now)?;
         let start = state.trust.active()?.notices.len();
         let answer = self.approve(state, client, &op, None, &Resolved { requirement, terms })?;
-        self.record(state, start)?;
+        self.record(state, batch, start)?;
         let who = self.operation(state, client, &op, None, Some(&answer))?;
         let request = Confirmation {
             context: self.context,
@@ -386,7 +391,7 @@ impl Exchange<'_> {
             key: None,
         };
         let (result, _, delivery) = request.execute(
-            state,
+            (state, batch),
             Some(&answer.proof()),
             Some(&answer.issued),
             None,
@@ -435,7 +440,7 @@ impl Exchange<'_> {
     pub fn created(&mut self, before: &State, state: &mut State) -> Result<()> {
         let start = state.trust.active()?.notices.len();
         self.activate(before, state)?;
-        self.record(state, start)
+        self.record(state, &mut Batch::default(), start)
     }
 
     // A store writer projects the same notices at commit.
@@ -549,6 +554,7 @@ impl Exchange<'_> {
     fn invitation(
         &mut self,
         state: &mut State,
+        batch: &mut Batch,
         subject: &str,
         name: &str,
     ) -> Result<Zeroizing<String>> {
@@ -561,7 +567,7 @@ impl Exchange<'_> {
             route,
             inputs: json!({"interface":name}),
         };
-        let (result, delivery) = self.management(state, &requester, op)?;
+        let (result, delivery) = self.management(state, batch, &requester, op)?;
         let who = self.request(
             state,
             &requester,
@@ -571,13 +577,14 @@ impl Exchange<'_> {
         )?;
         let start = state.trust.active()?.notices.len();
         let code = delivery.ok_or(INVALID)?.take(state, &who, self.now)?;
-        self.record(state, start)?;
+        self.record(state, batch, start)?;
         Ok(code)
     }
 
     pub fn admit(&mut self, state: &mut State, interface_name: &str, name: &str) -> Result<Value> {
         let subject = interface(state, interface_name)?.to_owned();
-        let code = self.invitation(state, &subject, interface_name)?;
+        let mut batch = Batch::default();
+        let code = self.invitation(state, &mut batch, &subject, interface_name)?;
         let contact: FirstContact =
             serde_json::from_value(json!({"invitation":*code,"subject":subject,
             "purpose":Purpose::EnrollClient,"kind":"device-p256"}))
@@ -606,14 +613,14 @@ impl Exchange<'_> {
         let a = state.trust.active_mut()?;
         invitation::read_record(a, &root, self.now, "succeeded");
         a.notices.last_mut().ok_or(INVALID)?["enrollment"] = json!(join);
-        self.record(state, start)?;
+        self.record(state, &mut batch, start)?;
         let point = device.compared(&evidence, &subject, reserved)?;
         let op = Operation {
             operation: "admit-client.v1".into(),
             route: "management".into(),
             inputs: json!({"interface":interface_name,"name":name,"deviceKind":"device-p256","publicKey":point,"join":join}),
         };
-        let (receipt, _) = self.management(state, &primary, op)?;
+        let (receipt, _) = self.management(state, &mut batch, &primary, op)?;
         validate(state)?;
         self.clients.devices.insert(reserved.into(), device);
         Ok(receipt.output)
@@ -661,7 +668,8 @@ impl Exchange<'_> {
         let first = state.records.len();
         let start = state.trust.active()?.notices.len();
         let answer = self.approve(&mut state, &signer, &op, key.as_deref(), &plan)?;
-        self.record(&mut state, start)?;
+        let mut batch = Batch::default();
+        self.record(&mut state, &mut batch, start)?;
         let notices = state.records[first..].to_vec();
         let who = self.operation(&state, &signer, &op, key.as_deref(), Some(&answer))?;
         let mut t = step_reviewed(
@@ -678,6 +686,7 @@ impl Exchange<'_> {
             }),
         )?;
         t.records.splice(..0, notices);
+        t.feed.prepend(batch);
         Ok(t)
     }
 }

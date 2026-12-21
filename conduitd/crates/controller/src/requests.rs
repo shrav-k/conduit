@@ -1014,7 +1014,8 @@ pub(crate) fn record(
         fields.remove("rootLoginNotice");
         fields.retain(|_, v| !v.is_null());
     }
-    t.records.push(a.record(&mut t.state, c, event, data)?);
+    t.records
+        .push(a.record(&mut t.state, &mut t.feed, c, event, data)?);
     Ok(())
 }
 #[allow(clippy::too_many_arguments)]
@@ -1377,6 +1378,7 @@ pub(crate) fn advertised_extension(c: &Context) -> Completion {
 /// Private effects use the same record allocator and source ordering.
 pub fn private_event(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     ctx: &Context,
     evidence: &Evidence,
     invocation: &Value,
@@ -1392,7 +1394,7 @@ pub fn private_event(
     crate::confirmation::attach_record(&mut data, invocation);
     if event == "invocation-dispatched" {
         data["dispatched"] = json!(true);
-        a.record(state, ctx, "access-decision", data.clone())?;
+        a.record(state, batch, ctx, "access-decision", data.clone())?;
     }
     if event == "invocation-ended" {
         if let Some(rule) = invocation.get("ruleId") {
@@ -1400,9 +1402,9 @@ pub fn private_event(
         }
         data["outcome"] = invocation["state"].clone();
     }
-    a.record(state, ctx, event, data.clone())?;
+    a.record(state, batch, ctx, event, data.clone())?;
     if event == "invocation-ended" {
-        a.record(state, ctx, "request-ended", data)?;
+        a.record(state, batch, ctx, "request-ended", data)?;
     }
     Ok(())
 }
@@ -1603,6 +1605,7 @@ pub(crate) fn hold_before_dispatch(
             {
                 if let Some(action) = pending::raise_sign_in(
                     &mut t.state,
+                    &mut t.feed,
                     target,
                     account,
                     &pointer,
@@ -2299,6 +2302,7 @@ fn invoke_inner(
             reply: Value::Null,
             request_replies: vec![],
             input_required: vec![],
+            feed: Default::default(),
             validated_reason: None,
         };
         let rejection = crate::archives::install(
@@ -2556,6 +2560,7 @@ fn invoke_inner(
             .and_then(|subject| {
                 pending::answer_before_change(
                     &mut t.state,
+                    &mut t.feed,
                     &subject,
                     &a.evidence.time,
                     "retried",
@@ -2688,7 +2693,7 @@ fn invoke_inner(
                 .filter(|r| r.key.object == object)
             {
                 let key = row.key.clone();
-                crate::instances::append(&mut t.state, &key, crate::instances::Event::Reconciled)?;
+                crate::instances::append(t, &key, crate::instances::Event::Reconciled)?;
             }
             if access::object(&t.state, &object).is_some() {
                 crate::retirement::confirm(t, a, c, i, &object)?;
@@ -4093,6 +4098,7 @@ fn finish_login_lapse(
     if let sign_in::ExpectedAccount::Set { pointer, account } = expected
         && let Some(action) = pending::raise_sign_in(
             &mut t.state,
+            &mut t.feed,
             &object,
             account,
             &pointer,
@@ -4398,7 +4404,7 @@ pub(crate) fn recover(t: &mut Transition, evidence: &Evidence, c: &Context) -> R
             v["state"] = json!("unknown");
             let data = json!({"invocation":v["id"],"target":v["target"],"operation":v["operation"],"client":v["client"],"caller":v["caller"],"ruleId":"IMP-007","outcome":"unknown"});
             t.records
-                .push(a.record(&mut t.state, c, "invocation-ended", data)?);
+                .push(a.record(&mut t.state, &mut t.feed, c, "invocation-ended", data)?);
             continue;
         }
         if crate::secrets::recover(t, &mut a, c, i)? {
@@ -7297,6 +7303,7 @@ mod tests {
                 reply: Value::Null,
                 request_replies: vec![],
                 input_required: vec![],
+                feed: Default::default(),
                 validated_reason: None,
             },
             c,

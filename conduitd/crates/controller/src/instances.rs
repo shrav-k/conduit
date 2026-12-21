@@ -4,7 +4,7 @@ mod decision;
 pub(crate) use decision::{Event, Operation, StopReply};
 use decision::{Intent, Snapshot, Supervisor, decide};
 
-use crate::{Allocation, Context, Result, State, Transition, access};
+use crate::{Allocation, Context, Result, State, Transition, access, feed};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -184,31 +184,45 @@ impl Row {
             resource: self.resource,
         }
     }
-    fn append(&mut self, event: Event) {
+    // FLEET-002: the Agent's launch owner survives retirement. A Resource
+    // belongs to a Pool and has no Fleet of its own.
+    pub(crate) fn fleet(&self) -> Option<&str> {
+        self.owner.as_str().filter(|_| !self.resource)
+    }
+
+    fn append(&mut self, batch: &mut feed::Batch, event: Event) {
+        let before = self.visible(self.disconnected);
         self.events.push(event);
         self.snapshot = decide(&self.events, self.supervisor());
+        // REC-009 follows the inspection state. Debt, repeated observations
+        // and a last stop after an end can change history without changing it.
+        if self.visible(self.disconnected) != before {
+            feed::instance(batch, self);
+        }
     }
 }
 
-pub(crate) fn append(s: &mut State, key: &Key, event: Event) -> Result<()> {
-    s.instances
+pub(crate) fn append(t: &mut Transition, key: &Key, event: Event) -> Result<()> {
+    t.state
+        .instances
         .rows
         .get_mut(&key.instance)
         .filter(|r| r.key == *key)
         .ok_or("INST-008: event does not identify the original Instance")?
-        .append(event);
+        .append(&mut t.feed, event);
     Ok(())
 }
 
-pub(crate) fn retired(s: &mut State, subject: &Value) {
-    if let Some(r) = s
+pub(crate) fn retired(t: &mut Transition, subject: &Value) {
+    if let Some(r) = t
+        .state
         .instances
         .rows
         .values_mut()
         .rev()
         .find(|r| subject == &r.key.object)
     {
-        r.append(Event::Retired);
+        r.append(&mut t.feed, Event::Retired);
     }
 }
 
@@ -596,7 +610,7 @@ fn record(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, key: &Key) ->
     data["provider"] = json!(key.provider);
     data["action"] = json!("instance-state");
     t.records
-        .push(a.record(&mut t.state, c, "object-change", data)?);
+        .push(a.record(&mut t.state, &mut t.feed, c, "object-change", data)?);
     Ok(())
 }
 
@@ -695,10 +709,12 @@ pub(crate) fn reserve(
         home: false,
         login_home: None,
     };
-    take(s, &json!(row.key.object));
+    take(t, &json!(row.key.object));
+    let s = &mut t.state;
     row.key.instance = allocate(s, &a.evidence.time, &row.key.placement)?;
     let key = row.key.clone();
     s.invocations[i]["instance"] = json!(key.instance);
+    feed::instance(&mut t.feed, &row);
     s.instances.rows.insert(key.instance.clone(), row);
     record(t, a, c, &key)?;
     Ok(key)
@@ -814,10 +830,13 @@ pub(crate) fn observe_at(
         t.decisions.push(crate::decision("ignore-conflicting-instance-end",&["INST-014"],&[],
             json!({"instance":key.instance,"reason":"The reported end conflicts with the Instance history."}),vec![]));
     }
-    row.append(Event::Observed {
-        observation: observation.clone(),
-        at: observed_at.unwrap_or(&a.evidence.time).into(),
-    });
+    row.append(
+        &mut t.feed,
+        Event::Observed {
+            observation: observation.clone(),
+            at: observed_at.unwrap_or(&a.evidence.time).into(),
+        },
+    );
     if !before.live() {
         return Ok(Final);
     }
@@ -907,13 +926,13 @@ pub(crate) fn teardown(
         return Ok(false);
     };
     let before = row.snapshot.clone();
-    row.append(Event::Teardown { absent });
+    row.append(&mut t.feed, Event::Teardown { absent });
     if row.snapshot == before {
         return Ok(false);
     }
     let facts = json!({"action":"instance-teardown","subject":key.object,"machine":key.machine,"instance":key.instance,"groupAbsent":absent,"placement":key.placement});
     t.records
-        .push(a.record(&mut t.state, c, "object-change", facts)?);
+        .push(a.record(&mut t.state, &mut t.feed, c, "object-change", facts)?);
     Ok(true)
 }
 
@@ -942,7 +961,8 @@ fn unreachable(s: &State, key: &Key) -> bool {
         .is_none_or(|o| crate::machines::unready(s, o).is_some())
 }
 
-pub(crate) fn connectivity(s: &mut State) {
+pub(crate) fn connectivity(t: &mut Transition) {
+    let s = &mut t.state;
     let changes: Vec<_> = s
         .instances
         .rows
@@ -954,11 +974,14 @@ pub(crate) fn connectivity(s: &mut State) {
         })
         .collect();
     for (id, down) in changes {
-        s.instances.rows.get_mut(&id).unwrap().append(if down {
-            Event::Disconnected
-        } else {
-            Event::Reconnected
-        });
+        s.instances.rows.get_mut(&id).unwrap().append(
+            &mut t.feed,
+            if down {
+                Event::Disconnected
+            } else {
+                Event::Reconnected
+            },
+        );
     }
 }
 
@@ -1073,7 +1096,7 @@ pub(crate) fn stopping(
     c: &Context,
     key: &Key,
 ) -> Result<()> {
-    append(&mut t.state, key, Event::StopReserved)?;
+    append(t, key, Event::StopReserved)?;
     if t.state.instances.rows[&key.instance].live() {
         record(t, a, c, key)?;
     }
@@ -1104,7 +1127,7 @@ pub(crate) fn stop_reply(
 ) -> Result<&'static str> {
     let before = t.state.instances.rows[&key.instance].phase;
     append(
-        &mut t.state,
+        t,
         key,
         Event::StopReply {
             reply,
@@ -1132,11 +1155,14 @@ pub(crate) fn boot(t: &mut Transition, a: &mut Allocation<'_>, c: &Context) -> R
                     .iter()
                     .any(|o| o["id"] == row.key.object && o["state"] != "retired")
             {
-                row.append(Event::Retired);
+                row.append(&mut t.feed, Event::Retired);
             }
-            row.append(Event::Boot {
-                at: a.evidence.time.clone(),
-            });
+            row.append(
+                &mut t.feed,
+                Event::Boot {
+                    at: a.evidence.time.clone(),
+                },
+            );
             if live && !row.live() {
                 ends.push(row.key.clone());
             }
@@ -1163,8 +1189,9 @@ pub(crate) fn queued(s: &State, subject: &Value) -> bool {
     latest(s, subject).is_some_and(|r| r.restart)
 }
 
-pub(crate) fn take(s: &mut State, subject: &Value) -> Option<()> {
-    let row = s
+pub(crate) fn take(t: &mut Transition, subject: &Value) -> Option<()> {
+    let row = t
+        .state
         .instances
         .rows
         .values_mut()
@@ -1173,7 +1200,7 @@ pub(crate) fn take(s: &mut State, subject: &Value) -> Option<()> {
     if !row.restart {
         return None;
     }
-    row.append(Event::Consumed);
+    row.append(&mut t.feed, Event::Consumed);
     Some(())
 }
 

@@ -1023,7 +1023,7 @@ fn restart_for(
     }
     // Only an unspent authorization committed by boot permits a start.
     // A marker on an old invocation is never sufficient.
-    if crate::instances::take(&mut t.state, provider).is_none() {
+    if crate::instances::take(t, provider).is_none() {
         return Ok(false);
     }
     restart(t, a, c, provider, history.source, Some((waiter, call)))?;
@@ -1202,7 +1202,7 @@ pub(crate) fn resume(
     if crate::stop::cutting(&t.state) {
         return Err("INST-007: no restart during shutdown".into());
     }
-    if crate::instances::take(&mut t.state, subject).is_none()
+    if crate::instances::take(t, subject).is_none()
         || access::object_by_id(&t.state, subject).is_some_and(|o| store(o, c))
         || lifecycle::busy(&t.state, subject, None)
     {
@@ -1314,11 +1314,7 @@ pub(crate) fn settle_restart(
         && row.invocation == id
     {
         let key = row.key.clone();
-        crate::instances::append(
-            &mut t.state,
-            &key,
-            crate::instances::Event::RestartSucceeded,
-        )?;
+        crate::instances::append(t, &key, crate::instances::Event::RestartSucceeded)?;
     }
     if let Some(setup) = source
         && phase == "run"

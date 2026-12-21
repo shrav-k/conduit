@@ -356,6 +356,7 @@ fn resolve(
 
 pub(super) fn complete(
     state: &mut State,
+    batch: &mut Batch,
     context: &Context,
     epoch: u64,
     proof: ConsoleSignatures<'_>,
@@ -369,7 +370,9 @@ pub(super) fn complete(
     let mut grants = BTreeMap::new();
     match &state.trust {
         Trust::Founding { first_start, .. } => {
-            let mut initial = step_owned(State::default(), first(first_start)?, context)?.state;
+            let first = step_owned(State::default(), first(first_start)?, context)?;
+            let mut initial = first.state;
+            *batch = first.feed;
             if !initial.allocated_ids.is_disjoint(&state.allocated_ids) {
                 return Err(REFUSED.into());
             }
@@ -629,7 +632,9 @@ impl Writer<'_> {
         now: Time,
     ) -> Result<PrivateCodes> {
         let epoch = self.store.epoch();
-        self.update(|state| complete(state, context, epoch, proof, now, &mut Draws::Live))
+        self.update_with_feed(|state, batch| {
+            complete(state, batch, context, epoch, proof, now, &mut Draws::Live)
+        })
     }
 
     pub fn deliver(

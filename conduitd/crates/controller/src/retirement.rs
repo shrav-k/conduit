@@ -251,11 +251,13 @@ pub(crate) fn confirm(
     }) {
         t.state.invocations[i]["removed_temporary_home"] = id.clone();
     }
+    // Capture the Fleet while the immutable object reference still resolves.
+    event(t, a, c, i, id, "removed", json!({}))?;
     t.state.objects.retain(|o| o["id"] != *id);
     if let Some(id) = id.as_str() {
         t.state.machine_reports.remove(id);
     }
-    event(t, a, c, i, id, "removed", json!({}))
+    Ok(())
 }
 pub(crate) fn execute(
     t: &mut Transition,
@@ -285,7 +287,7 @@ pub(crate) fn execute(
         json!({}),
         vec![o["id"].as_str().unwrap().into()],
     ));
-    instances::retired(&mut t.state, &o["id"]);
+    instances::retired(t, &o["id"]);
     t.state.invocations[i]["retirement"] =
         json!({"phase":"begin","unregister":unregister,"parts":[]});
     if unregister {
@@ -306,11 +308,18 @@ pub(crate) fn execute(
     let lost = instances::lost(&t.state, o);
     let shutdown = if lost { "unknown" } else { "pending" };
     t.state.invocations[i]["retirement_of"] = o["id"].clone();
-    let retired =
-        pending::answer_before_change(&mut t.state, o, &a.evidence.time, "retired", &v, c);
-    let voided = pending::void_sign_in(&mut t.state, o, &a.evidence.time, &v);
+    let retired = pending::answer_before_change(
+        &mut t.state,
+        &mut t.feed,
+        o,
+        &a.evidence.time,
+        "retired",
+        &v,
+        c,
+    );
+    let voided = pending::void_sign_in(&mut t.state, &mut t.feed, o, &a.evidence.time, &v);
     let notices = if o["kind"] == "Resource" && o["state"] != "retired" {
-        pending::raise_notices(&mut t.state, o, &v, &a.evidence.time, a, c)?
+        pending::raise_notices(&mut t.state, &mut t.feed, o, &v, &a.evidence.time, a, c)?
     } else {
         vec![]
     };
@@ -869,7 +878,7 @@ fn cut_stop(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -
                 }
             };
             instances::append(
-                &mut t.state,
+                t,
                 &key,
                 Event::Claim {
                     operation: Operation::Stop,
@@ -940,6 +949,7 @@ pub(crate) mod tests {
             reply: Value::Null,
             request_replies: vec![],
             input_required: vec![],
+            feed: Default::default(),
             validated_reason: None,
         };
         let evidence = Evidence {
@@ -1612,6 +1622,7 @@ pub(crate) mod tests {
             reply: Value::Null,
             request_replies: vec![],
             input_required: vec![],
+            feed: Default::default(),
             validated_reason: None,
         };
         let evidence = Evidence {

@@ -407,13 +407,15 @@ impl Writer<'_> {
                 result.body["state"] = json!("input");
             }
             drop(snapshot);
-            self.update(|s| audit::continuation(s, who, i, &req.action, None, now))?;
+            self.update_with_feed(|s, batch| {
+                audit::continuation(s, batch, who, i, &req.action, None, now)
+            })?;
             return Ok(result);
         }
         drop(snapshot);
         let pending = self.store.confirmations.for_task(&req.task_id);
         let mut result = if req.takeover {
-            self.update(|state| {
+            self.update_with_feed(|state, batch| {
                 let (i, _) = req.find(state, ctx, who, now)?;
                 let task = &mut state.invocations[i]["client_task"];
                 let generation = task["generation"]
@@ -430,7 +432,7 @@ impl Writer<'_> {
                     json!({"rule":"IFC-072","interface":who.interface(),"client":who.client(),
                     "taskId":req.task_id,"time":timestamp(now),"generation":generation}),
                 );
-                audit::continuation(state, who, i, "takeover", None, now)?;
+                audit::continuation(state, batch, who, i, "takeover", None, now)?;
                 view(state, ctx, who, &state.invocations[i], false, now)
             })?
         } else {
@@ -456,7 +458,7 @@ impl Writer<'_> {
                 let attempt = state.invocations[i]["attempt"].clone();
                 let stamp = confirmation::spend(state, &plan, proof, &id, &timestamp(now))?;
                 state.invocations[i]["client_task"]["cancellation"] = stamp["approvalId"].clone();
-                audit::continuation(state, who, i, "cancel", Some(&stamp), now)?;
+                audit::continuation(state, &mut trial.feed, who, i, "cancel", Some(&stamp), now)?;
                 let a = state.trust.active_mut()?;
                 for id in &pending {
                     a.unfinished.remove(id);
@@ -584,7 +586,15 @@ impl Writer<'_> {
             } else {
                 None
             };
-            audit::continuation(state, who, i, "input", approval.as_ref(), now)?;
+            audit::continuation(
+                state,
+                &mut trial.feed,
+                who,
+                i,
+                "input",
+                approval.as_ref(),
+                now,
+            )?;
             store.observe_resource_data(state);
             let mut t = conduit_controller::step_owned(
                 std::mem::take(state),

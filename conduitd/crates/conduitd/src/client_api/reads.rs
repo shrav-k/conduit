@@ -21,6 +21,7 @@ pub(crate) struct Pages(BTreeMap<String, Cursor>);
 
 #[derive(Clone)]
 enum Query {
+    Feed(feed::Open),
     Lookup(Value),
     Inbox(Option<String>),
     Action(String, Option<String>),
@@ -39,6 +40,10 @@ impl Query {
     ) -> Result<(Value, Option<usize>)> {
         let id = dispatch::identity(state, who)?;
         match self {
+            Self::Feed(open) => {
+                open.fence.check(state, ctx, who, now)?;
+                Ok((Value::Null, None))
+            }
             Self::Invitation(id) => {
                 invitation::releasing(state, who, id, now).map(|()| (Value::Null, None))
             }
@@ -76,6 +81,19 @@ pub(super) struct Read {
     projection: String,
 }
 impl Read {
+    pub(super) fn feed(open: feed::Open) -> Self {
+        Self {
+            query: Query::Feed(open),
+            projection: String::new(),
+        }
+    }
+    pub(super) fn follow(&self) -> Option<&feed::Open> {
+        if let Query::Feed(open) = &self.query {
+            Some(open)
+        } else {
+            None
+        }
+    }
     pub(super) fn lookup(input: Value, found: &Value) -> Result<Self> {
         Ok(Self {
             query: Query::Lookup(input),
@@ -117,7 +135,7 @@ impl Read {
         now: Time,
     ) -> Result<()> {
         let permitted = self.query.project(state, ctx, who, now)?;
-        if self.projection != digest(canonical(&permitted)?) {
+        if self.follow().is_none() && self.projection != digest(canonical(&permitted)?) {
             return Err(UNAVAILABLE.into());
         }
         Ok(())

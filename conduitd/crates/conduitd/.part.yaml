@@ -6,6 +6,7 @@ provides:
 - conduitd
 - conduit
 dependsOn:
+- conduit-client
 - conduit-controller
 - conduit-loader
 - conduit-store-sqlite

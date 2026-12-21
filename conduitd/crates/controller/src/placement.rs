@@ -70,6 +70,7 @@ pub(crate) fn check(
 
 pub(crate) fn record(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     records: &mut Vec<Value>,
     a: &mut Allocation<'_>,
     c: &Context,
@@ -92,9 +93,9 @@ pub(crate) fn record(
         }
     }
     data.as_object_mut().unwrap().retain(|_, v| !v.is_null());
-    records.push(a.record(state, c, "access-decision", data.clone())?);
+    records.push(a.record(state, batch, c, "access-decision", data.clone())?);
     if check.failure.is_some() {
-        records.push(a.record(state, c, "request-ended", data.clone())?);
+        records.push(a.record(state, batch, c, "request-ended", data.clone())?);
     }
     Ok(data)
 }
@@ -142,7 +143,7 @@ pub(crate) fn refusal(
             d[field] = value.clone();
         }
     }
-    record(&mut t.state, &mut t.records, a, c, check)?;
+    record(&mut t.state, &mut t.feed, &mut t.records, a, c, check)?;
     Ok(())
 }
 
@@ -259,7 +260,7 @@ pub(crate) fn start(
         d["idempotencyKey"] = key.clone();
     }
     let failure = check.failure;
-    let data = record(&mut t.state, &mut t.records, a, c, check)?;
+    let data = record(&mut t.state, &mut t.feed, &mut t.records, a, c, check)?;
     t.state.invocations[i]["placement"] = data.clone();
     if let Some((reason, rule)) = failure {
         let why = if missing {
@@ -343,7 +344,7 @@ pub(crate) fn veto(
         if let Some(subject) = access::object_by_id(&t.state, &v["object"]) {
             check.data["target"] = access::id(&subject["machine"]).clone();
         }
-        let data = record(&mut t.state, &mut t.records, a, c, check)?;
+        let data = record(&mut t.state, &mut t.feed, &mut t.records, a, c, check)?;
         let d = diagnostic(
             &t.state,
             c,
@@ -375,7 +376,7 @@ pub(crate) fn veto(
     data["refusalTier"] = json!(explain::tier(&t.state, &data, c)?);
     data["dispatched"] = json!(false);
     t.records
-        .push(a.record(&mut t.state, c, "request-ended", data)?);
+        .push(a.record(&mut t.state, &mut t.feed, c, "request-ended", data)?);
     fail(t, a, c, i, diagnostic, "refused")
 }
 

@@ -405,21 +405,22 @@ impl Writer<'_> {
             .as_ref()
             .and_then(|p| self.store.confirmations.0.get(p.challenge))
             .cloned();
-        let (execution, spent, delivery) = self.update_with_times(|state, output_times| {
-            let prior_count = state.invocations.len();
-            let result = request.execute(
-                state,
-                proof.as_ref(),
-                issued.as_deref(),
-                correlation,
-                now,
-                &mut Draws::Live,
-            )?;
-            if state.invocations.len() > prior_count {
-                output_times.insert(result.0.invocation.clone(), timestamp(now));
-            }
-            Ok(result)
-        })?;
+        let (execution, spent, delivery) =
+            self.update_with_store(None, |trial, output_times, _| {
+                let prior_count = trial.state.invocations.len();
+                let result = request.execute(
+                    (&mut trial.state, &mut trial.feed),
+                    proof.as_ref(),
+                    issued.as_deref(),
+                    correlation,
+                    now,
+                    &mut Draws::Live,
+                )?;
+                if trial.state.invocations.len() > prior_count {
+                    output_times.insert(result.0.invocation.clone(), timestamp(now));
+                }
+                Ok(result)
+            })?;
         if let Some(handoff) = delivery {
             self.store.handoffs.publish(handoff, now);
         }
@@ -601,7 +602,7 @@ impl Issued {
 impl Confirmation<'_> {
     pub(super) fn execute(
         &self,
-        state: &mut State,
+        (state, batch): (&mut State, &mut Batch),
         proof: Option<&Proof<'_>>,
         issued: Option<&Issued>,
         correlation: Option<&str>,
@@ -617,7 +618,7 @@ impl Confirmation<'_> {
         let issued_at = issued.map_or(now, |i| i.issued_at);
         let plan = operation.plan_at(state, context, who, now, issued_at)?;
         if let Some(old) = plan.prior(state, key)?.cloned() {
-            audit::identity(state, who, &old, now, true, draws)?;
+            audit::identity(state, batch, who, &old, now, true, draws)?;
             return Ok((
                 Execution {
                     invocation: old["id"].as_str().ok_or(NEED)?.to_owned(),
@@ -709,7 +710,7 @@ impl Confirmation<'_> {
         };
         invocation["retained"] = json!({"outputs":output});
 
-        audit::identity(state, who, &invocation, now, false, draws)?;
+        audit::identity(state, batch, who, &invocation, now, false, draws)?;
         state.invocations.push(invocation);
         Ok((
             Execution {

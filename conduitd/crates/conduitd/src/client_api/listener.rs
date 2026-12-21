@@ -175,6 +175,7 @@ impl Drop for ClientSocket {
 pub struct Session {
     peer: Peer,
     connection: Arc<Mutex<Option<Connection>>>,
+    claimed: Arc<std::sync::atomic::AtomicBool>,
     gate: Gate,
 }
 
@@ -207,11 +208,13 @@ impl Listener for ClientSocket {
                     io,
                     gate: gate.clone(),
                     retry: None,
+                    watchdog: None,
                 },
                 Session {
                     peer,
                     gate,
                     connection: Arc::default(),
+                    claimed: Arc::default(),
                 },
             );
         }
@@ -261,6 +264,14 @@ impl Session {
         now: Time,
         receiver: Option<&mut Vec<Intent>>,
     ) -> Result<axum::response::Response> {
+        // One protected response per HTTP/2 connection. Multiplexing two
+        // independent proofs cannot share one socket release check.
+        if parts.version == axum::http::Version::HTTP_2
+            && (!body.is_empty() || parts.headers.contains_key("authorization"))
+            && self.claimed.swap(true, std::sync::atomic::Ordering::AcqRel)
+        {
+            return Err("IFC-061: open a fresh connection for each feed read".into());
+        }
         let mut connection = self
             .connection
             .lock()
@@ -292,27 +303,90 @@ enum Delivery {
     #[default]
     Public,
     Private(Box<(Weak<Shell>, Release)>, bool),
+    Agent(Weak<Shell>, AgentRead),
     Closed,
+}
+
+type AgentRead = Arc<Mutex<Option<feed::Agent>>>;
+
+// Carry the same last-write fence through the MCP listener. The response
+// body can finish long before Hyper has released its last buffered byte.
+pub(crate) struct AgentListener<L>(pub(crate) L);
+#[derive(Clone, Default)]
+pub(crate) struct AgentGate(Gate);
+impl std::fmt::Debug for AgentGate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MCP connection")
+    }
+}
+impl AgentGate {
+    pub(crate) fn protect(&self, shell: &Arc<Shell>, reader: &AgentRead) -> bool {
+        let Ok(mut gate) = self.0.lock() else {
+            return false;
+        };
+        match &*gate {
+            Delivery::Public => {
+                *gate = Delivery::Agent(Arc::downgrade(shell), reader.clone());
+                true
+            }
+            Delivery::Agent(_, current) if Arc::ptr_eq(current, reader) => true,
+            _ => false,
+        }
+    }
+}
+
+impl<L: Listener> Listener for AgentListener<L> {
+    type Io = PrivateStream<L::Io>;
+    type Addr = AgentGate;
+    async fn accept(&mut self) -> (Self::Io, AgentGate) {
+        let (io, _) = self.0.accept().await;
+        let gate = AgentGate::default();
+        (
+            PrivateStream {
+                io,
+                gate: gate.0.clone(),
+                retry: None,
+                watchdog: None,
+            },
+            gate,
+        )
+    }
+    fn local_addr(&self) -> io::Result<AgentGate> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+impl<L: Listener> Connected<IncomingStream<'_, AgentListener<L>>> for AgentGate {
+    fn connect_info(stream: IncomingStream<'_, AgentListener<L>>) -> Self {
+        stream.remote_addr().clone()
+    }
 }
 
 /// Every nonblocking socket write and its last permission check share
 /// the writer lock. A blocked socket rechecks even without write readiness.
-pub struct PrivateStream {
-    io: UnixStream,
+pub struct PrivateStream<S = UnixStream> {
+    io: S,
     gate: Gate,
     retry: Option<Pin<Box<tokio::time::Sleep>>>,
+    watchdog: Option<Pin<Box<tokio::time::Sleep>>>,
 }
 
-impl AsyncRead for PrivateStream {
+impl<S: AsyncRead + Unpin> AsyncRead for PrivateStream<S> {
     fn poll_read(
         mut self: Pin<&mut Self>,
         cx: &mut TaskContext<'_>,
         b: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
+        // A peer with no remaining HTTP/2 window may never cause another
+        // poll_write. Wake the connection even while waiting for WINDOW_UPDATE.
+        if let Some(timer) = &mut self.watchdog
+            && timer.as_mut().poll(cx).is_ready()
+        {
+            return Poll::Ready(Err(io::ErrorKind::TimedOut.into()));
+        }
         Pin::new(&mut self.io).poll_read(cx, b)
     }
 }
-impl PrivateStream {
+impl<S> PrivateStream<S> {
     fn later(&mut self, cx: &mut TaskContext<'_>) -> Poll<io::Result<usize>> {
         let timer = self.retry.get_or_insert_with(|| {
             Box::pin(tokio::time::sleep(std::time::Duration::from_millis(20)))
@@ -325,32 +399,68 @@ impl PrivateStream {
     }
 }
 
-impl AsyncWrite for PrivateStream {
+impl<S: AsyncWrite + Unpin> AsyncWrite for PrivateStream<S> {
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut TaskContext<'_>,
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
         let cut = || io::Error::from(io::ErrorKind::PermissionDenied);
-        let permit = match &*self.gate.lock().map_err(|_| cut())? {
+        let (owner, read, agent) = match &*self.gate.lock().map_err(|_| cut())? {
             Delivery::Closed => return Poll::Ready(Err(cut())),
-            Delivery::Public => None,
-            Delivery::Private(permit, _) => Some(*permit.clone()),
+            Delivery::Public => (None, None, None),
+            Delivery::Private(permit, _) => (Some(permit.0.clone()), Some(permit.1.clone()), None),
+            Delivery::Agent(owner, reader) => (Some(owner.clone()), None, Some(reader.clone())),
         };
-        let Some((owner, read)) = permit else {
+        let Some(owner) = owner else {
             return Pin::new(&mut self.io).poll_write(cx, bytes);
         };
+        let feed = agent.is_some()
+            || read
+                .as_ref()
+                .and_then(|r| r.read.as_ref())
+                .and_then(reads::Read::follow)
+                .is_some();
+        if feed {
+            let timeout = self.watchdog.get_or_insert_with(|| {
+                Box::pin(tokio::time::sleep(std::time::Duration::from_secs(30)))
+            });
+            if timeout.as_mut().poll(cx).is_ready() {
+                return Poll::Ready(Err(io::ErrorKind::TimedOut.into()));
+            }
+        }
         let shell = owner.upgrade().ok_or_else(cut)?;
         let writer = match shell.writer.try_lock() {
             Ok(w) => w,
             Err(std::sync::TryLockError::WouldBlock) => return self.later(cx),
             Err(_) => return Poll::Ready(Err(cut())),
         };
+        if shell.outcome_unknown.is_cancelled() || !writer.held_records.is_empty() {
+            return Poll::Ready(Err(cut()));
+        }
         let state = writer.store.snapshot().map_err(|_| cut())?;
-        read.check(&state, &writer.store.turns, &shell.context, Utc::now())
-            .map_err(|_| cut())?;
+        if let Some(reader) = agent {
+            reader
+                .lock()
+                .map_err(|_| cut())?
+                .as_ref()
+                .ok_or_else(cut)?
+                .check(&state, &shell.context)
+                .map_err(|_| cut())?;
+        } else {
+            read.ok_or_else(cut)?
+                .check(&state, &writer.store.turns, &shell.context, Utc::now())
+                .map_err(|_| cut())?;
+        }
         let result = Pin::new(&mut self.io).poll_write(cx, bytes);
         drop(writer);
+        if matches!(result,Poll::Ready(Ok(n)) if n>0)
+            && let Some(timer) = &mut self.watchdog
+        {
+            timer
+                .as_mut()
+                .reset(tokio::time::Instant::now() + std::time::Duration::from_secs(30));
+        }
         if matches!(result,Poll::Ready(Ok(n)) if n>0)
             && let Delivery::Private(_, written) = &mut *self.gate.lock().map_err(|_| cut())?
         {
@@ -364,16 +474,32 @@ impl AsyncWrite for PrivateStream {
         }
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut TaskContext<'_>) -> Poll<io::Result<()>> {
-        // The service returns a bounded, single-frame HTTP/1.1 body. Release
-        // its check only once the writer has flushed the last buffered bytes.
+        // Retire only fully consumed feed buffers. A header or partial
+        // DATA flush leaves the remaining bytes under the same fence.
         let ready = Pin::new(&mut self.io).poll_flush(cx);
         if matches!(ready, Poll::Ready(Ok(()))) {
             let mut gate = self
                 .gate
                 .lock()
                 .map_err(|_| io::ErrorKind::PermissionDenied)?;
-            if matches!(*gate, Delivery::Private(_, true)) {
-                *gate = Delivery::Public;
+            match &*gate {
+                Delivery::Private(permit, true) => {
+                    if let Some(open) = permit.1.read.as_ref().and_then(reads::Read::follow) {
+                        open.fence.flushed();
+                    } else {
+                        *gate = Delivery::Public;
+                    }
+                }
+                Delivery::Agent(_, reader) => {
+                    if let Some(agent) = reader
+                        .lock()
+                        .map_err(|_| io::ErrorKind::PermissionDenied)?
+                        .as_ref()
+                    {
+                        agent.flushed();
+                    }
+                }
+                _ => {}
             }
         }
         ready

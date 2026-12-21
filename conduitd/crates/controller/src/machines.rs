@@ -188,7 +188,8 @@ pub fn machine_report(
     evidence: &Evidence,
     c: &Context,
 ) -> Transition {
-    result(
+    let mut batch = crate::feed::Batch::default();
+    let mut t = result(
         state,
         (|| {
             let (m, expected) = subject(state, &ticket.machine)?;
@@ -224,9 +225,22 @@ pub fn machine_report(
                 &source,
             )?;
             report.outstanding = None;
+            let observed = facts
+                .iter()
+                .map(|f| f.observed_at.as_str())
+                .max()
+                .unwrap_or(&evidence.time);
+            crate::feed::machine(&next, &mut batch, &ticket.machine, &source, observed);
             Ok((next, json!({"accepted":true})))
         })(),
-    )
+    );
+    t.feed = batch;
+    // Reports return their own Transition outside step_reviewed. Commit
+    // changes to the visibility of live Instances with the Machine status.
+    if t.reply["accepted"] == true {
+        crate::instances::connectivity(&mut t);
+    }
+    t
 }
 
 const NAMES: &[(&str, &str)] = &[
@@ -453,6 +467,7 @@ impl Report {
 /// A restart supplies a new observation, never a new declaration or runner input.
 pub(super) fn refresh_controller(
     state: &mut State,
+    batch: &mut crate::feed::Batch,
     machine: &Machine,
     hostname: &str,
     time: &str,
@@ -466,7 +481,13 @@ pub(super) fn refresh_controller(
         .machine_reports
         .entry(id.into())
         .or_insert_with(|| historical_report(m, id, &state.records));
-    report.observe_start(m, machine, hostname, time)
+    // REC-009 journals a change. Replaying the identical heartbeat is a no-op.
+    let previous = report.clone();
+    report.observe_start(m, machine, hostname, time)?;
+    if *report != previous {
+        crate::feed::machine(state, batch, id, "controller", time);
+    }
+    Ok(())
 }
 
 /// Old stores put these two fields in status. Never pass a whole status or

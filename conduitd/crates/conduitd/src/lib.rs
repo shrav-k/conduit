@@ -773,20 +773,28 @@ impl Shell {
     }
 
     fn transition(&self, state: State, store: &Store, input: Value) -> Result<Transition> {
-        self.transition_input(state, store, input, &VecDeque::new())
+        self.transition_input((state, Default::default()), store, input, &VecDeque::new())
             .map(|(t, _)| t)
     }
 
-    fn replay_held(&self, mut state: State, held: &VecDeque<RecordFault>) -> Result<State> {
+    fn replay_held(
+        &self,
+        mut state: State,
+        held: &VecDeque<RecordFault>,
+    ) -> Result<(State, conduit_controller::feed::Batch)> {
+        let mut batch = conduit_controller::feed::Batch::default();
         for input in held {
-            state = input.step(state, &self.context)?.state;
+            let mut t = input.step(state, &self.context)?;
+            t.feed.prepend(batch);
+            batch = t.feed;
+            state = t.state;
         }
-        Ok(state)
+        Ok((state, batch))
     }
 
     fn transition_input(
         &self,
-        state: State,
+        (state, batch): (State, conduit_controller::feed::Batch),
         store: &Store,
         mut input: Value,
         held: &VecDeque<RecordFault>,
@@ -853,7 +861,7 @@ impl Shell {
         let state_bytes = store.committed_bytes();
         #[cfg(test)]
         let state_bytes = self.scripted_state_bytes.or(state_bytes);
-        let mut state = Some(state);
+        let mut state = Some((state, batch));
         for supply in [256, 16384] {
             if needs_evidence {
                 input["evidence"] = if repeated_start {
@@ -870,25 +878,27 @@ impl Shell {
                 }
             }
             if kind == "role-git" {
-                let t = conduit_controller::requests::git_record(
-                    state.take().unwrap(),
+                let (state, batch) = state.take().unwrap();
+                let mut t = conduit_controller::requests::git_record(
+                    state,
                     &serde_json::from_value(input["evidence"].clone())
                         .map_err(|e| e.to_string())?,
                     &self.context,
                     serde_json::from_value(input["event"].clone()).map_err(|e| e.to_string())?,
                     serde_json::from_value(input["data"].clone()).map_err(|e| e.to_string())?,
                 )?;
+                t.feed.prepend(batch);
                 return Ok((t, input));
             }
             let parsed: Input = serde_json::from_value(input.clone())
                 .map_err(|e| format!("embedding input: {e}"))?;
-            let mut state = match state.take() {
+            let (mut state, batch) = match state.take() {
                 Some(state) => state,
                 None => self.replay_held(store.read()?.state, held)?,
             };
             store.observe_resource_data(&mut state);
             match conduit_controller::step_owned(state, parsed, &self.context) {
-                Ok(t) => {
+                Ok(mut t) => {
                     if kind == "invoke"
                         && input.get("archive").is_none()
                         && t.decisions
@@ -919,14 +929,13 @@ impl Shell {
                             .map_err(|e| format!("embedding input: {e}"))?;
                         // DL2/IMP-007: archive evidence retries the committed State, not the trial.
                         drop(t);
-                        let t = conduit_controller::step_owned(
-                            self.replay_held(store.read()?.state, held)?,
-                            parsed,
-                            &self.context,
-                        )
-                        .map_err(|e| format!("embedding error: {e}"))?;
+                        let (state, batch) = self.replay_held(store.read()?.state, held)?;
+                        let mut t = conduit_controller::step_owned(state, parsed, &self.context)
+                            .map_err(|e| format!("embedding error: {e}"))?;
+                        t.feed.prepend(batch);
                         return Ok((t, input));
                     }
+                    t.feed.prepend(batch);
                     return Ok((t, input));
                 }
                 Err(e) if e.starts_with("exhausted ") && supply == 256 => continue,
@@ -940,7 +949,7 @@ impl Shell {
         &self,
         writer: &Writer,
         stored: &mut Memory,
-        transition: &Transition,
+        transition: &mut Transition,
     ) -> std::result::Result<(store::backend::Written, Duration), PersistenceError> {
         let now = Utc::now();
         #[cfg(test)]
@@ -972,7 +981,7 @@ impl Shell {
         let started = Instant::now();
         let written = writer
             .store
-            .write_state(&transition.state, &stored.output_times)
+            .commit_state(transition, &stored.output_times)
             .map_err(|error| {
                 if error.outcome == store::backend::Outcome::Unknown {
                     // Startup and registration can be waiting for a deferred setup before
@@ -1041,8 +1050,8 @@ impl Shell {
                 total -= size;
             }
         }
-        if let Some(t) = last {
-            measures.written(self.persist(writer, stored, &t)?);
+        if let Some(mut t) = last {
+            measures.written(self.persist(writer, stored, &mut t)?);
             stored.state = Arc::new(t.state);
         }
         Ok(())
@@ -1063,9 +1072,9 @@ impl Shell {
         while let Some(input) = writer.held_records.front() {
             let state = Arc::unwrap_or_clone(std::mem::take(&mut stored.state));
             let started = Instant::now();
-            let t = input.step(state, &self.context)?;
+            let mut t = input.step(state, &self.context)?;
             measures.step_time += started.elapsed();
-            match self.persist(writer, stored, &t) {
+            match self.persist(writer, stored, &mut t) {
                 Ok(written) => {
                     measures.written(written);
                     writer.held_records.pop_front();
@@ -1116,7 +1125,7 @@ impl Shell {
             _ => (),
         }
         let mut stored = writer.store.take()?;
-        let state = self.replay_held(
+        let (state, batch) = self.replay_held(
             Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
             &writer.held_records,
         )?;
@@ -1146,11 +1155,12 @@ impl Shell {
             suffixes: vec![],
         };
         let settlement = RecordFault::delivery(evidence, id.clone(), *n, delivery);
-        let t = settlement.step(state, &self.context)?;
+        let mut t = settlement.step(state, &self.context)?;
+        t.feed.prepend(batch);
         if (workload.is_some() || delivery == Delivery::Handed) && t.reply["ignored"] == true {
             return Err("CON-041: dispatch ended before adapter handoff".into());
         }
-        match self.persist(writer, &mut stored, &t) {
+        match self.persist(writer, &mut stored, &mut t) {
             Ok(_) => {
                 writer.held_records.clear();
                 stored.state = Arc::new(t.state);
@@ -1295,7 +1305,10 @@ impl Shell {
         };
         let (state, prewrite_failed) = match earlier {
             Ok(()) => (
-                Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
+                (
+                    Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
+                    Default::default(),
+                ),
                 false,
             ),
             Err(PersistenceError::Write(_)) if covered => {
@@ -1382,7 +1395,7 @@ impl Shell {
                             PersistenceError::Write(CommitError::not_landed(message))
                         })?;
                 }
-                self.persist(&writer, &mut stored, &t)
+                self.persist(&writer, &mut stored, &mut t)
             })();
             match persisted {
                 Ok(written) => {
@@ -1427,14 +1440,15 @@ impl Shell {
                 };
                 drop(t);
                 let mut stored = writer.store.take()?;
-                let state = self.replay_held(
+                let (state, batch) = self.replay_held(
                     Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
                     &writer.held_records,
                 )?;
                 let step_started = Instant::now();
-                let t = fault.step(state, &self.context)?;
+                let mut t = fault.step(state, &self.context)?;
+                t.feed.prepend(batch);
                 measures.step_time += step_started.elapsed();
-                match self.persist(&writer, &mut stored, &t) {
+                match self.persist(&writer, &mut stored, &mut t) {
                     Ok(written) => {
                         measures.written(written);
                         writer.held_records.clear();

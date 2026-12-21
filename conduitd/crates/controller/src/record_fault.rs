@@ -303,6 +303,7 @@ impl RecordFault {
             reply: Value::Null,
             request_replies: vec![],
             input_required: vec![],
+            feed: Default::default(),
             validated_reason: None,
         };
         crate::assignment::observe(&mut t.state, &self.evidence.time);

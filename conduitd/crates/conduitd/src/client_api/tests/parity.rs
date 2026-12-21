@@ -584,8 +584,8 @@ async fn private_views_never_echo_evidence_and_recheck_the_reader() {
     .await;
     assert_eq!(denied["diagnostic"]["ruleId"], "PND-009");
     for route in ["/client/history", "/client/stream"] {
-        let outcome = post(&mut lab, &ctx, route, json!({}), None, 503).await;
-        assert!(outcome["detail"].as_str().unwrap().contains(route));
+        let outcome = post(&mut lab, &ctx, route, json!({}), None, 400).await;
+        assert_eq!(outcome["diagnostic"]["ruleId"], "IFC-074");
     }
     lab.writer().update(|s|{
         for i in 0..130{
@@ -767,16 +767,16 @@ async fn private_delivery_is_single_use_and_never_reaches_retained_output() {
             drop(job);
             lab.reopen();
             let mut w = lab.writer();
-            w.update(|s| {
+            w.update_with_store(None, |trial, _, _| {
                 let t = conduit_controller::step_owned(
-                    std::mem::take(s),
+                    std::mem::take(&mut trial.state),
                     Input::Recover {
                         evidence: dispatch::evidence(now())?,
                     },
                     &ctx,
                 )?;
                 assert!(t.external_intents.is_empty());
-                *s = t.state;
+                *trial = t;
                 Ok(())
             })
             .unwrap();
@@ -2105,3 +2105,5 @@ async fn probe_unsent_private_delivery_names_its_own_rule() {
         }
     }
 }
+
+mod feed;

@@ -958,7 +958,7 @@ pub(crate) fn emit(
     }
     if key.runtime.is_none() {
         instances::append(
-            &mut t.state,
+            t,
             &key,
             Event::Claim {
                 operation: operation_kind(c, intent["operation"].as_str().unwrap()),
@@ -1412,7 +1412,7 @@ fn provider_completion(
         && key.runtime.as_deref() == crate::machines::admitted_runtime(&t.state, &key.machine);
     let state = outputs["state"].as_str();
     instances::append(
-        &mut t.state,
+        t,
         key,
         Event::Receipt {
             operation: operation_kind(c, operation),
@@ -1699,7 +1699,7 @@ pub(crate) fn report(
                     "unknown".into()
                 };
                 instances::append(
-                    &mut t.state,
+                    t,
                     k,
                     Event::Receipt {
                         operation: Operation::Start,
@@ -1744,7 +1744,7 @@ pub(crate) fn report(
                     return Err("INST-013: invalid inspection state".into());
                 }
                 instances::append(
-                    &mut t.state,
+                    t,
                     k,
                     Event::Receipt {
                         operation: Operation::Inspect,
@@ -1969,7 +1969,7 @@ pub(crate) fn report(
             t.reply = json!({"accepted":false,"stale":true});
             return Ok(());
         }
-        instances::connectivity(&mut t.state);
+        instances::connectivity(t);
         if let Err(block) = instances::provider_claim(&t.state, &v, op, None) {
             // Keep the deciding fact across the callback. Completion runs on
             // the original executor, which can carry a mandatory retire stop.
@@ -1978,7 +1978,7 @@ pub(crate) fn report(
                 "placementLost": block == instances::LaunchBlock::Placement});
             return Ok(());
         }
-        instances::append(&mut t.state, k, Event::Claim { operation: op })?;
+        instances::append(t, k, Event::Claim { operation: op })?;
         facts["phase"] = json!("made");
         requests::record(t, &mut a, c, "provider-call", facts)?;
         t.state.invocations[i]["provider_call"]["made"] = json!(true);
@@ -2293,6 +2293,7 @@ fn raise_setup_sign_in(
 ) -> Result<()> {
     if let Some(action) = pending::raise_sign_in(
         &mut t.state,
+        &mut t.feed,
         object,
         account,
         pointer,

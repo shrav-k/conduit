@@ -1567,6 +1567,71 @@ fn past_launch(s: &mut Value, machine: Value) {
 }
 
 #[test]
+fn feed_instance_follows_reachability_and_role_stop() {
+    let c = context();
+    let mut t = placement_fixture(&c);
+    for name in ["lab-host", "lab-guest"] {
+        named_mut(&mut t.state, name)["state"] = json!("ready");
+    }
+    let guest = named_mut(&mut t.state, "lab-guest")["id"].clone();
+    machines::admit_fixture(&mut t.state, guest.as_str().unwrap(), "runtime");
+    named_mut(&mut t.state, "worker")["machine"] = guest.clone();
+    let i = t.state.invocations.len() - 1;
+    past_launch(&mut t.state.invocations[i], guest);
+    let e = placement_evidence();
+    let a = &mut Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    let key = instances::reserve(&mut t, a, &c, i, "provider").unwrap();
+    instances::observe(
+        &mut t,
+        a,
+        &c,
+        &key,
+        instances::Observation::Running { provider_id: None },
+    )
+    .unwrap();
+    let mut ids = (1..).map(|i| format!("event-{i}"));
+    let mut commit = |mut t: Transition| {
+        feed::finalize(&mut t.state, t.feed, 1, || ids.next().unwrap()).unwrap();
+        t.state
+    };
+    let mut s = commit(t);
+    for (n, up) in [(11, false), (13, false), (15, true)] {
+        let (issued, ticket, provider) = issue(&s, "lab-host", n);
+        let report = machines::machine_report(
+            &issued,
+            &ticket,
+            &provider,
+            &[fact("reachable", json!(up), n)],
+            &evidence(n + 1),
+            &c,
+        );
+        assert_eq!(report.reply["accepted"], true);
+        s = commit(report);
+    }
+    let mut stopped = Transition::empty(s);
+    instances::append(
+        &mut stopped,
+        &key,
+        instances::Event::RoleStopReply {
+            reply: instances::StopReply::Succeeded,
+        },
+    )
+    .unwrap();
+    let s = commit(stopped);
+    assert_eq!(
+        s.journal
+            .iter()
+            .filter(|e| e.kind == "instance-state")
+            .map(|e| e.change["state"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["starting", "running", "unknown", "running", "unknown"]
+    );
+}
+
+#[test]
 fn placement_restart_cannot_borrow_the_waiters_or_callers_path() {
     let c = context();
     let mut t = placement_fixture(&c);

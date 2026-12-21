@@ -85,7 +85,7 @@ pub fn initialize(file: &Path) -> Result<()> {
         .lock()
         .map_err(|_| "fixture writer unavailable")?;
     let (proposal, input) = shell.transition_input(
-        State::default(),
+        (State::default(), Default::default()),
         &locked.store,
         json!({"kind":"first-start","machine":machine}),
         &locked.held_records,
@@ -158,7 +158,7 @@ pub(crate) use request::enabled;
 pub(crate) use request::send;
 pub use request::setup;
 pub use request::{RESPONSE, activate, call, local, via_program};
-pub use request::{export, private_read};
+pub use request::{export, history, private_read};
 
 pub async fn current() -> Result<(std::path::PathBuf, crate::user_config::ControllerContext)> {
     use crate::user_config::{self, ClientEndpoint, ControllerContext};

@@ -50,7 +50,7 @@ fn register(shell: &Shell, ids: &Value, peer: Peer) -> (String, zeroize::Zeroizi
     let mut clients = portable::Clients::fixture(ids, peer, signer("request"), signer("first"));
     let mut locked = shell.writer.lock().unwrap();
     let subject = Writer::new(&mut locked, Publisher::Shell(shell))
-        .update(|s| {
+        .update_with_feed(|s, batch| {
             let mut next = conduit_controller::step(s, input, &shell.context)?;
             assert_eq!(next.reply["accepted"], true);
             let draws = (1..=64)
@@ -60,6 +60,7 @@ fn register(shell: &Shell, ids: &Value, peer: Peer) -> (String, zeroize::Zeroizi
                 .exchange(&shell.context, &at, 1, draws)?
                 .activate(s, &mut next.state)?;
             *s = next.state;
+            *batch = next.feed;
             for o in &mut s.objects {
                 if matches!(o["name"].as_str(), Some("worker" | "fleet")) {
                     o["state"] = json!("ready");
@@ -266,6 +267,7 @@ async fn founded_client_dispatch() {
         locked.reservations.audit();
         assert!(locked.reservations.is_empty());
     }
+    let committed = shell.state().unwrap();
     drop(shell);
     let (backend, _) = crate::store::chosen(dir.path(), Some(crate::store_checks::kind())).unwrap();
     let mut lab = Lab {
@@ -275,6 +277,18 @@ async fn founded_client_dispatch() {
     };
     lab.reopen();
     let state = lab.state();
+    assert!(state == committed, "dispatch state changed on reopen");
+    // This installation has one Fleet and no feed reads. REC-009 projects
+    // every record once, from founding through registration and dispatch.
+    assert!(
+        state
+            .journal
+            .iter()
+            .filter(|e| e.kind == "record")
+            .map(|e| &e.change["record"])
+            .eq(state.records.iter().map(|r| &r["id"])),
+        "committed feed references differ from the record sequence"
+    );
     let usage = serde_json::to_value(&state.assignment_usage).unwrap();
     for (name, count) in [("first-job", 1), ("second-job", 2)] {
         assert_eq!(

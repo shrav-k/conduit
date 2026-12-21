@@ -505,3 +505,186 @@ async fn public_observations_keep_outcomes_distinct_from_reasons() {
 
 #[path = "exchanges.rs"]
 mod exchanges;
+
+#[tokio::test]
+async fn feed_history_uses_fresh_proof_and_bounded_windows() {
+    use crate::feed::{Feed, Window};
+    let (_dir, listener, client) = fixture();
+    let server = tokio::spawn(async move {
+        for expected in [
+            json!({"fleet":"red","limit":1}),
+            json!({"fleet":"red","limit":1,"after":"first","wait":1}),
+        ] {
+            let (mut socket, _, body) = request_at(&listener, "/client/history").await;
+            assert_eq!(body, expected);
+            let page = if body.get("after").is_some() {
+                json!({"events":[],"more":false,"through":"second"})
+            } else {
+                json!({"events":[{"eventId":"a","kind":"record","change":{"record":"a","source":"fixture","time":"then"}}],"through":"first","older":"back","more":true})
+            };
+            respond(&mut socket, 200, "Conduit-Outcome: succeeded\r\n", &page).await;
+        }
+    });
+    let view = Feed {
+        fleet: Some("red".into()),
+        filter: vec![],
+    };
+    let Observation::Succeeded(page) = client
+        .history(&view, Window::Recent, 1)
+        .await
+        .unwrap()
+        .observation
+    else {
+        panic!("initial page refused")
+    };
+    assert_eq!(page.events[0].event_id, "a");
+    let Observation::Succeeded(next) = client
+        .history(
+            &view,
+            Window::After {
+                cursor: &page.through,
+                wait: 1,
+            },
+            1,
+        )
+        .await
+        .unwrap()
+        .observation
+    else {
+        panic!("catch-up refused")
+    };
+    assert!(next.events.is_empty() && !next.more);
+    server.await.unwrap();
+}
+
+#[cfg(feature = "feed-http2")]
+#[tokio::test]
+async fn feed_tail_proves_http2_and_resumes_poll_after_partial_frame() {
+    follow_ending("id: C42\ndata: {", Expected::Poll).await;
+}
+
+#[cfg(feature = "feed-http2")]
+#[tokio::test]
+async fn feed_tail_named_end_resumes_only_from_committed_progress() {
+    follow_ending(
+        "event: end\ndata: {\"ruleId\":\"IFC-075\",\"cursor\":\"C41\"}\n\n",
+        Expected::Poll,
+    )
+    .await;
+    follow_ending(
+        "event: end\ndata: {\"ruleId\":\"IFC-075\",\"cursor\":\"C42\"}\n\n",
+        Expected::Broken,
+    )
+    .await;
+}
+
+#[cfg(feature = "feed-http2")]
+#[tokio::test]
+async fn feed_oversize_stream_returns_the_cursor_without_committing_the_gap() {
+    follow_ending(
+        "event: gap\ndata: {\"ruleId\":\"IFC-076\",\"gap\":{\"missing\":\"event\",\"cursor\":\"C42\"}}\n\n",
+        Expected::Gap,
+    ).await;
+}
+
+#[cfg(feature = "feed-http2")]
+enum Expected {
+    Poll,
+    Broken,
+    Gap,
+}
+
+#[cfg(feature = "feed-http2")]
+async fn follow_ending(ending: &'static str, expected: Expected) {
+    use crate::feed::{Checkpoint, End, Event, Feed, Reader};
+    use hyper::{server::conn::http2, service::service_fn};
+    use hyper_util::rt::TokioExecutor;
+    struct Seen(String, BTreeMap<String, [u8; 32]>);
+    impl Checkpoint for Seen {
+        fn cursor(&self) -> Option<String> {
+            Some(self.0.clone())
+        }
+        fn seen(&self, id: &str) -> Option<[u8; 32]> {
+            self.1.get(id).copied()
+        }
+        fn commit(&mut self, prev: Option<&str>, new: &[&Event], next: &str) -> Result<(), Error> {
+            assert_eq!(prev, Some(self.0.as_str()));
+            for e in new {
+                assert!(self.1.insert(e.event_id.clone(), e.fingerprint()).is_none())
+            }
+            self.0 = next.into();
+            Ok(())
+        }
+    }
+    let (_dir, listener, client) = fixture();
+    let server = tokio::spawn(async move {
+        let (io, _) = listener.accept().await.unwrap();
+        let service = service_fn(move |req: Request<hyper::body::Incoming>| async move {
+            assert_eq!(req.uri().path(), "/client/stream");
+            let signed = req.headers().contains_key("authorization");
+            let mut response = hyper::Response::builder().header("cache-control", "no-store");
+            let mut data = Bytes::new();
+            if signed {
+                assert_eq!(req.headers()["last-event-id"], "C40");
+                let bytes = req.into_body().collect().await.unwrap().to_bytes();
+                let input: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(input, json!({"cursor":"C40","fleet":"red"}));
+                response = response
+                    .header("conduit-outcome", "succeeded")
+                    .header("conduit-interface", encode("root").unwrap())
+                    .header("content-type", "text/event-stream");
+                let first = "id: C41\ndata: {\"prev\":\"C40\",\"kind\":\"record\",\"eventId\":\"E41\",\"change\":{\"record\":\"r\",\"time\":\"then\",\"source\":\"here\"}}\n\n";
+                data = Bytes::from(format!("{first}{ending}"));
+            } else {
+                assert!(req.headers().get("last-event-id").is_none());
+                response = response.status(401).header("conduit-reason", "refused");
+            }
+            let challenge = nonce("installation", if signed { '2' } else { '1' });
+            Ok::<_, std::convert::Infallible>(
+                response
+                    .header(
+                        "www-authenticate",
+                        challenge.split_once(": ").unwrap().1.trim(),
+                    )
+                    .body(Full::new(data))
+                    .unwrap(),
+            )
+        });
+        let peer = tokio::spawn(
+            http2::Builder::new(TokioExecutor::new()).serve_connection(TokioIo::new(io), service),
+        );
+        let (mut io, _, body) = request_at(&listener, "/client/history").await;
+        assert_eq!(body["after"], "C41");
+        respond(&mut io,200,"Conduit-Outcome: succeeded\r\n",&json!({
+          "events":[{"eventId":"E42","kind":"turn-ended","change":{"agent":"worker","invocation":"turn","attempt":1,"time":"later","state":"succeeded"}}],
+          "through":"C42","more":false
+        })).await;
+        peer.abort();
+    });
+    let mut store = Seen("C40".into(), BTreeMap::new());
+    let view = Feed {
+        fleet: Some("red".into()),
+        filter: vec![],
+    };
+    let session = Reader::default().take_over();
+    let end = timeout(
+        Duration::from_secs(10),
+        session.follow(&client, &view, &mut store, Some("turn")),
+    )
+    .await
+    .unwrap();
+    match expected {
+        Expected::Broken => assert!(matches!(end, Err(Error::Unread { .. }))),
+        Expected::Gap => assert!(matches!(end, Ok(End::Gap { cursor: Some(c) }) if c == "C42")),
+        Expected::Poll => {
+            assert!(matches!(end.unwrap(), End::Turn));
+            server.await.unwrap();
+            assert_eq!(store.0, "C42");
+            assert_eq!(store.1.len(), 2);
+            return;
+        }
+    }
+    assert_eq!(store.0, "C41");
+    assert_eq!(store.1.len(), 1);
+    server.abort();
+}

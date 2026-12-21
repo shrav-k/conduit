@@ -116,6 +116,7 @@ pub(crate) fn hold_work(
         {
             let raised = pending::raise_sign_in(
                 &mut t.state,
+                &mut t.feed,
                 &resource,
                 account,
                 &pointer,
@@ -149,7 +150,7 @@ pub(crate) fn hold_work(
         let notice = if let Some(id) = pending::unanswered_login_notice(&t.state, &resource, time) {
             id.clone()
         } else {
-            let id = pending::store_login_notice(&mut t.state, &resource, entry, a)?;
+            let id = pending::store_login_notice(&mut t.state, &mut t.feed, &resource, entry, a)?;
             cite_action(t, &resource, &id, "renew-login-notice");
             id
         };
@@ -218,6 +219,7 @@ pub(crate) fn report_lapse(
     };
     if let Some(action) = pending::raise_sign_in(
         &mut t.state,
+        &mut t.feed,
         resource,
         account,
         &pointer,
@@ -239,7 +241,14 @@ pub(crate) fn report_lapse(
         && invocation["contract"]["spec"]["startsModelWork"] == true
         && resource["state"] != "retired"
     {
-        let new = pending::login_notice_for_lapse(&mut t.state, resource, agent, invocation, a)?;
+        let new = pending::login_notice_for_lapse(
+            &mut t.state,
+            &mut t.feed,
+            resource,
+            agent,
+            invocation,
+            a,
+        )?;
         cite_action(t, resource, &new, "raise-login-notice");
         notice = Some(new);
     }

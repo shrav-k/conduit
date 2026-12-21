@@ -1,0 +1,1 @@
+- Fixed: Git egress tests wait for progress through each durable write and still fail if a request stalls (D-58).

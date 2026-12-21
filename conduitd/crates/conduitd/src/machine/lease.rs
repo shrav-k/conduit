@@ -239,6 +239,22 @@ impl Role {
         self.phase = Phase::Ended;
     }
 
+    // The first-write test needs a whole lease after the dispatch commit.
+    // Hold the fixture at issuance until the test starts its measured pause.
+    #[cfg(test)]
+    pub(crate) fn start_clock_at(&mut self, start: Arc<std::sync::OnceLock<std::time::Instant>>) {
+        let issued = self.lease.issued;
+        self.clock = Arc::new(move || {
+            let elapsed = start
+                .get()
+                .map_or(Duration::ZERO, std::time::Instant::elapsed);
+            Some(Now {
+                wall: issued.wall + elapsed,
+                elapsed: issued.elapsed + elapsed,
+            })
+        });
+    }
+
     // Advance only the clocks. The real Shell still issues the renewal.
     #[cfg(feature = "store-checks")]
     pub fn wake_past_deadlines(&mut self, entered: std::sync::mpsc::Sender<()>) {

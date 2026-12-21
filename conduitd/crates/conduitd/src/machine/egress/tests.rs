@@ -355,22 +355,85 @@ fn start_and_grant(state: &conduit_controller::State) -> (crate::machine::Instan
 
 #[derive(Clone)]
 pub(super) struct Peer(std::net::SocketAddr, Option<Arc<Gate>>, bool);
+
+// A single durable write and its test-store readback can exceed 20 s under
+// load. Only the next expected checkpoint starts a fresh inactivity guard.
+const GATE_IDLE: std::time::Duration = std::time::Duration::from_secs(20);
+const COMMIT_IDLE: std::time::Duration = std::time::Duration::from_secs(60);
+
 struct Gate {
     stop: &'static str,
-    reached: std::sync::mpsc::Sender<()>,
-    resume: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    reached: std::sync::mpsc::Sender<&'static str>,
+    resume: std::sync::Mutex<std::sync::mpsc::Receiver<Signal>>,
 }
+
+enum Signal {
+    Recovering,
+    Resume,
+}
+
+struct Barrier {
+    stop: &'static str,
+    waiting: std::sync::mpsc::Receiver<&'static str>,
+    signal: std::sync::mpsc::Sender<Signal>,
+}
+
+impl Barrier {
+    fn wait(&self) {
+        for next in ["decision", "record", "dispatch", "application", "write"] {
+            let idle = match next {
+                "record" | "dispatch" => COMMIT_IDLE,
+                _ => GATE_IDLE,
+            };
+            let at = self.waiting.recv_timeout(idle).unwrap_or_else(|error| {
+                panic!(
+                    "git request missed {next} while waiting for the {} pause ({error})",
+                    self.stop
+                )
+            });
+            assert_eq!(at, next);
+            if at == self.stop {
+                return;
+            }
+        }
+        panic!("unknown git pause point {}", self.stop);
+    }
+
+    fn resume(&self) {
+        self.signal.send(Signal::Resume).unwrap();
+    }
+}
+
 impl Peer {
-    pub(super) fn pause(&self, at: &str) {
-        if let Some(gate) = &self.1
-            && gate.stop == at
-        {
-            gate.reached.send(()).unwrap();
-            gate.resume
-                .lock()
-                .unwrap()
-                .recv_timeout(std::time::Duration::from_secs(20))
-                .unwrap();
+    fn gated(addr: std::net::SocketAddr, stop: &'static str) -> (Self, Barrier) {
+        let (reached, waiting) = std::sync::mpsc::channel();
+        let (signal, rx) = std::sync::mpsc::channel();
+        let gate = Gate {
+            stop,
+            reached,
+            resume: std::sync::Mutex::new(rx),
+        };
+        (
+            Self(addr, Some(Arc::new(gate)), false),
+            Barrier {
+                stop,
+                waiting,
+                signal,
+            },
+        )
+    }
+
+    pub(super) fn pause(&self, at: &'static str) {
+        let Some(gate) = &self.1 else { return };
+        gate.reached.send(at).unwrap();
+        if gate.stop == at {
+            let rx = gate.resume.lock().unwrap();
+            if let Signal::Recovering = rx.recv_timeout(GATE_IDLE).unwrap() {
+                assert!(matches!(
+                    rx.recv_timeout(COMMIT_IDLE).unwrap(),
+                    Signal::Resume
+                ));
+            }
         }
     }
     pub(super) async fn connect(&self, host: &str) -> Result<tokio::net::TcpStream, super::Error> {
@@ -543,15 +606,10 @@ fn git(dir: &Path, args: &[&str], input: &[u8]) -> std::process::Output {
     git_with_protocol(dir, args, input, None)
 }
 
-fn git_with_protocol(
-    dir: &Path,
-    args: &[&str],
-    input: &[u8],
-    protocol: Option<&str>,
-) -> std::process::Output {
-    let mut child = Command::new("git")
+fn git_command(dir: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new("git");
+    command
         .env_clear()
-        .envs(protocol.map(|value| ("GIT_PROTOCOL", value)))
         .current_dir(dir)
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", dir)
@@ -569,14 +627,19 @@ fn git_with_protocol(
             "protocol.version=0",
             "-c",
             "http.extraHeader=Host: git.conduit.internal",
-            "-c",
-            "http.lowSpeedLimit=1",
-            "-c",
-            // Give the gateway its full timeout plus the durable writes
-            // before and after it, including under concurrent debug tests.
-            "http.lowSpeedTime=60",
         ])
-        .args(args)
+        .args(args);
+    command
+}
+
+fn git_with_protocol(
+    dir: &Path,
+    args: &[&str],
+    input: &[u8],
+    protocol: Option<&str>,
+) -> std::process::Output {
+    let mut child = git_command(dir, args)
+        .envs(protocol.map(|value| ("GIT_PROTOCOL", value)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -585,8 +648,32 @@ fn git_with_protocol(
     child.stdin.take().unwrap().write_all(input).unwrap();
     child.wait_with_output().unwrap()
 }
+
+// These fixtures have one request source and no other writer. Git may see
+// no bytes until all three records are durable, even as the store advances.
+async fn while_committing<T>(shell: &Shell, operation: impl Future<Output = T>) -> T {
+    let mut commits = shell.writer.lock().unwrap().store.publications.subscribe();
+    tokio::pin!(operation);
+    loop {
+        tokio::select! {
+            result = &mut operation => return result,
+            changed = commits.changed() => changed.unwrap(),
+            _ = tokio::time::sleep(COMMIT_IDLE) => panic!("git operation stalled without a store publication"),
+        }
+    }
+}
+
+async fn git_client(shell: &Shell, dir: &Path, args: &[&str]) -> std::process::Output {
+    let mut command = tokio::process::Command::from(git_command(dir, args));
+    command.stdin(Stdio::null()).kill_on_drop(true);
+    while_committing(shell, command.output()).await.unwrap()
+}
+
 fn ok(dir: &Path, args: &[&str], input: &[u8]) -> String {
-    let out = git(dir, args, input);
+    successful(args, git(dir, args, input))
+}
+
+fn successful(args: &[&str], out: std::process::Output) -> String {
     assert!(out.status.success(), "git {} failed", args[0]);
     String::from_utf8(out.stdout).unwrap().trim().into()
 }
@@ -737,17 +824,14 @@ fn thirty_branch_fetch_forwards_gzip_unchanged() {
         let work = root.join(format!("client-v{version}"));
         init(&work);
         let before = shell.state().unwrap().records.len();
-        ok(
-            &work,
-            &[
-                "-c",
-                &format!("protocol.version={version}"),
-                "fetch",
-                &url,
-                "refs/heads/*:refs/remotes/o/*",
-            ],
-            b"",
-        );
+        let args = [
+            "-c",
+            &format!("protocol.version={version}"),
+            "fetch",
+            &url,
+            "refs/heads/*:refs/remotes/o/*",
+        ];
+        successful(&args, runtime.block_on(git_client(&shell, &work, &args)));
         assert_eq!(ids(&work), expected);
         assert_eq!(requests.swap(0, SeqCst), legs);
         assert_eq!(calls.swap(0, SeqCst), legs);
@@ -852,7 +936,7 @@ fn ordinary_git() {
         }));
         let url = format!("http://{front}/team/source.git");
         let before = shell.state().unwrap().records.len();
-        let out = git(&work, &["fetch", &url, "HEAD"], b"");
+        let out = runtime.block_on(git_client(&shell, &work, &["fetch", &url, "HEAD"]));
         assert!(!contains_marker(&out.stderr));
         assert!(
             out.status.success(),
@@ -890,7 +974,7 @@ fn ordinary_git() {
             vec!["push", &url, &format!("{id}:refs/heads/test")],
         ] {
             let previous = shell.state().unwrap().records.len();
-            let out = git(&work, &args, b"");
+            let out = runtime.block_on(git_client(&shell, &work, &args));
             assert!(!out.status.success());
             assert!(!contains_marker(&out.stderr));
             let err = String::from_utf8_lossy(&out.stderr);
@@ -1039,17 +1123,7 @@ fn withdrawal_fences_first_write_and_cuts_the_stream() {
         listener.set_nonblocking(true).unwrap();
         let addr = listener.local_addr().unwrap();
         let calls = Arc::new(AtomicUsize::new(0));
-        let (reached, waiting) = channel();
-        let (resume, rx) = channel();
-        let peer = Peer(
-            addr,
-            Some(Arc::new(Gate {
-                stop,
-                reached,
-                resume: std::sync::Mutex::new(rx),
-            })),
-            false,
-        );
+        let (peer, barrier) = Peer::gated(addr, stop);
         let tx = deliver(
             &runner,
             &shell,
@@ -1057,7 +1131,7 @@ fn withdrawal_fences_first_write_and_cuts_the_stream() {
             Some(Box::new(Marker(calls.clone(), false))),
         );
         let pending = runtime.spawn(async move { send(&tx, discovery()).await });
-        waiting.recv_timeout(wait).unwrap();
+        barrier.wait();
         let sent = matches!(stop, "application" | "write");
         std::thread::scope(|scope| {
             if sent {
@@ -1074,7 +1148,7 @@ fn withdrawal_fences_first_write_and_cuts_the_stream() {
             } else {
                 shell.git.withdraw(&grant);
             }
-            resume.send(()).unwrap();
+            barrier.resume();
         });
         let reply = runtime.block_on(pending).unwrap();
         assert_eq!(reply.status(), 403);
@@ -1424,7 +1498,6 @@ fn recovery_after_dispatch_keeps_one_unknown_end() {
 
 fn recover_at_gate(stop: &'static str) {
     use futures_util::StreamExt;
-    use std::sync::mpsc::channel;
     let runtime = runtime();
     for withdraw in [true, false] {
         let (dir, shell) = opened(json!(["fetch"]));
@@ -1443,23 +1516,10 @@ fn recover_at_gate(stop: &'static str) {
                     .unwrap(),
             )
         }));
-        let (reached, waiting) = channel();
-        let (resume, rx) = channel();
-        let gate = Gate {
-            stop,
-            reached,
-            resume: std::sync::Mutex::new(rx),
-        };
-        let tx = deliver(
-            &runner,
-            &shell,
-            Peer(addr, Some(Arc::new(gate)), false),
-            None,
-        );
+        let (peer, barrier) = Peer::gated(addr, stop);
+        let tx = deliver(&runner, &shell, peer, None);
         let pending = runtime.spawn(async move { streaming(&tx, discovery()).await });
-        waiting
-            .recv_timeout(std::time::Duration::from_secs(20))
-            .unwrap();
+        barrier.wait();
         let state = shell.state().unwrap();
         let last = state.records.last().unwrap();
         let dispatched = stop == "dispatch";
@@ -1475,10 +1535,11 @@ fn recover_at_gate(stop: &'static str) {
         if withdraw {
             shell.git.withdraw_all(false);
         }
+        barrier.signal.send(Signal::Recovering).unwrap();
         shell
             .submit(json!({"kind":"recover"}), &MissingExecutor)
             .unwrap();
-        resume.send(()).unwrap();
+        barrier.resume();
         let reply = runtime.block_on(pending).unwrap();
         let sent = dispatched && !withdraw;
         assert_eq!(reply.status(), if sent { 200 } else { 503 });
@@ -1819,6 +1880,8 @@ fn first_write_after_lease_end_sends_nothing() {
         .lease;
     assert_eq!(lease, Duration::from_secs(12));
     let runner = crate::runner::Runner::for_test(&shell, dir.path().join("unused")).unwrap();
+    let clock = Arc::new(std::sync::OnceLock::new());
+    runner.start_lease_clock_at(clock.clone());
     let runtime = runtime();
     let received = Arc::new(AtomicUsize::new(0));
     let count = received.clone();
@@ -1834,26 +1897,17 @@ fn first_write_after_lease_end_sends_nothing() {
                 .unwrap(),
         )
     }));
-    let (reached, waiting) = std::sync::mpsc::channel();
-    let (resume, rx) = std::sync::mpsc::channel();
-    let peer = Peer(
-        addr,
-        Some(Arc::new(Gate {
-            stop: "application",
-            reached,
-            resume: std::sync::Mutex::new(rx),
-        })),
-        false,
-    );
+    let (peer, barrier) = Peer::gated(addr, "application");
     let tx = deliver(&runner, &shell, peer, None);
     let before = shell.state().unwrap().records.len();
     let task = runtime.spawn(async move { send(&tx, discovery()).await });
-    waiting.recv_timeout(Duration::from_secs(60)).unwrap();
+    barrier.wait();
     let start = Instant::now();
+    clock.set(start).unwrap();
     std::thread::sleep(lease + Duration::from_millis(200));
     assert!(start.elapsed() > lease);
     assert!(shell.writer.try_lock().is_err());
-    resume.send(()).unwrap();
+    barrier.resume();
     let response = runtime.block_on(task).unwrap();
     assert_eq!(
         received.load(SeqCst),
@@ -2059,19 +2113,9 @@ fn dispatch_fault_sends_no_bytes() {
         (WriteFault::DirectorySync, true),
     ] {
         let runner = crate::runner::Runner::for_test(&shell, dir.path().join("unused")).unwrap();
-        let (reached, waiting) = std::sync::mpsc::channel();
-        let (resume, rx) = std::sync::mpsc::channel();
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         listener.set_nonblocking(true).unwrap();
-        let peer = Peer(
-            listener.local_addr().unwrap(),
-            Some(Arc::new(Gate {
-                stop: "record",
-                reached,
-                resume: std::sync::Mutex::new(rx),
-            })),
-            false,
-        );
+        let (peer, barrier) = Peer::gated(listener.local_addr().unwrap(), "record");
         let calls = Arc::new(AtomicUsize::new(0));
         let tx = deliver(
             &runner,
@@ -2081,7 +2125,7 @@ fn dispatch_fault_sends_no_bytes() {
         );
         let before = shell.state().unwrap().records.len();
         let task = runtime.spawn(async move { send(&tx, discovery()).await });
-        waiting.recv_timeout(Duration::from_secs(20)).unwrap();
+        barrier.wait();
         shell
             .writer
             .lock()
@@ -2090,7 +2134,7 @@ fn dispatch_fault_sends_no_bytes() {
             .faults
             .borrow_mut()
             .push_back(fault);
-        resume.send(()).unwrap();
+        barrier.resume();
         let reply = runtime.block_on(task).unwrap();
         assert_eq!(reply.status(), 503);
         assert!(String::from_utf8_lossy(reply.body()).contains("REC-007"));
@@ -2210,6 +2254,38 @@ fn large_pack_streams_before_the_peer_finishes() {
     assert_eq!(records[2]["data"]["outcome"], "succeeded");
 }
 
+// Drive the real route on its own clock. Keep Tokio from advancing on idle
+// while the loopback peer or the store is busy. The test advances just the
+// selected deadline after receiving the first frame. Its guard uses real time.
+fn route_clock(
+    runtime: &tokio::runtime::Runtime,
+    runner: &crate::runner::Runner,
+) -> oneshot::Sender<std::time::Duration> {
+    let (advance, when) = oneshot::channel();
+    let (tx, deliveries) = mpsc::channel(1);
+    *runner.git.lock().unwrap() = Some(tx);
+    let owner = Arc::downgrade(&runner.inner);
+    runtime.spawn_blocking(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (done, wait) = std::sync::mpsc::channel::<()>();
+                tokio::task::spawn_blocking(move || wait.recv());
+                tokio::spawn(async move {
+                    if let Ok(step) = when.await {
+                        tokio::time::advance(step).await;
+                    }
+                });
+                super::serve(owner, deliveries).await;
+                drop(done);
+            });
+    });
+    advance
+}
+
 #[test]
 fn interrupted_stream_has_one_unknown_end_and_no_retry() {
     use futures_util::{StreamExt, stream};
@@ -2253,6 +2329,7 @@ fn interrupted_stream_has_one_unknown_end_and_no_retry() {
             }
             _ => {}
         }
+        let advance = (stop == "total").then(|| route_clock(&runtime, &runner));
         let state = shell.state().unwrap();
         let (instance, grant) = start_and_grant(&state);
         let b = super::RouteBinding::resolve(&state, &instance, 1, 1, &grant).unwrap();
@@ -2265,22 +2342,23 @@ fn interrupted_stream_has_one_unknown_end_and_no_retry() {
             limits,
         )
         .unwrap();
-        runtime.block_on(async {
-            tokio::time::timeout(Duration::from_secs(60), async {
-                let reply = streaming(&tx, discovery()).await;
-                assert_eq!(reply.status(), 200);
-                let mut body = reply.into_body().into_data_stream();
-                assert_eq!(body.next().await.unwrap().unwrap(), b"0000"[..]);
-                match stop {
-                    "withdraw" => shell.git.withdraw(&grant),
-                    "lease" => assert!(!runner.test_renewal(86400, 0, false)),
-                    _ => {}
-                }
-                assert!(body.next().await.unwrap().is_err(), "{stop}");
-            })
-            .await
-            .expect("the stream must start and then terminate");
-        });
+        runtime.block_on(while_committing(&shell, async {
+            let reply = streaming(&tx, discovery()).await;
+            assert_eq!(reply.status(), 200);
+            let mut body = reply.into_body().into_data_stream();
+            assert_eq!(body.next().await.unwrap().unwrap(), b"0000"[..]);
+            if let Some(advance) = advance {
+                advance
+                    .send(limits.total + Duration::from_millis(1))
+                    .unwrap();
+            }
+            match stop {
+                "withdraw" => shell.git.withdraw(&grant),
+                "lease" => assert!(!runner.test_renewal(86400, 0, false)),
+                _ => {}
+            }
+            assert!(body.next().await.unwrap().is_err(), "{stop}");
+        }));
         assert_eq!(calls.load(SeqCst), 1);
         assert_eq!(requests.load(SeqCst), 1);
         let after = shell.state().unwrap();

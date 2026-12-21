@@ -1,0 +1,1 @@
+- Fixed: The attended Mac check verifies the disposable root key's founding signature and rejects it for a changed grant before binding the key (CNF-002, IFC-069, IFC-071).

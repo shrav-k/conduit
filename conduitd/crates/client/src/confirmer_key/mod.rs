@@ -1,10 +1,10 @@
 //! Mac confirmer key client. Only the controller may decide authority.
 //! The caller is the trusted client adapter, never an Agent or page.
 mod challenge;
-// Only signer tests call Client::console until the trusted console adapter is built.
-#[cfg(test)]
+// The disposable attended check is the only caller outside signer tests.
+#[cfg(any(test, feature = "attended"))]
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-mod console;
+pub(crate) mod console;
 mod custody;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod macos;

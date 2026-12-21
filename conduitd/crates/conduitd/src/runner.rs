@@ -524,6 +524,11 @@ impl Runner {
         self.inner.force_private.store(true, Ordering::SeqCst);
     }
     #[cfg(test)]
+    pub(crate) fn start_lease_clock_at(&self, start: Arc<std::sync::OnceLock<Instant>>) {
+        self.inner.role.lock().unwrap().start_clock_at(start);
+    }
+
+    #[cfg(test)]
     pub(crate) fn interrupt_private_transfer(&self) {
         self.inner
             .interrupt_private_transfer

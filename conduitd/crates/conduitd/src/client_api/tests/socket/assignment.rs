@@ -71,23 +71,30 @@ enum Case {
     Readback,
 }
 
+enum Signal {
+    Progress,
+    Resume,
+}
+
 struct Adapter {
     shell: Weak<Shell>,
     case: Case,
     reached: tokio::sync::Notify,
-    resume: Mutex<mpsc::Receiver<()>>,
+    resume: Mutex<Option<mpsc::Receiver<Signal>>>,
     calls: AtomicUsize,
     asks: AtomicUsize,
 }
 
 impl Adapter {
     fn pause(&self) {
+        // A timeout on this detached worker must disconnect the test's sender.
+        let resume = self.resume.lock().unwrap().take().unwrap();
         self.reached.notify_one();
-        self.resume
-            .lock()
-            .unwrap()
+        // Each completed exchange renews the wait. Only cancellation releases the worker.
+        while let Signal::Progress = resume
             .recv_timeout(Wall::from_secs(30))
-            .unwrap();
+            .expect("client cancellation stalled while the executor was paused")
+        {}
     }
 }
 impl Executor for Adapter {
@@ -130,6 +137,12 @@ impl Executor for Adapter {
     }
 }
 
+// Bound each wait for progress. Setup and earlier replies can take most of a
+// deadline under load, even when the next signal is already waiting.
+async fn wait_for<T>(stage: &str, next: impl Future<Output = T>) -> T {
+    crate::wait_support::future(stage, Wall::from_secs(45), next).await
+}
+
 async fn request(
     path: &Path,
     ids: &Value,
@@ -138,8 +151,8 @@ async fn request(
     proof: Option<Proof<'_>>,
     status: u16,
 ) -> Value {
-    let mut conn = signed_request(path, ids, endpoint, body, proof).await;
-    let (headers, answer) = read(&mut conn).await;
+    let mut conn = wait_for(endpoint, signed_request(path, ids, endpoint, body, proof)).await;
+    let (headers, answer) = wait_for(endpoint, read(&mut conn)).await;
     assert!(
         headers.starts_with(&format!("HTTP/1.1 {status} ")),
         "{endpoint} {} {}",
@@ -149,8 +162,8 @@ async fn request(
     answer
 }
 
-async fn exercise(case: Case) {
-    let (_dir, shell, ids, _) = serving_fixture().await;
+async fn run(case: Case) {
+    let (_dir, shell, ids, _) = wait_for("socket fixture", serving_fixture()).await;
     let target = prepare(&shell, case == Case::Guard);
     let socket = service::bind(&shell).unwrap().unwrap();
     let path = socket.path().to_owned();
@@ -160,7 +173,7 @@ async fn exercise(case: Case) {
         shell: Arc::downgrade(&shell),
         case,
         reached: Default::default(),
-        resume: Mutex::new(resume),
+        resume: Mutex::new(Some(resume)),
         calls: Default::default(),
         asks: Default::default(),
     });
@@ -190,7 +203,8 @@ async fn exercise(case: Case) {
         assert_eq!(task["diagnostic"]["ruleId"], "REC-007");
         assert!(shell.dispatch_fault.lock().unwrap().is_none());
     } else if matches!(case, Case::CancelBefore | Case::CancelAfter) {
-        adapter.reached.notified().await;
+        wait_for("executor handoff", adapter.reached.notified()).await;
+        send.send(Signal::Progress).unwrap();
         let id = &task["taskId"];
         let key = (id.as_str().unwrap().to_owned(), 1);
         assert!(shell.writer.lock().unwrap().reservations.issued(&key));
@@ -203,9 +217,11 @@ async fn exercise(case: Case) {
             200,
         )
         .await;
+        send.send(Signal::Progress).unwrap();
         let answer =
             signed_act::answer(&challenge, ids["key"].as_str().unwrap(), "first", "approve");
         request(&path, &ids, "/client/answer", answer, None, 200).await;
+        send.send(Signal::Progress).unwrap();
         let early = case == Case::CancelBefore;
         let end = request(
             &path,
@@ -221,7 +237,7 @@ async fn exercise(case: Case) {
             if early { "REC-007" } else { "OPS-027" }
         );
         assert!(shell.writer.lock().unwrap().reservations.is_empty());
-        send.send(()).unwrap();
+        send.send(Signal::Resume).unwrap();
     } else {
         let result = request(
             &path,
@@ -236,11 +252,17 @@ async fn exercise(case: Case) {
         assert_eq!(result["result"]["outputs"]["text"], "done");
     }
     stop.cancel();
-    server.await.unwrap().unwrap();
-    // Wait for the blocking delivery worker as well as the HTTP reader.
-    while owner.upgrade().is_some() {
-        tokio::time::sleep(Wall::from_millis(2)).await;
-    }
+    wait_for("HTTP server shutdown", server)
+        .await
+        .unwrap()
+        .unwrap();
+    // Polling a still-live worker is not progress.
+    wait_for("delivery worker exit", async {
+        while owner.upgrade().is_some() {
+            tokio::time::sleep(Wall::from_millis(2)).await;
+        }
+    })
+    .await;
     let spent = !fault && case != Case::CancelBefore;
     assert_eq!(adapter.calls.load(Ordering::SeqCst), usize::from(spent));
     assert_eq!(
@@ -281,12 +303,6 @@ async fn exercise(case: Case) {
             .iter()
             .any(|v| v["state"] == "in-progress" && v["target"] == target)
     );
-}
-
-async fn run(case: Case) {
-    tokio::time::timeout(Wall::from_secs(45), exercise(case))
-        .await
-        .expect("client dispatch stalled");
 }
 
 #[tokio::test]

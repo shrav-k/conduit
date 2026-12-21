@@ -1,0 +1,1 @@
+- Fixed: The socket assignment tests detect stalled requests and handoffs while allowing completed exchanges to take longer in total under load (D-58).

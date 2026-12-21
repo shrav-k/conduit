@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 #[serde(rename_all = "kebab-case")]
 pub enum ConsoleKind {
     Founding,
+    #[cfg(test)]
     Recovery,
+    #[cfg(test)]
     RecoveryAdmission,
 }
 
@@ -49,11 +51,14 @@ impl ConsoleTransaction<'_> {
         let c = self.challenge;
         let terms = self.terms;
         let who = &key.identity;
-        if matches!(
-            c.transaction,
-            ConsoleKind::Founding | ConsoleKind::RecoveryAdmission
-        ) && terms["admission"]["publicKey"] == key.public_key
-        {
+        let admits = match c.transaction {
+            ConsoleKind::Founding => true,
+            #[cfg(test)]
+            ConsoleKind::RecoveryAdmission => true,
+            #[cfg(test)]
+            ConsoleKind::Recovery => false,
+        };
+        if admits && terms["admission"]["publicKey"] == key.public_key {
             return Err(Error::SharedRequestKey);
         }
         if !lossless(terms, 0) || !self.matches_terms(key) {
@@ -103,6 +108,7 @@ impl ConsoleTransaction<'_> {
         };
         match c.transaction {
             Founding => enrolls() && admits() && t["objects"].is_array() && t["grants"].is_array(),
+            #[cfg(test)]
             Recovery => {
                 t["transactionId"] == c.transaction_id
                     && enrolls()
@@ -112,6 +118,7 @@ impl ConsoleTransaction<'_> {
                     && t["reason"] == "loss"
                     && t["invalidateApprovals"] == true
             }
+            #[cfg(test)]
             RecoveryAdmission => {
                 t["transactionId"] == c.transaction_id && admits() && t.get("enrollment").is_none()
             }

@@ -59,10 +59,10 @@ request may have taken effect. Follow its recovery instruction before acting.
 
 On Apple silicon with macOS 26 or later, `confirmer_key::Client` pins
 [`signer-mac` 0.2.0](../../../packages/signer-mac/README.md) for `confirmer-signer.v1`.
-Like the other signing entry points, `Client::console` is crate-private. Only the
-trusted controller console adapter in this crate may call it, and that adapter is
-not built yet. Until it is, the CLI's founding and recovery stop under CNF-002 and
-CNF-008. The adapter owns both callbacks. Its `show` keeps the full display visible
+Like the other signing entry points, `Client::console` is crate-private. Only tests
+and the disposable attended check call it. Until the trusted controller console
+adapter is built, the CLI's founding and recovery stop under CNF-002 and CNF-008.
+The adapter owns both callbacks. Its `show` keeps the full display visible
 through authentication and returns false on cancellation. Its `current` check stops
 review if the transaction, key or comparison changes.
 
@@ -80,8 +80,11 @@ Bind the key only after the controller commits.
 
 ## Check the attended example
 
-The `attended` feature is off by default. Only the owner's disposable example uses
-it. From the workspace directory, compile the example without running it.
+The `attended` feature is off by default. On Apple silicon macOS, the owner's
+disposable example requests one founding signature after verifying possession.
+It checks the signature against the displayed terms and rejects it for a changed
+grant before binding the fixture key. No controller starts or admits a client.
+From the workspace directory, compile the example without running it.
 
 ```sh
 cargo check --locked -p conduit-client --example attended_confirmer --features attended

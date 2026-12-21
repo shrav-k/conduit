@@ -15,6 +15,8 @@ use std::{
     os::unix::fs::{PermissionsExt, symlink},
 };
 
+#[cfg(all(feature = "attended", target_os = "macos", target_arch = "aarch64"))]
+mod attended;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[path = "native_tests.rs"]
 mod native;

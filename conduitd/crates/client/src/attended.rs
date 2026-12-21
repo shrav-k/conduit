@@ -1,8 +1,7 @@
 //! Owner-only disposable ceremony with test keys. No live controller or admission.
 //! The working directory is the fixed disposable installation (see procedure).
 use crate::confirmer_key::{
-    Challenge, Client, Decision, Enrollment, Error, Identity, Pending, Proof, Receipt,
-    RequiredKeyClass,
+    Challenge, Client, Decision, Error, Identity, Pending, Proof, RequiredKeyClass,
 };
 use crate::request_key::{Credential, Local, Request, RequestKey, Selection, Unavailable};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
@@ -16,8 +15,12 @@ use std::io::{IsTerminal, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub(crate) mod founding;
+
 type Result<T> = std::result::Result<T, Error>;
-const PENDING: &str = "disposable-enrollment";
+const INSTALLATION: &str = "disposable-installation";
+const ROOT: &str = "interface-0001";
 const KEY: &str = "key-a";
 
 fn fresh() -> Result<String> {
@@ -40,8 +43,11 @@ fn verify(proof: Proof, expected: &str, message: &[u8], wrong: Option<&[u8]>) ->
     }
     let decode = |s: &str| B64.decode(s).map_err(|_| Error::Reply);
     let vk = VerifyingKey::from_sec1_bytes(&decode(key)?).map_err(|_| Error::Reply)?;
-    let sig = Signature::from_der(&decode(fields["signature"].as_str().ok_or(Error::Reply)?)?)
-        .map_err(|_| Error::Reply)?;
+    let der = zeroize::Zeroizing::new(decode(fields["signature"].as_str().ok_or(Error::Reply)?)?);
+    let sig = Signature::from_der(&der).map_err(|_| Error::Reply)?;
+    if sig.to_der().as_bytes() != der.as_slice() {
+        return Err(Error::Reply);
+    }
     vk.verify(message, &sig).map_err(|_| Error::Reply)?;
     if wrong.is_some_and(|b| vk.verify(b, &sig).is_ok()) {
         return Err(Error::Binding);
@@ -49,43 +55,10 @@ fn verify(proof: Proof, expected: &str, message: &[u8], wrong: Option<&[u8]>) ->
     Ok(())
 }
 
-fn enroll(client: &Client, who: &Identity) -> Result<()> {
-    let candidate = client.create(PENDING, &|| true)?;
-    let e = Enrollment {
-        controller: who.controller.clone(),
-        purpose: "enroll-confirmer".into(),
-        subject: who.interface.clone(),
-        public_key: candidate.public_key().into(),
-        kind: candidate.kind().into(),
-        nonce: fresh()?,
-        expires: expiry(),
-    };
-    println!(
-        "Prove possession for the disposable root Interface. Expires {}.",
-        e.expires
-    );
-    let proof = client.possess(PENDING, &encode(json!(e)), &e, &|| true)?;
-    verify(
-        proof,
-        candidate.public_key(),
-        &encode(json!(["enroll-v1", e])),
-        None,
-    )?;
-    client.bind(Receipt {
-        identity: who,
-        pending: PENDING,
-        public_key: candidate.public_key(),
-        kind: candidate.kind(),
-        key_id: KEY,
-        class: "hardware-claimed",
-    })?;
-    println!("Disposable possession and fixture enrollment passed. Restart for the reviews.");
-    Ok(())
-}
-
 fn act(id: &str) -> Value {
     let mut a: Value =
         serde_json::from_str(include_str!("../../../../conduitd/vectors/client/act.json")).unwrap();
+    a[1]["installation"] = json!(INSTALLATION);
     a[1]["inputs"]["clientId"] = json!(id);
     a[1]["effects"][0] = json!(format!("End admission for sample ({id}) on root"));
     a
@@ -168,9 +141,9 @@ fn review(client: &Client, who: &Identity) -> Result<()> {
 fn request_check(root: &Path, other: bool) -> std::result::Result<(), Unavailable> {
     use Unavailable::{Binding, Protection, Uncertain};
     let selection = Selection {
-        controller: "disposable-installation".into(),
+        controller: INSTALLATION.into(),
         client: "disposable-client".into(),
-        interface: "disposable-interface".into(),
+        interface: ROOT.into(),
         reference: "disposable-request".into(),
     };
     let path = root.join("request-binding.json");
@@ -279,24 +252,26 @@ fn request_check(root: &Path, other: bool) -> std::result::Result<(), Unavailabl
     Ok(())
 }
 
+fn terminal() -> bool {
+    std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::io::stderr().is_terminal()
+}
+
 pub fn run() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let path = std::env::current_dir().ok();
-    let Some(root) = path.filter(|p| {
-        p.ends_with("conduit-confirmer-check")
-            && args.len() == 1
-            && std::io::stdin().is_terminal()
-            && std::io::stdout().is_terminal()
-            && std::io::stderr().is_terminal()
-    }) else {
+    let Some(root) =
+        path.filter(|p| p.ends_with("conduit-confirmer-check") && args.len() == 1 && terminal())
+    else {
         eprintln!(
-            "D-41 requires the owner's terminal in the disposable check directory with one ceremony step."
+            "D-41 requires the owner's terminal in the disposable check directory with one ceremony step. No key was bound."
         );
         return std::process::ExitCode::FAILURE;
     };
     let who = Identity {
-        controller: "installation".into(),
-        interface: "interface-0001".into(),
+        controller: INSTALLATION.into(),
+        interface: ROOT.into(),
         client: "client".into(),
     };
     let step = args[0].to_str();
@@ -314,11 +289,24 @@ pub fn run() -> std::process::ExitCode {
         return std::process::ExitCode::SUCCESS;
     }
     let result = Client::open(&root, who.clone()).and_then(|client| match step {
-        Some("--owner-enroll") => enroll(&client, &who),
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        Some("--owner-enroll") => founding::enroll(
+            &client,
+            &who,
+            &mut |d| founding::show(std::io::stdout().lock(), d),
+            &terminal,
+        ),
         Some("--owner-review") => review(&client, &who),
         _ => Err(Error::Binding),
     });
     if let Err(error) = result {
+        if step == Some("--owner-enroll") {
+            if error == Error::Uncertain {
+                eprintln!("CNF-002 fixture enrollment unconfirmed. Do not retry.");
+            } else {
+                eprintln!("CNF-002 fixture enrollment stopped. No new key was bound.");
+            }
+        }
         eprintln!("Disposable check failed. {error} Clean up the disposable installation.");
         std::process::ExitCode::FAILURE
     } else {

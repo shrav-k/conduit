@@ -1009,6 +1009,15 @@ impl Executor for Arc<Inner> {
             ));
         }
         if operation.ends_with("#stop-instance.v1") {
+            let shell = self.shell.upgrade().ok_or("shell stopped")?;
+            let state = shell.state()?;
+            let ended = conduit_controller::instances::stop_ended(&state, &key)?;
+            if ended != Some(false) {
+                return Ok(Execution::SetupReport(json!({"kind":"stop-instance",
+                  "instance":key.instance,"machine":key.machine,"object":key.object,
+                  "outcome":if ended.is_some(){"succeeded"}else{"unknown"}})));
+            }
+            drop(state);
             let (run, uncertain) = {
                 // A spawn either publishes its group under this lock or observes
                 // the invalidated reservation before creating the child.

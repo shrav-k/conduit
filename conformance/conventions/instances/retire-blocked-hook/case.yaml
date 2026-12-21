@@ -1,0 +1,69 @@
+id: instances-retire-blocked-hook
+title: An unresolved stop blocks the next retire hook but still requires a stop
+layers: [language, convention]
+promises: [LIF-043]
+from: retirement-unsettled
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.retire.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, target: $fleet, operation: "@core#retire.v1"}}
+        - {type: object-change, data: {target: $agent, action: retired, state: retired, shutdown: pending}}
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: stopping}}
+      external_intents:
+        - {operation: "@core#stop-instance.v1", subject: $agent, inputs: {instance: $agentUnit, object: $agent, machine: $local}}
+    capture: {retry: /reply/invocation}
+  - input:
+      kind: setup-report
+      invocation: $retry
+      report: {kind: stop-instance, instance: $agentUnit, object: $agent, machine: $local, outcome: succeeded}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $retry}
+        structuredContent: {diagnostics: [{ruleId: OPS-022}]}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: ended, endCause: retired}}
+        - {type: object-change, data: {action: retirement-part-reported, invocation: $retry, outcome: succeeded, partOperation: "@core#stop-instance.v1"}}
+        - type: object-change
+          data:
+            action: retirement-ended
+            invocation: $retry
+            outcome: unknown
+            parts:
+              - {name: hook, outcome: unavailable, effect: false, diagnostics: [{ruleId: INST-001}]}
+              - {name: stop, outcome: succeeded, effect: true}
+        - {type: invocation-ended, data: {invocation: $retry, outcome: unknown, attempt: 1}}
+        - {type: request-ended, data: {invocation: $retry, outcome: unknown}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $agent
+          status:
+            state: retired
+            retirement: $retire
+            shutdown: unknown
+            unreconciled: [$retire, $retry]
+            instance: {id: $agentUnit, state: ended, endCause: retired}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []

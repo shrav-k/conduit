@@ -1,0 +1,72 @@
+from: retirement-fleet
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.set-up.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {consumer: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, consumer: $root, target: $fleet, operation: "@core#set-up.v1", attempt: 1}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: object-change, data: {action: instance-state, state: starting, machine: $local}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", inputs: {machine: $local}, epoch: 1}
+    capture:
+      agent: /records/3/data/object
+      agentSetup: /reply/invocation
+      agentUnit: /records/3/data/instance
+  - input:
+      kind: setup-report
+      invocation: $agentSetup
+      report: {kind: start-instance, instance: $agentUnit, object: $agent, machine: $local, outcome: succeeded}
+    expect:
+      reply: {_meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $agentSetup}}
+      records:
+        - {type: object-change, data: {instance: $agentUnit, object: $agent, state: running, setup: $agentSetup}}
+        - {type: object-change, data: {action: setup-part-reported, invocation: $agentSetup, partOperation: "@core#start-instance.v1"}}
+        - {type: object-change, data: {action: setup-ended, invocation: $agentSetup, target: $agent}}
+        - {type: invocation-ended, data: {invocation: $agentSetup, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $agentSetup, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.retire.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {consumer: $root, caller: $root, target: $fleet, operation: "@core#retire.v1", attempt: 1}}
+        - {type: object-change, data: {target: $agent, action: retired, state: retired, shutdown: pending}}
+      external_intents:
+        - {operation: "@core#inspect-instance.v1", subject: $agent, inputs: {instance: $agentUnit, object: $agent, machine: $local}}
+    capture: {retire: /reply/invocation}
+  - input:
+      kind: setup-report
+      invocation: $retire
+      report: {kind: inspect-instance, instance: $agentUnit, object: $agent, machine: $local, state: running}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: object-change, data: {invocation: $retire, action: retirement-part-reported}}
+      external_intents:
+        - {kind: dispatch, target: $agent, call: {method: server/discover}}
+    capture: {hook: /reply/hook}
+  - input:
+      kind: complete
+      invocation: $hook
+      attempt: 1
+      completion: {kind: result, result: {capabilities: {extensions: {io.github.shrav-k.conduit/implementation-interface: {revision: v0}}}}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: invocation-dispatched, data: {invocation: $hook, target: $agent, serving: $retire, operation: "@core#retire-hook.v1", caller: $root, consumer: $root}}
+      external_intents:
+        - {kind: dispatch, invocation: $hook, target: $agent, attempt: 1, call: {method: tools/call, params: {name: retire-hook.v1}}}

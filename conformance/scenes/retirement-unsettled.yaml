@@ -1,0 +1,39 @@
+from: retirement-hook
+files: {}
+steps:
+  - input:
+      kind: complete
+      invocation: $hook
+      attempt: 1
+      completion: {kind: result, result: {isError: true, _meta: {io.github.shrav-k.conduit/outcome: failed}, content: []}}
+    expect:
+      reply: {pending: true, invocation: $retire}
+      records:
+        - {type: invocation-ended, data: {invocation: $hook, outcome: failed, serving: $retire}}
+        - {type: request-ended, data: {invocation: $hook, outcome: failed}}
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, state: stopping}}
+      external_intents:
+        - {operation: "@core#stop-instance.v1", invocation: $retire, subject: $agent, inputs: {instance: $agentUnit, object: $agent, machine: $local}}
+  - input:
+      kind: setup-report
+      invocation: $retire
+      report: {kind: stop-instance, instance: $agentUnit, object: $agent, machine: $local, outcome: unknown}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $retire}
+        structuredContent: {diagnostics: [{ruleId: OPS-022}]}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: unknown}}
+        - {type: object-change, data: {action: retirement-part-reported, invocation: $retire, outcome: unknown, partOperation: "@core#stop-instance.v1"}}
+        - type: object-change
+          data:
+            action: retirement-ended
+            invocation: $retire
+            outcome: unknown
+            parts:
+              - {name: hook, outcome: failed, effect: true}
+              - {name: stop, outcome: unknown, effect: true}
+        - {type: invocation-ended, data: {invocation: $retire, outcome: unknown, attempt: 1}}
+        - {type: request-ended, data: {invocation: $retire, outcome: unknown}}
+      external_intents: []

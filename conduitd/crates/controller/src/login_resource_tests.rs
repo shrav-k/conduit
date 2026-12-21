@@ -1667,3 +1667,71 @@ fn login_setup_after_close_reports_the_declaration() {
     );
     assert_eq!(other.reply["pending"], true, "{}", other.reply);
 }
+
+#[test]
+fn retirement_preserves_the_other_agents_shared_login() {
+    // Only the setup prefix and a scripted model account observation.
+    let mut case = from_json(include_str!(
+        "../tests/fixtures/cases/conventions/requests/login-resource-lapse/case.yaml"
+    ));
+    case["steps"][14]["input"]["completion"]["result"]["structuredContent"]["modelAccount"] =
+        json!("example-account");
+    // The surviving Agent needs a current included-usage observation (IMP-013).
+    let (state, c, _) = included_case(
+        &case.to_string(),
+        crate::guard_tests::discovered_guarded(),
+        15,
+    );
+    let root = &subject(&state, "Interface", "root")["id"];
+    let login = subject(&state, "Resource", "login");
+    let agent = &subject(&state, "Agent", "a")["id"];
+    let peer = &subject(&state, "Agent", "b")["id"];
+    let retired = invoke(
+        &state,
+        &c,
+        210,
+        root,
+        "workers.retire.v1",
+        json!({"object":{"kind":"Agent","name":"a"}}),
+    );
+    assert_eq!(retired.external_intents.len(), 1);
+    let stop = &retired.external_intents[0];
+    assert_eq!(stop["operation"], c.qualified("stop-instance.v1"));
+    assert_eq!(stop["subject"], *agent);
+    let ended = step(
+        &retired.state,
+        Input::SetupReport {
+            evidence: evidence(211),
+            invocation: stop["invocation"].as_str().unwrap().into(),
+            report: lifecycle::Report::StopInstance {
+                instance: stop["inputs"]["instance"].as_str().unwrap().into(),
+                object: agent.as_str().unwrap().into(),
+                machine: stop["inputs"]["machine"].as_str().unwrap().into(),
+                outcome: "succeeded".into(),
+            },
+        },
+        &c,
+    )
+    .unwrap();
+    assert_eq!(ended.reply["isError"], false);
+    assert!(access::object_by_id(&ended.state, agent).is_none());
+    assert_eq!(subject(&ended.state, "Resource", "login"), login);
+    assert_eq!(
+        instances::latest(&ended.state, peer),
+        instances::latest(&state, peer)
+    );
+    assert!(
+        ended
+            .state
+            .objects
+            .iter()
+            .all(|o| access::id(&o["consumer"]) != agent)
+    );
+    let call = invoke(&ended.state, &c, 212, root, "call-b.turn.v1", json!({}));
+    assert_eq!(
+        call.reply["pending"], true,
+        "{}",
+        call.reply["structuredContent"]["diagnostics"]
+    );
+    assert_eq!(call.external_intents[0]["target"], *peer);
+}

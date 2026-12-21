@@ -1,6 +1,7 @@
 use super::*;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+use p256::ecdsa::{Signature, SigningKey, VerifyingKey, signature::Signer, signature::Verifier};
+use p256::elliptic_curve::rand_core::OsRng;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
@@ -93,6 +94,48 @@ fn admit(shell: &Shell) -> Value {
 fn clients(shell: &Shell) -> Value {
     let input = json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root(shell)},"tool":"management.inspect.v1","arguments":{"object":{"kind":"Interface","name":"root"}}}});
     shell.submit(input, &MissingExecutor).unwrap()["structuredContent"]["status"]["clients"].clone()
+}
+
+// This legacy Shell fixture exercises CNF-012 with an ephemeral
+// fixture signer. The writer checks the request and the current Interface
+// (including revision and clients) together before the normal preflight.
+pub(super) struct RetirementProof(VerifyingKey, Signature);
+
+impl RetirementProof {
+    fn act(request: &Value, state: &State) -> Option<Vec<u8>> {
+        let id = request["arguments"]["expectedId"].as_str()?;
+        let interface = state
+            .objects
+            .iter()
+            .find(|o| o["kind"] == "Interface" && o["id"] == id)?;
+        serde_json_canonicalizer::to_vec(&(request, interface)).ok()
+    }
+
+    pub(super) fn verify(self, request: &Value, state: &State) -> Option<String> {
+        let act = Self::act(request, state)?;
+        self.0.verify(&act, &self.1).ok()?;
+        Some(request["arguments"]["expectedId"].as_str()?.to_owned())
+    }
+}
+
+fn signed_retirement(shell: &Shell, name: &str, id: &Value) -> Value {
+    let request = json!({
+        "identity":{"kind":"object","id":root(shell)},
+        "tool":"management.retire.v1",
+        "arguments":{"object":{"kind":"Interface","name":name},"expectedId":id}
+    });
+    let signer = SigningKey::random(&mut OsRng);
+    let act = RetirementProof::act(&request, &shell.state().unwrap()).unwrap();
+    let proof = RetirementProof(*signer.verifying_key(), signer.sign(&act));
+    assert!(
+        shell
+            .retirement_proof
+            .lock()
+            .unwrap()
+            .replace(proof)
+            .is_none()
+    );
+    json!({"kind":"invoke","request":request})
 }
 
 fn file_count(path: &Path) -> usize {
@@ -461,25 +504,71 @@ fn directory_sync_client_removal_deletes_before_reply() {
     assert_eq!(clients(&shell), json!([]));
 }
 
-#[test]
-fn directory_sync_interface_removal_deletes_before_reply() {
-    let temp = tempfile::tempdir().unwrap();
-    let shell = established(temp.path());
+fn secondary_with_client(shell: &Shell) -> Value {
     let api = &shell.context.templates["root"]["apiVersion"];
     let documents = json!([
         {"apiVersion":api,"kind":"Interface","metadata":{"name":"client-interface"},"spec":{"type":format!("{}#interface.v1",shell.context.core_package)}},
         {"apiVersion":api,"kind":"Interface","metadata":{"name":"secondary"},"from":"#client-interface"}
     ]);
-    let registration = shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root(&shell)},"tool":"management.register.v1","arguments":{"documents":documents}}}), &MissingExecutor).unwrap();
-    assert_succeeded_with_records(&shell, &registration, "register.v1");
-    let mut input = request(&shell, "admit-client.v1");
+    let registration = shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root(shell)},"tool":"management.register.v1","arguments":{"documents":documents}}}), &MissingExecutor).unwrap();
+    assert_succeeded_with_records(shell, &registration, "register.v1");
+    let mut input = request(shell, "admit-client.v1");
     input["request"]["arguments"]["interface"] = json!("secondary");
     let admission = shell.submit(input, &MissingExecutor).unwrap();
+    assert_succeeded_with_records(shell, &admission, "admit-client.v1");
+    assert_eq!(file_count(&shell.directory), 1);
+    admission["structuredContent"]["client"]["interface"]["id"].clone()
+}
+
+#[test]
+fn changed_clients_invalidate_signed_interface_retirement() {
+    let temp = tempfile::tempdir().unwrap();
+    let shell = established(temp.path());
+    let id = secondary_with_client(&shell);
+    let input = signed_retirement(&shell, "secondary", &id);
+    let proof = shell.retirement_proof.lock().unwrap().take().unwrap();
+    let mut second = request(&shell, "admit-client.v1");
+    second["request"]["arguments"] = json!({"interface":"secondary","name":"other"});
+    let admission = shell.submit(second, &MissingExecutor).unwrap();
     assert_succeeded_with_records(&shell, &admission, "admit-client.v1");
-    assert_eq!(file_count(temp.path()), 1);
-    let id = admission["structuredContent"]["client"]["interface"]["id"].clone();
+
+    // Neither a stale proof nor the subsequent unsigned retry may remove either client.
+    *shell.retirement_proof.lock().unwrap() = Some(proof);
+    for _ in 0..2 {
+        let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+        assert_eq!(
+            reply["_meta"][format!("{}reason", shell.context.meta_prefix)],
+            "unavailable"
+        );
+        assert_eq!(
+            reply["structuredContent"]["diagnostics"][0]["ruleId"],
+            "CNF-012"
+        );
+        assert_eq!(file_count(temp.path()), 2);
+        assert!(shell.retirement_proof.lock().unwrap().is_none());
+        assert!(
+            shell
+                .state()
+                .unwrap()
+                .objects
+                .iter()
+                .any(|o| o["id"] == id && o["_clients"].as_array().unwrap().len() == 2)
+        );
+    }
+}
+
+#[test]
+fn directory_sync_interface_removal_deletes_before_reply() {
+    let temp = tempfile::tempdir().unwrap();
+    let shell = established(temp.path());
+    let id = secondary_with_client(&shell);
     *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(store::WriteFault::DirectorySync);
-    let reply = shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root(&shell)},"tool":"management.retire.v1","arguments":{"object":{"kind":"Interface","name":"secondary"}}}}), &MissingExecutor).unwrap();
+    let reply = shell
+        .submit(
+            signed_retirement(&shell, "secondary", &id),
+            &MissingExecutor,
+        )
+        .unwrap();
     assert_succeeded_with_records(&shell, &reply, "retire.v1");
     assert!(
         !shell
@@ -539,25 +628,19 @@ fn a_removal_whose_recovery_write_also_fails_deletes_before_reply() {
 fn an_interface_removal_whose_recovery_write_also_fails_deletes_before_reply() {
     let temp = tempfile::tempdir().unwrap();
     let shell = established(temp.path());
-    let api = &shell.context.templates["root"]["apiVersion"];
-    let documents = json!([
-        {"apiVersion":api,"kind":"Interface","metadata":{"name":"client-interface"},"spec":{"type":format!("{}#interface.v1",shell.context.core_package)}},
-        {"apiVersion":api,"kind":"Interface","metadata":{"name":"secondary"},"from":"#client-interface"}
-    ]);
-    let registration = shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root(&shell)},"tool":"management.register.v1","arguments":{"documents":documents}}}), &MissingExecutor).unwrap();
-    assert_succeeded_with_records(&shell, &registration, "register.v1");
-    let mut input = request(&shell, "admit-client.v1");
-    input["request"]["arguments"]["interface"] = json!("secondary");
-    let admission = shell.submit(input, &MissingExecutor).unwrap();
-    assert_succeeded_with_records(&shell, &admission, "admit-client.v1");
-    assert_eq!(file_count(temp.path()), 1);
+    let id = secondary_with_client(&shell);
     {
         let writer = shell.writer.lock().unwrap();
         let mut faults = writer.store.faults.borrow_mut();
         faults.push_back(store::WriteFault::DirectorySync);
         faults.push_back(store::WriteFault::DirectorySync);
     }
-    let reply = shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root(&shell)},"tool":"management.retire.v1","arguments":{"object":{"kind":"Interface","name":"secondary"}}}}), &MissingExecutor).unwrap();
+    let reply = shell
+        .submit(
+            signed_retirement(&shell, "secondary", &id),
+            &MissingExecutor,
+        )
+        .unwrap();
     let files = file_count(temp.path());
     assert!(reply["_meta"][format!("{}outcome", shell.context.meta_prefix)] == "succeeded");
     assert_eq!(files, 0);
@@ -919,12 +1002,12 @@ async fn a_removed_client_is_refused_at_the_next_request() {
     assert_eq!(record["ruleId"], "IFC-022");
     assert!(record.get("caller").is_none());
     drop(state);
-    operator(&http);
+    let id = operator(&http);
     let (_, token) = http.admit("operator");
-    http.call(
-        "management.retire.v1",
-        json!({"object":{"kind":"Interface","name":"operator"}}),
-    );
+    let input = signed_retirement(&http.shell, "operator", &json!(id));
+    let reply = http.shell.submit(input, http.executor.as_ref()).unwrap();
+    assert!(reply["isError"] == false, "fixture operation must succeed");
+    assert_succeeded_with_records(&http.shell, &reply, "retire.v1");
     assert_eq!(
         http.post(&token, inspect_call())
             .send()

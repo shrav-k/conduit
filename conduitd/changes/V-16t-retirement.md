@@ -1,0 +1,8 @@
+- Changed: Inspect a retired object to see the original retirement and shutdown status. Confirming retirement leaves a Resource with data inspectable. Unregister refuses while its data remains (D-04).
+- Changed: Cleanup retries use the committed temporary home ID of a removed Agent, Interface, Hook or Machine. A late stop remains bound to its original Instance and provider (D-04).
+- Fixed: Reconciling an unknown open preserves the Conduit's state and records the evidence against the original invocation (D-06).
+- Security: Record purge requires hardware confirmation. Resource purge remains unavailable pending provider cleanup (D-04).
+- Fixed: A guest launch retains Resource storage. Inspection and fresh retirement show the current removal blocker (D-04).
+- Fixed: An Instance ends once. A matching late stop preserves its provider outcome and any outstanding stop debt across restart (D-06).
+- Fixed: Authorized retirement repeats keep the original result after removal. Invalid reconciliation takes precedence over key conflict, and signature refusals name the deciding rule (D-06).
+- Added: Conformance cases can report a native Instance home during start and check Resource retention through retirement and reconciliation (D-04).

@@ -1,0 +1,275 @@
+id: instances-retire-last-stop
+title: Removal survives an uncertain final stop and replay leaves the successor running
+layers: [language, convention]
+promises: [LIF-036, OPS-018, REC-004]
+from: retirement-unsettled
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent: {id: $agent, status: {state: retired, retirement: $retire, shutdown: unknown, unreconciled: [$retire], instance: {id: $agentUnit, state: unknown}}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+    capture: {revision: /reply/structuredContent/revision}
+  - input:
+      kind: invoke
+      key: remove-once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Agent, name: agent}, expectedId: $agent, revision: $revision}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, target: $management, operation: "@core#unregister.v1"}}
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: stopping}}
+      external_intents:
+        - kind: builtin-runner
+          caller: $root
+          subject: $agent
+          operation: "@core#stop-instance.v1"
+          lastStop: true
+          inputs: {object: $agent, machine: $local, instance: $agentUnit}
+      record_ids:
+        - [/reply/invocation, /records/1/data/invocation]
+    capture: {remove: /reply/invocation}
+  - input:
+      kind: invoke
+      key: remove-once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Agent, name: agent}, expectedId: $agent, revision: $revision}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict, io.github.shrav-k.conduit/invocation: $remove}
+        structuredContent: {diagnostics: [{ruleId: OPS-032}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true, invocation: $remove}}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: OPS-032, invocation: $remove}}
+      external_intents: []
+  - input:
+      kind: setup-report
+      invocation: $remove
+      report: {kind: stop-instance, instance: $agentUnit, object: $agent, machine: $local, outcome: unknown}
+    expect:
+      reply:
+        isError: false
+        _meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $remove}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: unknown}}
+        - type: object-change
+          data: {action: retirement-part-reported, invocation: $remove, target: $agent, instance: $agentUnit, partOperation: "@core#stop-instance.v1", outcome: unknown}
+        - {type: object-change, data: {action: removed, invocation: $remove, target: $agent}}
+        - type: object-change
+          data:
+            action: retirement-ended
+            invocation: $remove
+            target: $agent
+            outcome: succeeded
+            parts:
+              - {name: stop, instance: $agentUnit, outcome: unknown, effect: true}
+        - {type: invocation-ended, data: {invocation: $remove, operation: "@core#unregister.v1", object: $agent, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $remove, outcome: succeeded}}
+      external_intents: []
+  # Recovery observes a prior purge. It must retain the key and the retirement tombstone.
+  - input:
+      kind: restore-state
+      records_purged: true
+    expect:
+      reply: {restored: true}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $agentUnit, object: $agent, state: ended, endCause: controller-restarted}}
+      external_intents: []
+  - input:
+      kind: invoke
+      key: remove-once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Agent, name: agent}, expectedId: $agent, revision: $revision}
+    expect:
+      reply:
+        isError: false
+        _meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $remove}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $management, permitted: true, invocation: $remove}}
+        - {type: request-ended, data: {invocation: $remove, object: $agent, outcome: succeeded}}
+      external_intents: []
+  # A changed request must resolve the subject. The old name is still absent.
+  - input:
+      kind: invoke
+      key: remove-once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Agent, name: agent}, expectedId: $agent, revision: changed}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-029}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: false}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: OPS-029}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: invalid}
+        structuredContent: {diagnostics: [{ruleId: OPS-029}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: OPS-029}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments: {documents: [{apiVersion: "github.com/shrav-k/conduit/v0", kind: Agent, metadata: {name: agent}, from: agent-template, owner: fleet, machine: local}]}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: LIF-041}]}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: LIF-041}}
+      external_intents: []
+    capture: {stone: /reply/structuredContent/diagnostics/0/properties/tombstone}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: access.lift.v1
+        arguments: {id: $stone}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.register.v1
+        arguments: {documents: [{apiVersion: "github.com/shrav-k/conduit/v0", kind: Agent, metadata: {name: agent}, from: agent-template, owner: fleet, machine: local}]}
+    expect:
+      reply: {isError: false, structuredContent: {objects: [{kind: Agent, name: agent}]}}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change, data: {action: registered}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+    capture: {successor: /reply/structuredContent/objects/0/id}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.set-up.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {consumer: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, consumer: $root, target: $fleet, operation: "@core#set-up.v1", attempt: 1}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: object-change, data: {action: instance-state, state: starting, object: $successor, machine: $local}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", inputs: {object: $successor, machine: $local}, epoch: 1}
+    capture:
+      newSetup: /reply/invocation
+      newUnit: /records/3/data/instance
+  - input:
+      kind: setup-report
+      invocation: $newSetup
+      report: {kind: start-instance, instance: $newUnit, object: $successor, machine: $local, outcome: succeeded}
+    expect:
+      reply: {_meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $newSetup}}
+      records:
+        - {type: object-change, data: {instance: $newUnit, object: $successor, state: running, setup: $newSetup}}
+        - {type: object-change, data: {action: setup-part-reported, invocation: $newSetup, partOperation: "@core#start-instance.v1"}}
+        - {type: object-change, data: {action: setup-ended, invocation: $newSetup, target: $successor}}
+        - {type: invocation-ended, data: {invocation: $newSetup, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $newSetup, outcome: succeeded}}
+      external_intents: []
+  # An exact repeat still belongs to the removed Agent after the name is reused.
+  - input:
+      kind: invoke
+      key: remove-once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Agent, name: agent}, expectedId: $agent, revision: $revision}
+    expect:
+      reply:
+        isError: false
+        _meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $remove}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $management, permitted: true, invocation: $remove}}
+        - {type: request-ended, data: {invocation: $remove, object: $agent, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      key: remove-once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Agent, name: agent}, expectedId: $agent, revision: changed}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: OPS-010}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: OPS-010}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: fleet.inspect.v1
+        arguments: {object: {kind: Agent, name: agent}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $successor
+          status:
+            state: ready
+            unreconciled: []
+            instance: {id: $newUnit, object: $successor, state: running}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+      absent: [/reply/structuredContent/status/retirement]

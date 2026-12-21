@@ -31,6 +31,13 @@
       ]
     },
     {
+      "id": "first-start-protected",
+      "case": "conventions/first-start/protected/case.yaml",
+      "promises": [
+        "LIF-034"
+      ]
+    },
+    {
       "id": "first-start-store",
       "case": "conventions/first-start/store/case.yaml",
       "promises": [

@@ -134,6 +134,13 @@ impl Snapshot {
         self.live() || self.loss == Some(Loss::MachineLost)
     }
 
+    pub fn native_stop_ended(&self) -> bool {
+        // A terminal row alone cannot settle an earlier uncertain stop.
+        (self.phase == Phase::Ended || self.loss == Some(Loss::ProgramGone))
+            && !self.owed
+            && self.teardown != Some(false)
+    }
+
     fn absence(&mut self) {
         self.owed = false;
         if self.teardown.is_some() {

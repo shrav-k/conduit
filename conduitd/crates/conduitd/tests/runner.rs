@@ -1404,6 +1404,21 @@ fn plain_wire_environment_workdir_records_and_restart() {
         outcome(&shell, &setup(&shell, &runner, "shared")),
         "succeeded"
     );
+    let mut old = inspect.clone();
+    old["operation"] = json!(format!("{}#stop-instance.v1", shell.context.core_package));
+    let new = instance::instruction(&shell, &id(&shell, "shared"), "inspect");
+    assert_ne!(new["inputs"]["instance"], old["inputs"]["instance"]);
+    assert!(
+        matches!(runner.builtin_runner(&old,None).unwrap(), Execution::SetupReport(v) if v["outcome"]=="succeeded")
+    );
+    old["instanceKey"]["placement"] = json!("different");
+    assert!(runner.builtin_runner(&old, None).is_err());
+    old["instanceKey"]["instance"] = json!("never-issued");
+    old["inputs"]["instance"] = json!("never-issued");
+    assert!(runner.builtin_runner(&old, None).is_err());
+    assert!(
+        matches!(runner.builtin_runner(&new,None).unwrap(), Execution::SetupReport(v) if v["state"]=="running")
+    );
     let restarted_env: Value =
         serde_json::from_slice(&fs::read(parent.path().join("shared/environment.json")).unwrap())
             .unwrap();
@@ -1436,7 +1451,7 @@ fn plain_wire_environment_workdir_records_and_restart() {
     assert_eq!(status["removalBlocker"], "resource-data", "{inspected}");
     assert_eq!(
         status["removal"],
-        "removal waits for a hardware-key erasure"
+        "Resource data remains. Have root use purge.v1 before unregistering."
     );
     assert_eq!(status["instance"]["endCause"], "retired");
     let revision = shell

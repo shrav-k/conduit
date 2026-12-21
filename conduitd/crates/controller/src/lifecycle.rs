@@ -1014,9 +1014,18 @@ pub(crate) fn emit(
     let runtime = if key.provider == key.machine {
         None
     } else {
-        Some(access::object_by_id(&t.state, &json!(key.provider)).ok_or(
-            "INST-005: the original provider is absent. The operation cannot be rerouted.",
-        )?)
+        let row = instances::by_id(&t.state, &json!(key.instance)).unwrap();
+        let Some(provider) = row.bound_provider(&t.state) else {
+            return provider_part_unavailable(
+                t,
+                a,
+                c,
+                i,
+                json!({"ruleId":"INST-005","level":"error",
+              "message":{"text":"The original provider revision or runtime is unavailable. Restore that provider before retrying."}}),
+            );
+        };
+        Some(provider)
     };
     let mut intent = json!({"epoch":t.state.epoch()?,"kind":if runtime.is_some(){"provider-call"}else{"builtin-runner"},"operation":c.qualified(operation),"invocation":v["id"],"caller":v["caller"],"subject":o["id"],"inputs":inputs});
     intent["instanceKey"] = json!(key);
@@ -2031,6 +2040,42 @@ pub(crate) fn report(
         ) {
             crate::secrets::launch_failed(&mut t.state, i);
         }
+        if v.get("retirement").is_some() {
+            if v["retirement"]["phase"] == "stop" {
+                let key = key.as_ref().ok_or("INST-008: missing original stop key")?;
+                let reply = if v["provider_call"]["made"] == true {
+                    StopReply::Lost
+                } else {
+                    StopReply::Unavailable
+                };
+                let outcome = instances::stop_reply(t, &mut a, c, key, reply)?;
+                if outcome != "unavailable" {
+                    return crate::retirement::report(
+                        t,
+                        &mut a,
+                        c,
+                        i,
+                        Report::Stop {
+                            outcome: outcome.into(),
+                            extension_rejected,
+                        },
+                    );
+                }
+            }
+            let rule = if matches!(report, Report::EpochRefused) {
+                "MCH-036"
+            } else {
+                "ACC-001"
+            };
+            return provider_part_unavailable(
+                t,
+                &mut a,
+                c,
+                i,
+                json!({"ruleId":rule,"level":"error",
+              "message":{"text":"The machine role could not accept the operation. Check its epoch and lease."}}),
+            );
+        }
         return requests::role_refusal(t, &mut a, c, i, matches!(report, Report::EpochRefused));
     }
     if let Report::ProviderCallReady {
@@ -2068,7 +2113,9 @@ pub(crate) fn report(
         facts["phase"] = json!("made");
         requests::record(t, &mut a, c, "provider-call", facts)?;
         t.state.invocations[i]["provider_call"]["made"] = json!(true);
-        if c.is_run_operation(operation) {
+        if op == Operation::Start {
+            // The claim can create a guest volume even when the reply is lost.
+            instances::retain_home(&mut t.state, k)?;
             crate::secrets::launch_pending(&mut t.state, i);
         }
         t.reply = json!({"accepted":true});

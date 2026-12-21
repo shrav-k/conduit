@@ -14,6 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct History {
     high_water: Option<String>,
+    // Independent of the row and of the shared allocator (which also
+    // issues record IDs). Older histories have only the rows themselves.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    issued: BTreeSet<String>,
     rows: BTreeMap<String, Row>,
 }
 
@@ -177,6 +181,18 @@ impl std::ops::Deref for Row {
 }
 
 impl Row {
+    // Emission and claim must both use the provider selected at placement.
+    pub(crate) fn bound_provider<'a>(&self, s: &'a State) -> Option<&'a Value> {
+        let pin = &self.grant["providerRevision"];
+        access::object_by_id(s, &json!(self.key.provider)).filter(|p| {
+            p["state"] == "ready"
+                && pin.is_string()
+                && p["revision"] == *pin
+                && crate::machines::admitted_runtime(s, &self.key.machine)
+                    == self.key.runtime.as_deref()
+        })
+    }
+
     fn supervisor(&self) -> Supervisor {
         Supervisor {
             local: self.local,
@@ -391,6 +407,7 @@ fn allocate(s: &mut State, time: &str, placement: &str) -> Result<String> {
     if !s.allocated_ids.insert(id.clone()) {
         return Err("INST-012: repeated Instance ID".into());
     }
+    s.instances.issued.insert(id.clone());
     s.instances.high_water = Some(id.clone());
     Ok(id)
 }
@@ -708,6 +725,12 @@ pub(crate) fn reserve(
         home: false,
         login_home: None,
     };
+    if !local {
+        // Hold the provider revision with the placement that chose it.
+        row.grant["providerRevision"] = access::object_by_id(s, &json!(provider))
+            .ok_or("INST-005: placement requires the original provider")?["revision"]
+            .clone();
+    }
     take(t, &json!(row.key.object));
     let s = &mut t.state;
     row.key.instance = allocate(s, &a.evidence.time, &row.key.placement)?;
@@ -776,6 +799,20 @@ pub(crate) fn runtime_changed(
     }
     crate::machines::revoke_runtime(&mut t.state, &key.machine);
     Ok(true)
+}
+
+/// Only the exact committed unit can be stopped. Missing history is
+/// uncertain even if the runner currently has no matching handle.
+pub fn stop_ended(s: &State, key: &Key) -> Result<Option<bool>> {
+    match s.instances.rows.get(&key.instance) {
+        Some(r) if r.key != *key || !r.local => Err(
+            "INST-008: stop does not match this native Instance. Check the original placement."
+                .into(),
+        ),
+        Some(r) => Ok(Some(r.native_stop_ended())),
+        None if s.instances.issued.contains(&key.instance) => Ok(None),
+        None => Err("INST-012: no such Instance was issued. Check its ID.".into()),
+    }
 }
 
 pub(crate) fn by_id<'a>(s: &'a State, id: &Value) -> Option<&'a Row> {
@@ -1060,11 +1097,12 @@ pub(crate) fn dispatch(
     .ok_or(LaunchBlock::Reservation)?;
     let machine = access::object_by_id(s, &json!(key.machine));
     let binding = machine.is_some()
-        && key.runtime.as_deref() == crate::machines::admitted_runtime(s, &key.machine)
-        && (row.local
-            || access::object_by_id(s, &json!(key.provider)).is_some_and(|p| {
-                p["state"] != "retired" && revision.is_none_or(|rev| p["revision"] == *rev)
-            }));
+        && if row.local {
+            key.runtime.as_deref() == crate::machines::admitted_runtime(s, &key.machine)
+        } else {
+            row.bound_provider(s)
+                .is_some_and(|p| revision.is_none_or(|rev| p["revision"] == *rev))
+        };
     let epoch = if unregister && operation == Operation::Stop {
         s.invocations
             .iter()
@@ -1255,4 +1293,4 @@ fn fixture_instance(s: &mut State, c: &Context, subject: &str, running: bool) ->
 mod tests;
 
 #[cfg(test)]
-mod model;
+pub(crate) mod model;

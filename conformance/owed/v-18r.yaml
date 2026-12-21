@@ -3,7 +3,7 @@
     {
       "id": "REC-004",
       "kind": "ahead-of-build",
-      "reason": "Its cases were retired by V-03a: e4-tombstone-purge, records-input-reference, records-purge, records-purge-nonroot, records-purge-succeeded. The schema case separates forms. Check signed record cutoff boundaries, the tombstone and permanent purge records, retained repeat and reconciliation state, pending actions and provenance. V-16t verifies Resource erasure preserves records. V-18r §§5–6 own the signed cutoff and permanent purge evidence. Exercise a hardware-confirmed cutoff during package fetches in a public case. Check that it waits only for earlier releases, permits independent repair, retains the later completion after reopen, and allows settlement or recovery exactly once across the recorded gap."
+      "reason": "The cutoff case checks refusal without confirmation. Recovery cases observe a prior gap, repeat state, tombstones and reconciliation. Exercise an authorized cutoff, records before, at and after it, a later purge, tombstones, retained outputs, repeat and reconciliation state, pending and answered actions and grant provenance. Check that the cutoff spares Resource data and V-41 section 4's separate volume erasure spares records. V-18r §§5–6 own the signed cutoff and permanent purge evidence. Exercise a hardware-confirmed cutoff during package fetches in a public case. Check that it waits only for earlier releases, permits independent repair, retains the later completion after reopen, and allows settlement or recovery exactly once across the recorded gap."
     },
     {
       "id": "REC-007",

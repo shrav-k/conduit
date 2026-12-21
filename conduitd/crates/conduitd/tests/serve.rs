@@ -1417,3 +1417,53 @@ fn feed_daemon_audits_without_following_its_own_reads() {
     assert_eq!(after["journal"], before["journal"]);
     terminate_server(&mut server);
 }
+
+#[test]
+fn client_retires_an_idle_fleet_and_reads_the_confirmation() {
+    let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
+    let store = temp.path().join("store");
+    let (port, _) = records_store(&store);
+    let mut server = start_server(&store, port);
+    let docs = json!({"documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Fleet",
+       "metadata":{"name":"retirement-trial"},"from":"github.com/shrav-k/conduit/core#fleet"}]});
+    let registration = cli(
+        &store,
+        "call",
+        &["management.register.v1", &docs.to_string()],
+    );
+    let id = &registration["structuredContent"]["objects"][0]["id"];
+    assert!(id.is_string());
+    let request = json!({"object":{"kind":"Fleet","name":"retirement-trial"},"expectedId":id});
+    let retired = cli(
+        &store,
+        "call",
+        &["management.retire.v1", &request.to_string()],
+    );
+    // IFC-067 returns only declared outputs, so read retire.v1's result text by invocation ID.
+    assert_eq!(retired["structuredContent"], json!({}));
+    let meta = &retired["_meta"];
+    assert_eq!(meta["io.github.shrav-k.conduit/outcome"], "succeeded");
+    let invocation = meta["io.github.shrav-k.conduit/invocation"]
+        .as_str()
+        .expect("retirement invocation ID");
+    let after = state(&store);
+    let retirement = after["invocations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == invocation)
+        .expect("committed retirement");
+    assert_eq!(retirement["object"], *id);
+    assert_eq!(
+        retirement["retained"]["content"][0]["text"],
+        "Shutdown confirmed (LIF-035)."
+    );
+    stop_server(&mut server, &store, &[]);
+    assert!(
+        !state(&store)["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|o| o["id"] == *id)
+    );
+}

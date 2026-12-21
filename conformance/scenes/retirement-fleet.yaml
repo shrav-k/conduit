@@ -1,0 +1,44 @@
+from: first-start
+files:
+  manifest: ../conventions/instances/retirement/manifest.json
+  documents: ../conventions/instances/retirement/documents.json
+  project: ../fixtures/machines/onward-fixture.json
+steps:
+  - input:
+      kind: register-project
+      file: project
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply: {accepted: true, diagnostics: []}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {cause: default}}
+        - {type: object-change, data: {cause: default, state: ready}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.set-up.v1
+        arguments: {object: {kind: Fleet, name: fleet}}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+    capture: {fleet: /records/2/data/target}

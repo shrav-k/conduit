@@ -1,0 +1,587 @@
+id: instances-retire-login
+title: Retiring both Agents and reconciling shutdown preserves their shared login Resource
+layers: [language, convention]
+promises: [CNF-010, LGN-013]
+from: first-start
+files:
+  project: ../../../language/contracts/guard-shape/valid-fixture.json
+  manifest: ../../../language/contracts/guard-shape/conduit.json
+  valid-documents: ../../requests/role-margin/documents.json
+steps:
+  - input:
+      kind: register-project
+      file: project
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply: {accepted: true, diagnostics: []}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#register.v1"}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered, cause: default}}
+        - {type: object-change, data: {action: lifecycle-changed, state: ready}}
+        - {type: object-change, data: {action: registered, cause: default}}
+        - {type: object-change, data: {action: lifecycle-changed, state: ready}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: access-decision, data: {target: $local, permitted: true}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+      # REC-001 records login-access and the model-login Conduit of each Agent.
+      record_ids:
+        - [/reply/objects/1/id, /records/3/data/target]
+        - [/reply/objects/7/id, /records/9/data/target]
+        - [/reply/objects/9/id, /records/11/data/target]
+    capture:
+      a: /reply/objects/6/id
+      loginConduitA: /reply/objects/7/id
+      b: /reply/objects/8/id
+      loginConduitB: /reply/objects/9/id
+      callA: /reply/objects/10/id
+      callB: /reply/objects/11/id
+      fleet: /reply/objects/13/id
+      pool: /reply/objects/15/id
+      login: /reply/objects/17/id
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: workers.set-up.v1
+        arguments: {object: {kind: Agent, name: a}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#set-up.v1", target: $fleet}}
+        - {type: access-decision, data: {caller: $root, operation: "@core#open.v1", permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#open.v1"}}
+        - {type: object-change, data: {action: opened, target: $loginConduitA, state: ready}}
+        - {type: invocation-ended, data: {object: $loginConduitA, outcome: succeeded}}
+        - {type: request-ended, data: {object: $loginConduitA, outcome: succeeded}}
+        - {type: access-decision, data: {target: $local, object: $a, permitted: true}}
+        - {type: object-change, data: {action: instance-state, object: $a, machine: $local, provider: $local, epoch: 1, state: starting}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", subject: $a, inputs: {object: $a, machine: $local}}
+    capture: {aSetup: /reply/invocation, aUnit: /records/8/data/instance, aPlacement: /records/8/data/placement}
+  - input:
+      kind: instance-home
+      key: {object: $a, instance: $aUnit, machine: $local, epoch: 1, provider: $local, placement: $aPlacement}
+    expect:
+      reply: {accepted: true}
+      records: []
+      external_intents: []
+  - input:
+      kind: setup-report
+      invocation: $aSetup
+      report: {kind: start-instance, instance: $aUnit, object: $a, machine: $local, outcome: succeeded}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: object-change, data: {action: instance-state, object: $a, instance: $aUnit, state: running}}
+        - {type: object-change, data: {action: setup-part-reported, invocation: $aSetup, partOperation: "@core#start-instance.v1", outcome: succeeded}}
+        - {type: object-change, data: {action: setup-ended, target: $a, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $aSetup, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $aSetup, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: workers.set-up.v1
+        arguments: {object: {kind: Agent, name: b}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#set-up.v1", target: $fleet}}
+        - {type: access-decision, data: {caller: $root, operation: "@core#open.v1", permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#open.v1"}}
+        - {type: object-change, data: {action: opened, target: $loginConduitB, state: ready}}
+        - {type: invocation-ended, data: {object: $loginConduitB, outcome: succeeded}}
+        - {type: request-ended, data: {object: $loginConduitB, outcome: succeeded}}
+        - {type: access-decision, data: {target: $local, object: $b, permitted: true}}
+        - {type: object-change, data: {action: instance-state, object: $b, machine: $local, provider: $local, epoch: 1, state: starting}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", subject: $b, inputs: {object: $b, machine: $local}}
+    capture: {bSetup: /reply/invocation, bUnit: /records/8/data/instance, bPlacement: /records/8/data/placement}
+  - input:
+      kind: instance-home
+      key: {object: $b, instance: $bUnit, machine: $local, epoch: 1, provider: $local, placement: $bPlacement}
+    expect:
+      reply: {accepted: true}
+      records: []
+      external_intents: []
+  - input:
+      kind: setup-report
+      invocation: $bSetup
+      report: {kind: start-instance, instance: $bUnit, object: $b, machine: $local, outcome: succeeded}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: object-change, data: {action: instance-state, object: $b, instance: $bUnit, state: running}}
+        - {type: object-change, data: {action: setup-part-reported, invocation: $bSetup, partOperation: "@core#start-instance.v1", outcome: succeeded}}
+        - {type: object-change, data: {action: setup-ended, target: $b, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $bSetup, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $bSetup, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.set-up.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#set-up.v1", target: $pool}}
+        - {type: access-decision, data: {target: $local, object: $login, permitted: true}}
+        - {type: object-change, data: {action: instance-state, object: $login, machine: $local, provider: $local, epoch: 1, state: starting}}
+      external_intents:
+        - {kind: builtin-runner, operation: "@core#start-instance.v1", subject: $login, inputs: {object: $login, machine: $local}}
+    capture: {loginSetup: /reply/invocation, loginUnit: /records/3/data/instance, loginPlacement: /records/3/data/placement}
+  - input:
+      kind: instance-home
+      key: {object: $login, instance: $loginUnit, machine: $local, epoch: 1, provider: $local, placement: $loginPlacement}
+    expect:
+      reply: {accepted: true}
+      records: []
+      external_intents: []
+  - input:
+      kind: setup-report
+      invocation: $loginSetup
+      report: {kind: start-instance, instance: $loginUnit, object: $login, machine: $local, outcome: succeeded}
+    expect:
+      reply: {pending: true, invocation: $loginSetup}
+      records:
+        - {type: object-change, data: {action: instance-state, object: $login, instance: $loginUnit, state: running}}
+        - {type: object-change, data: {action: setup-part-reported, invocation: $loginSetup, partOperation: "@core#start-instance.v1", outcome: succeeded}}
+      external_intents:
+        - {kind: dispatch, target: $login, call: {method: server/discover}}
+    capture: {check: /reply/hook}
+  - input:
+      kind: complete
+      invocation: $check
+      attempt: 1
+      completion: {kind: result, result: {capabilities: {extensions: {io.github.shrav-k.conduit/implementation-interface: {revision: v0}}}}}
+    expect:
+      reply: {pending: true, invocation: $check}
+      records:
+        - {type: invocation-dispatched, data: {invocation: $check, target: $login, operation: "@core#model-account-hook.v1", serving: $loginSetup}}
+      external_intents:
+        - {kind: dispatch, invocation: $check, target: $login, call: {method: tools/call, params: {name: model-account-hook.v1}}}
+  - input:
+      kind: complete
+      invocation: $check
+      attempt: 1
+      completion: {kind: result, result: {isError: false, _meta: {io.github.shrav-k.conduit/outcome: succeeded}, structuredContent: {modelAccount: example-account}, content: []}}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: invocation-ended, data: {invocation: $check, target: $login, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $check, outcome: succeeded}}
+        - {type: object-change, data: {action: setup-ended, target: $login, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $loginSetup, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $loginSetup, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: workers.inspect.v1
+        arguments: {object: {kind: Agent, name: a}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $a
+          inventory:
+            consumes:
+              - {conduit: {id: $loginConduitA}, localName: model-login, target: {kind: Resource, id: $login}}
+          status: {state: ready, login: {resource: $login}, instance: {id: $aUnit, state: running}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $login
+          declared: {config: {account: example-account}}
+          status:
+            setup: {invocation: $loginSetup, outcome: succeeded}
+            state: ready
+            instance: {id: $loginUnit, state: running}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+    capture: {revision: /reply/structuredContent/revision}
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $login, revision: $revision}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: LIF-035}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: LIF-035}}
+      external_intents: []
+  # Cleaning up one Agent must leave the peer and the login running.
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: workers.retire.v1
+        arguments: {object: {kind: Agent, name: a}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#retire.v1", target: $fleet}}
+        - {type: object-change, data: {action: retired, target: $a, shutdown: pending}}
+        - {type: object-change, data: {action: closed, target: $callA}}
+        - {type: object-change, data: {action: removed, target: $callA}}
+        - {type: object-change, data: {action: instance-state, instance: $aUnit, state: stopping}}
+      external_intents:
+        - {operation: "@core#stop-instance.v1", subject: $a, inputs: {object: $a, instance: $aUnit, machine: $local}}
+    capture: {aRetire: /reply/invocation}
+  - input:
+      kind: setup-report
+      invocation: $aRetire
+      report: {kind: stop-instance, instance: $aUnit, object: $a, machine: $local, outcome: succeeded}
+    expect:
+      reply: {isError: false, content: [{type: text, text: "Shutdown confirmed (LIF-035)."}]}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $aUnit, object: $a, state: ended, endCause: retired}}
+        - {type: object-change, data: {action: retirement-part-reported, invocation: $aRetire, outcome: succeeded}}
+        - {type: object-change, data: {action: closed, target: $loginConduitA}}
+        - {type: object-change, data: {action: removed, target: $loginConduitA}}
+        - {type: object-change, data: {action: removed, target: $a, shutdown: confirmed}}
+        - {type: object-change, data: {action: retirement-ended, invocation: $aRetire, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $aRetire, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $aRetire, outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: workers.inspect.v1
+        arguments: {object: {kind: Agent, name: b}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $b
+          inventory:
+            consumes:
+              - {conduit: {id: $loginConduitB}, localName: model-login, target: {kind: Resource, id: $login}}
+          status: {state: ready, login: {resource: $login}, instance: {id: $bUnit, state: running}}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $login
+          revision: $revision
+          declared: {config: {account: example-account}}
+          status:
+            setup: {invocation: $loginSetup, outcome: succeeded}
+            state: ready
+            instance: {id: $loginUnit, state: running}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.retire.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: LGN-011}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: LGN-011}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: workers.retire.v1
+        arguments: {object: {kind: Agent, name: b}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $fleet, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#retire.v1", target: $fleet}}
+        - {type: object-change, data: {action: retired, target: $b, shutdown: pending}}
+        - {type: object-change, data: {action: closed, target: $callB}}
+        - {type: object-change, data: {action: removed, target: $callB}}
+        - {type: object-change, data: {action: instance-state, instance: $bUnit, state: stopping}}
+      external_intents:
+        - {operation: "@core#stop-instance.v1", subject: $b, inputs: {object: $b, instance: $bUnit, machine: $local}}
+    capture: {bRetire: /reply/invocation}
+  - input:
+      kind: setup-report
+      invocation: $bRetire
+      report: {kind: stop-instance, instance: $bUnit, object: $b, machine: $local, outcome: succeeded}
+    expect:
+      reply: {isError: false, content: [{type: text, text: "Shutdown confirmed (LIF-035)."}]}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $bUnit, object: $b, state: ended, endCause: retired}}
+        - {type: object-change, data: {action: retirement-part-reported, invocation: $bRetire, outcome: succeeded}}
+        - {type: object-change, data: {action: closed, target: $loginConduitB}}
+        - {type: object-change, data: {action: removed, target: $loginConduitB}}
+        - {type: object-change, data: {action: removed, target: $b, shutdown: confirmed}}
+        - {type: object-change, data: {action: retirement-ended, invocation: $bRetire, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $bRetire, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $bRetire, outcome: succeeded}}
+      external_intents: []
+  # Only after the last consumer is gone may shutdown proceed.
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.retire.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply: {pending: true}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#retire.v1", target: $pool}}
+        - {type: object-change, data: {action: retired, target: $login, shutdown: pending}}
+        - {type: object-change, data: {action: instance-state, instance: $loginUnit, state: stopping}}
+      external_intents:
+        - {operation: "@core#stop-instance.v1", subject: $login, inputs: {object: $login, instance: $loginUnit, machine: $local}}
+    capture: {retirement: /reply/invocation}
+  - input:
+      kind: setup-report
+      invocation: $retirement
+      report: {kind: stop-instance, instance: $loginUnit, object: $login, machine: $local, outcome: unknown}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $retirement}
+        structuredContent: {diagnostics: [{ruleId: OPS-022}]}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $loginUnit, object: $login, state: unknown}}
+        - {type: object-change, data: {action: retirement-part-reported, invocation: $retirement, outcome: unknown, partOperation: "@core#stop-instance.v1"}}
+        - type: object-change
+          data:
+            action: retirement-ended
+            invocation: $retirement
+            outcome: unknown
+            parts:
+              - {name: stop, outcome: unknown, effect: true}
+        - {type: invocation-ended, data: {invocation: $retirement, outcome: unknown, attempt: 1}}
+        - {type: request-ended, data: {invocation: $retirement, outcome: unknown}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $login
+          revision: $revision
+          declared: {config: {account: example-account}}
+          status:
+            setup: {invocation: $loginSetup, outcome: succeeded}
+            state: retired
+            retirement: $retirement
+            removalBlocker: resource-data
+            removal: "Resource data remains. Have root use purge.v1 before unregistering."
+            shutdown: unknown
+            unreconciled: [$retirement]
+            instance: {id: $loginUnit, state: unknown}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.reconcile.v1
+        arguments: {invocation: $retirement, occurred: true, checked: "Verified the login Instance ended and the Resource shut down"}
+    expect:
+      reply:
+        isError: false
+        content: [{type: text, text: "Shutdown confirmed (LIF-035). Resource data remains. Have root use purge.v1 before unregistering."}]
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#reconcile.v1", target: $pool}}
+        - {type: invocation-ended, data: {invocation: $retirement, object: $login, outcome: succeeded, reconciled: true, actor: $root}}
+        - type: object-change
+          data: {action: shutdown-confirmed, target: $login, shutdown: confirmed, removalBlocker: resource-data}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  - input:
+      kind: restore-state
+    expect:
+      reply: {restored: true}
+      records:
+        - {type: object-change, data: {action: instance-state, instance: $loginUnit, object: $login, state: ended, endCause: controller-restarted}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $login
+          revision: $revision
+          declared: {config: {account: example-account}}
+          status:
+            setup: {invocation: $loginSetup, outcome: succeeded}
+            state: retired
+            retirement: $retirement
+            removalBlocker: resource-data
+            removal: "Resource data remains. Have root use purge.v1 before unregistering."
+            shutdown: confirmed
+            unreconciled: []
+            instance: {id: $loginUnit, state: ended, endCause: controller-restarted}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+  # Confirmed shutdown permits neither removal with data nor unsigned erasure.
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Resource, name: login}, expectedId: $login, revision: $revision}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: refused}
+        structuredContent: {diagnostics: [{ruleId: LIF-035}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: false}}
+        - {type: request-ended, data: {caller: $root, reason: refused, ruleId: LIF-035}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $login, revision: stale}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: conflict}
+        structuredContent: {diagnostics: [{ruleId: REV-002}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - {type: request-ended, data: {caller: $root, reason: conflict, ruleId: REV-002}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $login, revision: $revision}
+    expect:
+      reply:
+        isError: true
+        _meta: {io.github.shrav-k.conduit/reason: unavailable}
+        structuredContent: {diagnostics: [{ruleId: CNF-010}]}
+      records:
+        - {type: access-decision, data: {caller: $root, permitted: true}}
+        - {type: request-ended, data: {caller: $root, reason: unavailable, ruleId: CNF-010}}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: login}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $login
+          revision: $revision
+          declared: {config: {account: example-account}}
+          status:
+            setup: {invocation: $loginSetup, outcome: succeeded}
+            state: retired
+            retirement: $retirement
+            removalBlocker: resource-data
+            removal: "Resource data remains. Have root use purge.v1 before unregistering."
+            shutdown: confirmed
+            unreconciled: []
+            instance: {id: $loginUnit, state: ended, endCause: controller-restarted}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $pool, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#inspect.v1"}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []

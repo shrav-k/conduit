@@ -18,6 +18,75 @@
       ]
     },
     {
+      "id": "instances-retire-blocked-hook",
+      "case": "conventions/instances/retire-blocked-hook/case.yaml",
+      "promises": [
+        "LIF-043"
+      ]
+    },
+    {
+      "id": "instances-retire-cutoff",
+      "case": "conventions/instances/retire-cutoff/case.yaml",
+      "promises": [
+        "CNF-010",
+        "REC-004"
+      ]
+    },
+    {
+      "id": "instances-retire-ended-stop",
+      "case": "conventions/instances/retire-ended-stop/case.yaml",
+      "promises": [
+        "LIF-036",
+        "LIF-043"
+      ]
+    },
+    {
+      "id": "instances-retire-last-stop",
+      "case": "conventions/instances/retire-last-stop/case.yaml",
+      "promises": [
+        "LIF-036",
+        "OPS-018",
+        "REC-004"
+      ]
+    },
+    {
+      "id": "instances-retire-login",
+      "case": "conventions/instances/retire-login/case.yaml",
+      "promises": [
+        "CNF-010",
+        "LGN-013"
+      ]
+    },
+    {
+      "id": "instances-retire-missing-reply",
+      "case": "conventions/instances/retire-missing-reply/case.yaml",
+      "promises": [
+        "LIF-043"
+      ]
+    },
+    {
+      "id": "instances-retire-unsent-stop",
+      "case": "conventions/instances/retire-unsent-stop/case.yaml",
+      "promises": [
+        "LIF-036"
+      ]
+    },
+    {
+      "id": "instances-retirement",
+      "case": "conventions/instances/retirement/case.yaml",
+      "promises": [
+        "LIF-005",
+        "LIF-007",
+        "LIF-014",
+        "LIF-016",
+        "LIF-018",
+        "LIF-023",
+        "LIF-042",
+        "LIF-043",
+        "REC-004"
+      ]
+    },
+    {
       "id": "instances-root-stops-an-instance",
       "case": "conventions/instances/root-stops-an-instance/case.yaml",
       "promises": [

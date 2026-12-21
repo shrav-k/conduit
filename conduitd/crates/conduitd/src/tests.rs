@@ -4331,6 +4331,19 @@ fn machine_reports_survive_reopen_without_upgrading_old_stores_or_grants() {
         assert_eq!(condition["source"], "urn:conduit:first-start");
         assert_eq!(&condition["lastHeartbeatTime"], original_time);
     }
+    let purge = shell
+        .submit(
+            invoke(
+                "management.purge.v1",
+                json!({"before":"9999-01-01T00:00:00Z"}),
+            ),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(
+        purge["structuredContent"]["diagnostics"][0]["ruleId"],
+        "CNF-010"
+    );
     without_registration_history(&shell, "9999-01-01T00:00:00Z");
     assert!(
         !shell
@@ -4983,6 +4996,8 @@ fn creation_faults_retry_only_when_no_image_landed() {
             assert!(!dir.join("commit-measures.jsonl").exists());
             assert!(!dir.join("client-tokens").exists());
             assert_eq!(store::exists(dir), fault == DirectorySync);
+            // Check before recovery or a retry could hide a precommit side effect.
+            assert!(!dir.join("objects").exists(), "{fault:?}");
             if reopen {
                 drop(shell);
                 shell = open(dir);
@@ -5005,6 +5020,7 @@ fn creation_faults_retry_only_when_no_image_landed() {
                 );
                 assert_absent(&shell);
                 assert_first_commit(&shell);
+                assert!(dir.join("objects").is_dir());
             }
         }
     }
@@ -5473,4 +5489,166 @@ fn placement_daemon_sweep_restores_only_attributed_ready_resources_once() {
     assert!(daemon::set_up_objects(&shell, &runner, None, None).unwrap());
     assert_eq!(runner.0.lock().unwrap().len(), 1);
     assert_memory_equals_disk(&shell);
+}
+
+#[test]
+fn observing_a_missing_objects_directory_preserves_absence_and_known_ownership() {
+    let temp = temporary();
+    let store = crate::store_checks::open_store(temp.path()).unwrap();
+    let root = temp.path().join("objects");
+    let mut state = State::default();
+    let id = uuid::Uuid::new_v4().to_string();
+    state.objects.push(json!({"kind":"Resource","id":id}));
+    state.objects.push(json!({
+        "kind":"Resource","id":uuid::Uuid::new_v4().to_string(),"_resource_home":"present"
+    }));
+    store.observe_resource_data(&mut state);
+    assert!(!root.exists());
+    assert_eq!(
+        state.resource_data[&id],
+        conduit_controller::ResourceData::Unknown
+    );
+    assert_eq!(state.objects[1]["_resource_home"], "present");
+}
+
+#[test]
+fn unsafe_objects_directory_keeps_resource_ownership_uncertain_until_rechecked() {
+    let temp = temporary();
+    let store = crate::store_checks::open_store(temp.path()).unwrap();
+    let root = temp.path().join("objects");
+    let id = uuid::Uuid::new_v4().to_string();
+    let mut state = State::default();
+    state.objects.push(json!({"kind":"Resource","id":id}));
+    state.objects.push(
+        json!({"kind":"Resource","id":uuid::Uuid::new_v4().to_string(),
+        "_resource_home":"present"}),
+    );
+    state
+        .objects
+        .push(json!({"kind":"Resource","id":uuid::Uuid::new_v4().to_string()}));
+    // A link to a directory with an apparently valid home is still unsafe.
+    let other = temp.path().join("other");
+    fs::create_dir_all(other.join(&id)).unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o700)).unwrap();
+    std::os::unix::fs::symlink(&other, &root).unwrap();
+    store.observe_resource_data(&mut state);
+    assert_eq!(
+        state.resource_data[&id],
+        conduit_controller::ResourceData::Unknown
+    );
+    assert_eq!(state.objects[1]["_resource_home"], "present");
+    assert_eq!(
+        state.resource_data[state.objects[2]["id"].as_str().unwrap()],
+        conduit_controller::ResourceData::Unknown
+    );
+    fs::remove_file(&root).unwrap();
+    fs::create_dir_all(root.join(&id)).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+    store.observe_resource_data(&mut state);
+    assert_eq!(
+        state.resource_data[&id],
+        conduit_controller::ResourceData::Unknown
+    );
+    assert_eq!(state.objects[1]["_resource_home"], "present");
+    assert_eq!(
+        state.resource_data[state.objects[2]["id"].as_str().unwrap()],
+        conduit_controller::ResourceData::Unknown
+    );
+    assert!(
+        store
+            .clean_state_directories(&state)
+            .unwrap_err()
+            .contains("0700")
+    );
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    let before = state.objects.clone();
+    Store::observe_resource_data_at(temp.path(), &mut state);
+    assert_eq!(state.objects, before);
+    assert_eq!(
+        state.resource_data[&id],
+        conduit_controller::ResourceData::Retained
+    );
+    store.observe_resource_data(&mut state);
+    assert_eq!(state.objects[0]["_resource_home"], "present");
+    assert_eq!(state.objects[1]["_resource_home"], "present");
+    assert!(
+        !state
+            .resource_data
+            .contains_key(state.objects[2]["id"].as_str().unwrap())
+    );
+}
+
+#[test]
+fn retirement_commit_faults_never_dispatch_early_or_end_twice() {
+    #[derive(Default)]
+    struct Hold(Mutex<Option<Value>>);
+    impl Executor for Hold {
+        fn builtin_runner(&self, v: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
+            assert!(
+                v["operation"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("#stop-instance.v1")
+            );
+            assert!(self.0.lock().unwrap().replace(v.clone()).is_none());
+            Ok(Execution::Deferred)
+        }
+    }
+    for stage in ["dispatch", "sent", "commit"] {
+        let temp = temporary();
+        let shell = established(temp.path());
+        let mut request = invoke(&shell, "root", "root-workspace.retire.v1", None);
+        request["request"]["arguments"] = json!({"object":{"kind":"Resource","name":"shared"}});
+        let hold = Hold::default();
+        if stage == "dispatch" {
+            fail_writes(&shell, store::WriteFault::Write, 2);
+            let reply = shell.submit(request, &hold).unwrap();
+            assert_record_fault_reply(&shell, &reply, "reason", "unavailable");
+            assert!(hold.0.lock().unwrap().is_none());
+            drop(shell);
+            let reopened = open(temp.path());
+            assert!(
+                reopened
+                    .state()
+                    .unwrap()
+                    .objects
+                    .iter()
+                    .any(|o| o["name"] == "shared" && o["state"] == "ready")
+            );
+            continue;
+        }
+        let ticket = shell.begin(request, &hold).unwrap();
+        let stop = hold.0.lock().unwrap().take().unwrap();
+        let id = ticket.invocation().unwrap();
+        assert_eq!(stop["invocation"], id);
+        if stage == "commit" {
+            fail_writes(&shell, store::WriteFault::Write, 2);
+            let mut response = stop["inputs"].clone();
+            response["kind"] = json!("stop-instance");
+            response["outcome"] = json!("succeeded");
+            shell.setup_report(id, response, &hold).unwrap();
+            assert_record_fault_reply(
+                &shell,
+                &ticket.try_reply().unwrap().unwrap(),
+                "outcome",
+                "unknown",
+            );
+        }
+        drop(shell);
+        let reopened = open(temp.path());
+        let state = reopened.state().unwrap();
+        let o = state
+            .objects
+            .iter()
+            .find(|o| o["id"] == stop["subject"])
+            .unwrap();
+        assert_eq!(o["state"], "retired");
+        assert_eq!(o["shutdown"], "unknown");
+        let mut ends = state
+            .records
+            .iter()
+            .filter(|r| r["type"] == "invocation-ended" && r["data"]["invocation"] == id);
+        assert_eq!(ends.next().unwrap()["data"]["outcome"], "unknown");
+        assert!(ends.next().is_none());
+    }
 }

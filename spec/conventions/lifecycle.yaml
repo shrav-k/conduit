@@ -339,7 +339,8 @@
     CON-008 and ACC-039 still permit the hook's onward requests until closure. After closure
     they report refused under ACC-001. For a declared-lost Machine skip the hook, start and
     reads but still request the stop (MCH-012). After removal an authorized request naming the
-    missing object reports invalid (OPS-029).
+    missing object reports invalid (OPS-029). Repeating retirement of a Resource retained
+    after confirmation preserves that confirmation and dispatches no shutdown work (LIF-035).
 
 - id: LIF-027
   layer: convention
@@ -478,7 +479,8 @@
     bound to that Resource ID and revision. Both sides must recognize it across restarts.
     After a lost reply keep uncertainty visible. Only an authorized matching repeat (OPS-012)
     may retry that invocation. Recover the prior result where known. Never repeat an erasure
-    or redirect it to a namesake.
+    or redirect it to a namesake. If ownership is uncertain, retain the Resource and report
+    unavailable on unregistration. Require confirmed shutdown before Resource erasure.
     Authorized requests for a removed object report invalid (OPS-029). Name reuse remains
     subject to OBJ-002 and LIF-041.
 

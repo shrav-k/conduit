@@ -1283,7 +1283,29 @@ fn evaluate_path(
     if sign_in && (request.serving.is_some() || object["kind"] != "Interface") {
         return Ok(Verdict::reason("refused", "LGN-004"));
     }
-    let (route, named) = routing(state, view, path, op, &request.arguments, context)?;
+    // OPS-009: decide a non-dispatch repeat against the original
+    // authorizing target. Never consult a successor to authorize it.
+    // Publication, the current grant and disclosure checks still apply.
+    let removal_repeat = (op == context.qualified("retire.v1")
+        || op == context.qualified("unregister.v1"))
+        && key.is_some_and(|key| {
+            state.invocations.iter().any(|v| {
+                v["key"] == key
+                    && v["sender"] == object["id"]
+                    && v["caller"] == *caller
+                    && v["target"] == target["id"]
+                    && v["operation"] == op
+                    && v["arguments"] == request.arguments
+                    && (v["state"] == "succeeded"
+                        || v["state"] == "in-progress"
+                        || v["state"] == "unknown" && contract["spec"]["deduplicates"] != true)
+            })
+        });
+    let (route, named) = if removal_repeat {
+        (Some(target), None)
+    } else {
+        routing(state, view, path, op, &request.arguments, context)?
+    };
     if route.is_none_or(|r| r["id"] != path["target"]) {
         return Ok(Verdict::reason("refused", "ACC-033"));
     }
@@ -1666,6 +1688,7 @@ fn evaluate_path(
     .iter()
     .any(|name| op == context.qualified(name))
         && named.is_none()
+        && !removal_repeat
         && !(op == context.qualified("inspect.v1") && args.get("instance").is_some())
     {
         // A successful close removes its subject. Only the exact retained

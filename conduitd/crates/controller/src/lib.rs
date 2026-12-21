@@ -115,6 +115,10 @@ pub struct State {
     /// LIF-035: writer observations for this transition only. Never accepted on the wire.
     #[serde(skip)]
     pub resource_data: BTreeMap<String, ResourceData>,
+    /// One daemon fixture transition only. Never accepted from an input or store.
+    #[cfg(feature = "test-hooks")]
+    #[serde(skip)]
+    pub test_confirmed_interface_retirement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopState>,
     #[serde(default)]
@@ -245,6 +249,8 @@ impl State {
     ) -> impl Serialize + 'a {
         // Keep this exhaustive so a new State field cannot silently be lost on disk.
         let State {
+            #[cfg(feature = "test-hooks")]
+                test_confirmed_interface_retirement: _,
             stop,
             trust,
             started,
@@ -864,6 +870,10 @@ pub fn step_reviewed_with_source(
     let completion = completion_caller(&state, &input);
     let mut transition = step_body(state, input, context, review, exchange)?;
     transition.state.resource_data.clear();
+    #[cfg(feature = "test-hooks")]
+    {
+        transition.state.test_confirmed_interface_retirement = None;
+    }
     // MCH-036: stamp all six Executor instructions before the Shell commits.
     // A waiting provider call already has its original epoch.
     if !transition.external_intents.is_empty() {

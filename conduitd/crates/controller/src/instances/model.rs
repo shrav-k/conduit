@@ -347,11 +347,29 @@ fn intent(seed: &mut u64) -> Intent {
     }
 }
 
+// Replay the same matrix through the pure decision and the guest protocol.
+pub(crate) const PRIOR_ENDS: [Option<Cause>; 3] =
+    [None, Some(Cause::Exited), Some(Cause::ControllerRestarted)];
+pub(crate) const STOP_REPLIES: [StopReply; 5] = [
+    StopReply::Succeeded,
+    StopReply::Failed,
+    StopReply::Unknown,
+    StopReply::Owed,
+    StopReply::Lost,
+];
+
+pub(crate) fn check_guest_history(row: &super::Row) {
+    let mut seed = 1;
+    for n in 1..=row.events.len() {
+        check_prefix(n, &row.events[..n], row.supervisor(), intent(&mut seed));
+    }
+}
+
 #[test]
 fn end_retirement_and_debt_are_independent() {
     use StopReply::*;
-    for prior in [None, Some(Cause::Exited), Some(Cause::ControllerRestarted)] {
-        for reply in [Succeeded, Failed, Unknown, Owed, Lost] {
+    for prior in PRIOR_ENDS {
+        for reply in STOP_REPLIES {
             let role = Supervisor {
                 local: false,
                 built_in: true,

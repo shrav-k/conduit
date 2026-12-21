@@ -507,7 +507,10 @@ spec:
               not: {required: [message]}
           epoch: {type: integer, minimum: 1}
           instance: {$ref: github.com/shrav-k/conduit/core#instance-status.v1}
-          removal: {const: removal waits for a hardware-key erasure}
+          removal:
+            enum:
+            - Resource data remains. Have root use purge.v1 before unregistering.
+            - Resource home ownership is uncertain. Verify storage before unregistering.
           state:
             enum:
             - registered
@@ -773,6 +776,7 @@ spec:
     Retires the object and requests shutdown. Close Conduits targeting it at retirement.
     Close those it consumes at confirmed shutdown or removal, even if it remains inspectable
     after confirmation (CON-008, LIF-035).
+    On confirmation the result text reports shutdown and any removal blocker (LIF-035).
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -826,7 +830,8 @@ spec:
     - checked
   effect: >-
     Records what was checked and changes the invocation's outcome from unknown to succeeded.
-    For a retirement or close it confirms shutdown subject to LIF-035 retention.
+    For a retirement or close the result text confirms shutdown and names any removal
+    blocker (LIF-035).
   deduplicates: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0

@@ -822,6 +822,15 @@ fn guard_report_kept_with_its_validity() {
         "keptAt":"2026-11-21T14:05:00Z","validUntil":null,"state":"current",
         "ended":null,"asking":null,"noReport":null});
     assert_eq!(s.login_status("2026-11-22T14:05:00Z"), expected);
+    let purged = s.call(
+        "2026-11-22T14:06:00Z",
+        "management.purge.v1",
+        json!({"before":"2026-11-22T14:06:00Z"}),
+    );
+    assert_eq!(
+        purged.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "CNF-010"
+    );
     // Restore a history with no end records, as after a previous purge.
     assert!(
         s.state

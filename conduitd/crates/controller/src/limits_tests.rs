@@ -26,7 +26,7 @@ fn with_read(mut project: packages::Project) -> packages::Project {
         .find(|doc| doc["metadata"]["name"] == "login-holder.v1")
         .unwrap();
     login_type["spec"]["offers"] = json!(["#reading.v1"]);
-    login_type["spec"]["protocols"] = json!({"mcp":{}});
+    login_type["spec"]["protocols"]["mcp"] = json!({});
     login_type["spec"]["implementation"]["#limits.v1"] = json!("#resource");
 
     project.documents.extend([
@@ -410,6 +410,7 @@ fn only_agents_and_login_resources_show_limits() {
             Some(
                 "login-pool"
                     | "logins"
+                    | "login-access"
                     | "login-holder.v1"
                     | "login-holder"
                     | "login"
@@ -436,7 +437,10 @@ fn only_agents_and_login_resources_show_limits() {
                     json!({"type":"object","additionalProperties":false}),
                 );
             }
-            Some("agent-template") => d["spec"]["config"] = json!({}),
+            Some("agent-template") => {
+                d["spec"].as_object_mut().unwrap().remove("conduits");
+                d["spec"]["config"] = json!({});
+            }
             _ => {}
         }
     }

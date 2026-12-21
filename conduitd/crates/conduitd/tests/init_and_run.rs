@@ -205,7 +205,7 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
         );
         let (format, epoch) = conduitd::store_checks::marker(&lab.store);
         let kind = conduitd::store_checks::kind().name();
-        let version = if kind == "file" { 7 } else { 1 };
+        let version = if kind == "file" { 8 } else { 1 };
         assert_eq!(format, format!("conduit-store-{kind}/{version}"));
         assert_eq!(epoch, 1);
         let disk = conduitd::store_checks::committed_document(&lab.store);
@@ -890,7 +890,7 @@ fn default_image_wal(source: &Path) -> Vec<u8> {
     }
     let marker = vec![
         ("epoch".into(), "1".into()),
-        ("controllerDocumentVersion".into(), "7".into()),
+        ("controllerDocumentVersion".into(), "8".into()),
     ];
     conduit_store_sqlite::Store::open(source, marker)
         .unwrap()
@@ -1139,7 +1139,7 @@ fn damaged_sqlite_stores_are_refused_by_name() {
             // A store made through the crate, whose marker says epoch 2.
             let marker = vec![
                 ("epoch".to_owned(), "2".to_owned()),
-                ("controllerDocumentVersion".to_owned(), "7".to_owned()),
+                ("controllerDocumentVersion".to_owned(), "8".to_owned()),
             ];
             let mut store = conduit_store_sqlite::Store::open(&lab.store, marker).unwrap();
             store
@@ -1163,6 +1163,86 @@ fn damaged_sqlite_stores_are_refused_by_name() {
     }
 }
 
+// Both generations predate held login grants. Use a founding document without
+// Agents so the marker, not an invalid login, must decide before epoch recovery.
+fn refuse_previous_document(kind: &str, version: &str) {
+    let mut lab = Lab::new();
+    lab.config["store"] = json!(kind);
+    lab.write();
+    initialize_with_evidence(&lab, 3);
+    let mut state = conduitd::store_checks::committed_document(&lab.store);
+    assert!(state["trust"]["active"].get("recovery").is_some());
+    assert!(state["instances"].is_object());
+    if version == "6" {
+        state.as_object_mut().unwrap().remove("instances");
+    }
+    let (path, found, expected, unchanged) = if kind == "file" {
+        let path = lab.store.join(FILE_STORE);
+        let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let format = format!("conduit-store-file/{version}");
+        wrapper["format"] = json!(format);
+        wrapper["state"] = state;
+        fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
+        (
+            path,
+            format,
+            "conduit-store-file/8",
+            "Nothing was opened or changed",
+        )
+    } else {
+        let path = lab.store.join(SQLITE_STORE);
+        let image = conduit_store_sqlite::read_only(&lab.store)
+            .unwrap()
+            .unwrap()
+            .committed;
+        fs::remove_file(&path).unwrap();
+        let marker = vec![
+            ("epoch".to_owned(), "1".to_owned()),
+            ("controllerDocumentVersion".to_owned(), version.to_owned()),
+        ];
+        conduit_store_sqlite::Store::open(&lab.store, marker)
+            .unwrap()
+            .commit(&serde_json::to_vec(&state).unwrap(), &image.output_times)
+            .unwrap();
+        (
+            path,
+            format!("controllerDocumentVersion: {version}"),
+            "controllerDocumentVersion: 8",
+            "state.db is unchanged",
+        )
+    };
+    let words = [
+        "D-07",
+        &found,
+        expected,
+        unchanged,
+        "conduitd controller init",
+        "new empty directory",
+    ];
+    lab.assert_marker_refusal(&path, &words);
+    both_refuse(&lab, &words);
+}
+
+#[test]
+fn file_refuses_version_7_before_recovery() {
+    refuse_previous_document("file", "7");
+}
+
+#[test]
+fn sqlite_refuses_version_7_before_recovery() {
+    refuse_previous_document("sqlite", "7");
+}
+
+#[test]
+fn file_refuses_version_6_before_recovery() {
+    refuse_previous_document("file", "6");
+}
+
+#[test]
+fn sqlite_refuses_version_6_before_recovery() {
+    refuse_previous_document("sqlite", "6");
+}
+
 #[test]
 fn old_file_marker_is_refused_even_with_a_writer() {
     let mut lab = Lab::new();
@@ -1171,8 +1251,8 @@ fn old_file_marker_is_refused_even_with_a_writer() {
     lab.initialized();
     let path = lab.store.join(FILE_STORE);
     let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(wrapper["format"], "conduit-store-file/7");
-    for prior in 1..=6 {
+    assert_eq!(wrapper["format"], "conduit-store-file/8");
+    for prior in (1..=7).chain([9]) {
         wrapper["format"] = json!(format!("conduit-store-file/{prior}"));
         fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
         lab.assert_marker_refusal(
@@ -1180,7 +1260,7 @@ fn old_file_marker_is_refused_even_with_a_writer() {
             &[
                 path.to_str().unwrap(),
                 &format!(r#"found format: "conduit-store-file/{prior}""#),
-                "conduit-store-file/7",
+                "conduit-store-file/8",
                 "D-07",
                 "Nothing was opened or changed",
                 "conduitd controller init",
@@ -1203,7 +1283,7 @@ fn sqlite_requires_the_machine_document_version() {
         read.marker,
         [
             ("epoch".into(), "1".into()),
-            ("controllerDocumentVersion".into(), "7".into())
+            ("controllerDocumentVersion".into(), "8".into())
         ]
     );
     let output = lab.cli("records");
@@ -1214,7 +1294,7 @@ fn sqlite_requires_the_machine_document_version() {
     );
     assert!(!output.stdout.is_empty());
 
-    // Recreate the same document with an epoch-only marker or an earlier version.
+    // Recreate the same document with an epoch-only marker or an unsupported version.
     // The CLI also checks the marker when reading without the writer lease.
     let database = lab.store.join(SQLITE_STORE);
     fs::remove_file(&database).unwrap();
@@ -1226,6 +1306,8 @@ fn sqlite_requires_the_machine_document_version() {
         Some("4"),
         Some("5"),
         Some("6"),
+        Some("7"),
+        Some("9"),
     ] {
         if prior.is_some() {
             fs::remove_file(&database).unwrap();
@@ -1247,7 +1329,7 @@ fn sqlite_requires_the_machine_document_version() {
         let words = [
             database.to_str().unwrap(),
             &found,
-            "controllerDocumentVersion: 7",
+            "controllerDocumentVersion: 8",
             "D-07",
             "state.db is unchanged",
             "conduitd controller init",
@@ -1694,7 +1776,7 @@ fn previous_generation(sqlite: bool) {
                 .unwrap();
             words.extend([
                 "controllerDocumentVersion: 2",
-                "controllerDocumentVersion: 7",
+                "controllerDocumentVersion: 8",
             ]);
             path
         } else {
@@ -1705,7 +1787,7 @@ fn previous_generation(sqlite: bool) {
                     .to_string(),
             )
             .unwrap();
-            words.extend(["conduit-store-file/2", "conduit-store-file/7"]);
+            words.extend(["conduit-store-file/2", "conduit-store-file/8"]);
             path
         };
         lab.assert_marker_refusal(&path, &words);

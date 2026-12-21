@@ -1038,16 +1038,19 @@ The store's `StateBackend` interface supplies the validated marker. Its `StateWr
 reads and commits the encoded State document and its output retention times together.
 The file backend uses atomic, fsynced writes, skipping commits that change nothing.
 The shared store retains the writer lock, cache, kept archives and
-files beside the state. The wrapper contains `format: conduit-store-file/7`, `epoch: 1`,
+files beside the state. The wrapper contains `format: conduit-store-file/8`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
 With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
 document and times in `state.db`, mode 0600, created whole by its first commit; a commit
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
-pairs say `epoch: 1` and `controllerDocumentVersion: 7`. Both the controller and the CLI
+pairs say `epoch: 1` and `controllerDocumentVersion: 8`. Both the controller and the CLI
 refuse a different marker or format by name before recovery, including stores made before
-Machines, the founding Resource `store`, protocol grants or placement history. Version 6 keeps
-the Instance history, runtime pins and teardown evidence alongside the last launch.
+Machines, the founding Resource `store`, protocol grants or placement history. Version 6 added
+client and recovery state. Version 7 added Instance history, runtime pins and teardown
+evidence. Version 8 adds each Agent's held login Resource, Conduit and revision (LGN-013).
+Both stores require a fresh version 8 document (D-07). Recovery checks the held link
+and the original placement and sender before a launch.
 Initialize a new empty directory with `conduitd controller init`. Creation also refuses an
 orphan `state.db-wal` or `state.db-journal` that is nonempty, linked or not a regular file
 because it could replace the first committed state (D-36).
@@ -1704,12 +1707,14 @@ subject (PND-009): a setup action takes `dismissed`. It answers only an action i
 raised at root, and only of the setup kind in this build; for any other it sends nothing
 and says so. After any other command whose last result through `conduitd run` counts unanswered
 actions at root, the command line says how many on standard error and names
-`conduit pending`. `conduit sign-in --store DIR KIND/NAME [--login NAME]` signs an Agent or a Resource in
-through `conduitd run` and root's Conduit to its owner, declaring URL elicitation and, with
-`--login`, asking for one of its Type's stated logins, which the controller refuses before any
-part where the object's sign-in hook is plain, as in the 0.2.0 Agent packages; without it,
-the hook chooses among the Type's stated logins (in the 0.2.0 Agent packages, its
-client's default login). It shows the controller's message and the full URL on
+`conduit pending`. `conduit sign-in --store DIR Resource/NAME [--login NAME]` signs a login
+Resource in through `conduitd run` and root's Conduit to the Resource's owning Pool,
+declaring URL elicitation and, with `--login`, asking for one of its Type's stated logins,
+which the controller refuses before any part where the Resource's sign-in hook is plain;
+without it, the hook chooses among the Type's stated logins. Only a login Resource signs in.
+An Agent never does: it uses the login through its declared login Conduit (LGN-013). The
+browser behavior below is transitional until device-code sign-in lands (V-17d). It shows the
+controller's message and the full URL on
 standard error, opens the browser only after you type `y`, and retries each time you press
 Enter, until the controller answers: signed in, failed where you type `n` or input ends, or
 ended once the URL action's wait ends (DL18). It prints the result as one JSON line and

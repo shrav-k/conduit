@@ -18,7 +18,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines},
     process::{Child, ChildStderr, ChildStdin, ChildStdout},
-    time::{Instant, sleep_until, timeout},
+    time::{Instant, sleep_until, timeout, timeout_at},
 };
 
 pub const CLAUDE: bool = false;
@@ -87,7 +87,7 @@ pub fn parse_stated_logins(contracts: &str) -> Option<Vec<StatedLogin>> {
         .split("\n---\n")
         .find(|doc| doc.lines().any(|line| line == "  name: codex-login.v1"))?;
     let mut lines = doc.lines().skip_while(|line| *line != "  signIn:").skip(1);
-    if lines.next()? != "    modelAccount: /account" || lines.next()? != "    logins:" {
+    if lines.next()? != "    modelAccount: /modelAccount" || lines.next()? != "    logins:" {
         return None;
     }
 
@@ -258,8 +258,9 @@ pub fn login_arguments() -> Vec<String> {
 }
 
 /// What a sign-in call carried: the login asked for, whether a return came, and, on a retry,
-/// the hook's own requestState. The return's value is never read.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// the hook's own requestState. The return's value is never read. Its `Debug` shows only
+/// which fields are present (D-40).
+#[derive(Clone, Default, PartialEq)]
 pub struct SignInCall {
     pub login: Option<Value>,
     pub returned: bool,
@@ -267,10 +268,46 @@ pub struct SignInCall {
 }
 
 /// The sign-in hook's answer: a URL to relay with the hook's requestState, or a text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Its `Debug` shows only the variant, never the URL, its query, the state or the text.
+#[derive(Clone, PartialEq, Eq)]
 pub enum SignIn {
     Url { url: String, request_state: String },
     Text(String),
+}
+
+/// A private sign-in value in `Debug` output.
+struct Redacted;
+
+impl std::fmt::Debug for Redacted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+impl std::fmt::Debug for SignInCall {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignInCall")
+            .field("login", &self.login.as_ref().map(|_| Redacted))
+            .field("returned", &self.returned)
+            .field(
+                "request_state",
+                &self.request_state.as_ref().map(|_| Redacted),
+            )
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for SignIn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SignIn::Url { .. } => f
+                .debug_struct("Url")
+                .field("url", &Redacted)
+                .field("request_state", &Redacted)
+                .finish(),
+            SignIn::Text(_) => f.debug_tuple("Text").field(&Redacted).finish(),
+        }
+    }
 }
 
 const POLL: Duration = Duration::from_millis(20);
@@ -763,7 +800,7 @@ fn account_answer(result: &Value) -> Option<AccountReport> {
 enum AppServerDeadline<'a> {
     Account(Duration),
     RateLimit(Instant, Arc<client_version::Verified>),
-    // Guard sends excludeResetCreditDetails and waits for the read's cleanup.
+    // Guard sends excludeResetCreditDetails and waits for cleanup only until the read deadline.
     Guard(
         Duration,
         Option<Duration>,
@@ -818,19 +855,19 @@ async fn read_app_server<T>(
         AppServerDeadline::Guard(_, request, cache, _) => {
             request_budget = *request;
             // Invalidate first. Only a confirmed reader may refill the cache.
-            let previous = tokio::time::timeout_at(until, cache.lock())
+            let previous = timeout_at(until, cache.lock())
                 .await
                 .map_err(|_| ReadTimedOut)?
                 .take();
-            client_version::check_reader(c, tree, home.into(), until, previous)
-                .await
-                .map_err(|error| {
-                    if Instant::now() >= until {
-                        ReadTimedOut.into()
-                    } else {
-                        error
-                    }
-                })?
+            // A failed version probe must still reap its launcher after the
+            // deadline. Only the guard stops waiting for it.
+            let (config, tree, home) = (c.clone(), tree.clone(), home.to_owned());
+            let check = tokio::spawn(async move {
+                client_version::check_reader(&config, &tree, home, until, previous).await
+            });
+            let verified = timeout_at(until, check).await.map_err(|_| ReadTimedOut)??;
+            ensure!(Instant::now() < until, ReadTimedOut);
+            verified?
         }
     };
     let (mut child, mut input, mut lines, pid, start) = {
@@ -854,32 +891,51 @@ async fn read_app_server<T>(
         (child, input, lines, pid, start)
     };
 
-    let mut request_timeout = false;
+    let guard = matches!(deadline, AppServerDeadline::Guard(..));
     let verified = async {
-        client.confirm(c, pid, until).await?;
+        let confirm_by = match deadline {
+            AppServerDeadline::Guard(..) => until,
+            _ => client_version::check_deadline(until),
+        };
+        client.confirm(c, pid, confirm_by).await?;
         ensure!(
             resolve_client_home(c, false)? == home && Instant::now() < until,
             client_version::Lost
         );
+        if let AppServerDeadline::Guard(_, _, cache, ref mut observed) = deadline {
+            let mut cached = timeout_at(until, cache.lock())
+                .await
+                .map_err(|_| ReadTimedOut)?;
+            ensure!(Instant::now() < until, ReadTimedOut);
+            **observed = Some(client.version.clone());
+            *cached = Some(client.clone());
+        }
         Ok::<_, anyhow::Error>(())
     }
     .await;
-    if let Err(error) = verified {
-        let expired = Instant::now() >= until;
-        let _ = tree.stop_group(pid, start, BTreeMap::new()).await;
+    let tree = tree.clone();
+    let cleanup = move |mut child: Child, input: ChildStdin, seen| async move {
+        let _keep_alive = client;
+        let stop = tree.stop_group(pid, start, seen).await;
+        drop(input);
         let _ = child.kill().await;
         let _ = child.wait().await;
-        if expired && matches!(deadline, AppServerDeadline::Guard(..)) {
-            return Err(ReadTimedOut.into());
-        }
-        return Err(error);
+        stop
+    };
+
+    if let Err(error) = verified {
+        let expired = guard && Instant::now() >= until;
+        let _ = finish_read(
+            cleanup(child, input, BTreeMap::new()),
+            guard.then_some(until),
+        )
+        .await;
+        return Err(if expired { ReadTimedOut.into() } else { error });
     }
-    if let AppServerDeadline::Guard(_, _, cache, ref mut observed) = deadline {
-        **observed = Some(client.version.clone());
-        *cache.lock().await = Some(client.clone());
-    }
+
+    let mut request_timeout = false;
     let mut step = "initialize";
-    let reply = tokio::time::timeout_at(until, async {
+    let reply = timeout_at(until, async {
         match ask(
             &mut input,
             &mut lines,
@@ -919,11 +975,13 @@ async fn read_app_server<T>(
     .await;
     let mut seen = BTreeMap::new();
     let mut scan_failed = false;
-    let guard_timed_out =
-        (request_timeout || reply.is_err()) && matches!(deadline, AppServerDeadline::Guard(..));
+    // Timeout polls the exchange first. A buffered reply can win that poll
+    // even when the deadline has passed. Never timestamp it as a fresh read.
+    let expired = || guard && Instant::now() >= until;
+    let guard_timed_out = expired() || request_timeout || (guard && reply.is_err());
     let answer = match reply {
+        _ if guard_timed_out => Err("read timed out".into()),
         Err(_) => Err(format!("no answer within {} seconds", budget.as_secs())),
-        Ok(_) if request_timeout => Err("read timed out".into()),
         Ok(Reply::Eof) => {
             // Read the tree before the exit wait, so a descendant reparented by the exit is found.
             match scan_group(pid, start) {
@@ -933,7 +991,9 @@ async fn read_app_server<T>(
             let cause = if matches!(deadline, AppServerDeadline::RateLimit(..)) {
                 "EOF before answer".into()
             } else {
-                match timeout(EXIT_WAIT, child.wait()).await {
+                let exit_by = Instant::now() + EXIT_WAIT;
+                let exit_by = if guard { exit_by.min(until) } else { exit_by };
+                match timeout_at(exit_by, child.wait()).await {
                     Ok(Ok(status)) => exit_cause(status),
                     Ok(Err(_)) => "client exit: status unknown".into(),
                     Err(_) => "EOF before answer".into(),
@@ -944,25 +1004,19 @@ async fn read_app_server<T>(
         Ok(Reply::Failed(cause)) => Err(cause),
         Ok(Reply::Result(result)) => decode(&result).ok_or_else(|| "invalid answer".into()),
     };
-    let tree = tree.clone();
-    let cleanup = async move {
-        let _keep_alive = client;
-        let stop = tree.stop_group(pid, start, seen).await;
-        drop(input);
-        let _ = child.kill().await;
-        let _ = child.wait().await;
-        if scan_failed {
-            StopReport::UNCONFIRMED
-        } else {
-            stop
-        }
-    };
+    let guard_timed_out = guard_timed_out || (answer.is_ok() && expired());
+    let cleanup = cleanup(child, input, seen);
     let stop_note = if matches!(deadline, AppServerDeadline::RateLimit(..)) {
         // Optional metadata must not extend the turn while the probe's group is stopped.
         tokio::spawn(cleanup);
         None
     } else {
-        cleanup.await.note()
+        let stop = finish_read(cleanup, guard.then_some(until)).await?;
+        if scan_failed {
+            StopReport::UNCONFIRMED.note()
+        } else {
+            stop.and_then(|report| report.note())
+        }
     };
     if guard_timed_out {
         return Err(ReadTimedOut.into());
@@ -978,6 +1032,21 @@ async fn read_app_server<T>(
             });
         }
     }
+}
+
+async fn finish_read(
+    cleanup: impl Future<Output = StopReport> + Send + 'static,
+    guard_until: Option<Instant>,
+) -> Result<Option<StopReport>> {
+    let Some(until) = guard_until else {
+        return Ok(Some(cleanup.await));
+    };
+    // Bound the join, never cancel the stop. The task owns the child
+    // through the stop lock, TERM and KILL grace periods and reaping.
+    Ok(timeout_at(until, tokio::spawn(cleanup))
+        .await
+        .ok()
+        .transpose()?)
 }
 
 fn quote(s: &str) -> String {
@@ -1914,7 +1983,13 @@ impl Stream {
     ) -> Result<()> {
         let pid = self.child.id().ok_or(client_version::Lost)? as i32;
         let client = &self.verified;
-        client.confirm(&session.config, pid, deadline).await?;
+        client
+            .confirm(
+                &session.config,
+                pid,
+                client_version::check_deadline(deadline),
+            )
+            .await?;
         ensure!(link_login(&session.config)? == home, client_version::Lost);
         client.record(index,invocation,session.turns_started+1)
             .context("client: cannot record Codex version and signature before sending work (the codex.v1 client check). Restore a writable private client home and retry")?;
@@ -2866,8 +2941,79 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{FailedTurn, TreeReading, parse_stat};
+    use super::{FailedTurn, SignIn, SignInCall, TreeReading, parse_stat};
     use serde_json::json;
+
+    fn assert_redacted(shown: &str, markers: &[&str], kept: &[&str]) {
+        for marker in markers {
+            assert!(!shown.contains(marker), "{marker} reached Debug output");
+        }
+        for word in kept {
+            assert!(shown.contains(word), "{word} missing from {shown}");
+        }
+    }
+
+    // D-40, D-58: Debug of a sign-in call never shows its login, retry state or text.
+    #[test]
+    fn sign_in_call_debug_is_redacted() {
+        let call = SignInCall {
+            login: Some(json!({"name":"login-marker-a7"})),
+            returned: true,
+            request_state: Some("state-marker-b3".into()),
+        };
+        for shown in [format!("{call:?}"), format!("{call:#?}")] {
+            assert_redacted(
+                &shown,
+                &["login-marker-a7", "state-marker-b3"],
+                &["SignInCall", "returned", "true", "<redacted>"],
+            );
+        }
+        let state_only = SignInCall {
+            request_state: Some("state-marker-c5".into()),
+            ..SignInCall::default()
+        };
+        for shown in [format!("{state_only:?}"), format!("{state_only:#?}")] {
+            assert_redacted(&shown, &["state-marker-c5"], &["request_state"]);
+        }
+        let login_only = SignInCall {
+            login: Some(json!("login-marker-d1")),
+            ..SignInCall::default()
+        };
+        for shown in [format!("{login_only:?}"), format!("{login_only:#?}")] {
+            assert_redacted(&shown, &["login-marker-d1"], &["login"]);
+        }
+        assert_eq!(
+            format!("{:?}", SignInCall::default()),
+            "SignInCall { login: None, returned: false, request_state: None }"
+        );
+    }
+
+    // D-40, D-58: Debug of the hook's reply never shows the URL, its query, the state or text.
+    #[test]
+    fn sign_in_reply_debug_is_redacted() {
+        let url = SignIn::Url {
+            url: "https://example.invalid/authorize?state=query-marker-e9&code_challenge=query-marker-f2"
+                .into(),
+            request_state: "reply-state-marker-g4".into(),
+        };
+        for shown in [format!("{url:?}"), format!("{url:#?}")] {
+            assert_redacted(
+                &shown,
+                &[
+                    "query-marker-e9",
+                    "query-marker-f2",
+                    "reply-state-marker-g4",
+                    "example.invalid",
+                    "authorize",
+                ],
+                &["Url", "<redacted>"],
+            );
+        }
+        let text = SignIn::Text("text-marker-h6".into());
+        for shown in [format!("{text:?}"), format!("{text:#?}")] {
+            assert_redacted(&shown, &["text-marker-h6"], &["Text"]);
+        }
+    }
 
     #[test]
     fn unconfirmed_stop_report_sorts_survivors() {

@@ -9,11 +9,10 @@
 #                           keys; `records` may be given; a Type of the family Pool
 #                           lists the core package's `pool-management.v1` under `offers`),
 #                           TPL-002 (a type is of one of the families that have one),
-#                           LGN-001 (the closed signIn shape, account pointer and logins;
+#                           LGN-001 (Resource signIn, model account pointer and logins,
 #                           the Type lists `sign-in-hook.v1`, `model-account-hook.v1` and
-#                           `sign-out-hook.v1` under `requires`; `login` holds
-#                           exactly `place`, a pointer, only for family Agent and never
-#                           beside `signIn`),
+#                           `sign-out-hook.v1` under `requires`),
+#                           LGN-013 (Agent `login` names a local Conduit),
 #                           LGN-002 (the closed guard alternatives: levers and control
 #                           on a signIn Resource requiring guard-hook.v1, or a non-empty
 #                           unique loginTypes list on an Agent stating login)
@@ -55,12 +54,10 @@
 # and offers no other (CTR-016), that one that offers `package-source.v1` requires `schemes` and
 # lists no control whose `changes` reaches `/schemes` (PRV-016) and that one that offers
 # `secret.v1` lists no control (SEC-005) and offers no other capability (SEC-005);
-# that the place each pointer of `signIn` and `login` names and
-# every member on its path are required by the Type's `schema`, and the place is confined
-# to string or null for `signIn` and to `resource-reference.v1` for `login`
-# (LGN-001), which relate values in one document; that no control of a Type stating
-# `signIn` or `login` has `changes` reaching its place (LGN-001), which needs the contracts of the controls; that a `default` satisfies its schema
-# (SCH-019);
+# that the model account and every member on its path are required, that the place
+# is confined to string or null and that no control changes it (LGN-001). Those checks
+# need the schema and control contracts. Checking a login Conduit needs its Agent and
+# target (LGN-013). A `default` must satisfy its schema (SCH-019).
 # LGN-002's levers place, required path, absence of defaults, fixed lever enums, control
 # selection and exclusive changes pointer, loginTypes selections and object compatibility,
 # and levers value pair rule;
@@ -145,11 +142,11 @@ metadata:
     At resolution a computer requires `none` and other running kinds require `container` or `vm`.
     A Type of the family Pool lists the core package's capability `pool-management.v1` under
     `offers`. A Type of family Fleet exists only in the core package and offers
-    fleet-management.v1 (FLEET-001). `signIn` holds exactly a `modelAccount` pointer and
-    requires the three core hooks `sign-in-hook.v1`, `model-account-hook.v1` and
-    `sign-out-hook.v1` under `requires` (LGN-001). `login` holds exactly a
-    required `place` pointer and is allowed only for family Agent, never beside `signIn`
-    (LGN-001). `guard` holds exactly `levers` and `control` on a Resource stating `signIn` and
+    fleet-management.v1 (FLEET-001). Only a Resource states `signIn`. It holds
+    a `modelAccount` pointer and a nonempty `logins` list. The Type requires
+    `sign-in-hook.v1`, `model-account-hook.v1` and `sign-out-hook.v1` (LGN-001).
+    Only an Agent states `login`, the local name of its filesystem Conduit to a
+    login Resource (LGN-013). `guard` holds exactly `levers` and `control` on a Resource stating `signIn` and
     requiring `guard-hook.v1`, or exactly a non-empty unique `loginTypes` list on an Agent
     stating `login` (LGN-002).
 spec:
@@ -258,12 +255,7 @@ spec:
           - required: [levers]
           - required: [control]
       additionalProperties: false
-    login:
-      type: object
-      properties:
-        place: {$ref: github.com/shrav-k/conduit/core#pointer.v1}
-      required: [place]
-      additionalProperties: false
+    login: {$ref: github.com/shrav-k/conduit/core#name.v1}
   required:
   - family
   additionalProperties: false
@@ -304,6 +296,7 @@ spec:
       required:
       - requires
       properties:
+        family: {const: Resource}
         requires:
           allOf:
           - contains:

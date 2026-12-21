@@ -93,7 +93,7 @@
       "description": "S1 replay fixture. The local test supplies the scripted native client."
     },
     "spec": {
-      "family": "Agent",
+      "family": "Resource",
       "machine": {
         "kinds": [
           "computer"
@@ -198,6 +198,9 @@
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "#scripted-claude-code",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "#scripted-claude-code",
         "github.com/shrav-k/conduit/core#retire-hook.v1": "#scripted-claude-code"
+      },
+      "protocols": {
+        "mcp": {}
       }
     }
   },
@@ -209,7 +212,7 @@
       "description": "S1 replay fixture. The local test supplies the scripted native client."
     },
     "spec": {
-      "family": "Agent",
+      "family": "Resource",
       "machine": {
         "kinds": [
           "computer"
@@ -311,6 +314,9 @@
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "#scripted-codex",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "#scripted-codex",
         "github.com/shrav-k/conduit/core#retire-hook.v1": "#scripted-codex"
+      },
+      "protocols": {
+        "mcp": {}
       }
     }
   },

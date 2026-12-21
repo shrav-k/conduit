@@ -2,10 +2,14 @@
   "id": "contracts-guard-shape",
   "title": "A login Type's guard holds its levers and control, an Agent Type's its login Types, and no other shape",
   "layers": [
-    "language"
+    "language",
+    "convention"
   ],
   "promises": [
-    "LGN-002"
+    "LGN-002",
+    "LGN-011",
+    "MAN-017",
+    "MAN-018"
   ],
   "files": {
     "manifest": "conduit.json",
@@ -13,7 +17,11 @@
     "valid-fixture": "valid-fixture.json",
     "invalid-documents": "invalid-documents.json",
     "invalid-manifest": "invalid-manifest.json",
-    "invalid-fixture": "invalid-fixture.json"
+    "invalid-fixture": "invalid-fixture.json",
+    "unlisted-documents": "unlisted-documents.json",
+    "unlisted-fixture": "unlisted-fixture.json",
+    "spoof-manifest": "spoof-manifest.json",
+    "spoof-fixture": "spoof-fixture.json"
   },
   "steps": [
     {
@@ -23,7 +31,7 @@
       },
       "expect": {
         "reply": {
-          "digest": "sha256:fc7b5bae5103ea336a178ab5ea4ca9403098c6e8fc7ecbdfa5657b141bf96dc3",
+          "digest": "sha256:e1acecbbf9c9bd5f4f6cd5293f0f5578234c1d03a0341bf25788fb7ef159b0f5",
           "source": "preinstalled-snapshot",
           "references": [
             {
@@ -216,11 +224,1809 @@
               "target_scope": "project"
             },
             {
-              "kind": "Schema",
-              "name": "resource-reference.v1",
-              "reference": "@core#resource-reference.v1",
+              "kind": "Type",
+              "name": "shared-agent.v1",
+              "reference": "#shared-agent.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "interface.v1",
+              "reference": "@core#interface.v1",
               "scope": "project",
               "target_scope": "core"
+            },
+            {
+              "kind": "Conduit",
+              "name": "fleet-manage",
+              "reference": "@core#fleet-manage",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Schema",
+              "name": "revision.v1",
+              "reference": "@core#revision.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "model-account-hook.v1",
+              "reference": "@core#model-account-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-in-hook.v1",
+              "reference": "@core#sign-in-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-out-hook.v1",
+              "reference": "@core#sign-out-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "guard-hook.v1",
+              "reference": "@core#guard-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "set-guard.v1",
+              "reference": "#set-guard.v1",
+              "scope": "project",
+              "target_scope": "project"
+            }
+          ],
+          "contexts": {
+            "core": {
+              "address": "github.com/shrav-k/conduit/core",
+              "version": "0.1.0",
+              "relative_programs": []
+            },
+            "project": {
+              "address": "example.org/conformance/shared-login",
+              "digest": "sha256:e1acecbbf9c9bd5f4f6cd5293f0f5578234c1d03a0341bf25788fb7ef159b0f5",
+              "relative_programs": []
+            }
+          },
+          "accepted": true,
+          "diagnostics": []
+        },
+        "external_intents": [],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "invalid-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "level": "error",
+              "ruleId": "LGN-002",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/shared-agent.v1"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "example.org/conformance/shared-login: Type \"shared-agent.v1\": loginTypes Type #unguarded.v1 must state signIn and guard"
+              }
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "first-start",
+        "evidence": {
+          "time": "2026-11-09T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000002",
+            "00000000-0000-4000-8000-000000000003",
+            "00000000-0000-4000-8000-000000000004",
+            "00000000-0000-4000-8000-000000000005",
+            "00000000-0000-4000-8000-000000000006",
+            "00000000-0000-4000-8000-000000000007",
+            "00000000-0000-4000-8000-000000000008",
+            "00000000-0000-4000-8000-000000000009",
+            "00000000-0000-4000-8000-000000000010",
+            "00000000-0000-4000-8000-000000000011",
+            "00000000-0000-4000-8000-000000000012",
+            "00000000-0000-4000-8000-000000000013",
+            "00000000-0000-4000-8000-000000000014",
+            "00000000-0000-4000-8000-000000000015",
+            "00000000-0000-4000-8000-000000000016",
+            "00000000-0000-4000-8000-000000000017",
+            "00000000-0000-4000-8000-000000000018",
+            "00000000-0000-4000-8000-000000000019",
+            "00000000-0000-4000-8000-000000000020",
+            "00000000-0000-4000-8000-000000000021",
+            "00000000-0000-4000-8000-000000000022",
+            "00000000-0000-4000-8000-000000000023",
+            "00000000-0000-4000-8000-000000000024",
+            "00000000-0000-4000-8000-000000000025",
+            "00000000-0000-4000-8000-000000000026",
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
+          ],
+          "revisions": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6",
+            "r7",
+            "r8",
+            "r9",
+            "r10"
+          ],
+          "suffixes": [
+            "abc01",
+            "abc02",
+            "abc03",
+            "abc04"
+          ]
+        },
+        "machine": {
+          "hostname": " WORKSTATION.Example ",
+          "labels": {
+            "kubernetes.io/hostname": "workstation.example",
+            "kubernetes.io/os": "darwin",
+            "kubernetes.io/arch": "arm64",
+            "example.org/role": "test"
+          },
+          "state": "reachable"
+        },
+        "trustDomain": "vectors-040.example"
+      },
+      "expect": {
+        "reply": {
+          "started": true
+        },
+        "records": [
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready",
+              "check": "first-start"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "default",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "default",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "registered",
+              "cause": "first-start",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "source": "urn:conduit:first-build",
+            "time": "2026-11-09T12:00:00Z",
+            "epoch": 1,
+            "data": {
+              "action": "lifecycle-changed",
+              "cause": "first-start",
+              "previous": "registered",
+              "state": "ready"
+            }
+          }
+        ],
+        "record_ids": [
+          [
+            "/records/0/data/target",
+            "/records/1/data/target"
+          ],
+          [
+            "/records/2/data/target",
+            "/records/3/data/target"
+          ],
+          [
+            "/records/4/data/target",
+            "/records/5/data/target"
+          ],
+          [
+            "/records/6/data/target",
+            "/records/7/data/target"
+          ],
+          [
+            "/records/8/data/target",
+            "/records/9/data/target"
+          ],
+          [
+            "/records/10/data/target",
+            "/records/11/data/target"
+          ],
+          [
+            "/records/12/data/target",
+            "/records/13/data/target"
+          ],
+          [
+            "/records/14/data/target",
+            "/records/15/data/target"
+          ],
+          [
+            "/records/16/data/target",
+            "/records/17/data/target"
+          ],
+          [
+            "/records/18/data/target",
+            "/records/19/data/target"
+          ]
+        ],
+        "external_intents": []
+      },
+      "capture": {
+        "corePool": "/records/0/data/target",
+        "local": "/records/2/data/target",
+        "management": "/records/4/data/target",
+        "root": "/records/8/data/target",
+        "managementRoute": "/records/10/data/target",
+        "accessTarget": "/records/6/data/target",
+        "accessRoute": "/records/12/data/target",
+        "placementRoute": "/records/16/data/target",
+        "coreRoute": "/records/14/data/target"
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "invalid-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "level": "error",
+              "ruleId": "LGN-002",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/shared-agent.v1"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "example.org/conformance/shared-login: Type \"shared-agent.v1\": loginTypes Type #unguarded.v1 must state signIn and guard"
+              }
+            }
+          ]
+        },
+        "external_intents": [],
+        "records": [],
+        "absent": [
+          "/reply/contexts",
+          "/reply/environment",
+          "/reply/digest",
+          "/reply/references"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "unlisted-fixture",
+        "request": {
+          "sender": "$root",
+          "caller": "$root",
+          "conduit": "$managementRoute",
+          "target": "$management",
+          "operation": "@core#register.v1"
+        },
+        "evidence": {
+          "time": "2026-11-21T13:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000040001",
+            "00000000-0000-4000-8000-000000040002",
+            "00000000-0000-4000-8000-000000040003",
+            "00000000-0000-4000-8000-000000040004",
+            "00000000-0000-4000-8000-000000040005",
+            "00000000-0000-4000-8000-000000040006",
+            "00000000-0000-4000-8000-000000040007",
+            "00000000-0000-4000-8000-000000040008",
+            "00000000-0000-4000-8000-000000040009",
+            "00000000-0000-4000-8000-000000040010",
+            "00000000-0000-4000-8000-000000040011",
+            "00000000-0000-4000-8000-000000040012",
+            "00000000-0000-4000-8000-000000040013",
+            "00000000-0000-4000-8000-000000040014",
+            "00000000-0000-4000-8000-000000040015",
+            "00000000-0000-4000-8000-000000040016",
+            "00000000-0000-4000-8000-000000040017",
+            "00000000-0000-4000-8000-000000040018",
+            "00000000-0000-4000-8000-000000040019",
+            "00000000-0000-4000-8000-000000040020",
+            "00000000-0000-4000-8000-000000040021",
+            "00000000-0000-4000-8000-000000040022",
+            "00000000-0000-4000-8000-000000040023",
+            "00000000-0000-4000-8000-000000040024",
+            "00000000-0000-4000-8000-000000040025",
+            "00000000-0000-4000-8000-000000040026",
+            "00000000-0000-4000-8000-000000040027",
+            "00000000-0000-4000-8000-000000040028",
+            "00000000-0000-4000-8000-000000040029",
+            "00000000-0000-4000-8000-000000040030",
+            "00000000-0000-4000-8000-000000040031",
+            "00000000-0000-4000-8000-000000040032",
+            "00000000-0000-4000-8000-000000040033",
+            "00000000-0000-4000-8000-000000040034",
+            "00000000-0000-4000-8000-000000040035",
+            "00000000-0000-4000-8000-000000040036",
+            "00000000-0000-4000-8000-000000040037",
+            "00000000-0000-4000-8000-000000040038",
+            "00000000-0000-4000-8000-000000040039",
+            "00000000-0000-4000-8000-000000040040",
+            "00000000-0000-4000-8000-000000040041",
+            "00000000-0000-4000-8000-000000040042",
+            "00000000-0000-4000-8000-000000040043",
+            "00000000-0000-4000-8000-000000040044",
+            "00000000-0000-4000-8000-000000040045",
+            "00000000-0000-4000-8000-000000040046",
+            "00000000-0000-4000-8000-000000040047",
+            "00000000-0000-4000-8000-000000040048",
+            "00000000-0000-4000-8000-000000040049",
+            "00000000-0000-4000-8000-000000040050",
+            "00000000-0000-4000-8000-000000040051",
+            "00000000-0000-4000-8000-000000040052",
+            "00000000-0000-4000-8000-000000040053",
+            "00000000-0000-4000-8000-000000040054",
+            "00000000-0000-4000-8000-000000040055",
+            "00000000-0000-4000-8000-000000040056",
+            "00000000-0000-4000-8000-000000040057",
+            "00000000-0000-4000-8000-000000040058",
+            "00000000-0000-4000-8000-000000040059",
+            "00000000-0000-4000-8000-000000040060",
+            "00000000-0000-4000-8000-000000040061",
+            "00000000-0000-4000-8000-000000040062",
+            "00000000-0000-4000-8000-000000040063",
+            "00000000-0000-4000-8000-000000040064"
+          ],
+          "revisions": [
+            "rev-40-0",
+            "rev-40-1",
+            "rev-40-2",
+            "rev-40-3",
+            "rev-40-4",
+            "rev-40-5",
+            "rev-40-6",
+            "rev-40-7",
+            "rev-40-8",
+            "rev-40-9",
+            "rev-40-10",
+            "rev-40-11",
+            "rev-40-12",
+            "rev-40-13",
+            "rev-40-14",
+            "rev-40-15",
+            "rev-40-16",
+            "rev-40-17",
+            "rev-40-18",
+            "rev-40-19",
+            "rev-40-20",
+            "rev-40-21",
+            "rev-40-22",
+            "rev-40-23",
+            "rev-40-24",
+            "rev-40-25",
+            "rev-40-26",
+            "rev-40-27",
+            "rev-40-28",
+            "rev-40-29",
+            "rev-40-30",
+            "rev-40-31"
+          ],
+          "suffixes": [
+            "04000",
+            "04001",
+            "04002",
+            "04003",
+            "04004",
+            "04005",
+            "04006",
+            "04007",
+            "04008",
+            "04009",
+            "04010",
+            "04011",
+            "04012",
+            "04013",
+            "04014",
+            "04015"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/worker/spec/conduits/model-login"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "worker: Agent Type example.org/conformance/shared-login#shared-agent.v1 does not list login Type example.org/conformance/shared-login#login-holder.v1 under guard.loginTypes. List the guarded Type or select a compatible login."
+              },
+              "ruleId": "LGN-002"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "dispatched": false,
+              "operation": "@core#register.v1",
+              "reason": "invalid",
+              "ruleId": "LGN-002",
+              "target": "$management"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "dispatched": false,
+              "operation": "@core#register.v1",
+              "reason": "invalid",
+              "ruleId": "LGN-002",
+              "target": "$management"
+            }
+          }
+        ],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "valid-fixture",
+        "request": {
+          "sender": "$root",
+          "caller": "$root",
+          "conduit": "$managementRoute",
+          "target": "$management",
+          "operation": "@core#register.v1"
+        },
+        "evidence": {
+          "time": "2026-11-21T13:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000042001",
+            "00000000-0000-4000-8000-000000042002",
+            "00000000-0000-4000-8000-000000042003",
+            "00000000-0000-4000-8000-000000042004",
+            "00000000-0000-4000-8000-000000042005",
+            "00000000-0000-4000-8000-000000042006",
+            "00000000-0000-4000-8000-000000042007",
+            "00000000-0000-4000-8000-000000042008",
+            "00000000-0000-4000-8000-000000042009",
+            "00000000-0000-4000-8000-000000042010",
+            "00000000-0000-4000-8000-000000042011",
+            "00000000-0000-4000-8000-000000042012",
+            "00000000-0000-4000-8000-000000042013",
+            "00000000-0000-4000-8000-000000042014",
+            "00000000-0000-4000-8000-000000042015",
+            "00000000-0000-4000-8000-000000042016",
+            "00000000-0000-4000-8000-000000042017",
+            "00000000-0000-4000-8000-000000042018",
+            "00000000-0000-4000-8000-000000042019",
+            "00000000-0000-4000-8000-000000042020",
+            "00000000-0000-4000-8000-000000042021",
+            "00000000-0000-4000-8000-000000042022",
+            "00000000-0000-4000-8000-000000042023",
+            "00000000-0000-4000-8000-000000042024",
+            "00000000-0000-4000-8000-000000042025",
+            "00000000-0000-4000-8000-000000042026",
+            "00000000-0000-4000-8000-000000042027",
+            "00000000-0000-4000-8000-000000042028",
+            "00000000-0000-4000-8000-000000042029",
+            "00000000-0000-4000-8000-000000042030",
+            "00000000-0000-4000-8000-000000042031",
+            "00000000-0000-4000-8000-000000042032",
+            "00000000-0000-4000-8000-000000042033",
+            "00000000-0000-4000-8000-000000042034",
+            "00000000-0000-4000-8000-000000042035",
+            "00000000-0000-4000-8000-000000042036",
+            "00000000-0000-4000-8000-000000042037",
+            "00000000-0000-4000-8000-000000042038",
+            "00000000-0000-4000-8000-000000042039",
+            "00000000-0000-4000-8000-000000042040",
+            "00000000-0000-4000-8000-000000042041",
+            "00000000-0000-4000-8000-000000042042",
+            "00000000-0000-4000-8000-000000042043",
+            "00000000-0000-4000-8000-000000042044",
+            "00000000-0000-4000-8000-000000042045",
+            "00000000-0000-4000-8000-000000042046",
+            "00000000-0000-4000-8000-000000042047",
+            "00000000-0000-4000-8000-000000042048",
+            "00000000-0000-4000-8000-000000042049",
+            "00000000-0000-4000-8000-000000042050",
+            "00000000-0000-4000-8000-000000042051",
+            "00000000-0000-4000-8000-000000042052",
+            "00000000-0000-4000-8000-000000042053",
+            "00000000-0000-4000-8000-000000042054",
+            "00000000-0000-4000-8000-000000042055",
+            "00000000-0000-4000-8000-000000042056",
+            "00000000-0000-4000-8000-000000042057",
+            "00000000-0000-4000-8000-000000042058",
+            "00000000-0000-4000-8000-000000042059",
+            "00000000-0000-4000-8000-000000042060",
+            "00000000-0000-4000-8000-000000042061",
+            "00000000-0000-4000-8000-000000042062",
+            "00000000-0000-4000-8000-000000042063",
+            "00000000-0000-4000-8000-000000042064"
+          ],
+          "revisions": [
+            "rev-42-0",
+            "rev-42-1",
+            "rev-42-2",
+            "rev-42-3",
+            "rev-42-4",
+            "rev-42-5",
+            "rev-42-6",
+            "rev-42-7",
+            "rev-42-8",
+            "rev-42-9",
+            "rev-42-10",
+            "rev-42-11",
+            "rev-42-12",
+            "rev-42-13",
+            "rev-42-14",
+            "rev-42-15",
+            "rev-42-16",
+            "rev-42-17",
+            "rev-42-18",
+            "rev-42-19",
+            "rev-42-20",
+            "rev-42-21",
+            "rev-42-22",
+            "rev-42-23",
+            "rev-42-24",
+            "rev-42-25",
+            "rev-42-26",
+            "rev-42-27",
+            "rev-42-28",
+            "rev-42-29",
+            "rev-42-30",
+            "rev-42-31"
+          ],
+          "suffixes": [
+            "04200",
+            "04201",
+            "04202",
+            "04203",
+            "04204",
+            "04205",
+            "04206",
+            "04207",
+            "04208",
+            "04209",
+            "04210",
+            "04211",
+            "04212",
+            "04213",
+            "04214",
+            "04215"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": [],
+          "objects": [
+            {
+              "kind": "Agent",
+              "name": "worker"
+            },
+            {
+              "kind": "Conduit",
+              "name": "login-access"
+            },
+            {
+              "kind": "Conduit",
+              "name": "turns"
+            },
+            {
+              "kind": "Interface",
+              "name": "observer-template"
+            },
+            {
+              "kind": "Pool",
+              "name": "login-pool"
+            },
+            {
+              "kind": "Resource",
+              "name": "login-holder"
+            },
+            {
+              "kind": "Agent",
+              "name": "a"
+            },
+            {
+              "kind": "Conduit",
+              "name": "login-access-04200"
+            },
+            {
+              "kind": "Agent",
+              "name": "b"
+            },
+            {
+              "kind": "Conduit",
+              "name": "login-access-04201"
+            },
+            {
+              "kind": "Conduit",
+              "name": "call-a"
+            },
+            {
+              "kind": "Conduit",
+              "name": "call-b"
+            },
+            {
+              "kind": "Conduit",
+              "name": "observer-scope"
+            },
+            {
+              "kind": "Fleet",
+              "name": "workers"
+            },
+            {
+              "kind": "Interface",
+              "name": "observer"
+            },
+            {
+              "kind": "Pool",
+              "name": "logins"
+            },
+            {
+              "kind": "Resource",
+              "name": "gone"
+            },
+            {
+              "kind": "Resource",
+              "name": "login"
+            },
+            {
+              "kind": "Conduit",
+              "name": "root-fleet-04202"
+            },
+            {
+              "kind": "Conduit",
+              "name": "root-pool-04203"
+            }
+          ]
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "permitted": true,
+              "target": "$management"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "target": "$management"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "lifecycle-changed",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "previous": null,
+              "state": "registered"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "lifecycle-changed",
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "previous": "registered",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "caller": "$root",
+              "conduit": "$placementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "permitted": true,
+              "target": "$local"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "caller": "$root",
+              "conduit": "$placementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "permitted": true,
+              "target": "$local"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "caller": "$root",
+              "conduit": "$placementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "permitted": true,
+              "target": "$local"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "caller": "$root",
+              "conduit": "$placementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "permitted": true,
+              "target": "$local"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "outcome": "succeeded",
+              "target": "$management"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "caller": "$root",
+              "conduit": "$managementRoute",
+              "consumer": "$root",
+              "operation": "@core#register.v1",
+              "outcome": "succeeded",
+              "target": "$management"
+            }
+          }
+        ],
+        "external_intents": [],
+        "record_ids": [
+          [
+            "/reply/objects/0/id",
+            "/records/2/data/target"
+          ],
+          [
+            "/reply/objects/1/id",
+            "/records/3/data/target"
+          ],
+          [
+            "/reply/objects/2/id",
+            "/records/4/data/target"
+          ],
+          [
+            "/reply/objects/3/id",
+            "/records/5/data/target"
+          ],
+          [
+            "/reply/objects/4/id",
+            "/records/6/data/target"
+          ],
+          [
+            "/reply/objects/5/id",
+            "/records/7/data/target"
+          ],
+          [
+            "/reply/objects/6/id",
+            "/records/8/data/target",
+            "/records/24/data/object"
+          ],
+          [
+            "/reply/objects/7/id",
+            "/records/9/data/target"
+          ],
+          [
+            "/reply/objects/8/id",
+            "/records/10/data/target",
+            "/records/25/data/object"
+          ],
+          [
+            "/reply/objects/9/id",
+            "/records/11/data/target"
+          ],
+          [
+            "/reply/objects/10/id",
+            "/records/12/data/target"
+          ],
+          [
+            "/reply/objects/11/id",
+            "/records/13/data/target"
+          ],
+          [
+            "/reply/objects/12/id",
+            "/records/14/data/target"
+          ],
+          [
+            "/reply/objects/13/id",
+            "/records/15/data/target"
+          ],
+          [
+            "/reply/objects/14/id",
+            "/records/16/data/target"
+          ],
+          [
+            "/reply/objects/15/id",
+            "/records/17/data/target"
+          ],
+          [
+            "/reply/objects/16/id",
+            "/records/18/data/target",
+            "/records/26/data/object"
+          ],
+          [
+            "/reply/objects/17/id",
+            "/records/19/data/target",
+            "/records/27/data/object"
+          ],
+          [
+            "/reply/objects/18/id",
+            "/records/20/data/target",
+            "/records/21/data/target"
+          ],
+          [
+            "/reply/objects/19/id",
+            "/records/22/data/target",
+            "/records/23/data/target"
+          ]
+        ]
+      },
+      "capture": {
+        "loginPool": "/reply/objects/15/id",
+        "poolRoute": "/reply/objects/19/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-21T13:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000117001",
+            "00000000-0000-4000-8000-000000117002",
+            "00000000-0000-4000-8000-000000117003",
+            "00000000-0000-4000-8000-000000117004",
+            "00000000-0000-4000-8000-000000117005",
+            "00000000-0000-4000-8000-000000117006",
+            "00000000-0000-4000-8000-000000117007",
+            "00000000-0000-4000-8000-000000117008",
+            "00000000-0000-4000-8000-000000117009",
+            "00000000-0000-4000-8000-000000117010",
+            "00000000-0000-4000-8000-000000117011",
+            "00000000-0000-4000-8000-000000117012",
+            "00000000-0000-4000-8000-000000117013",
+            "00000000-0000-4000-8000-000000117014",
+            "00000000-0000-4000-8000-000000117015",
+            "00000000-0000-4000-8000-000000117016",
+            "00000000-0000-4000-8000-000000117017",
+            "00000000-0000-4000-8000-000000117018",
+            "00000000-0000-4000-8000-000000117019",
+            "00000000-0000-4000-8000-000000117020",
+            "00000000-0000-4000-8000-000000117021",
+            "00000000-0000-4000-8000-000000117022",
+            "00000000-0000-4000-8000-000000117023",
+            "00000000-0000-4000-8000-000000117024",
+            "00000000-0000-4000-8000-000000117025",
+            "00000000-0000-4000-8000-000000117026",
+            "00000000-0000-4000-8000-000000117027",
+            "00000000-0000-4000-8000-000000117028",
+            "00000000-0000-4000-8000-000000117029",
+            "00000000-0000-4000-8000-000000117030",
+            "00000000-0000-4000-8000-000000117031",
+            "00000000-0000-4000-8000-000000117032",
+            "00000000-0000-4000-8000-000000117033",
+            "00000000-0000-4000-8000-000000117034",
+            "00000000-0000-4000-8000-000000117035",
+            "00000000-0000-4000-8000-000000117036",
+            "00000000-0000-4000-8000-000000117037",
+            "00000000-0000-4000-8000-000000117038",
+            "00000000-0000-4000-8000-000000117039",
+            "00000000-0000-4000-8000-000000117040",
+            "00000000-0000-4000-8000-000000117041",
+            "00000000-0000-4000-8000-000000117042",
+            "00000000-0000-4000-8000-000000117043",
+            "00000000-0000-4000-8000-000000117044",
+            "00000000-0000-4000-8000-000000117045",
+            "00000000-0000-4000-8000-000000117046",
+            "00000000-0000-4000-8000-000000117047",
+            "00000000-0000-4000-8000-000000117048",
+            "00000000-0000-4000-8000-000000117049",
+            "00000000-0000-4000-8000-000000117050",
+            "00000000-0000-4000-8000-000000117051",
+            "00000000-0000-4000-8000-000000117052",
+            "00000000-0000-4000-8000-000000117053",
+            "00000000-0000-4000-8000-000000117054",
+            "00000000-0000-4000-8000-000000117055",
+            "00000000-0000-4000-8000-000000117056",
+            "00000000-0000-4000-8000-000000117057",
+            "00000000-0000-4000-8000-000000117058",
+            "00000000-0000-4000-8000-000000117059",
+            "00000000-0000-4000-8000-000000117060",
+            "00000000-0000-4000-8000-000000117061",
+            "00000000-0000-4000-8000-000000117062",
+            "00000000-0000-4000-8000-000000117063",
+            "00000000-0000-4000-8000-000000117064"
+          ],
+          "revisions": [
+            "rev-117-0",
+            "rev-117-1",
+            "rev-117-2",
+            "rev-117-3",
+            "rev-117-4",
+            "rev-117-5",
+            "rev-117-6",
+            "rev-117-7",
+            "rev-117-8",
+            "rev-117-9",
+            "rev-117-10",
+            "rev-117-11",
+            "rev-117-12",
+            "rev-117-13",
+            "rev-117-14",
+            "rev-117-15",
+            "rev-117-16",
+            "rev-117-17",
+            "rev-117-18",
+            "rev-117-19",
+            "rev-117-20",
+            "rev-117-21",
+            "rev-117-22",
+            "rev-117-23",
+            "rev-117-24",
+            "rev-117-25",
+            "rev-117-26",
+            "rev-117-27",
+            "rev-117-28",
+            "rev-117-29",
+            "rev-117-30",
+            "rev-117-31"
+          ],
+          "suffixes": [
+            "11700",
+            "11701",
+            "11702",
+            "11703",
+            "11704",
+            "11705",
+            "11706",
+            "11707",
+            "11708",
+            "11709",
+            "11710",
+            "11711",
+            "11712",
+            "11713",
+            "11714",
+            "11715"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$root"
+          },
+          "tool": "logins.retire.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "login"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "conflict"
+          },
+          "content": [
+            {
+              "text": "conflict: The request is blocked by Agent/a (00000000-0000-4000-8000-000000042007), Agent/b (00000000-0000-4000-8000-000000042009).",
+              "type": "text"
+            }
+          ],
+          "isError": true,
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "message": {
+                  "text": "The request is blocked by Agent/a (00000000-0000-4000-8000-000000042007), Agent/b (00000000-0000-4000-8000-000000042009)."
+                },
+                "ruleId": "LGN-011"
+              }
+            ]
+          }
+        },
+        "records": [
+          {
+            "type": "access-decision",
+            "data": {
+              "caller": "$root",
+              "conduit": "$poolRoute",
+              "consumer": "$root",
+              "operation": "@core#retire.v1",
+              "permitted": true,
+              "restrictionMode": "mediated",
+              "target": "$loginPool",
+              "tool": "logins.retire.v1"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "caller": "$root",
+              "conduit": "$poolRoute",
+              "consumer": "$root",
+              "operation": "@core#retire.v1",
+              "reason": "conflict",
+              "restrictionMode": "mediated",
+              "ruleId": "LGN-011",
+              "target": "$loginPool",
+              "tool": "logins.retire.v1"
+            }
+          }
+        ],
+        "external_intents": [],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "valid-fixture"
+      },
+      "expect": {
+        "reply": {
+          "digest": "sha256:e1acecbbf9c9bd5f4f6cd5293f0f5578234c1d03a0341bf25788fb7ef159b0f5",
+          "source": "preinstalled-snapshot",
+          "references": [
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "pool.v1",
+              "reference": "@core#pool.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Fleet",
+              "name": "fleet",
+              "reference": "@core#fleet",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "model-account-hook.v1",
+              "reference": "@core#model-account-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-in-hook.v1",
+              "reference": "@core#sign-in-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-out-hook.v1",
+              "reference": "@core#sign-out-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "guard-hook.v1",
+              "reference": "@core#guard-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "set-guard.v1",
+              "reference": "#set-guard.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "set-guard.v1",
+              "reference": "#set-guard.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "guard-hook.v1",
+              "reference": "@core#guard-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "model-account-hook.v1",
+              "reference": "@core#model-account-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-in-hook.v1",
+              "reference": "@core#sign-in-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-out-hook.v1",
+              "reference": "@core#sign-out-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Implementation",
+              "name": "resource",
+              "reference": "#resource",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Type",
+              "name": "login-holder.v1",
+              "reference": "#login-holder.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Capability",
+              "name": "turns.v1",
+              "reference": "#turns.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "status.v1",
+              "reference": "#status.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "plain-agent",
+              "reference": "#plain-agent",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Operation",
+              "name": "turn.v1",
+              "reference": "#turn.v1",
+              "scope": "project",
+              "target_scope": "project"
+            },
+            {
+              "kind": "Implementation",
+              "name": "plain-agent",
+              "reference": "#plain-agent",
+              "scope": "project",
+              "target_scope": "project"
             },
             {
               "kind": "Type",
@@ -336,7 +2142,7 @@
             },
             "project": {
               "address": "example.org/conformance/shared-login",
-              "digest": "sha256:fc7b5bae5103ea336a178ab5ea4ca9403098c6e8fc7ecbdfa5657b141bf96dc3",
+              "digest": "sha256:e1acecbbf9c9bd5f4f6cd5293f0f5578234c1d03a0341bf25788fb7ef159b0f5",
               "relative_programs": []
             }
           },
@@ -350,33 +2156,177 @@
     {
       "input": {
         "kind": "resolve-project",
-        "file": "invalid-fixture"
+        "file": "spoof-fixture"
       },
       "expect": {
+        "external_intents": [],
+        "records": [],
         "reply": {
           "accepted": false,
-          "reason": "invalid",
           "diagnostics": [
             {
               "level": "error",
-              "ruleId": "LGN-002",
               "locations": [
                 {
                   "logicalLocations": [
                     {
-                      "fullyQualifiedName": "/objects/shared-agent.v1"
+                      "fullyQualifiedName": "/objects/login-holder"
                     }
                   ]
                 }
               ],
               "message": {
-                "text": "example.org/conformance/shared-login: Type \"shared-agent.v1\": loginTypes Type #unguarded.v1 must state signIn and guard"
-              }
+                "text": "template \"login-holder\" selects #resource: reserved variable aGent_Login_Directory -> \"/path\""
+              },
+              "ruleId": "MAN-018"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: LOGIN_LEVERS -> /guard is not a required scalar place, or required input admits null"
+              },
+              "ruleId": "MAN-017"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: reserved variable aGent_Login_Directory -> \"/path\""
+              },
+              "ruleId": "MAN-018"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: LOGIN_LEVERS -> /guard is not a required scalar place, or required input admits null"
+              },
+              "ruleId": "MAN-017"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: reserved variable aGent_Login_Directory -> \"/path\""
+              },
+              "ruleId": "MAN-018"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: LOGIN_LEVERS -> /guard is not a required scalar place, or required input admits null"
+              },
+              "ruleId": "MAN-017"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: reserved variable aGent_Login_Directory -> \"/path\""
+              },
+              "ruleId": "MAN-018"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: LOGIN_LEVERS -> /guard is not a required scalar place, or required input admits null"
+              },
+              "ruleId": "MAN-017"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: reserved variable aGent_Login_Directory -> \"/path\""
+              },
+              "ruleId": "MAN-018"
+            },
+            {
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/login-holder"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "template \"login-holder\" selects #resource: LOGIN_LEVERS -> /guard is not a required scalar place, or required input admits null"
+              },
+              "ruleId": "MAN-017"
             }
-          ]
+          ],
+          "reason": "invalid"
         },
-        "external_intents": [],
-        "records": [],
         "absent": [
           "/reply/contexts",
           "/reply/environment",

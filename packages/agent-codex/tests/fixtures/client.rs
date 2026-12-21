@@ -746,6 +746,12 @@ fn login(args: &[String]) {
     }
 }
 
+fn wait_for_release(marker: &str) {
+    while std::path::Path::new(marker).exists() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 fn rate_limit_server(script: &Value) {
     for line in io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
@@ -771,21 +777,34 @@ fn rate_limit_server(script: &Value) {
             Some("account/rateLimits/read") => {
                 let blocked = std::env::var_os(agent_adapter::REFRESH_OVERRIDE_VARIABLE)
                     .is_some_and(|value| value == agent_adapter::REFRESH_BLOCKED);
-                std::fs::write(
-                    "rate-limit-read",
-                    json!({"refreshBlocked":blocked,"pid":std::process::id()}).to_string(),
-                )
-                .unwrap();
-                if script["delayExit"] == true {
+                let mark = || {
+                    std::fs::write(
+                        "rate-limit-read",
+                        json!({"refreshBlocked":blocked,"pid":std::process::id()}).to_string(),
+                    )
+                    .unwrap();
+                };
+                let hold = script["holdOpen"] == true;
+                if !hold {
+                    mark();
+                }
+                if hold || script["delayExit"] == true {
                     unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
                     if script["eof"] == true {
                         unsafe { libc::close(libc::STDOUT_FILENO) };
                     } else {
                         emit(json!({"id":request["id"], "result":script["answer"]}));
                     }
+                    if hold {
+                        // The guard holds stdin open through the stop. Stay alive
+                        // until killed, even if the test process is descheduled.
+                        mark();
+                        continue;
+                    }
                     std::thread::sleep(std::time::Duration::from_secs(5));
                     return;
                 }
+                wait_for_release("hold-reply");
                 if let Some(delay) = script["delayMillis"].as_u64() {
                     std::thread::sleep(std::time::Duration::from_millis(delay));
                 }
@@ -901,6 +920,7 @@ async fn main() {
                 println!("codex-cli 0.177.3");
                 std::process::exit(1);
             }
+            "@hold" => wait_for_release("exec-version"),
             "@silent" => std::thread::sleep(std::time::Duration::from_secs(30)),
             "@oversize" => print!("codex-cli 0.177.3 {}", "x".repeat(256)),
             _ => print!("{version}"),

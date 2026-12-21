@@ -303,6 +303,8 @@ fn spending_failure(
     None
 }
 
+const LOGIN_MISMATCH: &str = "The usage guard checked a different login Resource from the Agent's declared login Conduit (LGN-013). The turn was not dispatched. Check the binding and request a fresh guard check.";
+
 pub(crate) fn hold_after_discovery(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -350,6 +352,12 @@ pub(crate) fn hold_after_discovery(
     let login = login_resource::id(&v["held_target"])
         .and_then(Value::as_str)
         .ok_or("guarded discovery lacks a login")?;
+    if let Some(selection) = v.get("guard_selection")
+        && selection["login"] != login
+    {
+        requests::reject_waiting(t, a, c, i, LOGIN_MISMATCH)?;
+        return Ok(true);
+    }
     let time = &a.evidence.time;
     let verdict = guard::decision(
         &t.state,
@@ -780,6 +788,14 @@ fn release_waiters(
             // REC-007 precedes all holds: no guard record can be kept here.
             // The original access decision stands, without a second one.
             requests::record_fault_unavailable(t, a, c, i, requests::UnsentDispatch::DecisionKept)?;
+            continue;
+        }
+        // The ask (or a single-use selection) and the waiting Agent hold
+        // independent identities. Never consult another login's evidence.
+        if login_resource::id(&t.state.invocations[i]["held_target"]).and_then(Value::as_str)
+            != Some(login)
+        {
+            requests::reject_waiting(t, a, c, i, LOGIN_MISMATCH)?;
             continue;
         }
         if let Some(allowed) = &spent {

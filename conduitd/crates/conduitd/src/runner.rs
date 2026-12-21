@@ -3,7 +3,10 @@ pub mod machine_provider;
 use crate::machine::lease::{Check, Lease, Role};
 use crate::machine::{Instance, Instances, ProviderRun, Start, egress};
 use crate::{Execution, Executor, Result, RunIdentity, Shell, store::private_directory};
-use conduit_controller::archives::{InstalledPackage, Member};
+use conduit_controller::{
+    archives::{InstalledPackage, Member},
+    login_resource,
+};
 use rmcp::{
     RoleClient, ServiceExt,
     model::{ClientRequest, GetExtensions, JsonRpcMessage, RequestId},
@@ -40,7 +43,7 @@ type Attempt = (String, u64);
 use conduit_controller::instances::LaunchBlock;
 #[derive(Clone)]
 enum Launch {
-    Placement(Value),
+    Placement(Value, Option<login_resource::Mount>),
     MachineProvider,
     Bridge,
     Store,
@@ -1043,7 +1046,7 @@ impl Executor for Arc<Inner> {
                     identity,
                     entries,
                     &start,
-                    Launch::Placement(placement.clone()),
+                    Launch::Placement(placement.clone(), None),
                 )
                 .await
             {
@@ -1562,24 +1565,38 @@ impl Inner {
             return Err("Setup lost its Instance reservation before spawn (INST-004).".into());
         }
         // The guard process is the last unsent own-runner handoff. A
-        // bridge connects to an existing program. SEC-005 store calls have no Instance.
-        let native = if let Launch::Placement(placement) = launch {
+        // bridge connects to an already started program and is not a start.
+        // SEC-005 store calls have no Instance.
+        let native = if let Launch::Placement(placement, expected) = launch {
             let start = start.ok_or("Native launch needs an Instance reservation (INST-004).")?;
             let writer = shell.writer.lock().map_err(|_| "writer lock poisoned")?;
             let reservation = start;
             let key = &reservation.candidate.key;
+            let state = shell.committed_state(&writer)?;
             let check = if key.placement != placement {
                 Err(LaunchBlock::Reservation)
             } else {
-                conduit_controller::instances::may_spawn(
-                    shell.committed_state(&writer)?.as_ref(),
-                    key,
-                    setup,
-                )
+                conduit_controller::instances::may_spawn(state.as_ref(), key, setup)
             };
             if let Err(block) = check {
                 let _ = reservation.blocked.set(block);
                 return Err(block.reason().1.into());
+            }
+            let subject = &start.candidate.object;
+            let link = state
+                .objects
+                .iter()
+                .find(|o| o["id"] == *subject)
+                .and_then(|o| o.get("login_link"));
+            if login_resource::mount(
+                &state,
+                subject,
+                &start.candidate.id.to_string(),
+                link,
+                setup,
+            )? != expected
+            {
+                return Err("LGN-013: login grant changed before launch. Repeat setup.".into());
             }
             Some((writer, start))
         } else {
@@ -1674,7 +1691,7 @@ impl Inner {
 
     async fn start_owned(
         &self,
-        mut intent: Value,
+        intent: Value,
         identity: BTreeMap<String, String>,
         entries: Arc<RunEntries>,
         start: &Arc<Start>,
@@ -1687,7 +1704,7 @@ impl Inner {
             let _ = start.blocked.set(LaunchBlock::Delivery);
             return Err(LaunchBlock::Delivery.reason().1.into());
         }
-        if matches!(launch, Launch::Placement(_)) {
+        if matches!(launch, Launch::Placement(..)) {
             shell.submit(
                 json!({"kind":"instance-home","key":start.candidate.key}),
                 &crate::MissingExecutor,
@@ -1747,10 +1764,21 @@ impl Inner {
         let inherited = names
             .into_iter()
             .filter_map(|name| std::env::var(&name).ok().map(|value| (name, value)));
+        let mount = login_resource::mount(
+            &state,
+            &subject,
+            &start.candidate.id.to_string(),
+            intent["inputs"].get("loginMount"),
+            &setup,
+        )?;
+        let mut launch = launch;
+        if let Launch::Placement(_, expected) = &mut launch {
+            expected.clone_from(&mount);
+        }
         let RunEnvironments { object: env, .. } = prepare_run_environments(
             &shell,
             &subject,
-            &mut intent["inputs"],
+            (&intent["inputs"], mount.as_ref()),
             inherited,
             &config.pass_environment,
             identity,
@@ -2271,22 +2299,38 @@ struct RunEnvironments {
 fn prepare_run_environments(
     shell: &Shell,
     subject: &str,
-    inputs: &mut Value,
+    (inputs, mount): (&Value, Option<&login_resource::Mount>),
     inherited: impl Iterator<Item = (String, String)>,
     pass: &[String],
     mut identity: BTreeMap<String, String>,
     host_isolation: &str,
 ) -> Result<RunEnvironments> {
-    if let Some(directories) = inputs
-        .get_mut("loginDirectories")
-        .and_then(Value::as_object_mut)
+    identity.retain(|name, _| !name.eq_ignore_ascii_case(login_resource::DIRECTORY));
+    if inputs.get("loginDirectories").is_some()
+        || inputs.get("loginMount").is_some() != mount.is_some()
     {
-        for directory in directories.values_mut() {
-            let id = directory
-                .as_str()
-                .ok_or("login directory needs a Resource ID")?;
-            *directory = json!(shell.state_directory(id)?.to_string_lossy());
+        return Err(
+            "LGN-013: invalid login mount request. Use the Agent's declared Conduit.".into(),
+        );
+    }
+    if let Some(mount) = mount {
+        if mount.agent != subject
+            || !shell.state()?.objects.iter().any(|o| {
+                o["kind"] == "Machine" && o["first_start"] == true && o["id"] == mount.machine
+            })
+        {
+            return Err(
+                "INST-009: login mount belongs to a different Agent or Machine. Check placement."
+                    .into(),
+            );
         }
+        identity.insert(
+            login_resource::DIRECTORY.into(),
+            shell
+                .state_directory(&mount.resource)?
+                .to_string_lossy()
+                .into(),
+        );
     }
     let isolation = &conduit_controller::run_variables()["isolationVariable"];
     identity.retain(|n, _| !n.eq_ignore_ascii_case(isolation));
@@ -2298,15 +2342,7 @@ fn prepare_run_environments(
     // INST-006/029: the helper receives neither directory, including inherited values.
     let state_variable = &conduit_controller::run_variables()["homeDirVariable"];
     helper.retain(|name, _| {
-        !name.eq_ignore_ascii_case(isolation)
-            && !name.eq_ignore_ascii_case(state_variable)
-            && !inputs["loginDirectories"]
-                .as_object()
-                .is_some_and(|directories| {
-                    directories
-                        .keys()
-                        .any(|bound| name.eq_ignore_ascii_case(bound))
-                })
+        !name.eq_ignore_ascii_case(isolation) && !name.eq_ignore_ascii_case(state_variable)
     });
     identity.insert(
         state_variable.clone(),
@@ -2337,6 +2373,7 @@ fn run_environment(
         .filter(|(k, v)| {
             (["HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"].contains(&k.as_str())
                 || pass.contains(k))
+                && !k.eq_ignore_ascii_case(login_resource::DIRECTORY)
                 && !v.starts_with("()")
         })
         .collect::<BTreeMap<_, _>>();
@@ -2346,26 +2383,29 @@ fn run_environment(
         .flatten()
     {
         let name = string(declaration, "name")?;
-        if identity.keys().any(|key| name.eq_ignore_ascii_case(key)) {
+        if name.eq_ignore_ascii_case(login_resource::DIRECTORY)
+            || identity.keys().any(|key| name.eq_ignore_ascii_case(key))
+        {
             continue;
         }
-        let supplied = inputs["loginDirectories"]
-            .get(name)
-            .or_else(|| inputs["environment"].get(name));
+        let supplied = inputs["environment"].get(name);
         if let Some(value) = package_input(declaration, supplied)? {
             env.insert(name.into(), value);
         }
     }
-    for values in [&inputs["environment"], &inputs["loginDirectories"]] {
-        for (name, value) in values.as_object().into_iter().flatten() {
-            env.insert(
-                name.clone(),
-                value
-                    .as_str()
-                    .ok_or("run environment must be strings")?
-                    .into(),
+    for (name, value) in inputs["environment"].as_object().into_iter().flatten() {
+        if name.eq_ignore_ascii_case(login_resource::DIRECTORY) {
+            return Err(
+                "MAN-018: login directory is reserved. Remove the environment binding.".into(),
             );
         }
+        env.insert(
+            name.clone(),
+            value
+                .as_str()
+                .ok_or("run environment must be strings")?
+                .into(),
+        );
     }
     env.retain(|n, _| {
         ![
@@ -5315,44 +5355,58 @@ pub(crate) mod tests {
 
     #[test]
     fn login_directory_reaches_each_agent_run() {
-        let temp = tempfile::tempdir().unwrap();
-        let (shell, _runner) = test_runner(temp.path());
-        let login_id = "00000000-0000-4000-8000-000000000001";
-        let agent_ids = [
-            "00000000-0000-4000-8000-000000000002",
-            "00000000-0000-4000-8000-000000000003",
-        ];
-        let directories = {
-            let writer = shell.writer.lock().unwrap();
-            let mut memory = writer.store.take().unwrap();
-            Arc::make_mut(&mut memory.state).objects.extend([
-                json!({"id":login_id,"kind":"Resource","name":"login"}),
-                json!({"id":agent_ids[0],"kind":"Agent","name":"agent-a"}),
-                json!({"id":agent_ids[1],"kind":"Agent","name":"agent-b"}),
-            ]);
-            writer
-                .store
-                .write_state(&memory.state, &memory.output_times)
-                .unwrap();
-            writer.store.remember(memory);
-            writer.store.directory.join("objects")
+        let temp = crate::tests::temporary();
+        let shell = crate::tests::login_case(temp.path());
+        let loaded = shell.state().unwrap();
+        let find = |name: &str| {
+            loaded
+                .objects
+                .iter()
+                .find(|o| o["name"] == name && o.get("spec").is_none())
+                .unwrap()
         };
+        let id = |name: &str| find(name)["id"].as_str().unwrap();
+        let login_id = id("login");
+        let agent_ids = [id("a"), id("b")];
+        let directories = temp.path().join("objects");
         let state = &conduit_controller::run_variables()["homeDirVariable"];
         let isolation = &conduit_controller::run_variables()["isolationVariable"];
         let inherited = BTreeMap::from([
             (isolation.to_lowercase(), "container".to_owned()),
             (isolation.clone(), "vm".to_owned()),
-            ("LOGIN_DIRECTORY".to_owned(), "inherited-login".to_owned()),
+            (
+                "AGENT_LOGIN_DIRECTORY".to_owned(),
+                "inherited-login".to_owned(),
+            ),
             (state.clone(), "inherited-state".to_owned()),
             ("EXPLICIT".to_owned(), "allowed".to_owned()),
         ]);
         let pass: Vec<_> = inherited.keys().cloned().collect();
-        let item = json!({"package":{"environmentVariables":[{"name":"LOGIN_DIRECTORY","isRequired":true},{"name":isolation.to_lowercase(),"default":"container"}]}});
+        let item = json!({"package":{"environmentVariables":[{"name":"AGENT_LOGIN_DIRECTORY","isRequired":true},{"name":isolation.to_lowercase(),"default":"container"}]}});
         for agent in agent_ids {
+            let snapshot = shell.state().unwrap();
+            let holder = snapshot.objects.iter().find(|o| o["id"] == agent).unwrap();
+            let link = &holder["login_link"];
+            let instance = Uuid::new_v4().to_string();
+            let mount = login_resource::mount(&snapshot, agent, &instance, Some(link), "setup")
+                .unwrap()
+                .unwrap();
+            assert_eq!(mount.instance, instance);
+            assert!(login_resource::mount(&snapshot, agent, &instance, None, "setup").is_err());
+            assert!(
+                login_resource::mount(
+                    &snapshot,
+                    agent,
+                    &instance,
+                    Some(&json!({"resource":login_id})),
+                    "setup"
+                )
+                .is_err()
+            );
             let run = prepare_run_environments(
                 &shell,
                 agent,
-                &mut json!({"item":item,"loginDirectories":{"LOGIN_DIRECTORY":login_id}}),
+                (&json!({"item":item,"loginMount":link}), Some(&mount)),
                 inherited.clone().into_iter(),
                 &pass,
                 BTreeMap::new(),
@@ -5362,7 +5416,7 @@ pub(crate) mod tests {
             )
             .expect("the login directory fills the required variable");
             assert_eq!(
-                Path::new(&run.object["LOGIN_DIRECTORY"]),
+                Path::new(&run.object["AGENT_LOGIN_DIRECTORY"]),
                 directories.join(login_id)
             );
             assert_eq!(run.object[isolation], "none");
@@ -5372,6 +5426,33 @@ pub(crate) mod tests {
                 run.helper,
                 BTreeMap::from([("EXPLICIT".into(), "allowed".into())])
             );
+        }
+        let conduit = &find("a")["login_link"]["conduit"];
+        let path = loaded.objects.iter().find(|o| o["id"] == *conduit).unwrap();
+        let closed = shell
+            .submit(
+                json!({"kind":"invoke","request":{"identity":{"kind":"object","id":id("root")},
+            "tool":"access.close.v1","arguments":{"conduit":path["name"]}}}),
+                &crate::MissingExecutor,
+            )
+            .unwrap();
+        assert_eq!(
+            closed["isError"], false,
+            "{}",
+            closed["structuredContent"]["diagnostics"]
+        );
+        drop(shell);
+        let shell = crate::tests::open(temp.path());
+        let snapshot = shell.state().unwrap();
+        for name in ["a", "b"] {
+            let link = &find(name)["login_link"];
+            let mounted =
+                login_resource::mount(&snapshot, id(name), "new-instance", Some(link), "setup");
+            if name == "a" {
+                assert!(mounted.is_err());
+            } else {
+                assert_eq!(mounted.unwrap().unwrap().resource, login_id);
+            }
         }
     }
 

@@ -9,15 +9,7 @@ metadata:
 spec:
   family: Agent
   machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-  schema:
-    type: object
-    properties:
-      login:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
-    required:
-    - login
-  login:
-    place: /login
+  login: model-login
   offers:
   - example.org/acme/guard#turns.v1
   implementation:

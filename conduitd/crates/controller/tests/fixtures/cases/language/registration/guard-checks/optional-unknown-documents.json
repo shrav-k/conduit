@@ -147,11 +147,17 @@
                 }
               }
             }
+          },
+          "path": {
+            "type": "string",
+            "const": ".",
+            "default": "."
           }
         },
         "required": [
           "account",
-          "guard"
+          "guard",
+          "path"
         ]
       },
       "signIn": {
@@ -199,7 +205,10 @@
       },
       "controls": [
         "#set-guard.v1"
-      ]
+      ],
+      "protocols": {
+        "filesystem": {}
+      }
     }
   },
   {
@@ -211,11 +220,21 @@
     "spec": {
       "type": "#login-holder.v1",
       "config": {
-        "account": "example-account",
         "guard": {
           "billing": "included",
           "paidUsage": "refuse",
           "whenUnknown": "hold"
+        }
+      },
+      "inputs": {
+        "model": {
+          "schema": {
+            "type": "string"
+          },
+          "default": "example-account",
+          "to": [
+            "/config/account"
+          ]
         }
       }
     }
@@ -248,20 +267,7 @@
           "linux/arm64"
         ]
       },
-      "schema": {
-        "type": "object",
-        "properties": {
-          "login": {
-            "$ref": "github.com/shrav-k/conduit/core#resource-reference.v1"
-          }
-        },
-        "required": [
-          "login"
-        ]
-      },
-      "login": {
-        "place": "/login"
-      },
+      "login": "model-login",
       "offers": [
         "#turns.v1"
       ],
@@ -284,8 +290,14 @@
     },
     "spec": {
       "type": "#shared-agent.v1",
-      "config": {
-        "login": "login"
+      "conduits": {
+        "model-login": {
+          "from": "login-access",
+          "target": {
+            "kind": "Resource",
+            "name": "login"
+          }
+        }
       }
     }
   },
@@ -349,7 +361,10 @@
     },
     "from": "login-holder",
     "owner": "logins",
-    "machine": "local"
+    "machine": "local",
+    "arguments": {
+      "model": "second-example"
+    }
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -409,6 +424,20 @@
           "revision"
         ]
       }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "login-access"
+    },
+    "spec": {
+      "protocol": "filesystem",
+      "operations": [
+        "read",
+        "write"
+      ]
     }
   }
 ]

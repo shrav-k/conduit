@@ -45,10 +45,16 @@
               "string",
               "null"
             ]
+          },
+          "path": {
+            "type": "string",
+            "const": ".",
+            "default": "."
           }
         },
         "required": [
-          "modelAccount"
+          "modelAccount",
+          "path"
         ]
       },
       "requires": [

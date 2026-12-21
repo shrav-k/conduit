@@ -232,11 +232,10 @@ fn guard_pair_faults_follow_individual_object_arguments() {
         let template = document_mut(&mut p, "login-holder");
         template["spec"]["config"]["guard"]["whenUnknown"] = json!("allow");
         template["spec"]["config"]["guard"][lever] = json!(initial);
-        template["spec"]["inputs"] = json!({
-            "choice":{"schema":{"type":"string"},"to":[format!("/config/guard/{lever}")]}
-        });
+        template["spec"]["inputs"]["choice"] =
+            json!({"schema":{"type":"string"},"to":[format!("/config/guard/{lever}")]});
         for name in ["login", "gone"] {
-            document_mut(&mut p, name)["arguments"] = json!({"choice":supplied});
+            document_mut(&mut p, name)["arguments"]["choice"] = json!(supplied);
         }
         let t = register(&state, p, 70, &c);
         let ds = t.reply["diagnostics"].as_array().unwrap();
@@ -392,7 +391,7 @@ fn guard_checked_at_registration_after_template_replacement() {
     );
     let mut p = guarded();
     p.documents.retain(|d| d["metadata"]["name"] != "gone");
-    document_mut(&mut p, "worker")["spec"]["config"]["login"] =
+    document_mut(&mut p, "worker")["spec"]["conduits"]["model-login"]["target"] =
         json!({"kind":"Resource","name":"login"});
     let t = register(&state, p.clone(), 13, &c);
     assert_eq!(
@@ -463,7 +462,7 @@ fn guard_checked_at_registration_after_template_replacement() {
             .collect();
         documents.extend([
               json!({"apiVersion":template["apiVersion"],"kind":"Resource","metadata":{"name":"next-login"},"from":"login-holder","owner":"logins","machine":"local"}),
-              json!({"apiVersion":template["apiVersion"],"kind":"Agent","metadata":{"name":"next-worker"},"spec":{"type":"#shared-agent.v1","config":{"login":{"kind":"Resource","name":"next-login"}}}}),
+              json!({"apiVersion":template["apiVersion"],"kind":"Agent","metadata":{"name":"next-worker"},"spec":{"type":"#shared-agent.v1","conduits":{"model-login":{"from":"login-access","target":{"kind":"Resource","name":"next-login"}}}}}),
               json!({"apiVersion":template["apiVersion"],"kind":"Agent","metadata":{"name":"next-agent"},"from":"next-worker","owner":"workers","machine":"local"})
             ]);
         let t = root_call(
@@ -512,7 +511,7 @@ fn control_project() -> packages::Project {
     schema.remove("if");
     schema.remove("then");
     ty["spec"]["offers"] = json!(["#tuning.v1"]);
-    ty["spec"]["protocols"] = json!({"mcp":{}});
+    ty["spec"]["protocols"]["mcp"] = json!({});
     let api = p.manifest.as_ref().unwrap()["apiVersion"].clone();
     p.documents.extend([
         json!({"apiVersion":api,"kind":"Capability","metadata":{"name":"tuning.v1"},"spec":{"operations":["#set-guard.v1"]}}),
@@ -624,10 +623,14 @@ impl GuardScenario {
 
     // Put only the ask's future invocation in place; no production transition asks yet.
     fn ask(&mut self, time: &str) -> String {
+        self.ask_for(time, "login")
+    }
+
+    fn ask_for(&mut self, time: &str, login: &str) -> String {
         let evidence = self.evidence(time);
         let id = evidence.ids[0].clone();
         let target =
-            registration::publication_object(subject(&self.state, "Resource", "login"), &self.c)
+            registration::publication_object(subject(&self.state, "Resource", login), &self.c)
                 .unwrap();
         let op = self.c.qualified("guard-hook.v1");
         let (_, _, contract) = schemas::operation(&target, &op, &self.c.core_package).unwrap();
@@ -3446,6 +3449,7 @@ fn guard_open_project() -> packages::Project {
         json!("#resource");
     let mut resource = document_mut(&mut p, "login").clone();
     resource["metadata"]["name"] = json!("tuner");
+    resource["arguments"]["model"] = json!("tuning-example");
     p.documents.extend([
         resource,
         json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"read-guard.v1"},"spec":{"inputSchema":{"type":"object"}}}),
@@ -3525,8 +3529,8 @@ fn guard_control_open_refused_for_an_agent_consumer() {
     );
 
     let mut p = guard_open_project();
-    document_mut(&mut p, "worker")["spec"]["conduits"] = json!({"tune":{
-        "from":"#tuning","target":{"kind":"Resource","name":"login"},"optional":false}});
+    document_mut(&mut p, "worker")["spec"]["conduits"]["tune"] = json!({
+        "from":"#tuning","target":{"kind":"Resource","name":"login"},"optional":false});
     let (state, c, _) = run_case(REPORT, p, 2);
     let mut s = GuardScenario {
         state,
@@ -3725,6 +3729,32 @@ fn later_waiter_gets_after_call_even_if_its_grant_closed() {
 }
 
 #[test]
+fn guard_rejects_a_single_use_selection_for_another_login_at_discovery() {
+    let mut s = GuardScenario::new(discovered_guarded());
+    s.keep(START, &single_use_report(), None);
+    let start = s.guard_call(START, "call-a.turn.v1");
+    let turn = start.reply["invocation"].as_str().unwrap();
+    let other = subject(&s.state, "Resource", "gone")["id"].clone();
+    let pending = s
+        .state
+        .invocations
+        .iter_mut()
+        .find(|v| v["id"] == turn)
+        .unwrap();
+    assert_eq!(
+        pending["guard_selection"]["login"],
+        pending["held_target"]["login_link"]["resource"]
+    );
+    pending["guard_selection"]["login"] = other;
+    let refused = s.discover_ask(turn, START);
+    assert!(refused.external_intents.is_empty());
+    let d = &refused.reply["structuredContent"]["diagnostics"][0];
+    assert_eq!(d["ruleId"], "LGN-006");
+    assert!(d["message"]["text"].as_str().unwrap().contains("LGN-013"));
+    assert_eq!(s.login_status(START)["state"], "current");
+}
+
+#[test]
 fn guard_rechecks_grant_and_all_resets_at_discovery() {
     for expired in [false, true] {
         let time = "2026-11-21T13:01:00Z";
@@ -3851,6 +3881,59 @@ fn first_turn(s: &mut GuardScenario) -> String {
     let sent = s.finish(&ask, START, margin_result(reading(START, 10), json!([])));
     assert_eq!(dispatched_ids(&sent), vec![json!(id)]);
     id
+}
+
+#[test]
+fn guard_reads_only_the_login_bound_to_the_agent() {
+    let mut s = margin_scenario();
+    let a = subject(&s.state, "Resource", "login")["id"].clone();
+    let b = subject(&s.state, "Resource", "gone")["id"].clone();
+    assert_ne!(a, b);
+    assert_eq!(subject(&s.state, "Agent", "a")["login_link"]["resource"], a);
+    let first = first_turn(&mut s);
+    s.finish(&first, CLOSE, closing(reading(CLOSE, 21)));
+    // B reports a denial after A's close, for the same window.
+    let other = s.ask_for(CLOSE, "gone");
+    let mut denial = reading(CLOSE, 96);
+    denial["usageAllowed"] = json!(false);
+    s.finish(&other, CLOSE, margin_result(denial, json!([])));
+    let b = b.as_str().unwrap();
+    let other_usage = s.state.limit_observations[b].clone();
+    let other_report = s.state.guard_reports[b].clone();
+    assert!(guard::crossing(&s.state, b).is_some());
+
+    let start = s.guard_call(CLOSE, "call-a.turn.v1");
+    let (turn, ask) = waiting(&start);
+    assert_eq!(start.external_intents.len(), 1);
+    assert_eq!(start.external_intents[0]["target"], a);
+    let hook = s.discover_ask(&ask, CLOSE);
+    assert_eq!(hook.external_intents.len(), 1);
+    let intent = &hook.external_intents[0];
+    assert_eq!(intent["target"], a);
+    let args = &intent["call"]["params"]["arguments"];
+    assert_eq!(args["limits"]["newest"]["invocation"], first);
+    assert_eq!(args["limits"]["windows"][0]["usedPercent"], 21);
+    assert_eq!(args["roleMargins"][0]["pairs"], json!([[10, 21]]));
+    assert!(args.get("crossing").is_none());
+    let ready = s.state.clone();
+    let answer = margin_result(
+        reading(CLOSE, 22),
+        json!([{"hold":false,"discardLast":false}]),
+    );
+    let sent = s.finish(&ask, CLOSE, answer.clone());
+    assert_eq!(dispatched_ids(&sent), vec![json!(turn)]);
+    assert_eq!(s.state.limit_observations[b], other_usage);
+    assert_eq!(s.state.guard_reports[b], other_report);
+
+    // A mismatched waiter must never use another Resource's answer.
+    s.state = ready;
+    let waiting = s.state.guard_asks.remove(a.as_str().unwrap()).unwrap();
+    s.state.guard_asks.insert(b.into(), waiting);
+    let refused = s.finish(&ask, CLOSE, answer);
+    assert!(refused.external_intents.is_empty());
+    let d = &hold_reply(&refused, &turn)["structuredContent"]["diagnostics"][0];
+    assert_eq!(d["ruleId"], "LGN-006");
+    assert!(d["message"]["text"].as_str().unwrap().contains("LGN-013"));
 }
 
 #[test]

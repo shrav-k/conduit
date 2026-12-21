@@ -41,7 +41,7 @@ alone, and every `$ref` keeps its target, so the tools of `register.v1` and `rep
 | [envelope.yaml](envelope.yaml) | `api-version.v1`, `envelope.v1`, `template-metadata.v1`, `object-metadata.v1`, `contract-metadata.v1` | `apiVersion`, what every document carries, and `metadata` |
 | [templates.yaml](templates.yaml) | `template.v1`, `template-spec.v1`, `pool-template-spec.v1`, `conduit-template-spec.v1`, `template-input.v1`, `implementation-map.v1`, `template-controls.v1` | A template document; the `spec` of an Interface, Agent or Resource template, of a Pool template, and of a Conduit template, and the type-only Fleet branch; each non-Fleet spec has the closed list of places an input's destination may reach; an input; the `implementation` map; a template's `controls` |
 | [objects.yaml](objects.yaml) | `object-document.v1`, `template-reference.v1`, `declared-conduit.v1`, `value-entries.v1` | An object document of each family; the four forms of the value of `from`; a declared Conduit; a map from input names to value Resources |
-| [contracts.yaml](contracts.yaml) | `contract.v1`, `type-spec.v1`, `sign-in-login.v1`, `capability-spec.v1`, `operation-spec.v1`, `requirement-spec.v1`, `applied-requirement.v1` | A contract document of each of the five kinds, and a requirement applied to a Conduit. `operation-spec.v1` carries `inputSchema` and `outputSchema`, with the root CTR-012 allows, the three hints of CTR-002, `destroysData`, the Operation's declaration of data destruction, and a control's `changes`; `sign-in-login.v1` describes each literal login; `type-spec.v1` holds `signIn` and `login`, the latter only for Agent and never beside `signIn` (LGN-001), and `guard` (LGN-002), and states that a Pool type offers `pool-management.v1` |
+| [contracts.yaml](contracts.yaml) | `contract.v1`, `type-spec.v1`, `sign-in-login.v1`, `capability-spec.v1`, `operation-spec.v1`, `requirement-spec.v1`, `applied-requirement.v1` | A contract document of each of the five kinds, and a requirement applied to a Conduit. `operation-spec.v1` carries `inputSchema` and `outputSchema`, with the root CTR-012 allows, the three hints of CTR-002, `destroysData`, the Operation's declaration of data destruction, and a control's `changes`; `sign-in-login.v1` describes each literal login; `type-spec.v1` holds Resource `signIn` (LGN-001) and Agent `login` (LGN-013), and `guard` (LGN-002), and states that a Pool type offers `pool-management.v1` |
 | [schema.yaml](schema.yaml) | `schema.v1` | A schema under the profile, with the three forms of a `$ref`. It is the `spec` of a Schema contract and the value of every `schema` key |
 | [manifest.yaml](manifest.yaml) | `manifest.v1`, `implementation-item.v1`, `server-package.v1` | The manifest of a project and of a package; one implementation item; and the Package of the Model Context Protocol Registry's server.json, schema 2025-12-11 |
 | [values.yaml](values.yaml) | `name.v1`, `export-name.v1`, `contract-name.v1`, `address.v1`, `qualified-reference.v1`, `selection.v1`, `pointer.v1`, `destination.v1`, `version.v1`, `digest.v1`, `id.v1`, `revision.v1`, `labels.v1` | The small shared values include names, addresses, references to exports, pointers, versions, digests, an opaque revision and a label map |
@@ -195,7 +195,8 @@ documents in front of it show, in its step 6; an example under
 | That a plain implementation implements no operation of `machine-provider.v1` or `package-source.v1` | PKG-020 | The profile could state it with `if` and `contains`; `implementation-item.v1` leaves the core package's operations to this tool's rule | Yes, for the manifests of the valid examples and those in `examples/invalid-by-rule` |
 | That each selection in an item's `keyed` or `attributed` is in its `implements` and is a key of its `tools`. Each `keyed` selection names one of `setup-hook.v1`, `retire-hook.v1`, `sign-in-hook.v1`, `model-account-hook.v1` or `sign-out-hook.v1`, and each `attributed` selection excludes those hooks | PKG-020 | The first check relates values of one item. The check on hooks needs the core package's operations, which `implementation-item.v1` leaves to a rule | — |
 | That a Type that offers `secret.v1` lists no control, and that one that offers `package-source.v1` requires `schemes` and lists no control whose `changes` holds `/schemes`, a pointer inside it or the empty pointer | SEC-005, PRV-016 | The profile could state the first two with `if` and `contains`, and `type-spec.v1` does not yet; the third needs the contracts of the controls | For a control of a package-source provider's Type whose `changes` reaches `/schemes`, where the tool has the control's contract, compared as reference tokens |
-| That the place each pointer of `signIn` or `login` names and every member on its path are required by the Type's `schema`, and the place is confined to string or null for `signIn` and to `resource-reference.v1` for `login`; and that no control of such a Type has `changes` reaching the place its pointer names | LGN-001 | The first two relate values in one document, the pointer and the Type's own `schema`; the third needs the contracts of the controls | — |
+| That the model account path is required and confined to string or null, and that no control changes it | LGN-001 | These checks need the Type schema and control contracts | — |
+| That the Agent declares its login Conduit with read and write to a login Resource on the same Machine | LGN-013 | This needs the resolved Agent, Conduit and Resource | — |
 | The guard levers place and required path, absence of defaults, required fixed lever enums, selected control and exclusive changes pointer, loginTypes selections and object compatibility, and the levers value pair rule | LGN-002 | The controller checks relations between schema values, control contracts, Types and objects; `tools/check_schemas.py` makes none of these checks | — |
 | That no Conduit lists an operation of `machine-provider.v1` or `package-source.v1`, and that one that lists `get-secret.v1` has a Resource as its consumer and omits `protocol` | CON-034, SEC-009 | Which capability is a provider capability is in the core package, and the consumer is in another document | CON-034, for a Conduit template |
 | Placement, ownership and state | POOL-001 (the owner is a Pool object), MCH-001, MCH-004, MCH-008, CON-025 | They need the objects that exist, and each Machine's declared kind and platform | — |
@@ -284,7 +285,7 @@ anything else the table leaves to a controller.
 
 ## Logins a Type states
 
-The optional type-spec.v1 member signIn holds exactly the required account pointer and a
+On a Resource Type, `signIn` holds the required model account pointer and a
 non-empty logins list of sign-in-login.v1 (LGN-001). That schema checks literal values, the
 return kinds, their required and forbidden members, HTTPS authorization without query,
 fragment or user information, nonempty HTTPS hosts for authorization, page and issuer,
@@ -300,11 +301,10 @@ URL matching two logins under IFC-049. LGN-012 checks client IDs shared across a
 including held submissions. The schema type-spec.v1 requires the three hook selections. The
 service must attest the model account. Configuration or a person's claim does not suffice.
 
-The optional `login` member holds exactly a required `place` pointer and is allowed
-only for family Agent, never beside `signIn` (LGN-001). The controller checks that the place and
-its path are required, its schema is `resource-reference.v1`, and no control's `changes`
-reaches it. At submission the referenced Resource must be unretired and its Type must
-state `signIn` with a string at its account place.
+An Agent Type can state `login: model-login` (LGN-013). Each Agent of that Type declares
+a filesystem Conduit named `model-login` with both `read` and `write`. Its target must be a
+live Resource on the same Machine whose Type states `signIn` and whose expected model
+account is a string. Registration checks the Resource through its owning Pool (ACC-033).
 
 The optional `guard` member holds exactly `levers` and `control` on a Resource
 stating `signIn` and requiring `guard-hook.v1`, or exactly a non-empty unique

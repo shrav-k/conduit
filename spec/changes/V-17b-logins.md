@@ -1,0 +1,2 @@
+- Changed: An Agent Type names a local filesystem Conduit for its login. The grant must allow read and write to a login Resource on the same Machine (D-39).
+- Changed: Only a Resource Type declares sign-in. Page and redirect methods still state `carried` while IFC-049 and PND-013 apply (D-39).

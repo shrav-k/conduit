@@ -5,15 +5,22 @@ Maintainer: the Conduit project's owner. Lowest tested client: Claude Code 2.1.3
 2.1.318. The version checks added in 0.2.5 use the scripted client in tests.
 
 This standalone Rust crate has no dependency on another repository directory. Its lockfile
-and pinned toolchain travel with it. Its manifest exports five Agent Types, two account home
+and pinned toolchain travel with it. Its manifest exports four Agent Types, two account home
 Resource Types, the `set-guard.v1` control with its `guard-controls.v1` capability and
 `guard` Conduit template, and a conversation capability with two explicit operations,
 `turn.v1` and `new-conversation.v1`. The plain MCP wrapper exposes `turn` and
-`new-conversation`. The `.v2` item also exposes the hook tools `retire`, `account`, `sign-out`
+`new-conversation`. The `login` item also exposes the hook tools `retire`, `account`, `sign-out`
 and `sign-in`. The `login-v2` item adds `guard` and `set-guard` to the login hooks.
 The manifest maps each versioned operation or hook to its tool. See the
 [account and sign-out hooks](#the-v2-account-and-sign-out-hooks) and the
-[sign-in hook](#the-v2-sign-in-hook), which `claude-code.v2` requires with its `signIn`.
+[sign-in hook](#the-v2-sign-in-hook), which the login Resource requires.
+
+**`claude-code.v1` is legacy and unmanaged.** Its client runs in the default home of the
+controller's user, with that user's own model login, and the Type takes no login Resource.
+Never select it for a subscription login that Conduit manages: select `claude-code.v3` or
+later with a login Resource. Its wrapper refuses a login Resource's directory, naming
+LGN-013, and starts no client.
+
 In `.v1`, both reach inputs are required booleans.
 Authors may omit `model`: the controller fills its empty-string default, leaving the native
 client's default in force. MAN-017 requires the bound scalar to be required in the resolved
@@ -22,24 +29,15 @@ reading of work order 023's optional model input.
 Setup initializes the wrapper and starts no native client or model work. Inputs and outputs
 are excluded from Conduit records by the Type.
 
-**Compatibility only.** Under
-[DEC-078](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-078-2026-11-22-only-login-resources-sign-in-trimmed-after-the-sitting),
-only a login Resource signs in, and an Agent's login place refers to one. `claude-code.v1` and
-`claude-code.v2` break that rule and are kept for compatibility only. `claude-code.v1` has no
-login place: its client uses the subscription login in the controller user's default home, and
-Conduit neither signs that login in nor checks it. `claude-code.v2` states `signIn` on the
-Agent, and each of its Agents signs in to its own home. For a new Agent, write
-`claude-code.v3`, `claude-code.v4` or `claude-code.v5`: its `login` refers to an
-[`account-home.v1` Resource](#the-account-home-resource), which root signs in for all its
-Agents. [Moving to 0.2.3](#moving-to-023) says how to move a `.v2` Agent to `.v3`. A `.v1` Agent has
-no login of its own to log out: replace it with a `.v3` or later Agent whose `login` names a
-signed-in `account-home.v1` Resource. The first
-release of this package after the second-account sitting
-([DEC-068](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-068-2026-11-22-the-second-account-sitting-runs-by-hand-tonight))
-removes `claude-code.v1`, `claude-code.v2` and their items `wrapper` and `wrapper-v2`.
-Until then, both Types work as this README describes. An Agent already registered with either
-keeps the release it resolved and goes on working after that release; it moves only when it is
-replaced, as above.
+Use `claude-code.v3` or later with a Pool-owned login Resource on the same Machine.
+Only the Resource signs in. Its `modelAccount` names the expected model account. Each
+worker declares a filesystem Conduit named `model-login` to it with read and write.
+Workers sharing this Resource can overwrite the login for each other.
+
+The sections about the old `claude-code.v2` Agent describe earlier releases and migration.
+This package no longer exports that Type or `wrapper-v2`. The legacy `.v1` Type has no
+login binding and is not for managed subscription use (above). See
+[Moving to 0.2.3](#moving-to-023) for migration.
 
 Run these commands in this directory:
 
@@ -115,9 +113,9 @@ Resource Types offering a capability state `protocols: {mcp: {}}`.
 
 ## The .v2 Agent
 
-`claude-code.v2` is kept for compatibility only, as [the top of this README](#agent-claude-code) says.
+This section documents the retired Type.
 
-The package also exports claude-code.v2, implemented by the separate `wrapper-v2` item.
+Earlier releases exported claude-code.v2, implemented by the separate `wrapper-v2` item.
 All properties are required in the resolved object configuration after SCH-009 fills their defaults.
 A null `directory` gives no environment variable (INST-001).
 
@@ -671,7 +669,7 @@ its object and sign-in when its pin moves to 0.2.1.
 ## The account home Resource
 
 `account-home.v1` is a Pool-owned Resource for one Claude Code account on one machine. Set
-`config.account` to the expected account. The Resource works with any Claude Code subscription
+`config.modelAccount` to the expected model account. The Resource works with any Claude Code subscription
 plan. Its hooks create a private `account-home` in its state directory and use that directory
 as `CLAUDE_CONFIG_DIR` for `claude auth login`, `claude auth status` and `claude auth logout`.
 Its retire hook logs out and empties the directory. Only the Resource's own hooks perform
@@ -908,8 +906,9 @@ usage there bills credits with no cap of the seat's own.
 
 ## The .v3 Agent
 
-Set `config.login` on a `claude-code.v3` Agent to its `account-home.v1` Resource. Use the
-controller's runner for both and place them on the same node. Leave `runtime` unset. A custom
+Declare `consumes.model-login` on a `claude-code.v3` Agent with `protocol: filesystem`,
+`operations: [read, write]` and `to: {kind: Resource, name: login}` for the `account-home.v1`
+Resource named `login`. Use the controller's runner for both on the same Machine. Leave `runtime` unset. A custom
 runtime or different placement prevents setup under INST-009. The runner passes the Resource's
 state directory as `AGENT_LOGIN_DIRECTORY`. Each launch sets `CLAUDE_CONFIG_DIR` to the
 Resource's existing `account-home`.

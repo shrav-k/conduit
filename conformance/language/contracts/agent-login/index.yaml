@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {
+      "id": "contracts-login-limits",
+      "case": "language/contracts/agent-login/limits/case.yaml",
+      "promises": [
+        "LGN-008",
+        "LGN-009"
+      ]
+    }
+  ]
+}

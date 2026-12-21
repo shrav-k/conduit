@@ -33,13 +33,11 @@ impl Fixture {
                 continue;
             };
             if is_agent {
-                spec["schema"]["properties"]["login"] =
-                    json!({"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"});
-                spec["schema"]["required"] = json!(["copy", "login"]);
-                spec["login"] = json!({"place":"/login"});
+                spec["login"] = json!("model-login");
                 spec["guard"] = json!({"loginTypes":["#login-holder.v1"]});
             } else if spec["type"] == "#copy-agent.v1" {
-                spec["config"]["login"] = json!("login");
+                spec["conduits"]["model-login"] =
+                    json!({"from":"login-access","target":{"kind":"Resource","name":"login"}});
             }
         }
         p.documents
@@ -52,6 +50,7 @@ impl Fixture {
                             | "login-holder.v1"
                             | "login-holder"
                             | "login"
+                            | "login-access"
                             | "set-guard.v1"
                     )
                 )

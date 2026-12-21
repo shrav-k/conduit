@@ -542,7 +542,7 @@
           "tool": "group.sign-in.v1",
           "arguments": {
             "object": {
-              "kind": "Agent",
+              "kind": "Resource",
               "name": "signed"
             }
           },
@@ -1287,7 +1287,7 @@
           "tool": "group.sign-in.v1",
           "arguments": {
             "object": {
-              "kind": "Agent",
+              "kind": "Resource",
               "name": "signed"
             }
           },

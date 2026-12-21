@@ -475,10 +475,10 @@ fn status() {
     writeln!(log, "{evidence}").unwrap();
 
     if Path::new("status-hang").exists() {
-        if Path::new("status-descendant.sock").exists() {
+        if let Ok(socket) = fs::read_to_string("status-descendant-socket") {
             // Inherit the status's process group. The test observes this child's socket.
             tokio::process::Command::new(std::env::current_exe().unwrap())
-                .arg("fixture-status-descendant")
+                .args(["fixture-status-descendant", &socket])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -582,13 +582,13 @@ fn login() {
     io::stdout().flush().unwrap();
     eprintln!("login error {URL_CANARY}");
     let leave_descendant = || {
-        if Path::new("login-descendant.sock").exists() {
+        if let Ok(socket) = fs::read_to_string("login-descendant-socket") {
             #[expect(
                 clippy::zombie_processes,
                 reason = "this fixture deliberately leaves a live descendant when its leader exits"
             )]
             let mut descendant = Command::new(std::env::current_exe().unwrap())
-                .arg("fixture-login-descendant")
+                .args(["fixture-login-descendant", &socket])
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -807,15 +807,19 @@ async fn main() {
         login();
         return;
     }
-    if args == ["fixture-login-descendant"] {
-        let _observer = std::os::unix::net::UnixStream::connect("login-descendant.sock").unwrap();
+    if let [mode, socket] = args.as_slice()
+        && mode == "fixture-login-descendant"
+    {
+        let _observer = std::os::unix::net::UnixStream::connect(socket).unwrap();
         io::stdout().write_all(&[1]).unwrap();
         io::stdout().flush().unwrap();
         std::thread::sleep(std::time::Duration::from_secs(15));
         return;
     }
-    if args == ["fixture-status-descendant"] {
-        let _observer = std::os::unix::net::UnixStream::connect("status-descendant.sock").unwrap();
+    if let [mode, socket] = args.as_slice()
+        && mode == "fixture-status-descendant"
+    {
+        let _observer = std::os::unix::net::UnixStream::connect(socket).unwrap();
         // Bound the descendant's lifetime even if a broken hook leaves it running.
         std::thread::sleep(std::time::Duration::from_secs(15));
         return;

@@ -1,0 +1,3 @@
+- Changed: Shared workers use the `model-login` Conduit. Set `modelAccount` on the login Resource (D-39).
+- Removed: The direct sign-in worker `claude-code.v2`. Use a shared worker with a login Resource (D-39).
+- Changed: `claude-code.v1` is marked legacy and unmanaged, and its wrapper refuses a login Resource's directory. Use `claude-code.v3` or later for a managed subscription login (D-39).

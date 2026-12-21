@@ -25,7 +25,6 @@ implementations:
       AGENT_EFFORT: /effort
       AGENT_ACCOUNT_SERVICES: /accountServices
       AGENT_MODEL: /model
-      AGENT_LOGIN_DIRECTORY: /login
       AGENT_INSTRUCTIONS: /instructions
       AGENT_OUTPUT_SCHEMA: /outputSchema
     plain: true
@@ -45,6 +44,8 @@ implementations:
     - 'github.com/shrav-k/conduit/core#guard-hook.v1'
     - '#set-guard.v1'
     command: [bin/agent-codex, --login-resource, --guard]
+    environment:
+      LOGIN_PATH: /path
     plain: true
     keyed: ['github.com/shrav-k/conduit/core#sign-in-hook.v1']
     tools:

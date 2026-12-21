@@ -5,8 +5,7 @@
 # Standing: draft specification; see spec/README.md for status and coverage.
 # Standards: OAuth 2.0 device authorization (RFC 8628) and redirect URIs; the Model Context
 # Protocol's URL-mode elicitation.
-# Open issues: LGN-001 and LGN-013 describe v0's keys. Until V-17b the build reads `login`
-# as `{place}` instead of the name of a login Conduit. The sign-in hook runs in an
+# Open issues: The sign-in hook runs in an
 # Instance of the login, which neither INST-001 nor INST-012 starts yet.
 # LGN-004 governs sign-in scope. The compiled cause still describes Agent sign-in.
 # The login Resource’s Pool authorizes `sign-in.v1`. The core `answer.v1`
@@ -28,12 +27,13 @@
   observable: >-
     `device` states the verification page; `redirect` the loopback host, ports and a path with
     neither `?` nor `#`. For `typed-code`, `page` and `service` require the HTTPS `page` used as
-    `redirect_uri`, without user information. Only `redirect` may state `issuer`. Require
-    `carried` for `redirect` and `page` alone. No other member is allowed. The
-    model account place and every member on its path are required, the place is confined to
-    string or null (MAN-017), and no control's `changes` holds it, lies inside it or over it
-    (CTR-006). No URL passes IFC-049's checks for two of its logins, fixed ports included. The
-    logins are part of the Type: PKG-004's and SUB-008's digests cover them. A string at the
+    `redirect_uri`, without user information. Only `redirect` may state `issuer`.
+    While IFC-049 and PND-013 apply, only `redirect` and `page` require and allow
+    `carried`. No other member is allowed. The model account place and every member on its
+    path are required, the place is confined to string or null (MAN-017), and no control's
+    `changes` holds it, lies inside it or over it (CTR-006). No URL passes IFC-049's checks
+    for two of its logins, fixed ports included. The logins are part of the Type:
+    PKG-004's and SUB-008's digests cover them. A string at the
     model account place is the expected model account; null turns off the sign-in action,
     `sign-in.v1` and the model account check. A Type states `signIn` only where its
     `model-account-hook.v1` reports a model account the service attests, never one that

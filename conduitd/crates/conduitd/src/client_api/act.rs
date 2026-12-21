@@ -90,14 +90,22 @@ fn display(act: &Value, expires: Time) -> Result<(String, String)> {
             });
         }
     };
-    if let Some(grant) = visible.pointer_mut("/constraints/opening") {
-        grant_summary(grant);
-    }
-    if let Some(paths) = visible["conduits"].as_array_mut() {
-        for path in paths {
-            if let Some(grant) = path.get_mut("terms") {
-                grant_summary(grant);
+    let summarize = |act: &mut Value| {
+        if let Some(grant) = act.pointer_mut("/constraints/opening") {
+            grant_summary(grant);
+        }
+        if let Some(paths) = act.get_mut("conduits").and_then(Value::as_array_mut) {
+            for path in paths {
+                if let Some(grant) = path.get_mut("terms") {
+                    grant_summary(grant);
+                }
             }
+        }
+    };
+    summarize(&mut visible);
+    if let Some(parts) = visible.get_mut("parts").and_then(Value::as_array_mut) {
+        for part in parts {
+            summarize(part);
         }
     }
     let terms = String::from_utf8(canonical(&visible)?).map_err(|_| NEED)?;

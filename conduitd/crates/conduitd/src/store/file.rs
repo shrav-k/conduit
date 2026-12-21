@@ -15,7 +15,8 @@ use std::{
 };
 
 pub(super) const NAME: &str = "state.json";
-pub(super) const FORMAT: &str = "conduit-store-file/7";
+// Version 8 adds the held login Resource, Conduit and revision to version 7's Instance history.
+pub(super) const FORMAT: &str = "conduit-store-file/8";
 
 pub(super) fn exists(directory: &Path) -> bool {
     directory.join(NAME).is_file()

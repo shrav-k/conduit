@@ -12,6 +12,8 @@ fn deterministic_host_archive_metadata_and_digest() {
         if document.contains("  family: Resource\n") && document.contains("  offers:") {
             if document.contains("core#secret.v1") {
                 assert!(!document.contains("  protocols:"));
+            } else if document.contains("  signIn:") {
+                assert!(document.contains("  protocols: {mcp: {}, filesystem: {}}\n"));
             } else {
                 assert!(document.contains("  protocols: {mcp: {}}\n"));
             }
@@ -153,10 +155,9 @@ fn codex_v1_keeps_its_shape() {
     let worker = type_document("codex.v1");
     for expected in [
         "  family: Agent\n",
-        "  login: {place: /login}\n",
+        "  login: model-login\n",
         "  guard: {loginTypes: ['#codex-login.v1']}\n",
-        "login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}",
-        "required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]",
+        "required: [directory, turnDeadlineSeconds, effort, accountServices, model, instructions, outputSchema]",
         "  records: {inputs: false, outputs: false}",
         "  offers: ['example.org/conduit/agent#conversation.v1', 'example.org/conduit/agent#history-reading.v1']",
     ] {
@@ -196,7 +197,7 @@ fn codex_v1_keeps_its_shape() {
         assert!(worker.contains(&format!("    '{op}': '#worker'\n")));
     }
     assert!(item.contains("command: [bin/agent-codex, --shared-login, --history]\n"));
-    assert!(item.contains("AGENT_LOGIN_DIRECTORY: /login\n"));
+    assert!(!item.contains("AGENT_LOGIN_DIRECTORY:"));
     assert!(item.contains("AGENT_INSTRUCTIONS: /instructions\n"));
     assert!(item.contains("AGENT_OUTPUT_SCHEMA: /outputSchema\n"));
 }
@@ -205,7 +206,8 @@ fn codex_v1_keeps_its_shape() {
 fn codex_login_v1_keeps_its_shape() {
     let login = type_document("codex-login.v1");
     assert!(login.contains("  family: Resource\n"));
-    assert!(login.contains("    required: [account, guard]"));
+    assert!(login.contains("  protocols: {mcp: {}, filesystem: {}}\n"));
+    assert!(login.contains("    required: [modelAccount, path, guard]"));
     for required in [
         "  guard: {levers: /guard, control: '#set-guard.v1'}",
         "  controls: ['#set-guard.v1']",
@@ -219,7 +221,10 @@ fn codex_login_v1_keeps_its_shape() {
     }
     assert!(type_document("set-guard.v1").contains("  changes: {levers: /guard}"));
     assert!(type_document("login-guard.v1").contains("  operations: ['#set-guard.v1']"));
-    assert!(login.contains("  signIn:\n    modelAccount: /account\n"));
+    assert!(login.contains(
+        "      path: {type: string, const: '.', default: '.'}\n      modelAccount: {type: string}\n"
+    ));
+    assert!(login.contains("  signIn:\n    modelAccount: /modelAccount\n"));
     assert!(login.contains("  records: {inputs: false, outputs: false}"));
     for hook in ["sign-in", "model-account", "sign-out", "retire", "guard"] {
         let operation = format!("'github.com/shrav-k/conduit/core#{hook}-hook.v1'");
@@ -227,6 +232,7 @@ fn codex_login_v1_keeps_its_shape() {
         assert!(login.contains(&format!("    {operation}: '#login'\n")));
     }
     let (_, item) = items();
+    assert!(item.contains("      LOGIN_PATH: /path\n"));
     assert!(item.contains("command: [bin/agent-codex, --login-resource, --guard]\n"));
     assert!(item.contains("    keyed: ['github.com/shrav-k/conduit/core#sign-in-hook.v1']\n"));
     check_item(

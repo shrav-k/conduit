@@ -438,10 +438,7 @@ fn login_resource_type_rules() {
         40,
         &c,
     );
-    assert_eq!(
-        base.reply["accepted"], true,
-        "login-place environment binding"
-    );
+    assert_eq!(base.reply["accepted"], true, "declared login Conduit");
     for (index, project) in [
         retired_fixture!("language/registration/login-place", "no-sign-in-"),
         retired_fixture!("language/registration/login-place", "null-"),
@@ -450,7 +447,7 @@ fn login_resource_type_rules() {
     .enumerate()
     {
         let t = register(&base.state, project, 41 + index as u32, &c);
-        assert_eq!(t.reply["diagnostics"][0]["ruleId"], "LGN-001");
+        assert_eq!(t.reply["diagnostics"][0]["ruleId"], "LGN-013");
     }
 }
 
@@ -501,6 +498,25 @@ fn login_resource_pool_authority_refuses_registration_without_the_grant() {
         refused.state.objects, state.objects,
         "the refusal registers nothing"
     );
+    let retired = |mut state: State| {
+        state
+            .objects
+            .iter_mut()
+            .find(|o| o["kind"] == "Resource" && o["name"] == "login")
+            .unwrap()["state"] = json!("retired");
+        state
+    };
+    let hidden = register(&retired(state), candidate.clone(), 52, &c);
+    assert_eq!(hidden.reply["diagnostics"], refused.reply["diagnostics"]);
+    let visible = register(&retired(base.state.clone()), candidate.clone(), 53, &c);
+    let fault = &visible.reply["diagnostics"][0];
+    assert_eq!(fault["ruleId"], "LGN-013", "{}", fault["message"]["text"]);
+    assert!(
+        fault["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Resource/login")
+    );
     assert_eq!(
         register(&base.state, candidate, 51, &c).reply["accepted"],
         true
@@ -522,13 +538,17 @@ fn login_resource_run_binding() {
     );
     let resource = access::object(&base.state, &json!({"kind":"Resource","name":"login"})).unwrap();
     let agent = access::object(&base.state, &json!({"kind":"Agent","name":"a"})).unwrap();
-    let invocation = json!({"object":agent["id"],"setup":{"item":{"item":{"environment":{"LOGIN_DIRECTORY":"/login"}}}}});
+    let invocation = json!({"object":agent["id"],"setup":{"item":{"item":{"environment":{}}}}});
     let (inputs, secrets) = lifecycle::run_inputs(agent, &invocation, &c).unwrap();
     assert_eq!(
-        inputs["loginDirectories"]["LOGIN_DIRECTORY"], resource["id"],
+        inputs["loginMount"]["resource"], resource["id"],
         "login is a directory binding"
     );
-    assert!(secrets["environment"].get("LOGIN_DIRECTORY").is_none());
+    assert!(
+        secrets["environment"]
+            .get("AGENT_LOGIN_DIRECTORY")
+            .is_none()
+    );
     let actor = &subject(&base.state, "Interface", "root")["id"];
     {
         let mode = "different-machine";
@@ -785,8 +805,7 @@ fn login_resource_retirement_never_runs_with_an_ineligible_directory() {
         .unwrap()["machine"] = json!({"kind":"Machine","id":"other-machine"});
     let turn = c.qualified("retire-hook.v1");
     state.objects.iter_mut().find(|o| o["id"] == agent).unwrap()["resolved_implementations"]
-        [turn] =
-        json!({"item":{"command":["fixture-retire"],"environment":{"LOGIN_DIRECTORY":"/login"}}});
+        [turn] = json!({"item":{"command":["fixture-retire"],"environment":{}}});
 
     let subject = json!({"object":{"kind":"Agent","name":"a"}});
     let setup = invoke(&state, &c, 180, &root, "workers.set-up.v1", subject.clone());
@@ -876,4 +895,775 @@ fn login_resource_notice_cites_the_triggering_request_record() {
             "the notice must cite the request's record ID"
         );
     }
+}
+#[test]
+fn login_requires_the_named_grant_even_with_plausible_config() {
+    let c = context();
+    let state = start(&c);
+    let mut p = retired_fixture!("conventions/requests/login-resource-lapse", "");
+    let spec = |p: &mut packages::Project, name: &str, key: &str, value: Value| {
+        p.documents
+            .iter_mut()
+            .find(|d| d["metadata"]["name"] == name)
+            .unwrap()["spec"][key] = value;
+    };
+    spec(&mut p, "shared-agent.v1", "login", json!("model-login"));
+    spec(
+        &mut p,
+        "worker",
+        "config",
+        json!({"login":"login","modelAccount":"example-account"}),
+    );
+    spec(
+        &mut p,
+        "shared-agent.v1",
+        "schema",
+        json!({"type":"object"}),
+    );
+    spec(
+        &mut p,
+        "worker",
+        "conduits",
+        json!({"other":{"from":"login-access","target":{"kind":"Resource","name":"login"}}}),
+    );
+    let t = register(&state, p, 48, &c);
+    assert_eq!(t.reply["reason"], "invalid");
+    assert_eq!(t.reply["diagnostics"][0]["ruleId"], "LGN-013");
+    assert_eq!(state.objects, t.state.objects);
+}
+
+#[test]
+fn login_rejects_case_folded_collision_atomically() {
+    let c = context();
+    let state = start(&c);
+    let mut project = retired_fixture!("conventions/requests/login-resource-lapse", "");
+    let other = project
+        .documents
+        .iter_mut()
+        .find(|d| d["metadata"]["name"] == "gone")
+        .unwrap();
+    other["arguments"]["model"] = json!("EXAMPLE-ACCOUNT");
+    let t = register(&state, project, 190, &c);
+    assert_eq!(t.reply["reason"], "conflict", "{}", t.reply["diagnostics"]);
+    let d = &t.reply["diagnostics"][0];
+    assert_eq!(d["ruleId"], "LGN-013");
+    let text = d["message"]["text"].as_str().unwrap();
+    assert!(text.contains("Resource/login") && text.contains("Resource/gone"));
+    assert!(!text.to_lowercase().contains("example-account"));
+    assert_eq!(t.state.objects, state.objects);
+}
+
+#[test]
+fn login_close_preserves_turn_attribution_and_the_other_grant() {
+    let (state, c, _) = included_case(ONE_AT_A_TIME, crate::guard_tests::guarded(), 10);
+    let root = &subject(&state, "Interface", "root")["id"];
+    let a = subject(&state, "Agent", "a");
+    let b = subject(&state, "Agent", "b");
+    let home = subject(&state, "Resource", "login");
+    let path = access::object_by_id(&state, &a["login_link"]["conduit"]).unwrap();
+    let check = |s: &State, agent: &Value| {
+        login_resource::mount(
+            s,
+            agent["id"].as_str().unwrap(),
+            "instance",
+            agent.get("login_link"),
+            "setup",
+        )
+    };
+    let first = check(&state, a).unwrap().unwrap();
+    let second = check(&state, b).unwrap().unwrap();
+    assert_eq!(first.resource, second.resource);
+    assert_ne!(first.conduit, second.conduit);
+    login_resource::validate_store(&state).unwrap();
+    let mut corrupted = state.clone();
+    corrupted
+        .objects
+        .iter_mut()
+        .find(|o| o["id"] == a["id"])
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("login_link");
+    assert!(login_resource::validate_store(&corrupted).is_err());
+    let inspected = invoke(
+        &state,
+        &c,
+        191,
+        root,
+        "workers.inspect.v1",
+        json!({"object":{"kind":"Agent","name":"a"}}),
+    );
+    assert_eq!(
+        inspected.reply["structuredContent"]["status"]["login"]["agents"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let turn = invoke(&state, &c, 192, root, "call-a.turn.v1", json!({}));
+    assert_eq!(turn.external_intents.len(), 1);
+    assert_eq!(turn.external_intents[0]["target"], a["id"]);
+    let closed = invoke(
+        &turn.state,
+        &c,
+        193,
+        root,
+        "access.close.v1",
+        json!({"conduit":path["name"]}),
+    );
+    assert_eq!(
+        closed.reply["isError"], false,
+        "{}",
+        closed.reply["structuredContent"]["diagnostics"]
+    );
+    login_resource::validate_store(&closed.state).unwrap();
+    assert!(check(&closed.state, a).is_err());
+    assert_eq!(check(&closed.state, b).unwrap(), Some(second));
+    let mut reused = closed.state.clone();
+    let mut fake = path.clone();
+    fake["id"] = json!("different-grant");
+    reused.objects.push(fake);
+    assert!(check(&reused, a).is_err());
+    let tombstone = closed
+        .state
+        .tombstones
+        .values()
+        .find(|t| t["object"]["id"] == path["id"])
+        .unwrap();
+    let lifted = invoke(
+        &closed.state,
+        &c,
+        199,
+        root,
+        "access.lift.v1",
+        json!({"id":tombstone["id"]}),
+    );
+    assert_eq!(lifted.reply["isError"], false);
+    assert!(check(&lifted.state, a).is_err());
+    login_resource::validate_store(&lifted.state).unwrap();
+    let late = complete(
+        &lifted.state,
+        &c,
+        194,
+        &turn.reply["invocation"],
+        json!({"content":[]}),
+    );
+    let end = late
+        .records
+        .iter()
+        .find(|r| {
+            r["type"] == "invocation-ended" && r["data"]["invocation"] == turn.reply["invocation"]
+        })
+        .unwrap();
+    assert_eq!(end["data"]["fleet"], access::id(&a["owner"]).clone());
+    assert_eq!(end["data"]["loginResource"], home["id"]);
+    let held = invoke(&late.state, &c, 195, root, "call-a.turn.v1", json!({}));
+    assert_eq!(first_diagnostic(&held.reply)["ruleId"], "LGN-013");
+    assert!(held.external_intents.is_empty());
+    let live = invoke(&late.state, &c, 196, root, "call-b.turn.v1", json!({}));
+    assert_eq!(live.reply["pending"], true);
+    let blocked = invoke(
+        &late.state,
+        &c,
+        197,
+        root,
+        "logins.retire.v1",
+        json!({"object":{"kind":"Resource","name":"login"}}),
+    );
+    assert_eq!(first_diagnostic(&blocked.reply)["ruleId"], "LGN-011");
+}
+
+const ONE_AT_A_TIME: &str = include_str!(
+    "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
+);
+
+/// The one-at-a-time project with the core retire hook served by the plain Agent item.
+pub(super) fn retiring_project() -> packages::Project {
+    let mut project = retired_fixture!("conventions/requests/login-resource-one-at-a-time", "");
+    let hook = format!("{CORE}#retire-hook.v1");
+    let item = &mut project.manifest.as_mut().unwrap()["implementations"]["plain-agent"];
+    item["implements"].as_array_mut().unwrap().push(json!(hook));
+    item["tools"][&hook] = json!("retire");
+    let agent_type = project
+        .documents
+        .iter_mut()
+        .find(|d| d["kind"] == "Type" && d["metadata"]["name"] == "shared-agent.v1")
+        .unwrap();
+    agent_type["spec"]["requires"] = json!([hook]);
+    agent_type["spec"]["implementation"][&hook] = json!("#plain-agent");
+    project
+}
+
+fn part_report(
+    state: &State,
+    c: &Context,
+    serial: u32,
+    invocation: &Value,
+    mut report: Value,
+) -> Transition {
+    let v = state
+        .invocations
+        .iter()
+        .find(|v| v["id"] == *invocation)
+        .unwrap();
+    let row = crate::instances::latest(state, &v["object"]).unwrap();
+    assert_eq!(v["instance"], row.key.instance);
+    report["instance"] = json!(row.key.instance);
+    report["object"] = json!(row.key.object);
+    report["machine"] = json!(row.key.machine);
+    step(
+        state,
+        Input::SetupReport {
+            evidence: evidence(serial),
+            invocation: invocation.as_str().unwrap().into(),
+            report: serde_json::from_value(report).unwrap(),
+        },
+        c,
+    )
+    .unwrap()
+}
+
+fn intent<'a>(t: &'a Transition, c: &Context, operation: &str) -> Option<&'a Value> {
+    t.external_intents
+        .iter()
+        .find(|intent| intent["operation"] == c.qualified(operation))
+}
+
+fn decided(t: &Transition, action: &str) -> bool {
+    t.decisions.iter().any(|d| d.action == action)
+}
+
+/// LIF-043, LIF-046 and LGN-013: retirement marks the Agent retired before it asks
+/// for the hook's run. That one run keeps the live grant's mount.
+#[test]
+fn login_resource_retire_hook_runs_with_the_live_grant() {
+    let (state, c, _) = run_case(ONE_AT_A_TIME, retiring_project(), 10);
+    let root = subject(&state, "Interface", "root")["id"].clone();
+    let agent = subject(&state, "Agent", "a").clone();
+    let id = agent["id"].as_str().unwrap();
+    let link = agent["login_link"].clone();
+    let open = |s: &State| access::object_by_id(s, &link["conduit"]).is_some_and(access::open);
+    let target = json!({"object":{"kind":"Agent","name":"a"}});
+    let retire = invoke(&state, &c, 190, &root, "workers.retire.v1", target.clone());
+    let retirement = retire.reply["invocation"].clone();
+    let retirement_id = retirement.as_str().unwrap();
+    assert!(intent(&retire, &c, "inspect-instance.v1").is_some());
+    assert!(
+        open(&retire.state),
+        "retirement keeps the Agent's own grant open"
+    );
+
+    let running = part_report(
+        &retire.state,
+        &c,
+        191,
+        &retirement,
+        json!({"kind":"inspect-instance","state":"running"}),
+    );
+    assert!(decided(&running, "dispatch-setup-hook"));
+    assert!(intent(&running, &c, "start-instance.v1").is_none());
+
+    let stopped = part_report(
+        &retire.state,
+        &c,
+        192,
+        &retirement,
+        json!({"kind":"inspect-instance","state":"gone"}),
+    );
+    assert!(!decided(&stopped, "refuse-login-directory-run"));
+    assert!(intent(&stopped, &c, "stop-instance.v1").is_none());
+    let run = intent(&stopped, &c, "start-instance.v1").expect("the retire hook needs its run");
+    assert_eq!(run["inputs"]["loginMount"], link);
+    let mount = |s: &State, invocation: &str| {
+        login_resource::mount(
+            s,
+            id,
+            run["inputs"]["instance"].as_str().unwrap(),
+            Some(&link),
+            invocation,
+        )
+    };
+    let mounted = mount(&stopped.state, retirement_id).unwrap().unwrap();
+    assert_eq!(mounted.conduit, link["conduit"]);
+    assert_eq!(mounted.resource, link["resource"]);
+    for other in ["setup", "00000000-0000-4000-8000-000000192999"] {
+        assert!(
+            mount(&stopped.state, other).is_err(),
+            "{other} is not the retirement"
+        );
+    }
+    let held = login_resource::run_diagnostic(&stopped.state, &agent, None).unwrap();
+    assert_eq!(held["ruleId"], "INST-009");
+    let setup = invoke(&stopped.state, &c, 193, &root, "workers.set-up.v1", target);
+    assert!(
+        intent(&setup, &c, "start-instance.v1").is_none(),
+        "setup stays denied"
+    );
+    let turn = invoke(&stopped.state, &c, 193, &root, "call-a.turn.v1", json!({}));
+    assert!(turn.external_intents.is_empty(), "model work stays denied");
+
+    let ran = part_report(
+        &stopped.state,
+        &c,
+        194,
+        &retirement,
+        json!({"kind":"start-instance","outcome":"succeeded"}),
+    );
+    assert!(decided(&ran, "dispatch-setup-hook"));
+    let hook = ran
+        .state
+        .invocations
+        .iter()
+        .find(|v| v["operation"] == c.qualified("retire-hook.v1") && v["state"] == "in-progress")
+        .unwrap()["id"]
+        .clone();
+    let mut ended = complete(
+        &ran.state,
+        &c,
+        195,
+        &hook,
+        json!({"isError":false,"content":[]}),
+    );
+    if intent(&ended, &c, "stop-instance.v1").is_none() {
+        ended = complete(
+            &ended.state,
+            &c,
+            196,
+            &hook,
+            json!({"isError":false,"content":[]}),
+        );
+    }
+    assert!(
+        intent(&ended, &c, "stop-instance.v1").is_some(),
+        "{:?}",
+        ended.reply
+    );
+    let stopped = part_report(
+        &ended.state,
+        &c,
+        197,
+        &retirement,
+        json!({"kind":"stop-instance","outcome":"succeeded"}),
+    );
+    let ended = stopped
+        .records
+        .iter()
+        .find(|r| r["type"] == "object-change" && r["data"]["action"] == "retirement-ended")
+        .expect("retirement settles");
+    assert_eq!(ended["data"]["outcome"], "succeeded");
+    let parts: Vec<_> = ended["data"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["outcome"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("hook-run", "succeeded"),
+            ("hook", "succeeded"),
+            ("stop", "succeeded")
+        ]
+    );
+    assert!(
+        access::object_by_id(&stopped.state, &agent["id"]).is_none(),
+        "confirmed shutdown removes the Agent"
+    );
+    assert!(
+        mount(&stopped.state, retirement_id).is_err(),
+        "no run after shutdown"
+    );
+}
+
+/// Read submitted files through the loader, as a client's project is. The
+/// loader's interface comes from the built-in documents, as archives.rs builds it.
+fn loaded(files: &[(&str, Value)]) -> packages::Project {
+    read_through_loader(files).expect("the loader admits these files")
+}
+
+fn read_through_loader(files: &[(&str, Value)]) -> Option<packages::Project> {
+    let c = context();
+    let builtin = c.builtin.as_ref().unwrap();
+    let bytes = serde_json::to_vec(&builtin.documents).unwrap();
+    let documents: Vec<_> = conduit_loader::read_bytes(conduit_loader::Syntax::Json, &bytes)
+        .unwrap()
+        .into_iter()
+        .enumerate()
+        .map(|(i, root)| conduit_loader::Document {
+            file: "builtin.json".into(),
+            index: i + 1,
+            root,
+        })
+        .collect();
+    let names = conduit_loader::Names {
+        core_package: c.core_package.clone(),
+        api_version: builtin.documents[0]["apiVersion"].as_str().unwrap().into(),
+    };
+    let spec = conduit_loader::Specification::from_documents(names, &documents).unwrap();
+    let bytes: Vec<_> = files
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), serde_json::to_vec(value).unwrap()))
+        .collect();
+    let project = conduit_loader::read_submitted_files(&bytes, &spec).ok()?;
+    Some(packages::Project {
+        manifest: project.manifest.map(|file| file.root.to_json()),
+        documents: project
+            .documents
+            .iter()
+            .map(|file| file.root.to_json())
+            .collect(),
+        directory: None,
+    })
+}
+
+fn agent_login_files() -> (Value, Value, Value, Value, Value) {
+    (
+        from_json(include_str!(
+            "../../../../conformance/language/contracts/agent-login/conduit.json"
+        )),
+        from_json(include_str!(
+            "../../../../conformance/language/contracts/agent-login/types.json"
+        )),
+        from_json(include_str!(
+            "../../../../conformance/language/contracts/agent-login/machines.json"
+        )),
+        from_json(include_str!(
+            "../../../../conformance/language/contracts/agent-login/read-write.json"
+        )),
+        from_json(include_str!(
+            "../../../../conformance/language/contracts/agent-login/read-only.json"
+        )),
+    )
+}
+
+fn resolve(project: packages::Project, c: &Context) -> Value {
+    step(
+        &State::default(),
+        Input::ResolveProject {
+            snapshots: vec![],
+            builtin: c.builtin.clone().unwrap(),
+            project,
+        },
+        c,
+    )
+    .unwrap()
+    .reply
+}
+
+fn sectioned(machines: &Value, objects: &Value) -> packages::Project {
+    let (manifest, types, _, _, _) = agent_login_files();
+    loaded(&[
+        ("conduit.json", manifest),
+        ("types.json", types),
+        ("machines.json", machines.clone()),
+        ("objects.json", objects.clone()),
+    ])
+}
+
+/// PROTO-003 and LGN-013: resolution compares the login edge's two resolved
+/// Machines, like registration. A Machine outside the submission is deferred.
+#[test]
+fn login_resolution_rejects_a_split_placement() {
+    let c = context();
+    let (_, _, machines, read_write, _) = agent_login_files();
+    let same = resolve(sectioned(&machines, &read_write), &c);
+    assert_eq!(same["accepted"], true, "{same}");
+
+    let mut two = machines.clone();
+    two["machines"]["second-host"] = machines["machines"]["lab-host"].clone();
+    let mut split = read_write.clone();
+    split["resources"]["lab-login"]["machine"] = json!("second-host");
+    let reply = resolve(sectioned(&two, &split), &c);
+    assert_eq!(reply["accepted"], false, "{reply}");
+    let diagnostics = reply["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 1, "{reply}");
+    assert_eq!(diagnostics[0]["ruleId"], "PROTO-003");
+    let text = diagnostics[0]["message"]["text"].as_str().unwrap();
+    for name in ["coder--model-login", "lab-host", "second-host"] {
+        assert!(text.contains(name), "{name} missing from {text}");
+    }
+    assert!(!text.contains("http"), "{text}");
+
+    // The second Machine declared but unused changes nothing.
+    assert_eq!(resolve(sectioned(&two, &read_write), &c)["accepted"], true);
+    // A Machine this submission cannot see is registration's to place.
+    let mut external = read_write.clone();
+    external["resources"]["lab-login"]["machine"] = json!("elsewhere");
+    let reply = resolve(sectioned(&machines, &external), &c);
+    assert_eq!(reply["accepted"], true, "{reply}");
+}
+
+/// LGN-013 is decidable without the Agent's Machine, so an external Machine
+/// does not hide it. Placement faults keep their priority.
+#[test]
+fn login_resolution_reports_lgn013_beside_an_external_machine() {
+    let c = context();
+    let (_, _, machines, read_write, read_only) = agent_login_files();
+    let original = resolve(sectioned(&machines, &read_only), &c);
+    assert_eq!(original["diagnostics"][0]["ruleId"], "LGN-013");
+    for (objects, accepted) in [(&read_write, true), (&read_only, false)] {
+        let mut objects = objects.clone();
+        objects["agents"]["coder"]["machine"] = json!("elsewhere");
+        let reply = resolve(sectioned(&machines, &objects), &c);
+        assert_eq!(reply["accepted"], accepted, "{reply}");
+        if !accepted {
+            let diagnostics = reply["diagnostics"].as_array().unwrap();
+            assert_eq!(diagnostics.len(), 1, "{reply}");
+            assert_eq!(diagnostics[0]["ruleId"], "LGN-013");
+            assert_eq!(
+                diagnostics[0]["message"],
+                original["diagnostics"][0]["message"]
+            );
+        }
+    }
+    // An actual placement fault still wins over the login fault.
+    let mut wrong = read_only.clone();
+    wrong["agents"]["coder"]
+        .as_object_mut()
+        .unwrap()
+        .remove("machine");
+    let reply = resolve(sectioned(&machines, &wrong), &c);
+    assert_eq!(reply["accepted"], false, "{reply}");
+    assert_ne!(reply["diagnostics"][0]["ruleId"], "LGN-013", "{reply}");
+}
+
+fn login_template_project(operations: Value, object: bool) -> (Value, Value) {
+    let (manifest, types, _, _, _) = agent_login_files();
+    let mut documents = types.as_array().unwrap().clone();
+    documents.push(
+        json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Agent",
+        "metadata":{"name":"worker"},"spec":{"type":"#coder.v1","conduits":{"model-login":
+        {"from":"login-access","target":{"kind":"Resource","name":"login"}}}}}),
+    );
+    documents.push(json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Conduit",
+        "metadata":{"name":"login-access"},"spec":{"protocol":"filesystem","operations":operations}}));
+    if object {
+        documents.push(
+            json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Agent",
+            "metadata":{"name":"coder"},"from":"worker","machine":"local","owner":"workers"}),
+        );
+    }
+    (manifest, json!(documents))
+}
+
+/// LGN-013 covers the template's own declaration, so resolution reports a
+/// read-only login template once at that declaration, selected or not.
+#[test]
+fn login_resolution_checks_an_unselected_template() {
+    let c = context();
+    for loader in [false, true] {
+        let project = |operations: Value, object: bool| {
+            let (manifest, documents) = login_template_project(operations, object);
+            if loader {
+                loaded(&[("conduit.json", manifest), ("documents.json", documents)])
+            } else {
+                project(&manifest.to_string(), &documents.to_string())
+            }
+        };
+        let valid = project(json!(["read", "write"]), false);
+        assert_eq!(
+            resolve(valid.clone(), &c)["accepted"],
+            true,
+            "loader {loader}"
+        );
+        assert_eq!(
+            register(&start(&c), valid, 70, &c).reply["accepted"],
+            true,
+            "loader {loader}"
+        );
+        let read_only = project(json!(["read"]), false);
+        let resolved = resolve(read_only.clone(), &c);
+        let registered = register(&start(&c), read_only, 71, &c).reply;
+        for reply in [&resolved, &registered] {
+            assert_eq!(reply["accepted"], false, "loader {loader}: {reply}");
+            let diagnostics = reply["diagnostics"].as_array().unwrap();
+            assert_eq!(diagnostics.len(), 1, "loader {loader}: {reply}");
+            assert_eq!(diagnostics[0]["ruleId"], "LGN-013");
+        }
+        assert_eq!(
+            resolved["diagnostics"][0]["message"],
+            registered["diagnostics"][0]["message"]
+        );
+        assert_eq!(
+            resolved["diagnostics"][0]["locations"],
+            registered["diagnostics"][0]["locations"]
+        );
+        let selected = resolve(project(json!(["read"]), true), &c);
+        assert_eq!(
+            selected["diagnostics"], resolved["diagnostics"],
+            "once, at the template"
+        );
+    }
+}
+
+/// Forward the Agent's default to the Conduit. Without a default, only
+/// the object that supplies the operations can settle LGN-013.
+#[test]
+fn login_resolution_forwards_template_inputs_to_the_conduit() {
+    let c = context();
+    for (default, accepted) in [
+        (Some(json!(["read", "write"])), true),
+        (Some(json!(["read"])), false),
+        (None, true),
+    ] {
+        let (manifest, mut documents) = login_template_project(Value::Null, false);
+        let templates = documents.as_array_mut().unwrap();
+        let (conduit, rest) = templates.split_last_mut().unwrap();
+        conduit["spec"] = json!({"protocol":"filesystem",
+            "inputs":{"ops":{"schema":{}, "to":["/operations"]}}});
+        let agent = rest.last_mut().unwrap();
+        agent["spec"]["inputs"] = json!({"access":{"schema":{},
+            "to":["/conduits/model-login/arguments/ops"]}});
+        if let Some(operations) = default {
+            agent["spec"]["inputs"]["access"]["default"] = operations;
+        }
+        let project = loaded(&[("conduit.json", manifest), ("documents.json", documents)]);
+        let resolved = resolve(project.clone(), &c);
+        let registered = register(&start(&c), project, 71, &c).reply;
+        assert_eq!(resolved["accepted"], accepted, "{resolved}");
+        assert_eq!(registered["accepted"], accepted, "{registered}");
+        if !accepted {
+            assert_eq!(resolved["diagnostics"].as_array().unwrap().len(), 1);
+            assert_eq!(resolved["diagnostics"][0]["ruleId"], "LGN-013");
+            assert_eq!(resolved["diagnostics"], registered["diagnostics"]);
+        }
+    }
+}
+
+/// LGN-013 and the crate's embedding rule: the loader rejects a Type `login`
+/// that is not a local Conduit name. A caller that skips the loader gets an
+/// error from resolution and from registration: no acceptance, no Conduit
+/// reason and no panic.
+#[test]
+fn login_malformed_embedded_name_is_an_error() {
+    let c = context();
+    let (manifest, valid) = login_template_project(json!(["read", "write"]), true);
+    assert_eq!(valid[0]["metadata"]["name"], "coder.v1");
+    let direct = project(&manifest.to_string(), &valid.to_string());
+    assert_eq!(resolve(direct, &c)["accepted"], true);
+    // This start state has no login Resource to place an Agent against, so
+    // the registration control submits the templates alone.
+    let (_, templates) = login_template_project(json!(["read", "write"]), false);
+    let templates = project(&manifest.to_string(), &templates.to_string());
+    assert_eq!(
+        register(&start(&c), templates, 72, &c).reply["accepted"],
+        true
+    );
+    for malformed in [json!({"place": "/login"}), json!("Model Login"), json!(7)] {
+        let mut documents = valid.clone();
+        documents[0]["spec"]["login"] = malformed.clone();
+        assert!(
+            read_through_loader(&[
+                ("conduit.json", manifest.clone()),
+                ("documents.json", documents.clone()),
+            ])
+            .is_none(),
+            "the loader admitted login {malformed}"
+        );
+        let direct = project(&manifest.to_string(), &documents.to_string());
+        let resolved = step(
+            &State::default(),
+            Input::ResolveProject {
+                snapshots: vec![],
+                builtin: c.builtin.clone().unwrap(),
+                project: direct.clone(),
+            },
+            &c,
+        );
+        let registered = step(
+            &start(&c),
+            Input::RegisterProject {
+                snapshots: vec![],
+                builtin: c.builtin.clone().unwrap(),
+                project: direct,
+                evidence: evidence(73),
+                request: registration_request(&c),
+            },
+            &c,
+        );
+        for (route, result) in [("resolution", resolved), ("registration", registered)] {
+            let Err(error) = result else {
+                panic!("{route} took login {malformed} without an error");
+            };
+            assert!(
+                error.contains("coder.v1") && error.contains("LGN-013"),
+                "{route}: {error}"
+            );
+            assert!(!error.contains("/login"), "{route}: {error}");
+        }
+    }
+}
+
+/// LIF-044, CON-004 and LGN-013: after its grant closes, setup fails at the
+/// login declaration by name. It makes no Conduit, mount or run.
+#[test]
+fn login_setup_after_close_reports_the_declaration() {
+    let (state, c, _) = run_case(
+        ONE_AT_A_TIME,
+        retired_fixture!("conventions/requests/login-resource-one-at-a-time", ""),
+        10,
+    );
+    let root = subject(&state, "Interface", "root")["id"].clone();
+    let a = subject(&state, "Agent", "a").clone();
+    let path = access::object_by_id(&state, &a["login_link"]["conduit"])
+        .unwrap()
+        .clone();
+    let closed = invoke(
+        &state,
+        &c,
+        200,
+        &root,
+        "access.close.v1",
+        json!({"conduit":path["name"]}),
+    );
+    assert_eq!(closed.reply["isError"], false, "{}", closed.reply);
+    assert!(access::object_by_id(&closed.state, &path["id"]).is_none());
+    let conduits = |s: &State| -> Vec<Value> {
+        s.objects
+            .iter()
+            .filter(|o| o["kind"] == "Conduit")
+            .map(|o| o["id"].clone())
+            .collect()
+    };
+    let setup = invoke(
+        &closed.state,
+        &c,
+        201,
+        &root,
+        "workers.set-up.v1",
+        json!({"object":{"kind":"Agent","name":"a"}}),
+    );
+    assert!(setup.external_intents.is_empty(), "no run or mount");
+    assert_eq!(
+        conduits(&setup.state),
+        conduits(&closed.state),
+        "no new Conduit"
+    );
+    assert!(!decided(&setup, "refuse-login-directory-run"));
+    let outcome = &setup.reply["_meta"][format!("{META}outcome")];
+    assert!(
+        outcome.is_string() && outcome != "succeeded",
+        "{}",
+        setup.reply
+    );
+    let held = access::object_by_id(&setup.state, &a["id"]).unwrap();
+    assert_eq!(
+        held["login_link"], a["login_link"],
+        "the binding is unchanged"
+    );
+    let parts = held["status"]["setup"]["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 1, "{parts:?}");
+    assert_eq!(parts[0]["name"], "model-login");
+    assert_eq!(parts[0]["outcome"], "conflict");
+    assert_eq!(parts[0]["diagnostics"][0]["ruleId"], "CON-004");
+    // The other Agent's grant and setup are untouched.
+    let other = invoke(
+        &closed.state,
+        &c,
+        202,
+        &root,
+        "workers.set-up.v1",
+        json!({"object":{"kind":"Agent","name":"b"}}),
+    );
+    assert_eq!(other.reply["pending"], true, "{}", other.reply);
 }

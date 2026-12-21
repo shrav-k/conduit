@@ -10,7 +10,7 @@ packages:
     digest: sha256:8b334480d4fde48a3defd9f2f84b5897ff1b8b09535cfc9fa47b6b1bfd525e06
   example.org/conduit/agent-claude-code:
     version: 0.2.6
-    digest: sha256:b03eb43a4252dc32031e49b11db47d14ec35d5f08b206e82093aa170049f6133
+    digest: sha256:aaabcfcc7fb1f5cccbf3657cc8bd19aa0476849be8ef57e53a322f1e9117f199
   example.org/conduit/agent-codex:
     version: 0.2.7
-    digest: sha256:d029f7406b780470e803c5b0963dfc5de2d4bbe7249ff818d4a5421e1fc141ab
+    digest: sha256:db5240709b0b3b0a35ad78e1794347bfec947de95f921fbee31815c3f57425e9

@@ -1,0 +1,5 @@
+- Changed: Shared workers use the `model-login` Conduit. Set `modelAccount` on the login Resource (D-39).
+- Fixed: Debug output of a sign-in call and its reply shows only which fields are present, never the login, request state, URL or text (D-40).
+- Fixed: The guard uses the full read deadline to verify the login's client before requesting usage (D-43).
+- Fixed: The guard discards usage received at or after its deadline. Stopping and reaping the reader can finish after the guard returns (D-43).
+- Fixed: The native update test answers the closing limit read and checks that both usage and limits identify the running client (D-43).

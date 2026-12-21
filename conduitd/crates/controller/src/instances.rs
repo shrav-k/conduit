@@ -244,7 +244,6 @@ pub(crate) fn retain_home(s: &mut State, key: &Key) -> Result<()> {
         .filter(|r| r.key == *key && r.phase == Phase::Starting)
         .ok_or("INST-009: home creation requires the current starting Instance")?;
     if let Some(agent) = agent
-        && crate::login_resource::binds_directory(agent, &row.item["item"])
         && let Some(id) = crate::login_resource::id(agent).and_then(Value::as_str)
     {
         row.login_home = Some(id.to_owned());

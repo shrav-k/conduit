@@ -125,14 +125,6 @@
       },
       "schema": {
         "type": "object",
-        "properties": {
-          "login": {
-            "$ref": "github.com/shrav-k/conduit/core#resource-reference.v1"
-          }
-        },
-        "required": [
-          "login"
-        ],
         "additionalProperties": false
       },
       "offers": [
@@ -142,9 +134,7 @@
       "implementation": {
         "#turn.v1": "#scripted-turn"
       },
-      "login": {
-        "place": "/login"
-      },
+      "login": "model-login",
       "guard": {
         "loginTypes": [
           "#login-holder.v1"
@@ -160,8 +150,14 @@
     },
     "spec": {
       "type": "#scripted-agent.v1",
-      "config": {
-        "login": "login"
+      "conduits": {
+        "model-login": {
+          "from": "login-access",
+          "target": {
+            "kind": "Resource",
+            "name": "login"
+          }
+        }
       }
     }
   },
@@ -303,11 +299,17 @@
                 }
               }
             }
+          },
+          "path": {
+            "type": "string",
+            "const": ".",
+            "default": "."
           }
         },
         "required": [
           "account",
-          "guard"
+          "guard",
+          "path"
         ]
       },
       "signIn": {
@@ -355,7 +357,10 @@
       },
       "controls": [
         "#set-guard.v1"
-      ]
+      ],
+      "protocols": {
+        "filesystem": {}
+      }
     }
   },
   {
@@ -410,6 +415,20 @@
           "revision"
         ]
       }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "login-access"
+    },
+    "spec": {
+      "protocol": "filesystem",
+      "operations": [
+        "read",
+        "write"
+      ]
     }
   }
 ]

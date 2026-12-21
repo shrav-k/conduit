@@ -560,9 +560,9 @@
     current mandate to member setup and retirement. For `read-answer.v1` apply PND-025. For
     `strike-default.v1` also require row 17 for the question. Never infer one listing from
     another.
-    Registering an Agent whose login refers to a Resource (LGN-013), under row 1A or
-    2, also needs that Resource's owning Pool, listing the row's operation, unless that
-    Pool is in the same submission.
+    Registering an Agent with a login Conduit (LGN-013) under row 1A or 2 also needs
+    a Conduit to the login Resource's owning Pool listing `register.v1`, unless the Pool is
+    in the same submission. To change an Agent's login, register a new Agent.
     Registering an object whose `machine:` names a Machine also needs CON-036's Conduit to
     that Machine; each start of its Instance needs the placer's, as CON-036 states.
     A registration is reconciled through `management`,

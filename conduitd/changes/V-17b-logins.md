@@ -1,0 +1,9 @@
+- Changed: Registration binds an Agent to its login Resource and Conduit revision. Starts check the live grant, and turn records retain the original login after closure (D-39).
+- Changed: Store document version 8 keeps each Agent’s held login Resource, Conduit and revision. Both backends require a fresh store (D-07, LGN-013).
+- Removed: The Agent configuration pointer for login selection. Declare a local read-write filesystem Conduit to the login Resource (D-39).
+- Changed: A retiring Agent's retire hook run keeps its live login grant until shutdown is confirmed. Setup and model work stay denied (D-39).
+- Changed: Project resolution reports a split login placement, a read-only login template and a login fault beside an unregistered Machine, as registration does (D-06).
+- Fixed: Setup after closing a login grant fails at that declaration with CON-004 instead of a run fault (D-06).
+- Fixed: Agent setup asks for confirmation of the exact login Conduit it must open before starting the Agent (CON-004, CNF-011).
+- Fixed: A Type whose `login` is not a local Conduit name, embedded without the loader, makes resolution and registration return an error instead of accepting it or panicking (D-06).
+- Fixed: The tracker integration test builds its providers with the test binaries and avoids carrying unused contracts through each store commit (D-58).

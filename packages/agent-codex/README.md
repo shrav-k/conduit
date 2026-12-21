@@ -173,8 +173,8 @@ An enforcement failure is an error. Instance labels describe isolation separatel
 
 ## Login and retirement
 
-Set the login Resource's `account` to the expected model account. Set the
-Agent's `login` to that Resource. The Type declares `login: {place: /login}`.
+Set the login Resource's `modelAccount` to the expected model account. The Agent Type
+declares `login: model-login`. Give the Agent that filesystem Conduit with read and write.
 The runner gives the worker the Resource's directory through
 `AGENT_LOGIN_DIRECTORY`. Codex keeps the login in `codex-home` there. Each
 Agent has its own `client-home` under `CONDUIT_HOME`. Setup links only
@@ -185,8 +185,8 @@ cannot substitute for the login.**
 D-39 and LGN-013 require one login volume per model account per Machine.
 That volume is the login Resource's home (INST-009). Only that login's
 Instances and the Instances of Agents using it may mount the volume. The
-current directory binding provides the link. Volume mounting and enforcement
-of one login per model account per Machine are pending.
+controller checks the model account on registration. The native runner binds the
+directory at launch. Provider volume mounting is pending.
 
 Today only root can request sign-in for a login Resource. The current
 non-root route addresses an Agent through its Fleet. LGN-004 requires
@@ -316,7 +316,11 @@ packages and declares the login and Fleet.
 agents:
   codex-worker:
     type: example.org/conduit/agent-codex#codex.v1
-    config: {login: login}
+    consumes:
+      model-login:
+        to: {kind: Resource, name: login}
+        protocol: filesystem
+        operations: [read, write]
     operator: {from: example.org/conduit/agent#history}
 ```
 

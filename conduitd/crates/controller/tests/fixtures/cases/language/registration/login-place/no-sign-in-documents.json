@@ -17,20 +17,7 @@
           "linux/arm64"
         ]
       },
-      "schema": {
-        "type": "object",
-        "properties": {
-          "login": {
-            "$ref": "github.com/shrav-k/conduit/core#resource-reference.v1"
-          }
-        },
-        "required": [
-          "login"
-        ]
-      },
-      "login": {
-        "place": "/login"
-      },
+      "login": "model-login",
       "offers": []
     }
   },
@@ -42,8 +29,14 @@
     },
     "spec": {
       "type": "#shared-agent.v1",
-      "config": {
-        "login": "other"
+      "conduits": {
+        "model-login": {
+          "from": "login-access",
+          "target": {
+            "kind": "Resource",
+            "name": "other"
+          }
+        }
       }
     }
   },

@@ -4,12 +4,7 @@ metadata: {name: scripted.v1}
 spec:
   family: Agent
   machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-  schema:
-    type: object
-    properties:
-      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
-    required: [login]
-  login: {place: /login}
+  login: model-login
   guard: {loginTypes: ['#login-holder.v1']}
   offers: [example.org/conduit/agent#conversation.v1]
   requires: []
@@ -20,7 +15,17 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Agent
 metadata: {name: scripted-worker}
-spec: {type: '#scripted.v1', config: {login: login}}
+spec:
+  type: '#scripted.v1'
+  conduits:
+    model-login:
+      from: login-access
+      target: {kind: Resource, name: login}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata: {name: login-access}
+spec: {protocol: filesystem, operations: [read, write]}
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Fleet
@@ -87,6 +92,7 @@ metadata:
   name: login-holder.v1
 spec:
   family: Resource
+  protocols: {filesystem: {}}
   machine:
     kinds:
     - computer
@@ -97,6 +103,7 @@ spec:
   schema:
     type: object
     properties:
+      path: {type: string, const: '.', default: '.'}
       account:
         type:
         - string
@@ -134,6 +141,7 @@ spec:
               const: allow
     required:
     - account
+    - path
     - guard
   signIn:
     modelAccount: /account

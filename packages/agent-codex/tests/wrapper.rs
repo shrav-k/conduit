@@ -3066,7 +3066,7 @@ async fn v2_stated_logins_match_the_type() {
     let device = &logins[1];
     assert_eq!(browser.name, BROWSER_LOGIN);
     assert_eq!(browser.kind, "redirect");
-    assert_eq!(browser.carried, Some(true));
+    assert_eq!(browser.carried, Some(false));
     assert_eq!(browser.ports.len(), 2);
     assert!(browser.host.is_some() && browser.path.is_some() && browser.issuer.is_some());
     assert_eq!(device.name, DEVICE_LOGIN);
@@ -3082,6 +3082,8 @@ async fn v2_stated_logins_match_the_type() {
     };
     let declaration = format!("ports: [{first}, {second}]");
     assert!(parse_stated_logins(contracts).is_some());
+    let obsolete = contracts.replacen("modelAccount: /modelAccount", "modelAccount: /account", 1);
+    assert!(parse_stated_logins(&obsolete).is_none());
     for malformed in [
         "ports: []".into(),
         format!("ports: [{first}]"),
@@ -6815,6 +6817,302 @@ async fn guard_hook_follows_its_decision_order() {
         .unwrap();
 }
 
+// Keep Tokio from skipping to the next deadline during real process I/O.
+// Wall time bounds a stalled fixture only.
+async fn while_paused<T>(step: &str, work: impl Future<Output = T>) -> T {
+    let started = std::time::Instant::now();
+    tokio::pin!(work);
+    loop {
+        tokio::select! {
+            biased;
+            result = &mut work => return result,
+            _ = tokio::task::yield_now() => {
+                assert!(started.elapsed() < Duration::from_secs(30), "stalled at {step}");
+            }
+        }
+    }
+}
+
+async fn checkpoint<T>(step: &str, check: impl Future, ready: impl Fn() -> Option<T>) -> T {
+    tokio::pin!(check);
+    while_paused(
+        step,
+        std::future::poll_fn(|cx| {
+            if let Some(value) = ready() {
+                return std::task::Poll::Ready(value);
+            }
+            assert!(
+                check.as_mut().poll(cx).is_pending(),
+                "finished before {step}"
+            );
+            std::task::Poll::Pending
+        }),
+    )
+    .await
+}
+
+// client_provenance is a function pointer called on a blocking worker.
+// Give each test its own rendezvous, including when libtest runs them together.
+struct ProbePause(std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>);
+
+impl ProbePause {
+    const fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    fn hold(&self) {
+        let resume = self.0.lock().unwrap().take().unwrap();
+        resume.recv_timeout(Duration::from_secs(60)).unwrap();
+    }
+
+    async fn reach(&self, check: impl Future) -> std::sync::mpsc::Sender<()> {
+        let (resume, wait) = std::sync::mpsc::channel();
+        *self.0.lock().unwrap() = Some(wait);
+        checkpoint("client verification", check, || {
+            self.0.lock().unwrap().is_none().then_some(())
+        })
+        .await;
+        resume
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn guard_verifies_the_reader_within_the_read_deadline() {
+    static PROBE: ProbePause = ProbePause::new();
+    async fn read<const RUNNING: bool>() {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = login_config(parent.path());
+        c.client_provenance = |pid, file| {
+            if pid.is_some() == RUNNING {
+                PROBE.hold();
+            }
+            scripted::fixture(pid, file)
+        };
+        prepare(&c).unwrap();
+        fs::write(
+            c.cwd.join("usage-limits.json"),
+            json!({"answer":guard_answer(21)}).to_string(),
+        )
+        .unwrap();
+        let read = c.cwd.join("rate-limit-read");
+        let hold = c.cwd.join("hold-reply");
+        fs::write(&hold, []).unwrap();
+        let mut session = Session::new(c);
+        let guard = session.enable_guard();
+        let mut levers = guard_levers();
+        levers["staleAfterMinutes"] = json!(1);
+        let args = json!({"levers":levers,"limits":guard_kept(0),"previous":null,"roleMargins":[]});
+        let check = guard.ask(args.as_object().unwrap());
+        tokio::pin!(check);
+        let resume = PROBE.reach(&mut check).await;
+        // Cross the ordinary cap with the selected check still pending.
+        tokio::time::advance(Duration::from_millis(5100)).await;
+        tokio::select! {
+            biased;
+            _ = &mut check => panic!("guard expired during verification (running={RUNNING})"),
+            _ = tokio::task::yield_now() => resume.send(()).unwrap(),
+        }
+        let pid = guard_request_pid(&read, &mut check).await;
+        release_reply(&hold, pid).await;
+        let reply = while_paused("guard reply", check).await.unwrap();
+        let report = guard_report(&reply);
+        assert_eq!(report["allow"], true, "running={RUNNING}, {report}");
+        assert_eq!(report["reason"], "within-levers");
+        assert_eq!(report["source"]["client"]["version"], "0.177.3");
+        assert_eq!(
+            reply["_meta"][LIMITS_MEMBER]["windows"][0]["usedPercent"],
+            21.0
+        );
+        session.shutdown().await;
+    }
+    read::<false>().await;
+    read::<true>().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn ordinary_checks_keep_their_own_deadline() {
+    static PROBE: ProbePause = ProbePause::new();
+    // The worker has ten seconds and logout has sixty. Neither gets the
+    // guard's fifteen seconds to check a client. No work may start on error.
+    let worker = tempfile::tempdir().unwrap();
+    let login = tempfile::tempdir().unwrap();
+    let turn = worker_config(worker.path(), false);
+    let mut resource = login_config(login.path());
+    fs::write(turn.cwd.join("exec-version"), "@hold").unwrap();
+    resource.client_provenance = |pid, file| {
+        PROBE.hold();
+        scripted::fixture(pid, file)
+    };
+    let mut agent = Session::new(turn.clone());
+    let mut holder = Session::new(resource.clone());
+    let work = agent.turn("ORDER-260:{\"error\":\"usage limit\"}");
+    let logout = holder.retire();
+    tokio::pin!(work, logout);
+    let resume = PROBE.reach(&mut logout).await;
+    let version = turn.cwd.join("version-invocations");
+    checkpoint("worker version probe", &mut work, || {
+        version.is_file().then_some(())
+    })
+    .await;
+    // The silent probe and the blocked logout check must both time out
+    // without spending the worker's ten seconds or the logout's sixty.
+    tokio::time::advance(Duration::from_millis(5100)).await;
+    let (work, logout) = while_paused("five-second client cap", async {
+        tokio::join!(work, logout)
+    })
+    .await;
+    resume.send(()).unwrap();
+    let error = work.unwrap_err();
+    assert!(!error.is::<FailedTurn>());
+    assert!(error.to_string().contains("gave no version"));
+    assert!(turn.cwd.join("version-invocations").is_file());
+    assert!(!turn.cwd.join("client-started").exists());
+    assert!(logout.unwrap_err().to_string().contains(
+        "client logout did not start. client: codex executable changed or could not be verified"
+    ));
+    assert!(!resource.cwd.join("version-invocations").exists());
+    assert!(recorded_logouts(&resource.cwd).is_empty());
+}
+
+fn guard_deadline_fixture(parent: &Path, mut script: Value) -> (Config, Value) {
+    let mut c = login_config(parent);
+    c.scripted_limits = false;
+    prepare(&c).unwrap();
+    let mut answer = guard_answer(21);
+    answer.as_object_mut().unwrap().remove("paidUsage");
+    script["answer"] = answer;
+    fs::write(c.cwd.join("usage-limits.json"), script.to_string()).unwrap();
+    let mut levers = guard_levers();
+    levers["staleAfterMinutes"] = json!(1);
+    let args = json!({"levers":levers,"limits":guard_kept(0),"previous":null,"roleMargins":[]});
+    (c, args)
+}
+
+async fn assert_reader_reaped(pid: i32) {
+    // The held reader has no timed exit that could stand in for a stop.
+    tokio::time::timeout(Duration::from_secs(4), async {
+        while unsafe { libc::kill(pid, 0) } == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ESRCH)
+        );
+    })
+    .await
+    .expect("usage reader was not reaped");
+}
+
+// The fixture creates the marker before writing it, so wait for a complete PID.
+async fn guard_request_pid(read: &Path, check: impl Future) -> i32 {
+    checkpoint("usage request", check, || {
+        let bytes = fs::read(read).ok()?;
+        Some(login_pid(&serde_json::from_slice(&bytes).ok()?))
+    })
+    .await
+}
+
+// Leave the caller unpolled until the reply is buffered. Observe the
+// fixture's exit without taking the child from the reaper.
+async fn release_reply(hold: &Path, pid: i32) {
+    fs::remove_file(hold).unwrap();
+    tokio::task::spawn_blocking(move || {
+        let mut info = std::mem::MaybeUninit::uninit();
+        let status = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                pid as _,
+                info.as_mut_ptr(),
+                libc::WEXITED | libc::WNOWAIT,
+            )
+        };
+        assert_eq!(status, 0, "{}", std::io::Error::last_os_error());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn fresh_full_budget_rejects_late_usage() {
+    let parent = tempfile::tempdir().unwrap();
+    let (c, args) = guard_deadline_fixture(parent.path(), json!({}));
+    let hold = c.cwd.join("hold-reply");
+    fs::write(&hold, []).unwrap();
+    let read = c.cwd.join("rate-limit-read");
+    let mut session = Session::new(c);
+    let guard = session.enable_guard();
+    let check = guard.ask(args.as_object().unwrap());
+    tokio::pin!(check);
+    let pid = guard_request_pid(&read, &mut check).await;
+
+    tokio::time::advance(Duration::from_secs(15)).await;
+    release_reply(&hold, pid).await;
+    tokio::time::resume();
+    let reply = check.await.unwrap();
+    let report = guard_report(&reply);
+    assert_eq!(report["source"]["client"]["version"], "0.177.3");
+    assert_eq!(report["allow"], false);
+    assert_eq!(report["reason"], "cannot-tell");
+    assert_eq!(report["cannotTell"], "read-timed-out");
+    assert!(reply["_meta"].get(LIMITS_MEMBER).is_none());
+    assert_reader_reaped(pid).await;
+}
+
+async fn guard_with_delayed_exit(eof: bool) -> (Value, i32) {
+    let parent = tempfile::tempdir().unwrap();
+    let (c, args) = guard_deadline_fixture(parent.path(), json!({"holdOpen":true,"eof":eof}));
+    let read = c.cwd.join("rate-limit-read");
+    let mut session = Session::new(c);
+    let guard = session.enable_guard();
+    let budget = Duration::from_secs(1);
+    let check = guard.ask_within(args.as_object().unwrap(), budget);
+    tokio::pin!(check);
+
+    let pid = guard_request_pid(&read, &mut check).await;
+    // The reader has flushed its reply or closed stdout and will ignore
+    // TERM. Let only the exit wait and stop timers advance virtual time.
+    let started = tokio::time::Instant::now();
+    let reply = check.await.unwrap();
+    let elapsed = started.elapsed();
+    tokio::time::resume();
+    assert!(
+        elapsed < budget + Duration::from_millis(250),
+        "guard took {elapsed:?}"
+    );
+    assert_eq!(
+        guard_report(&reply)["source"]["client"]["version"],
+        "0.177.3"
+    );
+    (reply, pid)
+}
+
+#[tokio::test(start_paused = true)]
+async fn guard_eof_exit_wait_is_bounded() {
+    let (reply, pid) = guard_with_delayed_exit(true).await;
+    assert_eq!(guard_report(&reply)["reason"], "cannot-tell");
+    assert_eq!(guard_report(&reply)["cannotTell"], "read-failed");
+    assert!(reply["_meta"].get(LIMITS_MEMBER).is_none());
+    assert_reader_reaped(pid).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn guard_success_cleanup_is_bounded() {
+    let (reply, pid) = guard_with_delayed_exit(false).await;
+    assert_eq!(guard_report(&reply)["reason"], "within-levers");
+    assert_eq!(
+        reply["_meta"][LIMITS_MEMBER]["windows"][0]["usedPercent"],
+        21.0
+    );
+    assert_reader_reaped(pid).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn guard_reaps_reader_after_return() {
+    let (_, pid) = guard_with_delayed_exit(false).await;
+    assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "reader already gone");
+    assert_reader_reaped(pid).await;
+}
+
 #[tokio::test]
 async fn guard_read_times_out_and_stops_its_client() {
     let parent = tempfile::tempdir().unwrap();
@@ -7188,6 +7486,19 @@ int main(int argc,char **argv){
         return 0;
     }
     fclose(fopen("alternate-started","w"));
+    // The closing read keeps stdin open while it waits for the reply.
+    if(argc>1&&!strcmp(argv[1],"app-server")){
+        char line[8192];
+        while(fgets(line,sizeof(line),stdin)){
+            if(strstr(line,"\"initialize\"")){
+                puts("{\"id\":1,\"result\":{}}"); fflush(stdout);
+            } else if(strstr(line,"account/rateLimits/read")){
+                puts("{\"id\":2,\"result\":{\"ordinaryUsageAllowed\":false}}");
+                return 0;
+            }
+        }
+        return 3;
+    }
     if(getchar()==EOF)return 3;
     fclose(fopen("received","w"));
     while(getchar()!=EOF){}
@@ -7658,6 +7969,11 @@ async fn forwarded_native_update_attributes_the_running_client_before_work() {
                 answer["_meta"][USAGE_MEMBER]["client"]["version"],
                 "0.177.4"
             );
+            assert_eq!(
+                answer["_meta"][LIMITS_MEMBER]["client"],
+                answer["_meta"][USAGE_MEMBER]["client"]
+            );
+            assert_eq!(answer["_meta"][LIMITS_MEMBER]["usageAllowed"], false);
             let lines = fs::read_to_string(&records).unwrap();
             let attribution: Value = serde_json::from_str(lines.lines().nth(1).unwrap()).unwrap();
             assert_eq!(attribution["signature"], "scripted");
@@ -7720,7 +8036,10 @@ int main(int argc, char **argv) {
             .turn("ORDER-260:{\"error\":\"usage limit\"}")
             .await
             .unwrap_err();
-        let failure = error.downcast_ref::<FailedTurn>().unwrap().fields();
+        let failure = error
+            .downcast_ref::<FailedTurn>()
+            .unwrap_or_else(|| panic!("{layout}: expected a failed turn, got {error}"))
+            .fields();
         assert_eq!(failure["failedTurn"]["class"], "usage-limit");
         for marker in [
             "replacement",

@@ -85,6 +85,8 @@ implementations:
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
     command: [bin/agent-codex, --login-resource]
+    environment:
+      LOGIN_PATH: /path
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
@@ -104,7 +106,6 @@ implementations:
       AGENT_EFFORT: /effort
       AGENT_ACCOUNT_SERVICES: /accountServices
       AGENT_MODEL: /model
-      AGENT_LOGIN_DIRECTORY: /login
     plain: true
     tools:
       '#turn.v1': turn
@@ -124,7 +125,6 @@ implementations:
       AGENT_EFFORT: /effort
       AGENT_ACCOUNT_SERVICES: /accountServices
       AGENT_MODEL: /model
-      AGENT_LOGIN_DIRECTORY: /login
       AGENT_INSTRUCTIONS: /instructions
       AGENT_OUTPUT_SCHEMA: /outputSchema
     plain: true
@@ -147,7 +147,6 @@ implementations:
       AGENT_EFFORT: /effort
       AGENT_ACCOUNT_SERVICES: /accountServices
       AGENT_MODEL: /model
-      AGENT_LOGIN_DIRECTORY: /login
       AGENT_INSTRUCTIONS: /instructions
       AGENT_OUTPUT_SCHEMA: /outputSchema
     plain: true
@@ -167,6 +166,8 @@ implementations:
     - 'github.com/shrav-k/conduit/core#guard-hook.v1'
     - '#set-guard.v1'
     command: [bin/agent-codex, --login-resource, --guard]
+    environment:
+      LOGIN_PATH: /path
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in

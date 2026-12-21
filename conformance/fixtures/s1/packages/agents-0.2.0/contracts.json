@@ -83,7 +83,7 @@
       "name": "claude-code.v2"
     },
     "spec": {
-      "family": "Agent",
+      "family": "Resource",
       "machine": {
         "kinds": [
           "computer"
@@ -97,6 +97,9 @@
       "offers": [
         "#conversation.v1"
       ],
+      "protocols": {
+        "mcp": {}
+      },
       "records": {
         "inputs": false,
         "outputs": false
@@ -191,7 +194,7 @@
       "name": "codex.v2"
     },
     "spec": {
-      "family": "Agent",
+      "family": "Resource",
       "machine": {
         "kinds": [
           "computer"
@@ -205,6 +208,9 @@
       "offers": [
         "#conversation.v1"
       ],
+      "protocols": {
+        "mcp": {}
+      },
       "records": {
         "inputs": false,
         "outputs": false

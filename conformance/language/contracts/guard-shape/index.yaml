@@ -1,0 +1,13 @@
+{
+  "cases": [
+    {
+      "id": "contracts-login-turn",
+      "case": "language/contracts/guard-shape/turn/case.yaml",
+      "promises": [
+        "LGN-006",
+        "LGN-007",
+        "LGN-010"
+      ]
+    }
+  ]
+}

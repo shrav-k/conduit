@@ -73,6 +73,7 @@ fn fixture_at(path: &Path, plain: bool, kept: &str) -> Shell {
     report["validForSeconds"] = json!(3600);
     change_state(&shell, |state| {
         let permission = json!({"report":report,"invocation":"fixture","keptAt":kept,"ended":null});
+        ready_login(state, &login);
         state
             .guard_reports
             .insert(login, serde_json::from_value(permission).unwrap());
@@ -547,18 +548,27 @@ fn assignment_close_and_lease_loss_do_not_refill_or_end_dispatched_work() {
     assert_eq!(receipts.0.lock().unwrap().len(), 2);
 }
 
+// Use the registered child, whose generated name need not be its local name.
+fn ready_login(state: &mut conduit_controller::State, login: &str) {
+    let worker = state
+        .objects
+        .iter()
+        .find(|o| o["name"] == "worker")
+        .unwrap();
+    assert_eq!(worker["login_name"], "model-login");
+    assert_eq!(worker["login_link"]["resource"], login);
+    let grant = worker["login_link"]["conduit"].clone();
+    let path = state.objects.iter_mut().find(|o| o["id"] == grant).unwrap();
+    path["state"] = json!("ready");
+    path["open"] = json!(true);
+    let resource = state.objects.iter_mut().find(|o| o["id"] == login).unwrap();
+    resource["state"] = json!("ready");
+    conduit_controller::login_resource::validate_store(state).unwrap();
+}
+
 pub(crate) fn attach_login(shell: &Shell, guarded: bool) {
-    // The dispatch project already attaches the login. The socket fixture
-    // still needs it ready before it can ask or supply a single-use report.
     let login = actor(shell, "login");
-    let worker = actor(shell, "worker");
-    change_state(shell, |state| {
-        let worker = state.objects.iter().find(|o| o["id"] == worker).unwrap();
-        assert_eq!(worker["login_resource_place"], "/login");
-        assert_eq!(worker["config"]["login"]["id"], login);
-        let resource = state.objects.iter_mut().find(|o| o["id"] == login).unwrap();
-        resource["state"] = json!("ready");
-    });
+    change_state(shell, |state| ready_login(state, &login));
     require_fresh_login(shell, guarded);
 }
 
@@ -566,25 +576,23 @@ fn require_fresh_login(shell: &Shell, guarded: bool) {
     let login = actor(shell, "login");
     change_state(shell, |state| {
         state.guard_reports.remove(&login);
-        for o in &mut state.objects {
-            if o["id"] != login {
-                continue;
-            }
-            if !guarded {
-                for scope in o["held"]["environment"]["scopes"]
-                    .as_object_mut()
-                    .unwrap()
-                    .values_mut()
-                {
-                    if let Some(spec) =
-                        scope["contracts"]["login-holder.v1"]["spec"].as_object_mut()
-                    {
-                        spec.remove("guard");
-                    }
-                }
-            }
+        if !guarded {
+            let resource = state.objects.iter_mut().find(|o| o["id"] == login).unwrap();
+            remove_guard(resource);
         }
     });
+}
+
+fn remove_guard(resource: &mut Value) {
+    for scope in resource["held"]["environment"]["scopes"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+    {
+        if let Some(spec) = scope["contracts"]["login-holder.v1"]["spec"].as_object_mut() {
+            spec.remove("guard");
+        }
+    }
 }
 
 #[test]
@@ -1613,14 +1621,15 @@ fn assignment_discovery_fault_ends_the_entire_wait() {
 #[test]
 fn assignment_discovery_rechecks_a_new_login() {
     // Replace the login after discovery begins. Only the final check sees this change.
-    for (guarded, rule) in [(false, "IMP-013"), (true, "LGN-006")] {
+    for guarded in [false, true] {
         let temp = temporary();
         let shell = fixture(temp.path(), false);
         let receipts = Receipts::default();
         let ticket = shell
             .begin(turn(&shell, "first", "changed"), &Discover)
             .unwrap();
-        require_fresh_login(&shell, guarded);
+        // Leave the original permission current. Only the change of binding
+        // should invalidate that permission for this pending turn.
         let login = actor(&shell, "login");
         change_state(&shell, |state| {
             let mut replacement = state
@@ -1631,18 +1640,26 @@ fn assignment_discovery_rechecks_a_new_login() {
                 .clone();
             replacement["id"] = json!("00000000-0000-4000-a018-900000000079");
             replacement["name"] = json!("new-login");
+            replacement["config"]["account"] = json!("other-model-account");
+            if !guarded {
+                remove_guard(&mut replacement);
+            }
             let worker = state
                 .objects
                 .iter_mut()
                 .find(|o| o["name"] == "worker")
                 .unwrap();
-            worker["config"]["login"]["id"] = replacement["id"].clone();
+            worker["login_link"]["resource"] = replacement["id"].clone();
+            let grant = worker["login_link"]["conduit"].clone();
+            let path = state.objects.iter_mut().find(|o| o["id"] == grant).unwrap();
+            path["target"] = replacement["id"].clone();
             state.objects.push(replacement);
+            conduit_controller::login_resource::validate_store(state).unwrap();
         });
         announce(&shell, &ticket, &receipts);
         let reply = ticket.try_reply().unwrap().expect("new login checked");
         assert_eq!(
-            reply["structuredContent"]["diagnostics"][0]["ruleId"], rule,
+            reply["structuredContent"]["diagnostics"][0]["ruleId"], "LGN-013",
             "{reply}"
         );
         assert!(receipts.0.lock().unwrap().is_empty());

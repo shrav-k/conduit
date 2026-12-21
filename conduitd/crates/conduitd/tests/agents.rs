@@ -139,7 +139,7 @@ fn agent_package_templates_resolve_through_the_controller() {
     let root = repo();
     let spec = conduit_loader::Specification::read(&root.join("spec")).unwrap();
     for (name, agent_type) in [
-        ("agent-claude-code", "claude-code.v2"),
+        ("agent-claude-code", "claude-code.v3"),
         ("agent-codex", "codex.v1"),
     ] {
         let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
@@ -186,21 +186,24 @@ fn agent_package_templates_resolve_through_the_controller() {
         } else {
             &address
         };
-        let config = if codex {
-            json!({"login":"login"})
+        let login_type = if codex {
+            "codex-login.v1"
         } else {
-            json!({"account":null})
+            "account-home.v1"
         };
         let mut objects = json!({
             "apiVersion":api,"fleet":"operators",
             "agents":{
-                "turn-agent":{"type":qualified_type,"machine":"local","config":config,"operator":{"from":format!("{contracts}#turn")}},
-                "conversation-agent":{"type":qualified_type,"machine":"local","config":config,"operator":{"from":format!("{contracts}#conversation")}}
+                "turn-agent":{"type":qualified_type,"machine":"local","consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}},"operator":{"from":format!("{contracts}#turn")}},
+                "conversation-agent":{"type":qualified_type,"machine":"local","consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}},"operator":{"from":format!("{contracts}#conversation")}}
             }
         });
-        if codex {
+        {
             objects["pools"] = json!({"logins":{"type":"github.com/shrav-k/conduit/core#pool.v1"}});
-            objects["resources"] = json!({"login":{"type":format!("{address}#codex-login.v1"),"machine":"local","owner":"logins","config":{"account":"account-a","guard":trial_guard()}}});
+            objects["resources"] = json!({"login":{"type":format!("{address}#{login_type}"),"machine":"local","owner":"logins","config":{"modelAccount":"account-a"}}});
+            if codex {
+                objects["resources"]["login"]["config"]["guard"] = trial_guard();
+            }
         }
         fs::write(
             project_dir.join("agents.json"),
@@ -327,7 +330,7 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         let template = parent.join(format!("template-{name}"));
         fs::create_dir(&template).unwrap();
         let (ty, version, config) = if codex {
-            ("codex.v1", "0.1.0", "login: login")
+            ("codex.v1", "0.1.0", "")
         } else {
             ("claude-code.v1", "0.2.6", "peerMessaging: false")
         };
@@ -377,9 +380,16 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
     }
     for d in &mut project.documents {
         if d["metadata"]["name"] == "reader-agent" {
-            d["spec"]["config"]["login"] = json!("login");
+            d["spec"]["type"] = json!("example.org/conduit/agent-claude-code#claude-code.v3");
         } else if d["metadata"]["name"] == "writer-agent" {
-            d["spec"]["config"] = json!({"accountServices":false,"login":"login"});
+            d["spec"]["config"] = json!({"accountServices":false});
+        }
+        if matches!(
+            d["metadata"]["name"].as_str(),
+            Some("reader-agent" | "writer-agent")
+        ) {
+            d["spec"]["conduits"]["model-login"] =
+                json!({"from":"login-access","target":{"kind":"Resource","name":"login"}});
         } else if d["metadata"]["name"] == "codex-turn" {
             d["spec"] =
                 json!({"protocol":"mcp","operations":["example.org/conduit/agent#turn.v1"]});
@@ -390,8 +400,9 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         }
     }
     let api = &spec.names().api_version;
+    project.documents.push(json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"login-access"},"spec":{"protocol":"filesystem","operations":["read","write"]}}));
     project.documents.push(json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"codex-login"},
-        "spec":{"type":"example.org/conduit/agent-codex#codex-login.v1","config":{"account":"fixture-account","guard":trial_guard()}}}));
+        "spec":{"type":"example.org/conduit/agent-codex#codex-login.v1","config":{"modelAccount":"fixture-account","guard":trial_guard()}}}));
     project.documents.push(
         json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"login"},
         "from":"codex-login","machine":"local","owner":"workspace"}),
@@ -441,16 +452,14 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
 fn setup_objects(shell: &Shell, store: &Path, executor: &dyn conduitd::Executor) {
     use std::os::unix::fs::DirBuilderExt;
 
-    let login_home = store
-        .join("objects")
-        .join(id(shell, "login"))
-        .join("codex-home");
+    // Each scripted client expects its own home under the shared login Resource.
+    let login = store.join("objects").join(id(shell, "login"));
+    let login_home = login.join("codex-home");
+    let mut homes = fs::DirBuilder::new();
+    homes.recursive(true).mode(0o700);
+    homes.create(&login_home).unwrap();
+    homes.create(login.join("account-home")).unwrap();
     // Only this fixture asks the scripted model-account hook for a matching login.
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&login_home)
-        .unwrap();
     fs::write(login_home.join("s1-model-account"), []).unwrap();
     for (kind, name) in [
         ("Pool", "workspace"),
@@ -724,13 +733,17 @@ fn scripted_package(package: &str, name: &str, parent: &Path) -> String {
         let mode = entry.header().mode().unwrap();
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).unwrap();
-        // The scripted reader and writer share the fixture's guard. The
-        // reader has no environment binding for the login directory.
+        // The v3 reader already declares model-login. Share the writer's guard.
         if name == "agent-claude-code" && path == Path::new("contracts.yaml") {
-            bytes=String::from_utf8(bytes).unwrap()
-                .replacen("      accountServices: {type: boolean}", "      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}\n      accountServices: {type: boolean}",1)
-                .replacen("    required: [accountServices, peerMessaging, model]","    required: [accountServices, peerMessaging, model, login]",1)
-                .replacen("  offers: ['#conversation.v1']", "  login: {place: /login}\n  guard: {loginTypes: ['example.org/conduit/agent-codex#codex-login.v1']}\n  offers: ['#conversation.v1']",1).into_bytes();
+            let contracts = String::from_utf8(bytes).unwrap();
+            let reader = contracts
+                .split("\n---\n")
+                .find(|doc| doc.contains("\n  name: claude-code.v3\n"))
+                .unwrap();
+            let guarded = format!(
+                "{reader}\n  guard: {{loginTypes: ['example.org/conduit/agent-codex#codex-login.v1']}}"
+            );
+            bytes = contracts.replace(reader, &guarded).into_bytes();
         }
         if name == "agent-codex" && path == Path::new("bin/agent-codex") {
             // Only this synthetic archive trusts the scripted signing authority.
@@ -744,14 +757,15 @@ fn scripted_package(package: &str, name: &str, parent: &Path) -> String {
                 "{prefix}, --client-program, {}",
                 serde_json::to_string(&client).unwrap()
             );
-            let source = if name == "agent-codex" {
-                source.replace(&prefix, &scripted)
-            } else {
+            let mut source = source.replace(&prefix, &scripted);
+            if name == "agent-claude-code" {
                 let login = fs::read(parent.join("agent-codex-scripted.tar.gz")).unwrap();
                 let digest = conduit_controller::packages::bytes_digest(&login);
-                source.replace(&format!("{prefix}]"), &format!("{scripted}]"))
-                    .replacen("exports:",&format!("packages:\n  example.org/conduit/agent-codex: {{version: 0.1.0, digest: '{digest}'}}\nexports:"),1)
-            };
+                let packages = format!(
+                    "packages:\n  example.org/conduit/agent-codex: {{version: 0.1.0, digest: '{digest}'}}\nexports:"
+                );
+                source = source.replacen("exports:", &packages, 1);
+            }
             if name == "agent-codex" {
                 let mut count = 0;
                 for command in source
@@ -939,12 +953,12 @@ fn codex_login_resource_registers_through_the_controller() {
                 "resources": {
                     "login": {
                         "type": format!("{address}#codex-login.v1"), "machine":"local",
-                        "owner": "logins", "config": {"account": "account-a","guard":trial_guard()}
+                        "owner": "logins", "config": {"modelAccount": "account-a","guard":trial_guard()}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login"}},
-                    "agent-b": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#codex.v1"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}},
+                    "agent-b": {"type": format!("{address}#codex.v1"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}}
                 }
             }),
         ),
@@ -1020,10 +1034,7 @@ fn codex_login_resource_registers_through_the_controller() {
                 object["kind"] == "Agent" && object["name"] == name && object.get("spec").is_none()
             })
             .unwrap();
-        assert_eq!(
-            agent["config"]["login"],
-            json!({"id": login, "kind": "Resource"})
-        );
+        assert_eq!(agent["login_link"]["resource"], login);
     }
 }
 
@@ -1072,12 +1083,12 @@ fn claude_account_home_registers_through_the_controller() {
                 "resources": {
                     "login": {
                         "type": format!("{address}#account-home.v1"), "machine":"local",
-                        "owner": "logins", "config": {"account": "account-a"}
+                        "owner": "logins", "config": {"modelAccount": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#claude-code.v3"), "machine":"local", "config": {"login": "login"}},
-                    "agent-b": {"type": format!("{address}#claude-code.v3"), "machine":"local", "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#claude-code.v3"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}},
+                    "agent-b": {"type": format!("{address}#claude-code.v3"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}}
                 }
             }),
         ),
@@ -1123,10 +1134,7 @@ fn claude_account_home_registers_through_the_controller() {
                 object["kind"] == "Agent" && object["name"] == name && object.get("spec").is_none()
             })
             .unwrap();
-        assert_eq!(
-            agent["config"]["login"],
-            json!({"id": login, "kind": "Resource"})
-        );
+        assert_eq!(agent["login_link"]["resource"], login);
     }
 }
 
@@ -1176,12 +1184,12 @@ fn codex_roles_register_through_the_controller() {
                 "resources": {
                     "login": {
                         "type": format!("{address}#codex-login.v1"), "machine":"local",
-                        "owner": "logins", "config": {"account": "account-a","guard":trial_guard()}
+                        "owner": "logins", "config": {"modelAccount": "account-a","guard":trial_guard()}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
-                    "agent-b": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#codex.v1"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}, "config": {"instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
+                    "agent-b": {"type": format!("{address}#codex.v1"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}}
                 }
             }),
         ),
@@ -1227,10 +1235,7 @@ fn codex_roles_register_through_the_controller() {
                 object["kind"] == "Agent" && object["name"] == name && object.get("spec").is_none()
             })
             .unwrap();
-        assert_eq!(
-            agent["config"]["login"],
-            json!({"id": login, "kind": "Resource"})
-        );
+        assert_eq!(agent["login_link"]["resource"], login);
         if name == "agent-a" {
             assert_eq!(agent["config"]["instructions"], "Report the result.");
             assert_eq!(agent["config"]["outputSchema"], r#"{"type":"object"}"#);
@@ -1286,12 +1291,12 @@ fn claude_code_v4_registers_through_the_controller() {
                 "resources": {
                     "login": {
                         "type": format!("{address}#account-home.v1"), "machine":"local",
-                        "owner": "logins", "config": {"account": "account-a"}
+                        "owner": "logins", "config": {"modelAccount": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#claude-code.v4"), "machine":"local", "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
-                    "agent-b": {"type": format!("{address}#claude-code.v4"), "machine":"local", "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#claude-code.v4"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}, "config": {"instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
+                    "agent-b": {"type": format!("{address}#claude-code.v4"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}}
                 }
             }),
         ),
@@ -1337,10 +1342,7 @@ fn claude_code_v4_registers_through_the_controller() {
                 object["kind"] == "Agent" && object["name"] == name && object.get("spec").is_none()
             })
             .unwrap();
-        assert_eq!(
-            agent["config"]["login"],
-            json!({"id": login, "kind": "Resource"})
-        );
+        assert_eq!(agent["login_link"]["resource"], login);
         if name == "agent-a" {
             assert_eq!(agent["config"]["instructions"], "Report the result.");
             assert_eq!(agent["config"]["outputSchema"], r#"{"type":"object"}"#);
@@ -1396,11 +1398,11 @@ fn claude_code_v5_registers_through_the_controller() {
                 "resources": {
                     "login": {
                         "type": format!("{address}#account-home.v1"), "machine":"local",
-                        "owner": "logins", "config": {"account": "account-a"}
+                        "owner": "logins", "config": {"modelAccount": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#claude-code.v5"), "machine":"local", "config": {"login": "login"}},
+                    "agent-a": {"type": format!("{address}#claude-code.v5"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}},
                 }
             }),
         ),
@@ -1506,11 +1508,11 @@ fn claude_account_home_v2_registers_through_the_controller() {
                     "resources": {
                         "login": {
                             "type": format!("{address}#account-home.v2"), "machine":"local",
-                            "owner": "logins", "config": {"account": "", "guard": levers}
+                            "owner": "logins", "config": {"modelAccount": "", "guard": levers}
                         }
                     },
                     "agents": if scenario == "agent" {json!({
-                        "agent": {"type": format!("{address}#claude-code.v5"), "machine":"local", "config": {"login": "login"}}
+                        "agent": {"type": format!("{address}#claude-code.v5"), "machine":"local", "consumes":{"model-login":{"to":{"kind":"Resource","name":"login"},"protocol":"filesystem","operations":["read","write"]}}}
                     })} else {json!({})}
                 }),
             ),

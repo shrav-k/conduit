@@ -260,6 +260,7 @@ fn decode(
     crate::client_api::validate(&stored.state)?;
     conduit_controller::instances::validate(&stored.state)?;
     conduit_controller::grants::validate_store(&stored.state)?;
+    conduit_controller::login_resource::validate_store(&stored.state)?;
     let mut kept = BTreeMap::new();
     for (index, size) in external {
         let entry = &mut stored.state.installed_packages[index];
@@ -1551,6 +1552,49 @@ mod backend_tests {
         }
     }
     #[test]
+    fn current_login_pointer_cannot_create_a_grant_on_either_store() {
+        let state = State {
+            objects: vec![
+                json!({"kind":"Agent","id":"worker","login_resource_place":"/home",
+                "config":{"home":{"id":"account-home"}}}),
+            ],
+            ..State::default()
+        };
+        for backend in [Backend::File, Backend::Sqlite] {
+            let directory = tempfile::tempdir().unwrap();
+            let dir = directory.path();
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+            match backend {
+                Backend::File => {
+                    let stored = Stored {
+                        state: state.clone(),
+                        format: file::FORMAT.into(),
+                        ..Stored::default()
+                    };
+                    atomic_write(dir, file::NAME, &serde_json::to_vec(&stored).unwrap()).unwrap();
+                }
+                Backend::Sqlite => {
+                    let marker = vec![
+                        ("epoch".into(), "1".into()),
+                        ("controllerDocumentVersion".into(), "8".into()),
+                    ];
+                    conduit_store_sqlite::Store::open(dir, marker)
+                        .unwrap()
+                        .commit(&serde_json::to_vec(&state).unwrap(), &BTreeMap::new())
+                        .unwrap();
+                }
+            }
+            let path = checks::store_file(dir);
+            let before = fs::read(&path).unwrap();
+            let error = Store::open(dir, backend, Marker::of(backend))
+                .err()
+                .unwrap();
+            assert!(error.contains("LGN-013"), "{error}");
+            assert!(fs::read(path).unwrap() == before);
+        }
+    }
+
+    #[test]
     fn an_old_store_is_refused_by_name() {
         for header in [
             json!({"version":1}),
@@ -1561,7 +1605,8 @@ mod backend_tests {
             json!({"format":"conduit-store-file/4","epoch":1}),
             json!({"format":"conduit-store-file/5","epoch":1}),
             json!({"format":"conduit-store-file/6","epoch":1}),
-            json!({"format":"conduit-store-file/7","epoch":2}),
+            json!({"format":"conduit-store-file/7","epoch":1}),
+            json!({"format":"conduit-store-file/8","epoch":2}),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1574,7 +1619,7 @@ mod backend_tests {
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
-            assert!(error.contains("found") && error.contains("conduit-store-file/7"));
+            assert!(error.contains("found") && error.contains("conduit-store-file/8"));
             assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
             assert!(error.contains("conduitd controller init"));
             assert_eq!(
@@ -1605,8 +1650,8 @@ mod backend_tests {
     fn a_damaged_current_store_is_not_reported_as_foreign() {
         for bytes in [
             b"invalid JSON".to_vec(),
-            br#"{"format":"conduit-store-file/7","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
-            br#"{"format":"conduit-store-file/7","epoch":1,"output_times":{}}"#.to_vec(),
+            br#"{"format":"conduit-store-file/8","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/8","epoch":1,"output_times":{}}"#.to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1714,7 +1759,7 @@ mod backend_tests {
         let disk: Value =
             serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
                 .unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/7");
+        assert_eq!(disk["format"], "conduit-store-file/8");
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);

@@ -24,7 +24,10 @@
       ],
       "command": [
         "/fixture/login-resource"
-      ]
+      ],
+      "environment": {
+        "LOGIN_PATH": "/path"
+      }
     }
   }
 }

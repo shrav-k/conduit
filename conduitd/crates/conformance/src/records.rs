@@ -318,9 +318,17 @@ pub(super) fn transition(
                     return false;
                 }
                 r["subject"] == o["id"]
-                    || ["target", "object", "caller", "consumer", "conduit"]
-                        .iter()
-                        .any(|f| r["data"][f] == o["id"])
+                    || [
+                        "target",
+                        "object",
+                        "caller",
+                        "consumer",
+                        "conduit",
+                        "fleet",
+                        "loginResource",
+                    ]
+                    .iter()
+                    .any(|f| r["data"][f] == o["id"])
                     || (r["type"] == "pending-action-answered"
                         && r["data"]["answer"]["subject"]
                             .as_array()

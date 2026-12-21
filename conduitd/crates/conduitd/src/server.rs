@@ -280,6 +280,12 @@ impl Executor for ServingExecutor {
         self.inner.private_dispatch(intent)
     }
 
+    fn fetch_package(
+        &self,
+        plan: &conduit_controller::source::Plan,
+    ) -> conduit_controller::source::Delivery {
+        self.inner.fetch_package(plan)
+    }
     fn dispatch(&self, v: &Value) -> Result<Execution> {
         self.inner.dispatch(v)
     }

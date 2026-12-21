@@ -129,7 +129,14 @@ pub(super) fn transition(
             return Err("REC-001: refused access lacks its reason".into());
         }
         if r["type"] == "provider-call" {
-            for f in ["target", "operation"] {
+            let fetch = data["operation"] == format!("{}#fetch-package.v1", context.core_package);
+            if fetch && (data.get("invocation").is_some() || data.get("serving").is_some()) {
+                return Err("IFC-055: fetch-package has no invocation or serving ID".into());
+            }
+            for f in ["target", "operation"]
+                .into_iter()
+                .chain(fetch.then_some("caller"))
+            {
                 if !data[f].is_string() {
                     return Err(problem(
                         "REC-002",

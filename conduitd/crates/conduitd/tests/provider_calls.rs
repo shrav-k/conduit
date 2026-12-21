@@ -14,6 +14,8 @@ mod completion_fixture;
 mod inspection;
 mod run_v2;
 mod runtime_support;
+#[path = "provider_calls/source.rs"]
+mod source;
 mod wait_support;
 use conduitd::{Config, Executor, MissingExecutor, Shell, boundary, runner::Runner};
 use runtime_support::*;
@@ -272,6 +274,9 @@ struct InspectionReply {
 #[test]
 #[ignore = "stdio runtime provider fixture; spawned by provider tests"]
 fn scripted_runtime_provider() {
+    if let Some(dir) = std::env::var_os("TEST_SOURCE_DIR") {
+        return source::peer(Path::new(&dir));
+    }
     assert!(
         std::env::var(&conduit_controller::run_variables()["isolationVariable"]).as_deref()
             == Ok("none")

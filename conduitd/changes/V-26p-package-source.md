@@ -1,0 +1,6 @@
+- Added: installation uses the provider claiming the URI scheme and reads unclaimed file and HTTPS URLs directly. The controller verifies the compressed archive before publishing it (D-04, D-05).
+- Fixed: an install rejects a stale provider reply and invalid source or confirmation input. Provider records follow the Type’s input and output settings (D-04, D-06).
+- Fixed: installation reports known invalid input before conflicts and ordinary unavailability. A purge waits for installs already queued when it arrives. Later installs of other versions can proceed without extending the wait (D-04, D-06).
+- Fixed: installing the same pin again succeeds with all, some or none of its shared client IDs. Root must still confirm every shared ID on a new install (D-04, D-39).
+- Fixed: a package-source provider must have a running Instance permitted to accept work. Refusing one caller’s fetch at the wire leaves the shared Instance available to other callers (D-04, D-06).
+- Fixed: test observers omit package-source inputs and outputs from exported records and inspection results, including results kept for repeat requests and previous attempts. The caller’s reply and stored evidence stay intact (D-04, D-58).

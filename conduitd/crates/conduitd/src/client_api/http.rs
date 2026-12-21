@@ -188,6 +188,9 @@ impl ResponseBody {
             "IFC-076" if why == feed::CONFLICT => (409, rule),
             "IFC-076" if matches!(why, feed::GAP | feed::TOO_LARGE) => (503, rule),
             "IFC-076" | "IFC-074" => (400, rule),
+            "PKG-023" | "PKG-026" => (400, rule),
+            "PKG-025" | "PKG-029" => (409, rule),
+            "PKG-024" => (503, rule),
             "IFC-065" | "IFC-067" | "IFC-070" | "IFC-068" | "IFC-071" | "IFC-072" | "IFC-080"
             | "IFC-073" | "IFC-049" | "OPS-023" => (400, rule),
             "CLT-004" if why == lifecycle::UNKNOWN_CLIENT => (400, rule),

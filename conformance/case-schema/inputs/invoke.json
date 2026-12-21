@@ -11,6 +11,20 @@
     "request": {
       "type": "object"
     },
+    "packageSource": {
+      "description": "Evidence from the selected package source. A file alias supplies the exact returned bytes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"type": "string", "minLength": 1},
+        "outcome": {"enum": ["succeeded", "failed", "unknown"]},
+        "file": {"type": "string", "minLength": 1}
+      },
+      "required": ["provider", "outcome"],
+      "if": {"properties": {"outcome": {"const": "succeeded"}}},
+      "then": {"required": ["file"]},
+      "else": {"not": {"required": ["file"]}}
+    },
     "archive": {
       "type": "object",
       "description": "Archive evidence for install.v1. A mismatch with the request's address, version, or digest is an embedding error, not a reply.",
@@ -58,6 +72,7 @@
       "minLength": 1
     }
   },
+  "not": {"required": ["archive", "packageSource"]},
   "required": [
     "kind",
     "request"

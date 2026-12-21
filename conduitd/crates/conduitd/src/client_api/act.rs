@@ -30,6 +30,7 @@ pub(crate) struct Pending(BTreeMap<String, Arc<Issued>>);
 
 pub(super) struct Issued {
     pub(super) request: Operation,
+    pub(super) archive: Option<Arc<conduit_controller::source::Reviewed>>,
     pub(super) private_value: Option<p256::elliptic_curve::zeroize::Zeroizing<String>>,
     call: dispatch::Call,
     key: Option<String>,
@@ -211,6 +212,7 @@ impl Confirmation<'_> {
         now: Time,
         issued_at: Time,
         directory: &std::path::Path,
+        archive: &Option<Arc<conduit_controller::source::Reviewed>>,
         call: &dispatch::Call,
     ) -> Result<Resolved> {
         if private::is_exchange(self.operation) {
@@ -220,7 +222,7 @@ impl Confirmation<'_> {
             return task::resolve(state, self, now);
         }
         if !self.operation.identity() {
-            return dispatch::preview(state, self, now, directory, call);
+            return dispatch::preview(state, self, now, directory, archive, call);
         }
         let plan = self
             .operation
@@ -333,6 +335,9 @@ impl Writer<'_> {
                 return Err(join::AGAIN.into());
             }
         }
+        let mut now = now;
+        let _turn = self.install_turn(operation, &mut now)?;
+        let archive = self.prepare_archive(&request, &mut now, &call)?;
         let directory = self.store.directory.clone();
         let mut pending = std::mem::take(&mut self.store.confirmations);
         let result = self.update(|state| {
@@ -342,11 +347,12 @@ impl Writer<'_> {
                 .retain(|id, c| now < c.expires && a.unfinished.contains_key(id));
             // The private half of a challenge never survives reopening.
             a.unfinished.retain(|id, _| pending.0.contains_key(id));
-            let plan = request.resolve(state, now, now, &directory, &call)?;
+            let plan = request.resolve(state, now, now, &directory, &archive, &call)?;
             pending.issue(state, &request, &plan, now, call, &mut Draws::Live)
         });
         self.store.confirmations = pending;
-        let (issued, response) = result?;
+        let (mut issued, response) = result?;
+        issued.archive = archive;
         self.store
             .confirmations
             .0
@@ -388,7 +394,14 @@ impl Writer<'_> {
                 operation: &issued.request,
                 key: issued.key.as_deref(),
             }
-            .resolve(state, now, issued.issued_at, &directory, &issued.call)?;
+            .resolve(
+                state,
+                now,
+                issued.issued_at,
+                &directory,
+                &issued.archive,
+                &issued.call,
+            )?;
             issued.accept(state, context, who, &plan, &answer, now)
         })?;
         let pending = &mut self.store.confirmations.0;
@@ -495,6 +508,7 @@ impl Pending {
         let pick = draws.number()?;
         let issued = Issued {
             request: operation.clone(),
+            archive: None,
             private_value: None,
             call,
             key: key.map(str::to_owned),

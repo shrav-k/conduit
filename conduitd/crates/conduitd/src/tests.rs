@@ -661,6 +661,37 @@ impl Executor for Scripted {
 // The writer lock is held here, so observers must not call back into the shell.
 pub(super) type Trace = Box<dyn FnMut(&Transition) + Send>;
 
+// DL2: exports and inspection replies can contain records too. Walk only
+// observer copies, leaving the caller's reply and publication evidence intact.
+fn redact_source_records(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(redact_source_records),
+        Value::Object(fields) => {
+            if fields.get("type").and_then(Value::as_str) == Some("provider-call")
+                && let Some(data) = fields.get_mut("data").and_then(Value::as_object_mut)
+                && data.contains_key("sourceRequest")
+            {
+                data.remove("inputs");
+                data.remove("outputs");
+            }
+            fields.values_mut().for_each(redact_source_records);
+        }
+        _ => {}
+    }
+}
+
+fn redact_observer_outputs(
+    records: &mut [Value],
+    reply: &mut Value,
+    request_replies: &mut [conduit_controller::RequestReply],
+) {
+    records.iter_mut().for_each(redact_source_records);
+    redact_source_records(reply);
+    for request in request_replies {
+        redact_source_records(&mut request.reply);
+    }
+}
+
 impl Shell {
     fn observe<T: Send + 'static>(
         &self,
@@ -676,7 +707,23 @@ impl Shell {
     }
 
     fn trace_all(&self) -> Arc<Mutex<Vec<Transition>>> {
-        self.observe(Vec::new(), |trace, t| trace.push(t.clone()))
+        self.observe(Vec::new(), |trace, t| {
+            let mut entry = t.clone();
+            redact_observer_outputs(
+                &mut entry.records,
+                &mut entry.reply,
+                &mut entry.request_replies,
+            );
+            // A later transition can still carry an inspection in retained
+            // outputs, including those of a previous attempt.
+            entry
+                .state
+                .records
+                .iter_mut()
+                .chain(&mut entry.state.invocations)
+                .for_each(redact_source_records);
+            trace.push(entry);
+        })
     }
 
     fn trace_last<T: Send + 'static>(
@@ -721,14 +768,33 @@ fn capture_values(
         .iter()
         .map(|(name, pointer)| {
             let path = pointer.as_str().unwrap();
-            let value = if let Some(suffix) = path.strip_prefix("/reply/") {
-                t.reply.pointer(&format!("/{suffix}"))
+            let value = if let Some(pointer) = path.strip_prefix("/reply")
+                && (pointer.is_empty() || pointer.starts_with('/'))
+            {
+                capture_reply(&t.reply, pointer)
             } else {
-                full.get_or_insert_with(|| capture_value(t)).pointer(path)
+                full.get_or_insert_with(|| capture_value(t))
+                    .pointer(path)
+                    .cloned()
             };
-            (name.clone(), value.cloned())
+            (name.clone(), value)
         })
         .collect()
+}
+
+fn capture_reply(reply: &Value, pointer: &str) -> Option<Value> {
+    // A pointer into a record's data needs the enclosing type and sourceRequest
+    // until after redaction. Otherwise copy just the selected value.
+    let root = pointer
+        .split_once("/data/")
+        .map(|(parent, _)| parent)
+        .or_else(|| pointer.strip_suffix("/data"))
+        .unwrap_or(pointer);
+    let mut selected = reply.pointer(root)?.clone();
+    redact_source_records(&mut selected);
+    selected
+        .pointer_mut(&pointer[root.len()..])
+        .map(Value::take)
 }
 
 /// Establish S1 through setup using the same fixture evidence, then use OS evidence.
@@ -759,6 +825,13 @@ fn establish_steps(shell: Shell, count: usize) -> Shell {
 // LIF-040 / ACC-053: expose the same opaque tombstone captures as the portable runner.
 fn capture_value(transition: &conduit_controller::Transition) -> Value {
     let mut value = serde_json::to_value(transition).unwrap();
+    redact_source_records(&mut value["records"]);
+    redact_source_records(&mut value["state"]["records"]);
+    if let Some(invocations) = value["state"].get_mut("invocations") {
+        redact_source_records(invocations);
+    }
+    redact_source_records(&mut value["reply"]);
+    redact_source_records(&mut value["request_replies"]);
     value["tombstones"] = json!(transition.state.tombstones.values().collect::<Vec<_>>());
     value
 }
@@ -3882,6 +3955,8 @@ mod parity {
             "guard_no_reports":{"l-2":{"invocation":"i-2","cause":"timeout","ended_at":at}},
             "assignment_usage":{"c-1":{"name":"work","revision":"r-1","consumer":"interface-1",
                 "target":"o-1","turns":2,"deadline":at,"used":0,"expired":false}},
+            "source_requests":{"access-1":{"access":{"caller":"o-1","fetching":true},
+                "provider":null}},
             "bound_targets":{"b-1":{"kind":"Agent"}},"record_gaps":[{"from":1,"to":2}],
             "invocations":[{"id":"i-1","state":"in-progress"},{"id":"i-2","state":"succeeded"}],
             "installed_packages":[{"package":installed,"files":{}}],
@@ -3904,6 +3979,10 @@ mod parity {
                     document["journal"].as_array_mut().unwrap().push(json!({"scope":"g","position":1,"id":"event-2","kind":"pending-answered","change":{"action":"p-1"}}));
                     document["tombstones"]["t-2"] = json!({"kind":"Pool"});
                     document["assignment_usage"]["c-1"]["used"] = json!(1);
+                    document["source_requests"]["access-2"] = json!({
+                        "access":{"caller":"o-1","fetching":true},
+                        "provider":{"id":"call-1","target":"o-2","operation":"fetch-package.v1"}
+                    });
                     times.insert("i-3".into(), at.into());
                 }
                 2 => {
@@ -3912,6 +3991,10 @@ mod parity {
                     }
                     document["pending_actions"]["p-1"]["kind"] = json!("dismiss");
                     document["assignment_usage"]["c-1"]["expired"] = json!(true);
+                    document["source_requests"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("access-1");
                     times.remove("i-2");
                 }
                 3 => {
@@ -3922,6 +4005,7 @@ mod parity {
                         "journals",
                         "journal",
                         "cursor_seal",
+                        "source_requests",
                     ] {
                         document.as_object_mut().unwrap().remove(member);
                     }

@@ -95,8 +95,23 @@ fn verify(point: &str, bytes: &[u8], signature: &str) -> Result<()> {
 
 // A Writer can only be constructed inside the daemon with the Store borrowed
 // under its writer lock. A non-landed or ambiguous commit publishes no reply.
+trait ServiceLock {
+    fn held(&self) -> &crate::Writer;
+    fn held_mut(&mut self) -> &mut crate::Writer;
+    fn release(&mut self);
+    fn reacquire(&mut self) -> Result<()>;
+}
+
+enum Lock<'a> {
+    Borrowed(&'a mut crate::Writer),
+    Serving {
+        guard: &'a mut dyn ServiceLock,
+        executor: &'a dyn crate::Executor,
+    },
+}
+
 pub struct Writer<'a> {
-    locked: &'a mut crate::Writer,
+    locked: Lock<'a>,
     publisher: Publisher<'a>,
     notifications: Vec<Value>,
     asks: Vec<Value>,
@@ -105,23 +120,47 @@ pub struct Writer<'a> {
 impl std::ops::Deref for Writer<'_> {
     type Target = crate::Writer;
     fn deref(&self) -> &Self::Target {
-        self.locked
+        match &self.locked {
+            Lock::Borrowed(writer) => writer,
+            Lock::Serving { guard, .. } => guard.held(),
+        }
     }
 }
 impl std::ops::DerefMut for Writer<'_> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.locked
+        match &mut self.locked {
+            Lock::Borrowed(writer) => writer,
+            Lock::Serving { guard, .. } => guard.held_mut(),
+        }
     }
 }
 
 impl<'a> Writer<'a> {
     fn new(locked: &'a mut crate::Writer, publisher: Publisher<'a>) -> Self {
         Self {
-            locked,
+            locked: Lock::Borrowed(locked),
             publisher,
             notifications: vec![],
             asks: vec![],
         }
+    }
+
+    // Release the service worker's guard for a queue wait or a source call.
+    // No store reference survives the handoff. Recheck the recording boundary
+    // before allowing a new decision under the reacquired guard.
+    fn outside<T>(
+        &mut self,
+        work: impl FnOnce(&'a crate::Shell, &dyn crate::Executor) -> Result<T>,
+    ) -> Result<Option<T>> {
+        let (Lock::Serving { guard, executor }, Publisher::Shell(shell)) =
+            (&mut self.locked, self.publisher)
+        else {
+            return Ok(None);
+        };
+        guard.release();
+        let result = work(shell, *executor);
+        guard.reacquire()?;
+        result.map(Some)
     }
 }
 
@@ -224,7 +263,7 @@ impl Writer<'_> {
         }
         let publisher = self.publisher;
         let ((notifications, asks), intents) =
-            publisher.commit(self.locked, trial, false, |writer, t| {
+            publisher.commit(self, trial, false, |writer, t| {
                 written.map_err(|e| e.message)?;
                 // Match shell cleanup only after durable removal (LIF-035).
                 if t.state.started {

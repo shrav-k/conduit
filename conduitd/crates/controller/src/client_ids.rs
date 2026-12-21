@@ -1,7 +1,7 @@
 //! LGN-012: compare a proposed Type's login client IDs with held Types.
+use crate::State;
 use crate::explain::Rejection;
 use crate::packages::Snapshot;
-use crate::{State, Transition, decision};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -142,16 +142,22 @@ pub(crate) fn submission_diagnostics<'a>(
     }))
 }
 
-pub(crate) fn install_rejection(
-    t: &mut Transition,
+pub(crate) enum Install {
+    New,
+    AlreadyInstalled,
+}
+
+pub(crate) fn install_rejections(
+    state: &State,
     package: &Snapshot,
     installed: &[Snapshot],
     confirmed: &[Value],
-) -> Option<Rejection> {
+    install: Install,
+) -> Vec<Rejection> {
     let found = sharing(
         &package.address,
         &package.project.documents,
-        &t.state,
+        state,
         installed,
     );
     let confirmed: BTreeSet<_> = confirmed.iter().filter_map(Value::as_str).collect();
@@ -159,25 +165,22 @@ pub(crate) fn install_rejection(
     let invalid = diagnostics(confirmed.difference(&shared).map(|id| {
         format!("confirmClientIds lists {id}, which no Type of this package shares with a Type at another address; list only shared client IDs.")
     }));
-    let (reason, rejected) = if invalid.is_empty() {
-        ("conflict", diagnostics(found.into_iter().filter(|item| !confirmed.contains(item.id)).map(|item| {
-            format!("Client ID {} is stated by Type {}#{} in this package and by Type {}#{} in {}, at another address; root may confirm the sharing by sending install.v1 for this package with confirmClientIds listing {}.", item.id, package.address, item.proposed_name, item.held_address, item.held_name, item.place, item.id)
-        })))
-    } else {
-        ("invalid", invalid)
+    let mut candidates = Vec::new();
+    let mut offer = |reason, items: Vec<Value>| {
+        if !items.is_empty() {
+            let mut rejection = Rejection::new(reason, "LGN-012");
+            rejection.diagnostics = Some(Value::Array(items));
+            candidates.push(rejection);
+        }
     };
-    if rejected.is_empty() {
-        return None;
+    offer("invalid", invalid);
+    // PKG-027 introduces no sharing. Check every supplied ID even on a repeat.
+    if matches!(install, Install::New) {
+        offer("conflict", diagnostics(found.into_iter().filter(|item| !confirmed.contains(item.id)).map(|item| {
+            format!("Client ID {} is stated by Type {}#{} in this package and by Type {}#{} in {}, at another address; root may confirm the sharing by sending install.v1 for this package with confirmClientIds listing {}.", item.id, package.address, item.proposed_name, item.held_address, item.held_name, item.place, item.id)
+        })));
     }
-    t.decisions.push(decision(
-        "reject-install-client-ids",
-        &["LGN-012", "OPS-023"],
-        &[],
-        json!({}),
-        vec![],
-    ));
-    t.reply = json!({"accepted":false,"reason":reason,"diagnostics":rejected});
-    Some(Rejection::new(reason, "LGN-012"))
+    candidates
 }
 
 pub(crate) fn confirmation_inputs(args: &Value) -> Option<Value> {

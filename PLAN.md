@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-21, through #752).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-21, through #753).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -596,6 +596,9 @@ V-18e merged (#721).
 - V-insp merged (#752). Object and template inspections report record gaps and
   completeness. The shared client reads resolved turn assignments and basic
   Interfaces, including the consumer's history after closure.
+- V-26p merged (#753). The controller fetches packages through the provider
+  claiming the URI scheme and checks the compressed archive against the pin.
+  It reads file and HTTPS URLs directly only when no provider claims the scheme.
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -819,7 +822,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-26kt | Shorten V-26 cut K's three provider inspection tests by splitting each set of 48 cases by transport group. Keep every case, assertion and timeout. Target under 60 seconds per test on the Mac (item 696). | Codex on the Mac | Unpriced | V-26 cut K. One commit on #730 before V-07b re-gates | merged (#732) |
 | V-26kt-f | Hotfix. Wait for the provider inspection reader to observe EOF before advancing to the next row. Reproduce the delayed reply race deterministically. | Codex | S | V-26kt | merged (#748) |
 | V-26s | File secrets, cut S. One `secrets-file` folder per Machine. Bind reads and atomic `set-secret.v1` writes to that folder, refuse read-only stores and fold SEC-022 into SEC-005. Cover Keychain with test doubles, privacy and recovery (items 72, 267 and 565) | Codex | L (about 1.5) [estimate] | V-08a, V-02, V-22a. Independent of K | merged (#723) |
-| V-26p | PRV-017. The controller fetches the archive through the package-source provider claiming its scheme, using `fetch-package.v1`. Check the digest and refuse fallback on a claimed scheme (item 267, V-26 D12 [default]). Order refusal pairs locally until V-14l. Lock installs by version and bound purge waits. Accept consistent pin repeats with a subset of shared client IDs (items 628 and 686). | Codex | M (about 1) [estimate] | V-26 cut K. Land before V-14l and V-29 (item 753) | gate-ready on #730 (`2a60d190`). Re-check 3 clear on both stores, including pin repeats, B″ and 50 lock stress runs per store. V-14l takes the B‴ migration and follow-ups above (item 753) |
+| V-26p | PRV-017. The controller fetches the archive through the package-source provider claiming its scheme, using `fetch-package.v1`. Check the digest and refuse fallback on a claimed scheme (item 267, V-26 D12 [default]). Order refusal pairs locally until V-14l. Lock installs by version and bound purge waits. Accept consistent pin repeats with a subset of shared client IDs (items 628 and 686). | Codex | M (about 1) [estimate] | V-26 cut K. Land before V-14l and V-29 (item 753) | merged (#753) |
 | V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | merged (#702) |
 | V-35g | Implement section 1's included-first Codex guard under LGN-006, LGN-010 and IMP-013. Take the role-margin contract and case from V-35s. Use the shared decision and proof below (items 578, 587, 595 and 623) | Codex | S (0.5) [estimate] | V-20a, V-08f and V-18w cut T. Merge after V-17b and V-20b. Before V-24's rehearsal and V-29 | merged (#739) |
 | V-ccr | Hotfix: the Claude Code wrapper's guard bounds every wait by its deadline and reaps its reader child; fixes main's flaky `guard_usage_read_failures_answer_cannot_tell` (item 955). | Codex | S | V-35g | merged (#745) |

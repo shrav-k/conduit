@@ -2852,14 +2852,7 @@ fn resolve_object(
                 list(&o["config"], "schemes")
             };
             for scheme in &schemes {
-                if !scheme
-                    .as_bytes()
-                    .first()
-                    .is_some_and(u8::is_ascii_alphabetic)
-                    || !scheme
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
-                {
+                if !valid_scheme(scheme) {
                     return Err(fault("PRV-016", "Use an RFC 3986 scheme name (PRV-016).")
                         .at_configuration("/schemes"));
                 }
@@ -2936,6 +2929,24 @@ pub fn provider_guest(machine: &Value, isolation: &str, core: &str) -> bool {
     ty["spec"]["family"] == "Machine"
         && ty["spec"]["kind"] != "computer"
         && ty["spec"]["isolation"] == isolation
+}
+
+pub(crate) fn valid_scheme(scheme: &str) -> bool {
+    scheme
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphabetic)
+        && scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
+}
+
+pub(crate) fn offers_source(object: &Value, capability: &str, core: &str) -> Result<bool> {
+    offered(object, core)
+        .map(|caps| caps.contains(capability))
+        .map_err(|_| {
+            "Unreadable package-source claims (PRV-013). Restore the held contracts.".into()
+        })
 }
 
 fn offered(object: &Value, core: &str) -> Checked<BTreeSet<String>> {

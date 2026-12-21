@@ -572,6 +572,7 @@ dependencies = [
 name = "conduit-controller"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "cel",
  "chrono",
  "conduit-loader",
@@ -648,6 +649,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "hostname",
+ "http-body-util",
  "hyper",
  "hyper-util",
  "libc",
@@ -675,6 +677,7 @@ dependencies = [
  "tokio-util",
  "url",
  "uuid",
+ "webpki-roots",
  "x509-parser",
  "zeroize",
 ]

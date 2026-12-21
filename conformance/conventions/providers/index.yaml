@@ -1,0 +1,13 @@
+{
+  "cases": [
+    {
+      "id": "providers-package-source",
+      "case": "conventions/providers/package-source/case.yaml",
+      "promises": [
+        "PRV-017",
+        "PKG-026",
+        "PKG-023"
+      ]
+    }
+  ]
+}

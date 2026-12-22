@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-21, through #756).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-21, through #757).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -608,6 +608,8 @@ V-18e merged (#721).
 - V-17a merged (#756). The controller checks the repository's own grant to
   read a credential and binds the result to one start. Until V-17e supplies
   the enforcer, production reports SEC-010 before any such read or start.
+- V-p3k merged (#757). Concurrent context tests take turns using port 3000.
+  If the server exits before reporting readiness, the test shows its stderr.
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -743,6 +745,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-ttf | Hotfix for the merge gate tests. Synchronize the two running rows before one fails and use a private name that cannot match the host load (item 984). | Codex | S | V-28 | merged (#746) |
 | V-28c | CI portability: the gate tool test's host-target cache case on Linux runners; conduitd tests that build fixture packages offline without a warm cache (for example no_agent_run_is_given_a_client_token) | Codex | S | — | merged (#689) |
 | V-02 | The glossary pass and the promise-ID map, one scripted, invertible change over spec, controller, cases and packages: object, controller, channel, system, `core`, the usage guard; "controller operation" and "hook"; the usage guard's `allow` and `hold`; the `modelAccount` wire names; the crate names (`conduit-controller`, `conduitd`); `secret.v1`; `secrets-file` and `secrets-keychain`; `CONDUIT_HOME`; the 81 movers renumbered; whole promises deleted; a check refusing any ID used at the tag; the renamed old suite must pass | Codex | L (2.0) | V-01; merges after V-28 | merged (#673) |
+| V-p3k | Hotfix for the context test's fixed default port: serialize the port across processes and report serve's stderr (item 1314). | Codex | S | V-02 | merged (#757) |
 | V-02b | The spec in its v0 format, a switch input ("YAML, reading view at switch", owner, 2026-12-13): the spec README, the ID rule, the reworded preservation test 9, `definitions.md`; a `title` on every promise; one area per file; the generated index and the Markdown reading view; the cross-reader test. Restore LIF-037's promise text, under a fresh ID if D-50's check refuses it (item 313). It lands at the switch on today's names ("V-02b at switch, V-02c after V-29", owner, 2026-12-16). Its scope, and whether it stays one order, are set at the promise audit with the owner, held by 12-22 (item 489) | Codex | L (1.5) [estimate] | V-08b, V-08t, V-08p, V-08f, V-08i, V-08a, V-07, V-06, V-04b, V-03t and the owner audit (items 118, 119, 252 and 489) | not started; brief ready (item 491) |
 | V-03a | The 450 core-tier cases retired after their harvest list; files that unit tests read, moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | merged (#677) |
 | V-03 | Run indexed conformance cases from checked scenes. Preserve cited verdicts and name unexpected or missing records in projection errors (items 514, 553 and 558) | Codex | L | V-03a | merged (#726) |

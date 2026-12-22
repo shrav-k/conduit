@@ -5,7 +5,7 @@ use std::{
     fs,
     io::{BufRead, BufReader},
     net::TcpListener,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::mpsc,
@@ -115,7 +115,7 @@ impl Lab {
         let mut server = Server(
             self.serve_command(config)
                 .stdout(Stdio::piped())
-                .stderr(fs::File::create(stderr).unwrap())
+                .stderr(fs::File::create(&stderr).unwrap())
                 .spawn()
                 .unwrap(),
         );
@@ -130,6 +130,11 @@ impl Lab {
         });
         let ready = wait_support::receive("server ready line", wait_support::HANG, &receive)
             .expect("cannot read ready line");
+        if ready.trim().is_empty() {
+            let diagnostic = fs::read_to_string(stderr)
+                .unwrap_or_else(|e| format!("cannot read serve.stderr: {e}"));
+            panic!("serve did not print its JSON ready line\nserve.stderr:\n{diagnostic}");
+        }
         assert_eq!(
             serde_json::from_str::<Value>(&ready).expect("serve must print its JSON ready line"),
             conduitd_support::ready(&self.store, &self.url)
@@ -369,12 +374,22 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
 
 #[test]
 fn context_requires_the_persisted_controller_url() {
+    // Suites can have different TMPDIRs. Keep one lock file in /tmp and
+    // declare it before the server so the server is reaped before unlock.
+    let port_lock = fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open("/tmp/conduitd-test-default-controller-port.lock")
+        .expect("cannot open the default controller port lock");
+    port_lock
+        .lock()
+        .expect("cannot lock the default controller port");
+
     let mut lab = Lab::new();
     lab.url = conduitd::Config::default().controller_url;
-    let listener =
-        TcpListener::bind(("127.0.0.1", 3000)).expect("default controller port is available");
     lab.init_store();
-    drop(listener);
     let _server = lab.start(&lab.config);
     let fixed_url = lab.store.join("controller-url.json");
     fs::remove_file(&fixed_url).unwrap();

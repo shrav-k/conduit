@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "confirmation-plan"},
+    "operation": {
+      "oneOf": [
+        {"enum": ["set-up.v1", "open.v1", "retire.v1", "reconcile.v1", "unregister.v1", "purge.v1"]},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "Operation"},
+            "spec": {"type": "object"},
+            "annotations": {"type": "object"}
+          },
+          "required": ["kind", "spec"]
+        }
+      ]
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"kind": {"const": "Operation"}, "spec": {"type": "object"}},
+        "required": ["kind", "spec"]
+      }
+    },
+    "exchange": {"enum": ["secret-write", "secret-read"]},
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {"enum": ["Agent", "Resource", "Conduit"]},
+        "id": {"type": "string", "minLength": 1},
+        "state": {"const": "ready"},
+        "open": {"type": "boolean"},
+        "volume": {"type": "string", "minLength": 1},
+        "status": {"type": "object", "additionalProperties": false, "required": ["conditions"],
+          "properties": {"conditions": {"type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["type", "status"],
+            "properties": {"type": {"const": "running"}, "status": {"enum": ["true", "false"]}}
+          }}}
+        }
+      }
+    }
+  },
+  "required": ["kind"],
+  "oneOf": [{"required": ["operation"]}, {"required": ["exchange"]}],
+  "if": {"required": ["operation"], "properties": {"operation": {"enum": ["open.v1", "retire.v1"]}}},
+  "then": {"required": ["subject"]},
+  "else": {"not": {"required": ["subject"]}}
+}

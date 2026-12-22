@@ -1,0 +1,19 @@
+from: signed-erasure
+files: {}
+steps:
+  - input:
+      kind: complete
+      invocation: $purge
+      attempt: 1
+      home: {resourceId: $resource, generation: absent}
+      completion: {kind: missing}
+    expect:
+      reply: {_meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $purge}}
+      records:
+        - {type: provider-call, subject: $resource, data: {phase: start, invocation: $purge}}
+        - {type: provider-call, subject: $resource, data: {phase: end, invocation: $purge, outcome: unknown}}
+        - {type: invocation-ended, data: {invocation: $purge, attempt: 1, outcome: unknown}}
+        - {type: request-ended, data: {outcome: unknown}}
+      external_intents: []
+  - input: {kind: restore-state}
+    expect: {reply: {restored: true}, records: [], external_intents: []}

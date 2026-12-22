@@ -7,6 +7,31 @@ also declare that revision on the call. Missing support returns -32021 before an
 backend work. The provider object, configuration, revision and qualified operation
 belong in request metadata. The object in the input is the workload.
 
+## Optional Resource erasure
+
+A backend may supply an exclusive private `erasure_directory` outside all workload
+homes and implement `storage_generation` and `erase` (IFC-055). The generation
+comes from the volume's first home-holding Instance, recorded by the backend.
+Return `None` only for verified absence. The kit advertises `resourceErasure: v1`.
+It compares the original run ledger, checks stop debt and presence, saves an intent
+and returns the committed receipt on a matching repeat. After a lost reply and
+reconciliation, a new invocation can obtain its own receipt for the same binding
+after another check of current absence. The receipt marks `verifiedAbsence` when
+the provider proved absence against the original intent. A matching repeat can
+continue an open removal. The controller must reconcile an unknown before sending
+a different invocation. The kit records that transfer before removal and refuses
+superseded invocations before any other check. Return `ErasureOutcome::Failed` with
+`partial_effect` for a definite failure, including refusals before any deletion. The kit
+carries forward possible removal from an interrupted attempt and replays recorded failures.
+A refusal while the ledger holds a receipt for the Resource reports `partialEffect: true`
+and returns that receipt as `priorErasureReceipt`. A new
+signed purge can finish the work. A new Instance can start only after a receipt and
+a fresh check of absence. The failure archive remains available across that start.
+Reserve an error for uncertain effects. Keep the directory with the run ledger across
+restarts. The backend must verify ownership, generation, the absence of mounts and
+runtime identity on the acting connection and keep those checks valid through removal. Stop alone
+never authorizes removal. The default backend interface leaves erasure unavailable.
+
 ## Embedding
 
 Supply a `RuntimeBackend`, a durable `StateStore`, a `gate::TlsGate` and `Options` to

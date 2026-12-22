@@ -870,7 +870,8 @@
   level: must
   when: >-
     The controller invokes an operation of `machine-provider.v1` or
-    `package-source.v1` (CTR-016), which is a provider call.
+    `package-source.v1` (CTR-016), or the optional Machine provider erasure below.
+    Each is a provider call.
   then: >-
     A provider call is not a request: no Conduit permits it, no access decision is made for it
     and no restriction applies to it. Of Conduit's keys it carries `object`, `config` and
@@ -903,6 +904,52 @@
     A request to install reports unavailable (PKG-024). A call that the controller would
     make of its own accord is not made, and counts as a report not received (DL5, INST-016).
     The read of a secret is a request, not a provider call (SEC-011).
+    A Machine provider may advertise `resourceErasure: v1` inside its implementation-interface
+    extension at discovery. Only a role declaring the same support may call its
+    `erase-resource.v1` tool inside a hardware-confirmed Resource purge. Use the core
+    qualified operation and the original provider, revision and admitted runtime. Without
+    that extension report unavailable. Never infer this permission from a stop.
+    The closed input has six nonempty strings. `resourceId` and `revision` identify the
+    retired Resource. `machine` and `runtimeIdentity` pin its placement. `instance` and
+    `storage` both name the first Instance to hold that generation of its home.
+    Check the acting connection, exclusive ownership of the generation, absence of every
+    unit and release of all attachments before erasing. Serialize by Resource and bind
+    the invocation durably outside the volume before acting. Success requires a durable
+    receipt containing exactly the input fields and their values plus `invocation` from
+    metadata and `erased: true`. Return it again for the same invocation and binding.
+    Compare the storage generation with the first holder recorded on the volume
+    when it was created. Never infer it from the existence of an Instance.
+    Keep one active intent per Resource. After interruption a matching invocation
+    checks the same generation and continues any remaining removal. After the controller
+    reconciles an unknown, a new signed invocation may take over the same binding.
+    For native storage, identify that home by Resource ID, storage generation, owning
+    Machine and its execution provider. A Machine revision change still requires current
+    approval.
+    Replace the intent durably before acting. Refuse a superseded invocation (OPS-012).
+    A Machine provider marks that refusal with `io.github.shrav-k.conduit/erasureRule:
+    OPS-012` in failed result metadata, without claiming an effect or its absence.
+    Check it before any other refusal. A superseded call that reached the provider
+    reports conflict and keeps the invocation's earlier outcome.
+    If storage is gone, check absence on the original runtime against the matching
+    intent or receipt. Issue a receipt with the additional field `verifiedAbsence: true`
+    for that verification. Never certify an unrecorded absence. Keep earlier receipts.
+    On definite failure record `failed` and set `io.github.shrav-k.conduit/partialEffect`
+    in result metadata when removal or a directory permission change occurred or
+    may have occurred during a prior attempt. An open intent means removal may have
+    begun, so carry that possibility over it, whether a matching repeat continues it
+    or a new invocation takes it over. Otherwise set it false. A refusal before
+    removal, including a binding mismatch or storage present despite a receipt, leaves
+    no new fence. When the provider already holds a receipt for the Resource, such a
+    refusal sets `partialEffect: true` and returns that receipt as
+    `io.github.shrav-k.conduit/priorErasureReceipt`, never a confirmed absence of effect.
+    If a directory lacks owner read permission and the provider cannot restore owner
+    access, set `io.github.shrav-k.conduit/erasureCause: owner-access-unavailable`.
+    The controller records only that closed code and ignores any other.
+    Replay a recorded failure on a matching repeat. Keep each failure for inspection
+    per invocation and allow a fresh signed purge to take over the intent. Leave an intent open
+    only for a genuinely unknown result. Only a new start that passes its checks and verifies
+    both the receipt and current absence releases the completed generation.
+    No Conduit can list this operation.
     A Machine provider can include a cause code in the result's
     `io.github.shrav-k.conduit/cause` metadata, one of: `input`, `metadata`, `command`,
     `package`, `archive`, `stage`, `start`, `delivery`, `stop`, `identity`, `runtime`,

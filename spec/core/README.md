@@ -209,6 +209,7 @@ no such Conduit. The read takes `{}` and returns only `stateBytes`, `warningAtBy
 | `enroll.v1` | No capability | The controller, by provider call within root's enrollment | ENR-002, IFC-055 |
 | `accept-machine.v1` | No capability | The controller, by provider call within root's admission | MCH-018, IFC-055 |
 | `remove-machine.v1` | No capability | The controller, by provider call on root's separate removal request | ENR-008, ENR-012, IFC-055 |
+| `erase-resource.v1` | No capability | The controller, by provider call within a hardware-confirmed Resource purge after mutual discovery | IFC-055, LIF-035 |
 | `fetch-package.v1` | `package-source.v1` | The controller, by a provider call | PRV-017 |
 | `get-secret.v1` | `secret.v1` | Launch reads through the referring Resource's Conduit and confirmed private reads | SEC-005 to SEC-007, SEC-010, INST-007 |
 | `set-secret.v1` | `secret.v1` | Confirmed private replacement without a Conduit | SEC-005, SEC-026 |
@@ -610,6 +611,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `setup-hook.v1` | Operation | LIF-045, TPL-003 |
 | `retire-hook.v1` | Operation | LIF-046, TPL-003 |
 | `list-machines.v1` | Operation | MCH-021 |
+| `erase-resource.v1` | Operation | IFC-055, LIF-035 |
 | `fetch-package.v1` | Operation | PRV-017 |
 | `set-secret.v1` | Operation | SEC-005, SEC-006, SEC-026 |
 | `get-secret.v1` | Operation | SEC-005, SEC-006, SEC-010, INST-007 |

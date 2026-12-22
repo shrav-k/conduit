@@ -762,6 +762,9 @@ metadata:
     (LIF-020). Apply MCH-006 to Machines. A template or Conduit reports invalid (LIF-032). Use
     `close.v1` for a Conduit. A missing object reports invalid (OPS-029). An `expectedId`
     mismatch reports conflict and retires nothing (LIF-048). LIF-040 governs tombstones.
+    For a subject with a volume, the confirmation terms include `temporaryVolume`.
+    It is true for a temporary home of an Agent, Interface, Hook or Machine and false
+    for a Resource. Temporary cleanup needs no destructive approval (CNF-010).
 spec:
   inputSchema:
     type: object
@@ -943,6 +946,11 @@ metadata:
     reconciliation state, pending actions, opening provenance and existing tombstones (OPS-008,
     PND-012, ACC-044, LIF-040). Recognize the same invocation through provider cleanup,
     even after restart or a lost reply. Apply the selected effect at most once (OPS-018).
+    While Resource erasure is unknown, a different or missing key reports conflict
+    (OPS-012). Repeat the matching request with fresh approval or reconcile the unknown.
+    Reconciliation alone leaves the data claim in place. While it remains, repeating
+    that reconciled success reports conflict (LIF-035). Obtain provider proof with
+    a fresh signed purge. Only a verified receipt clears the claim (IFC-055).
 spec:
   inputSchema:
     type: object
@@ -1299,6 +1307,43 @@ spec:
       state: {enum: [stopped, owed, unknown]}
     required: [instance, state]
   effect: Stops only the requested Instance.
+# --- The optional erasure call of a Machine provider.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: erase-resource.v1
+  description: >-
+    Optional Machine provider call under IFC-055, available only by mutual
+    discovery of resourceErasure v1. Erase the held generation or certify its
+    verified absence. Return the exact input and enclosing invocation ID.
+spec:
+  destroysData: true
+  inputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      resourceId: {type: string, minLength: 1}
+      revision: {type: string, minLength: 1}
+      machine: {type: string, minLength: 1}
+      runtimeIdentity: {type: string, minLength: 1}
+      instance: {type: string, minLength: 1}
+      storage: {type: string, minLength: 1}
+    required: [resourceId, revision, machine, runtimeIdentity, instance, storage]
+  outputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      resourceId: {type: string, minLength: 1}
+      revision: {type: string, minLength: 1}
+      machine: {type: string, minLength: 1}
+      runtimeIdentity: {type: string, minLength: 1}
+      instance: {type: string, minLength: 1}
+      storage: {type: string, minLength: 1}
+      invocation: {type: string, minLength: 1}
+      erased: {const: true}
+      verifiedAbsence: {const: true}
+    required: [resourceId, revision, machine, runtimeIdentity, instance, storage, invocation, erased]
 # --- The operation of a package-source provider.
 ---
 apiVersion: github.com/shrav-k/conduit/v0

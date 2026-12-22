@@ -1681,6 +1681,13 @@ mod tests {
             "gate":{"objectUri":"urn:example:reader","controller-id":"stub","jwks.json":"stub",
                 "tls.crt":"stub","tls.key":"stub"}
         });
+        let erase = json!({"resourceId":"reader","revision":"held","machine":"worker",
+            "runtimeIdentity":"runtime","instance":"first","storage":"first"});
+        let mut receipt = erase.clone();
+        receipt["invocation"] = json!("purge");
+        receipt["erased"] = json!(false);
+        assert!(!schema("output.erase-resource.v1").is_valid(&receipt));
+        receipt["erased"] = json!(true);
         let fixtures = [
             ("setup-hook.v1", json!({}), json!({})),
             ("retire-hook.v1", json!({}), json!({})),
@@ -1699,6 +1706,7 @@ mod tests {
                 instance,
                 json!({"instance":"first","state":"stopped"}),
             ),
+            ("erase-resource.v1", erase, receipt),
             (
                 "list-machines.v1",
                 json!({}),

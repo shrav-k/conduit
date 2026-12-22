@@ -1,0 +1,80 @@
+id: instances-erasure-repeat
+title: A new hardware approval retries the same invocation and accepts only the matching receipt
+layers: [convention]
+promises: [CNF-010, OPS-012]
+from: erasure-unknown
+files: {}
+steps:
+  - input:
+      kind: invoke
+      home: {resourceId: $resource, generation: absent}
+      key: different
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $resource, revision: $revision}
+    expect:
+      reply: {isError: true, _meta: {io.github.shrav-k.conduit/reason: conflict}, structuredContent: {diagnostics: [{ruleId: OPS-012}]}}
+      records:
+        - {type: access-decision, data: {permitted: true}}
+        - {type: request-ended, data: {reason: conflict, ruleId: OPS-012}}
+      external_intents: []
+  - input:
+      kind: invoke
+      home: {resourceId: $resource, generation: absent}
+      key: once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $resource, revision: $revision}
+    expect:
+      reply: {pending: true, invocation: $purge, attempt: 2}
+      records:
+        - {type: confirmation}
+        - {type: confirmation, data: {decision: approve}}
+        - {type: access-decision, data: {target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#purge.v1", target: $management, attempt: 2, approvalMode: signature, keyClass: hardware-claimed}}
+      external_intents:
+        - kind: resource-erasure
+          caller: $root
+          attempt: 2
+          binding: {native: true, resourceId: $resource, revision: $revision, machine: $local, provider: $local, storage: native-one}
+  - input:
+      kind: complete
+      invocation: $purge
+      attempt: 2
+      home: {resourceId: $resource, generation: absent}
+      completion:
+        kind: result
+        result:
+          content: []
+          _meta: {io.github.shrav-k.conduit/outcome: succeeded}
+          structuredContent: {resourceId: $resource, revision: $revision, machine: $local, storage: native-one, runtimeIdentity: null, instance: null, invocation: $purge, erased: true}
+    expect:
+      reply: {isError: false, _meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $purge}}
+      records:
+        - {type: provider-call, subject: $resource, data: {phase: start, invocation: $purge, target: $local, operation: "@core#erase-resource.v1"}}
+        - {type: object-change, subject: $resource, data: {action: resource-purged, actor: $root, resourceId: $resource, revision: $revision, invocation: $purge, attempt: 2, approvalMode: signature, keyClass: hardware-claimed}}
+        - {type: provider-call, subject: $resource, data: {phase: end, invocation: $purge, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $purge, attempt: 2, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $purge, outcome: succeeded}}
+      external_intents: []
+  - input: {kind: restore-state}
+    expect:
+      reply: {restored: true}
+      records: []
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: gone}}
+    expect:
+      records: [{type: access-decision}, {type: invocation-dispatched}, {type: invocation-ended}, {type: request-ended}]
+      reply:
+        structuredContent:
+          id: $resource
+          status: {state: retired, shutdown: confirmed, unreconciled: []}
+      absent: [/reply/structuredContent/status/removalBlocker, /reply/structuredContent/status/removal]
+      external_intents: []

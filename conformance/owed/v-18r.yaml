@@ -3,7 +3,7 @@
     {
       "id": "REC-004",
       "kind": "ahead-of-build",
-      "reason": "The cutoff case checks refusal without confirmation. Recovery cases observe a prior gap, repeat state, tombstones and reconciliation. Exercise an authorized cutoff, records before, at and after it, a later purge, tombstones, retained outputs, repeat and reconciliation state, pending and answered actions and grant provenance. Check that the cutoff spares Resource data and V-41 section 4's separate volume erasure spares records. V-18r §§5–6 own the signed cutoff and permanent purge evidence. Exercise a hardware-confirmed cutoff during package fetches in a public case. Check that it waits only for earlier releases, permits independent repair, retains the later completion after reopen, and allows settlement or recovery exactly once across the recorded gap."
+      "reason": "Signed cases exercise a hardware cutoff and separate Resource cleanup. Check the archive policy, records before, at and after a cutoff, later purge, both permanent records and tombstones, retained outputs, repeat and reconciliation state, pending and answered actions and grant provenance. Verify the cutoff spares every Resource home. Check that volume erasure spares records. V-18r §§5–6 own the signed cutoff and permanent purge evidence. Exercise a hardware-confirmed cutoff during package fetches in a public case. Check that it waits only for earlier releases, permits independent repair, retains the later completion after reopen, and allows settlement or recovery exactly once across the recorded gap."
     },
     {
       "id": "REC-007",

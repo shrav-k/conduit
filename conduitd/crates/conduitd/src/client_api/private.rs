@@ -3,7 +3,7 @@
 use super::*;
 use conduit_controller::{
     Context,
-    confirmation::{self, Effect, Requirement, Resolved},
+    confirmation::{self, Requirement, Resolved},
     requests,
 };
 use p256::elliptic_curve::subtle::ConstantTimeEq;
@@ -101,21 +101,12 @@ pub(super) fn resolve(state: &State, request: &Confirmation<'_>) -> Result<Resol
     }
     let o = target(state, ctx, op)?;
     let write = op.operation == "secret-write";
-    let name = if write {
-        "set-secret.v1"
-    } else {
-        "get-secret.v1"
-    };
+    let (name, requirement) = Requirement::secret(ctx, &op.operation)?;
     let qualified = format!("{}#{name}", ctx.core_package);
     let imp = &o["resolved_implementations"][&qualified];
     if !imp.is_object() {
         return Err(MISSING.into());
     }
-    let requirement = Requirement::default().with(if write {
-        Effect::SecretReplacement
-    } else {
-        Effect::Signed
-    })?;
     let effect = if write {
         "Replace the secret value. There is no undo."
     } else {

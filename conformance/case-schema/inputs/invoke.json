@@ -5,6 +5,16 @@
     "kind": {
       "const": "invoke"
     },
+    "home": {
+      "description": "Writer observation outside the request. Use absent for a missing native entry.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resourceId": {"type": "string", "minLength": 1},
+        "generation": {"type": "string", "minLength": 1}
+      },
+      "required": ["resourceId", "generation"]
+    },
     "evidence": {
       "type": "object"
     },

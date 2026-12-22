@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-22, through #760).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-23, through #761).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -624,6 +624,12 @@ V-18e merged (#721).
 - V-sgid merged (#760). On Linux, a setgid parent no longer prevents controller
   initialization or startup. conduitd sets the exact mode on directories it
   creates and keeps the existing checks for directories it finds.
+
+**12-23 landings in order**
+
+- V-16t-p merged (#761). Root can erase one retired Resource's data with
+  hardware confirmation. A matching receipt clears the removal blocker.
+  The purge record and retirement tombstone survive.
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -1026,6 +1032,7 @@ defaults (item 702, owner, 2026-12-17).
 | V-14c | A Machine as a Conduit consumer. Check eligible endpoints and combined names, publish only to eligible Instances and record the supplying grant and sender. Prove CON-027, CON-035, OBJ-013 and the multi-sender part of ACC-038 (item 216, owner, 2026-12-14) | Codex | M (about 1) [estimate] | V-29, V-14l, V-14m | not started; brief ready (item 492) |
 | V-14t | Spec and build the fifth protocol, `tls`. The enforcer opens mutual TLS to a declared Resource port with a per-Conduit certificate from Conduit's CA. Record the connection and cut it on close or lapse. Cover the machine role, proxy and client route (item 500, owner, 2026-12-16) | Codex [default] | XL (2.5) [estimate] | V-30, V-23, V-14l. Network extends it across Machines | brief adopted (items 697 and 735) |
 | V-22s | Run server Resources on the Docker provider for V-41 and V-42 [default] | Codex [default] | M (1) [estimate] | V-30, V-22. Parallel with V-14t | brief adopted (items 697 and 735) |
+| V-16t-p | Complete hardware-confirmed `purge.v1` for one retired Resource by ID and revision. Have the provider erase at most once per invocation. Keep a tombstone and record (owner, 2026-12-16). | Codex | XL (2.5) [estimate] | V-16t, V-18a, V-18a-r. Before V-41 | merged (#761) |
 | V-41 | The PostgreSQL package. Run `postgres.v1` as a Resource with its own volume. Use PostgreSQL `cert` authentication over V-14t's Conduit, with no stored password. Only signed purge erases the data (items 490, 499 and 500, owner, 2026-12-16) | Codex [default] | L (1.5) [estimate] | V-30, V-14t, V-22s, V-16t. Before Move | brief adopted (items 697 and 735) |
 | V-42 | The Temporal package. Run `temporal-server.v1` as a Resource backed by V-41 over `tls`. Set up the schema and namespace. Check per-Conduit client certificates against Conduit's CA, with no stored passwords. The coordinator uses the Temporal CLI through root's Conduit and the owner uses records and the app. No Temporal Web UI (items 499 and 500, owner, 2026-12-16) | Codex [default] | L (1.5) [estimate] | V-30, V-14t, V-41. Before Move | brief adopted (items 697 and 735) |
 | V-18w-t | The Temporal worker wraps V-18w-w's Activities as the admitted dispatch client. Keep Conduit's records authoritative and use the feed for wakes (item 499) [default] | Codex [default] | L (1.5) [estimate] | V-18w-w, V-18f, V-42. Before Move | brief adopted (item 734) |

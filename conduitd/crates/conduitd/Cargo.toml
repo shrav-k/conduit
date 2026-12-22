@@ -89,6 +89,10 @@ sha2 = "0.10"
 flate2 = "1"
 tar = "0.4"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# fchmodat2 on a held O_PATH directory, including architectures without a libc constant.
+linux-raw-sys = "0.12"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # D-73. The software request key lives in the login Keychain. Other programs
 # need OS consent and each ad hoc client rebuild needs one re-approval.

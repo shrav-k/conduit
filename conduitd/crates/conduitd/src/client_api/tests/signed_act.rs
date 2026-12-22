@@ -676,8 +676,8 @@ fn client_retirement_preserves_the_home_and_refuses_unregister_before_review() {
             ),
             (
                 json!({"resourceId":id,"revision":"current"}),
-                "unavailable",
-                "LIF-035",
+                "refused",
+                "CNF-001",
             ),
         ] {
             let purge = operation("purge.v1", args);
@@ -692,6 +692,133 @@ fn client_retirement_preserves_the_home_and_refuses_unregister_before_review() {
         assert_eq!(after.objects, state.objects);
         assert_eq!(after.record_gaps, state.record_gaps);
         assert!(home.is_dir());
+        let purge = operation("purge.v1", json!({"resourceId":id,"revision":"current"}));
+        let issue = lab.writer().ask(request(ctx, &who, &purge), now());
+        assert_eq!(lab.state().invocations, state.invocations);
+        assert_eq!(
+            lab.state().trust.active().unwrap().approvals.len(),
+            state.trust.active().unwrap().approvals.len()
+        );
+        let issue = issue.unwrap();
+        assert_eq!(issue["challenge"]["requiredKeyClass"], "hardware");
+        assert_eq!(issue["challenge"]["destroysData"], true);
+        assert!(
+            issue["challenge"]["prompt"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("Resource {id} at revision current on Machine "))
+        );
+        for term in [
+            "storage",
+            "machine",
+            "providerRevision",
+            "runtimeIdentity",
+            "Permanently erase",
+        ] {
+            assert!(
+                issue["challenge"]["prompt"]
+                    .as_str()
+                    .unwrap()
+                    .contains(term),
+                "{term}"
+            );
+        }
+        let mut w = lab.writer();
+        let decision = answer(&issue, &key_id(&w, "first"), "first", "approve");
+        let displaced = home.with_extension("held");
+        std::fs::rename(&home, &displaced).unwrap();
+        std::os::unix::fs::symlink(&displaced, &home).unwrap();
+        let req = || request(ctx, &who, &purge);
+        assert!(w.ask(req(), now()).unwrap_err().starts_with("LIF-035"));
+        assert!(w.answer(ctx, &who, decision.clone(), now()).is_err());
+        std::fs::remove_file(&home).unwrap();
+        std::fs::rename(&displaced, &home).unwrap();
+        w.answer(ctx, &who, decision, now()).unwrap();
+        std::fs::rename(&home, &displaced).unwrap();
+        crate::store::private_directory(&home).unwrap();
+        let rejected = w.invoke(req(), proof(&issue), None, now(), None).unwrap();
+        assert_eq!(
+            rejected["structuredContent"]["diagnostics"][0]["ruleId"],
+            "LIF-035"
+        );
+        assert!(home.is_dir() && displaced.is_dir());
+        let after = lab.state();
+        assert_eq!(after.invocations, state.invocations);
+        assert_eq!(
+            after.trust.active().unwrap().approvals.len(),
+            state.trust.active().unwrap().approvals.len()
+        );
+
+        std::fs::remove_dir(&home).unwrap();
+        std::fs::rename(&displaced, &home).unwrap();
+        let results = lab.race(|_, w| {
+            let mut intents = vec![];
+            let r = w.invoke(req(), proof(&issue), None, now(), Some(&mut intents));
+            for intent in &mut intents {
+                w.reservations
+                    .await_scripted_completion(intent.permit.take().unwrap());
+            }
+            (r, intents.len())
+        });
+        assert_eq!(results.iter().map(|r| r.1).sum::<usize>(), 1);
+        assert_eq!(
+            results
+                .iter()
+                .filter(|(r, _)| r.as_ref().is_ok_and(|r| r["pending"] == true))
+                .count(),
+            1
+        );
+        let committed = lab.state();
+        assert_eq!(
+            committed.trust.active().unwrap().approvals.len(),
+            state.trust.active().unwrap().approvals.len() + 1
+        );
+        let v = committed.invocations.last().unwrap();
+        let invocation = v["id"].as_str().unwrap();
+        let mut w = lab.writer();
+        for (key, rule) in [
+            (None, "REV-014"),
+            (Some("other"), "REV-014"),
+            (Some("once"), "OPS-032"),
+        ] {
+            let mut competing = req();
+            competing.key = key;
+            let reply = w.invoke(competing, None, None, now(), None).unwrap();
+            assert_eq!(dispatch::meta(&reply, ctx, "reason"), "conflict");
+            assert_eq!(reply["structuredContent"]["diagnostics"][0]["ruleId"], rule);
+            assert_eq!(
+                dispatch::meta(&reply, ctx, "invocation"),
+                &if rule == "OPS-032" {
+                    json!(invocation)
+                } else {
+                    Value::Null
+                }
+            );
+        }
+        w.update_with_store(None, |trial, _, store| {
+            check_erasure_delivery(ctx, store, &trial.state, invocation, &id);
+            *trial = conduit_controller::step(
+                &trial.state,
+                Input::Complete {
+                    evidence: dispatch::evidence(now())?,
+                    invocation: invocation.into(),
+                    attempt: 1,
+                    completion: conduit_controller::requests::Completion::NotSent,
+                },
+                ctx,
+            )?;
+            assert_eq!(dispatch::meta(&trial.reply, ctx, "reason"), "unavailable");
+            Ok(())
+        })
+        .unwrap();
+        assert!(w.reservations.is_empty() && home.is_dir());
+        lab.reopen();
+        assert!(
+            !lab.state()
+                .invocations
+                .iter()
+                .any(|v| v["id"] == invocation)
+        );
     });
 }
 
@@ -731,6 +858,26 @@ fn installed_purge_checks_at_dispatch_and_spends_once() {
             )
             .unwrap();
         assert_eq!(dispatch::meta(&denied, ctx, "reason"), "refused");
+        let mut seeded = vec![];
+        w.update(|state| {
+            for (year, action) in [
+                (2019, "removed"),
+                (2020, "boundary"),
+                (2021, "later"),
+                (2019, "records-purged"),
+                (2019, "resource-purged"),
+            ] {
+                let mut r = state.records[0].clone();
+                r["id"] = json!(uuid::Uuid::new_v4().to_string());
+                r["time"] = json!(format!("{year}-01-01T00:00:00Z"));
+                r["type"] = json!("object-change");
+                r["data"] = json!({"action":action});
+                seeded.push(r.clone());
+                state.records.push(r);
+            }
+            Ok(())
+        })
+        .unwrap();
         let before = lab.state();
         let ok = lab
             .writer()
@@ -743,6 +890,14 @@ fn installed_purge_checks_at_dispatch_and_spends_once() {
             .invoke(req(), None, Some("later"), now(), None)
             .unwrap();
         let state = lab.state();
+        assert!(!state.records.contains(&seeded[0]));
+        for kept in &seeded[1..] {
+            assert!(state.records.contains(kept), "{}", kept["data"]["action"]);
+        }
+        assert_eq!(
+            state.record_gaps.last().unwrap()["records"][0]["id"],
+            seeded[0]["id"]
+        );
         let v = state.invocations.last().unwrap();
         assert_eq!(v["approvalId"], issue["challenge"]["challengeId"]);
         assert_eq!(v["correlation"], "original");
@@ -1038,4 +1193,315 @@ fn opening_an_indefinite_grant_records_its_signer_and_both_endpoints() {
                 .any(|o| o["id"] == "report" && o["open"] == true)
         );
     })
+}
+
+// Branch from one real, committed dispatch. Each completion sees the same
+// original permit, provider identity and generation. No branch edits the home.
+fn check_erasure_delivery(ctx: &Context, store: &Store, state: &State, invocation: &str, id: &str) {
+    use conduit_controller::{Delivery, RecordFault, requests::Completion};
+    let claim = RecordFault::delivery(
+        dispatch::evidence(now()).unwrap(),
+        invocation.into(),
+        1,
+        Delivery::Handed,
+    );
+    let mut observed = state.clone();
+    store.observe_resource_data(&mut observed);
+    for field in [
+        "revision",
+        "shutdown",
+        "state",
+        "volume",
+        "_resource_generation",
+    ] {
+        let mut changed = observed.clone();
+        changed.objects.iter_mut().find(|o| o["id"] == id).unwrap()[field] = json!("changed");
+        assert!(claim.step(changed, ctx).is_err(), "{field}");
+    }
+    let mut mounted = observed.clone();
+    mounted.objects.push(json!({"kind":"Agent","login_resource_place":"/login","config":{"login":{"id":id}},"state":"ready"}));
+    assert!(claim.step(mounted, ctx).is_err());
+    let mut busy = observed.clone();
+    busy.invocations
+        .push(json!({"state":"in-progress","object":id,"management":true,"id":"competing"}));
+    assert!(claim.step(busy, ctx).is_err());
+    let mut stale = observed.clone();
+    stale.invocations.last_mut().unwrap()["erasureEpoch"] = json!(0);
+    assert!(claim.step(stale, ctx).is_err());
+    let unclaimed = conduit_controller::step(
+        &observed,
+        Input::Recover {
+            evidence: dispatch::evidence(now()).unwrap(),
+        },
+        ctx,
+    )
+    .unwrap();
+    assert!(unclaimed.external_intents.is_empty());
+    assert!(
+        !unclaimed
+            .state
+            .invocations
+            .iter()
+            .any(|v| v["id"] == invocation)
+    );
+    let unsupported = conduit_controller::step(
+        &observed,
+        Input::Complete {
+            evidence: dispatch::evidence(now()).unwrap(),
+            invocation: invocation.into(),
+            attempt: 1,
+            completion: Completion::NoReceiver,
+        },
+        ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        dispatch::meta(&unsupported.reply, ctx, "reason"),
+        "unavailable"
+    );
+    assert_eq!(
+        unsupported.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "IFC-037"
+    );
+    assert!(
+        !unsupported
+            .records
+            .iter()
+            .any(|r| r["data"]["phase"] == "start")
+    );
+    let handed = claim.step(observed, ctx).unwrap().state;
+    assert!(claim.step(handed.clone(), ctx).is_err());
+    let complete = |s: &State, attempt, result: Value| {
+        conduit_controller::step(
+            s,
+            Input::Complete {
+                evidence: dispatch::evidence(now()).unwrap(),
+                invocation: invocation.into(),
+                attempt,
+                completion: Completion::Result { result },
+            },
+            ctx,
+        )
+        .unwrap()
+    };
+    let v = handed.invocations.last().unwrap();
+    let receipt = conduit_controller::cleanup::receipt(&v["erasure"], &v["id"]);
+    let result = json!({"_meta":{format!("{}outcome",ctx.meta_prefix):"succeeded"},"content":[],"structuredContent":receipt});
+    assert_eq!(complete(&handed, 2, result.clone()).reply["ignored"], true);
+    assert_eq!(
+        complete(&handed, 1, result.clone())
+            .state
+            .invocations
+            .last()
+            .unwrap()["state"],
+        "unknown"
+    );
+    let failed = json!({"content":[],"isError":true,"_meta":{format!("{}outcome",ctx.meta_prefix):"failed"}});
+    assert_eq!(
+        complete(&handed, 1, failed.clone())
+            .state
+            .invocations
+            .last()
+            .unwrap()["state"],
+        "failed"
+    );
+    let mut superseded = failed.clone();
+    superseded["_meta"][format!("{}erasureRule", ctx.meta_prefix)] = json!("OPS-012");
+    let refused = complete(&handed, 1, superseded);
+    assert_eq!(dispatch::meta(&refused.reply, ctx, "reason"), "conflict");
+    let displaced = refused.state.invocations.last().unwrap();
+    assert_eq!(displaced["id"], invocation);
+    assert_eq!(displaced["erasureSuperseded"], true);
+    assert_eq!(displaced["adapterHandoff"], "active");
+    assert_ne!(displaced["state"], "in-progress");
+    assert!(refused.records.iter().any(|r| r["type"] == "request-ended"
+        && r["data"]["reason"] == "conflict"
+        && r["data"]["dispatched"] == true));
+    assert_eq!(
+        refused.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "OPS-012"
+    );
+    assert!(refused.records.iter().any(|r| r["type"] == "provider-call"
+        && r["data"]["ruleId"] == "OPS-012"
+        && r["data"]["reason"] == "conflict"
+        && r["data"]["phase"] == "end"));
+    assert_eq!(displaced["state"], "unknown");
+    // A receipt the provider already holds from an earlier invocation is an
+    // effect: the failure names it, and never reads as no effect.
+    let mut earlier = receipt.clone();
+    earlier["invocation"] = json!("earlier-invocation");
+    for (field, value, recorded, message) in [
+        (
+            "priorErasureReceipt",
+            earlier.clone(),
+            ("priorErasureInvocation", json!("earlier-invocation")),
+            "receipt confirms",
+        ),
+        (
+            "erasureCause",
+            json!("owner-access-unavailable"),
+            ("erasureCause", json!("owner-access-unavailable")),
+            "fchmodat2",
+        ),
+    ] {
+        let mut stopped = failed.clone();
+        stopped["_meta"][format!("{}partialEffect", ctx.meta_prefix)] = json!(true);
+        stopped["_meta"][format!("{}{field}", ctx.meta_prefix)] = value;
+        let refused = complete(&handed, 1, stopped);
+        let ended = refused.state.invocations.last().unwrap();
+        assert_eq!(ended["state"], "failed");
+        assert_eq!(ended["partialEffect"], true);
+        assert!(ended.get("purgeTombstone").is_none());
+        assert_eq!(ended["cause"][0]["ruleId"], "LIF-035");
+        assert!(
+            ended["cause"][0]["message"]["text"]
+                .as_str()
+                .unwrap()
+                .contains(message)
+        );
+        assert!(refused.records.iter().any(|r| r["type"] == "provider-call"
+            && r["data"]["phase"] == "end"
+            && r["data"][recorded.0] == recorded.1));
+        assert!(!refused.records.iter().any(
+            |r| r["type"] == "provider-call" && r["data"].get("priorErasureReceipt").is_some()
+        ));
+    }
+    // Without the effect flag, or for other storage, an earlier receipt is
+    // malformed and leaves the outcome unknown.
+    let mut foreign = earlier.clone();
+    foreign["storage"] = json!("another-generation");
+    for (partial, proof) in [(json!(false), earlier.clone()), (json!(true), foreign)] {
+        let mut stopped = failed.clone();
+        stopped["_meta"][format!("{}partialEffect", ctx.meta_prefix)] = partial;
+        stopped["_meta"][format!("{}priorErasureReceipt", ctx.meta_prefix)] = proof;
+        let ended = complete(&handed, 1, stopped);
+        let ended = ended.state.invocations.last().unwrap();
+        assert_eq!(ended["state"], "unknown");
+        assert!(ended.get("priorErasureInvocation").is_none());
+    }
+    // Only the closed cause code is recorded.
+    let mut unrecognized = failed.clone();
+    unrecognized["_meta"][format!("{}erasureCause", ctx.meta_prefix)] = json!("kernel-text");
+    let ignored = complete(&handed, 1, unrecognized);
+    let ended = ignored.state.invocations.last().unwrap();
+    assert_eq!(ended["state"], "failed");
+    assert!(ended.get("erasureCause").is_none());
+    assert_eq!(ended["cause"][0]["ruleId"], "OPS-003");
+    let mut retry = handed.clone();
+    retry.invocations.last_mut().unwrap()["previous"] = json!({"state":"unknown"});
+    // A superseded repeat keeps the earlier attempt's outcome.
+    let mut stale = failed.clone();
+    stale["_meta"][format!("{}erasureRule", ctx.meta_prefix)] = json!("OPS-012");
+    let repeated = complete(&retry, 1, stale);
+    assert_eq!(dispatch::meta(&repeated.reply, ctx, "reason"), "conflict");
+    let kept = repeated.state.invocations.last().unwrap();
+    assert_eq!(kept["state"], "unknown");
+    assert_eq!(kept["erasureSuperseded"], true);
+    assert!(kept.get("previous").is_none());
+    assert_eq!(
+        complete(&retry, 1, failed)
+            .state
+            .invocations
+            .last()
+            .unwrap()["state"],
+        "unknown"
+    );
+    let mut missing = handed.clone();
+    missing.resource_storage.insert(id.into(), "absent".into());
+    let mut stale = missing.clone();
+    stale.invocations.last_mut().unwrap()["erasureEpoch"] = json!(0);
+    assert_eq!(
+        complete(&stale, 1, result.clone())
+            .state
+            .invocations
+            .last()
+            .unwrap()["state"],
+        "unknown"
+    );
+    let success = complete(&missing, 1, result.clone());
+    assert_eq!(
+        success.state.invocations.last().unwrap()["state"],
+        "succeeded"
+    );
+    let fault = RecordFault::from_trial(
+        Input::Complete {
+            evidence: dispatch::evidence(now()).unwrap(),
+            invocation: invocation.into(),
+            attempt: 1,
+            completion: Completion::Result {
+                result: result.clone(),
+            },
+        },
+        &success,
+        false,
+    )
+    .unwrap()
+    .step(missing.clone(), ctx)
+    .unwrap();
+    let unresolved = fault.state.invocations.last().unwrap();
+    assert_eq!(unresolved["state"], "unknown");
+    assert!(unresolved.get("purgeTombstone").is_none());
+    assert_eq!(
+        fault
+            .records
+            .iter()
+            .filter(|r| r["type"] == "provider-call" && r["data"]["phase"] == "end")
+            .count(),
+        1
+    );
+    assert!(fault.external_intents.is_empty());
+    for field in [
+        "resourceId",
+        "revision",
+        "storage",
+        "invocation",
+        "machine",
+        "erased",
+        "extra",
+    ] {
+        let mut wrong = result.clone();
+        wrong["structuredContent"][field] = json!("different");
+        let unknown = complete(&missing, 1, wrong);
+        assert_eq!(
+            unknown.state.invocations.last().unwrap()["state"],
+            "unknown",
+            "{field}"
+        );
+        assert!(
+            unknown
+                .state
+                .objects
+                .iter()
+                .any(|o| o["id"] == id && o["status"]["removalBlocker"] == "resource-data")
+        );
+        let late = complete(&unknown.state, 1, result.clone());
+        assert_eq!(late.reply["ignored"], true);
+        assert!(
+            late.decisions
+                .iter()
+                .any(|d| d.action == "ignore-late-completion")
+        );
+        assert!(late.external_intents.is_empty() && late.records.is_empty());
+    }
+    let crashed = conduit_controller::step(
+        &handed,
+        Input::Recover {
+            evidence: dispatch::evidence(now()).unwrap(),
+        },
+        ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        crashed.state.invocations.last().unwrap()["state"],
+        "unknown"
+    );
+    assert!(crashed.external_intents.is_empty());
+    assert_eq!(
+        crashed
+            .records
+            .iter()
+            .filter(|r| r["type"] == "provider-call" && r["data"]["phase"] == "end")
+            .count(),
+        1
+    );
 }

@@ -85,6 +85,8 @@ fn all_copies_match_spec_and_every_reference_is_local() {
         })
         .collect();
     assert_eq!(required, schemas::OPERATIONS.into_iter().collect());
+    let mut required = required;
+    required.insert("erase-resource.v1");
     let mut operations = Map::new();
     for doc in documents(&root.join("core/operations.yaml")) {
         if let Some(name) = doc["metadata"]["name"]
@@ -103,6 +105,10 @@ fn all_copies_match_spec_and_every_reference_is_local() {
             operations.insert(name.into(), Value::Object(schemas));
         }
     }
+    assert!(
+        operations.contains_key("erase-resource.v1"),
+        "missing core erasure contract"
+    );
     let mut defs = Map::new();
     let operations = convert(&Value::Object(operations), None, &source, &mut defs);
     let expected = json!({"operations":operations,"definitions":defs});
@@ -110,7 +116,7 @@ fn all_copies_match_spec_and_every_reference_is_local() {
         expected == *schemas::COPIES,
         "schema copies drifted from spec"
     );
-    for name in schemas::OPERATIONS {
+    for name in required {
         for kind in ["inputSchema", "outputSchema"] {
             {
                 let schema = schemas::schema(name, kind).expect("each operation has both schemas");
@@ -151,4 +157,24 @@ fn all_copies_match_spec_and_every_reference_is_local() {
         assert!(gate.get(file).is_some() && !files.contains(&file));
     }
     assert!(gate.get("token").is_none());
+}
+
+#[test]
+fn erasure_is_exported_without_a_client_implementation() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec");
+    if !root.exists() {
+        return;
+    }
+    let core = &documents(&root.join("core/conduit.yaml"))[0];
+    assert!(
+        core["exports"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("erase-resource.v1"))
+    );
+    assert!(
+        !core["implementations"]
+            .to_string()
+            .contains("erase-resource.v1")
+    );
 }

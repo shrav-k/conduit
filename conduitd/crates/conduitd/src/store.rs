@@ -20,7 +20,7 @@ use std::ffi::{CStr, CString};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd};
-use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::{
     cell::RefCell,
@@ -600,6 +600,9 @@ impl CleanupDirectory {
         Ok(EntryIdentity::from_stat(unsafe { stat.assume_init() }))
     }
     fn stat(&self, name: &CStr) -> std::io::Result<EntryIdentity> {
+        self.stat_entry(name).map(EntryIdentity::from_stat)
+    }
+    fn stat_entry(&self, name: &CStr) -> std::io::Result<libc::stat> {
         let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
         // SAFETY: name is one NUL-terminated directory entry, never a path.
         if unsafe {
@@ -613,7 +616,7 @@ impl CleanupDirectory {
         {
             return Err(std::io::Error::last_os_error());
         }
-        Ok(EntryIdentity::from_stat(unsafe { stat.assume_init() }))
+        Ok(unsafe { stat.assume_init() })
     }
     fn open_at(&self, name: &CStr, flags: libc::c_int) -> std::io::Result<File> {
         // SAFETY: name is a single component, and ownership of a successful fd
@@ -641,8 +644,16 @@ impl CleanupDirectory {
         Ok(())
     }
     fn child(self: &Arc<Self>, name: &CStr, expected: EntryIdentity) -> std::io::Result<Arc<Self>> {
+        self.child_with_access(name, expected, libc::O_RDONLY)
+    }
+    fn child_with_access(
+        self: &Arc<Self>,
+        name: &CStr,
+        expected: EntryIdentity,
+        access: libc::c_int,
+    ) -> std::io::Result<Arc<Self>> {
         self.verify()?;
-        let file = self.open_at(name, libc::O_RDONLY | libc::O_DIRECTORY)?;
+        let file = self.open_at(name, access | libc::O_DIRECTORY)?;
         let identity = Self::file_identity(&file)?;
         if !identity.same_inode(expected) {
             return Err(changed_entry());
@@ -653,9 +664,24 @@ impl CleanupDirectory {
             parent: Some((self.clone(), name.to_owned())),
         }))
     }
+    // Check the opened descriptor before enumerating it. st_dev alone
+    // cannot distinguish a bind mount from its source filesystem.
+    fn require_same_mount(&self, parent: &Self) -> std::io::Result<()> {
+        if self.identity.device != parent.identity.device
+            || mount_id(&self.file)? != mount_id(&parent.file)?
+        {
+            return Err(changed_entry());
+        }
+        Ok(())
+    }
+
     fn names(&self) -> std::io::Result<Vec<CString>> {
         self.verify()?;
-        // Open a fresh description so concurrent enumerations do not share an offset.
+        // On Darwin, even opening "." can cross a mount placed over the
+        // directory since verification. List a duplicate of the checked file.
+        #[cfg(target_os = "macos")]
+        let file = self.file.try_clone()?;
+        #[cfg(not(target_os = "macos"))]
         let file = self.open_at(c".", libc::O_RDONLY | libc::O_DIRECTORY)?;
         let fd = file.into_raw_fd();
         // SAFETY: fdopendir takes ownership only on success.
@@ -676,6 +702,12 @@ impl CleanupDirectory {
             }
         }
         let stream = DirectoryStream(stream);
+        // SAFETY: fdopendir succeeded. A duplicate shares the checked
+        // descriptor's offset. The caller owns this traversal.
+        #[cfg(target_os = "macos")]
+        unsafe {
+            libc::rewinddir(stream.0);
+        }
         let mut names = Vec::new();
         loop {
             // readdir reports both EOF and failure with null; errno distinguishes them.
@@ -720,52 +752,376 @@ impl CleanupDirectory {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn mount_id(file: &File) -> std::io::Result<u64> {
+    let mut stat = std::mem::MaybeUninit::<libc::statx>::uninit();
+    // SAFETY: AT_EMPTY_PATH queries the live descriptor. Only read the
+    // initialized result on success and require the requested field.
+    if unsafe {
+        libc::statx(
+            file.as_raw_fd(),
+            c"".as_ptr(),
+            libc::AT_EMPTY_PATH,
+            libc::STATX_MNT_ID | libc::STATX_INO,
+            stat.as_mut_ptr(),
+        )
+    } != 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+    let stat = unsafe { stat.assume_init() };
+    if stat.stx_mask & libc::STATX_MNT_ID == 0 {
+        return Err(changed_entry());
+    }
+    #[cfg(test)]
+    if SIMULATED_MOUNT.get() == Some(stat.stx_ino) {
+        return Ok(stat.stx_mnt_id.wrapping_add(1));
+    }
+    Ok(stat.stx_mnt_id)
+}
+
+#[cfg(target_os = "macos")]
+fn mount_id(file: &File) -> std::io::Result<Vec<libc::c_char>> {
+    let mut stat = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: fstatfs fills the result for this live descriptor on success.
+    if unsafe { libc::fstatfs(file.as_raw_fd(), stat.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let name = unsafe { stat.assume_init() }.f_mntonname;
+    // Refuse an absent or possibly truncated mount path.
+    let end = name
+        .iter()
+        .position(|&b| b == 0)
+        .ok_or_else(changed_entry)?;
+    if end == 0 || end == name.len() - 1 {
+        return Err(changed_entry());
+    }
+    #[cfg(test)]
+    if SIMULATED_MOUNT.get() == Some(file.metadata()?.ino()) {
+        return Ok(vec![]);
+    }
+    Ok(name[..end].to_vec())
+}
+
+// A sealed directory cannot be opened before its mode changes. A name with a
+// filesystem mounted on it stats as that filesystem's root, and Darwin gives
+// every mount its own device, so the by-name device check is its mount check.
+#[cfg(target_os = "macos")]
+fn same_mount_by_name(found: EntryIdentity, parent: &CleanupDirectory) -> bool {
+    #[cfg(test)]
+    if SIMULATED_MOUNT.get() == Some(found.inode) {
+        return false;
+    }
+    found.device == parent.identity.device
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn mount_id(_: &File) -> std::io::Result<()> {
+    Err(changed_entry())
+}
+
+#[derive(Default)]
+struct RemovalProgress {
+    partial: bool,
+    owner_access_restored: bool,
+    // A closed cause code for the controller, never a message.
+    cause: Option<&'static str>,
+}
+
+// Linux before 6.6 lacks fchmodat2, and some seccomp filters refuse it.
+#[cfg(target_os = "linux")]
+#[derive(Debug)]
+struct OwnerAccessUnavailable(std::io::Error);
+#[cfg(target_os = "linux")]
+impl std::fmt::Display for OwnerAccessUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "restoring owner access to an unreadable directory needs fchmodat2 (Linux 6.6 or later) or a mounted /proc: {}",
+            self.0
+        )
+    }
+}
+#[cfg(target_os = "linux")]
+impl std::error::Error for OwnerAccessUnavailable {}
+
+#[cfg(target_os = "linux")]
+fn fchmodat2(file: &File, mode: u32) -> std::io::Result<()> {
+    #[cfg(test)]
+    if let Some(errno) = SIMULATED_FCHMODAT2.get() {
+        return Err(std::io::Error::from_raw_os_error(errno));
+    }
+    // SAFETY: empty C string and live descriptor. AT_EMPTY_PATH changes
+    // only the held inode, even after a name swap.
+    if unsafe {
+        libc::syscall(
+            linux_raw_sys::general::__NR_fchmodat2 as libc::c_long,
+            file.as_raw_fd(),
+            c"".as_ptr(),
+            mode,
+            libc::AT_EMPTY_PATH,
+        )
+    } != 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+// Whether the held inode is immutable or append-only, which makes the kernel
+// refuse any mode change with EPERM whatever the facility.
+#[cfg(target_os = "linux")]
+fn mode_locked(file: &File) -> std::io::Result<bool> {
+    #[cfg(test)]
+    if SIMULATED_LOCKED.get() {
+        return Ok(true);
+    }
+    let mut stat = std::mem::MaybeUninit::<libc::statx>::uninit();
+    // SAFETY: as in mount_id. Attributes come back with any mask.
+    if unsafe {
+        libc::statx(
+            file.as_raw_fd(),
+            c"".as_ptr(),
+            libc::AT_EMPTY_PATH,
+            0,
+            stat.as_mut_ptr(),
+        )
+    } != 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+    let stat = unsafe { stat.assume_init() };
+    let locked = (libc::STATX_ATTR_IMMUTABLE | libc::STATX_ATTR_APPEND) as u64;
+    Ok(stat.stx_attributes & stat.stx_attributes_mask & locked != 0)
+}
+
+// fchmod cannot use an O_PATH descriptor. Without fchmodat2, change the same
+// pinned inode through its procfs descriptor link, as the C library does.
+// The link names the held descriptor, so a name swap cannot redirect it.
+// A facility counts as missing only when fchmodat2 is absent or filtered and
+// there is no procfs, or when the descriptor link does not resolve. EPERM from
+// an immutable or append-only inode, and any refusal of the procfs change
+// itself, are returned as the kernel gave them.
+#[cfg(target_os = "linux")]
+#[allow(clippy::unnecessary_cast)]
+fn chmod_pinned(file: &File, mode: u32, proc: &Path) -> std::io::Result<()> {
+    let refused = match fchmodat2(file, mode) {
+        Err(error) if matches!(error.raw_os_error(), Some(libc::ENOSYS | libc::EPERM)) => error,
+        other => return other,
+    };
+    let unavailable = |error: std::io::Error| std::io::Error::other(OwnerAccessUnavailable(error));
+    let procfs = rustix::fs::statfs(proc).is_ok_and(|stat| stat.f_type as i64 == 0x9fa0);
+    if !procfs {
+        // A failed attribute read cannot show the facility is missing.
+        let missing = refused.raw_os_error() == Some(libc::ENOSYS)
+            || mode_locked(file).is_ok_and(|locked| !locked);
+        return Err(if missing {
+            unavailable(refused)
+        } else {
+            refused
+        });
+    }
+    let link = proc.join("self/fd").join(file.as_raw_fd().to_string());
+    fs::set_permissions(link, fs::Permissions::from_mode(mode)).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            unavailable(error)
+        } else {
+            error
+        }
+    })
+}
+
 pub(crate) struct CleanupEntry {
     parent: Arc<CleanupDirectory>,
     name: CString,
     identity: EntryIdentity,
     directory: Option<Arc<CleanupDirectory>>,
+    // Darwin authorizes read access even for an event-only open, so a
+    // directory without owner read is held by its verified parent and
+    // name until signed removal restores access (see unseal).
+    sealed: bool,
 }
 impl CleanupEntry {
     fn capture(parent: Arc<CleanupDirectory>, name: &CStr) -> std::io::Result<Option<Self>> {
+        Self::capture_for(parent, name, false)
+    }
+    fn capture_for(
+        parent: Arc<CleanupDirectory>,
+        name: &CStr,
+        strict: bool,
+    ) -> std::io::Result<Option<Self>> {
         parent.verify()?;
         let identity = match parent.stat(name) {
             Ok(identity) => identity,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        let directory = if identity.is_directory() {
-            Some(parent.child(name, identity)?)
-        } else {
+        // Pin an unreadable directory without changing it before the
+        // claim, ownership, generation and mount checks.
+        let unreadable = strict && identity.is_directory() && identity.mode & 0o400 == 0;
+        #[cfg(target_os = "macos")]
+        let sealed = unreadable;
+        #[cfg(not(target_os = "macos"))]
+        let sealed = false;
+        let directory = if !identity.is_directory() || sealed {
             None
+        } else if unreadable {
+            #[cfg(target_os = "linux")]
+            {
+                Some(parent.child_with_access(name, identity, libc::O_PATH)?)
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                return Err(changed_entry());
+            }
+        } else {
+            Some(parent.child_with_access(name, identity, libc::O_RDONLY)?)
         };
         Ok(Some(Self {
             parent,
             name: name.to_owned(),
             identity,
             directory,
+            sealed,
         }))
     }
+    // Called only on a verified same-mount directory after signed handoff.
+    // A successful change counts as an effect at once.
+    fn restore_owner_access(
+        &self,
+        directory: &CleanupDirectory,
+        progress: &mut RemovalProgress,
+    ) -> std::io::Result<()> {
+        let metadata = directory.file.metadata()?;
+        if metadata.uid() != rustix::process::geteuid().as_raw() {
+            return Err(changed_entry());
+        }
+        let mode = metadata.mode() & 0o7777;
+        if mode & 0o700 == 0o700 {
+            return Ok(());
+        }
+        #[cfg(target_os = "linux")]
+        if self.identity.mode & 0o400 == 0 {
+            let proc: std::path::PathBuf = {
+                #[cfg(test)]
+                {
+                    SIMULATED_PROC
+                        .with_borrow(Clone::clone)
+                        .unwrap_or_else(|| "/proc".into())
+                }
+                #[cfg(not(test))]
+                {
+                    "/proc".into()
+                }
+            };
+            if let Err(error) = chmod_pinned(&directory.file, mode | 0o700, &proc) {
+                if error
+                    .get_ref()
+                    .is_some_and(|e| e.is::<OwnerAccessUnavailable>())
+                {
+                    progress.cause = Some(conduit_controller::cleanup::OWNER_ACCESS_UNAVAILABLE);
+                }
+                return Err(error);
+            }
+            progress.owner_access_restored = true;
+            progress.partial = true;
+            return Ok(());
+        }
+        directory
+            .file
+            .set_permissions(fs::Permissions::from_mode(mode | 0o700))?;
+        progress.owner_access_restored = true;
+        progress.partial = true;
+        Ok(())
+    }
+    // Darwin only: restore owner access to a sealed directory by name on its
+    // held, verified parent, never following a link. Device, inode, type
+    // and owner are checked by name before and after the change; then the
+    // directory is opened readable with its inode and mount checked again
+    // before anything inside it is listed.
+    #[cfg(target_os = "macos")]
+    fn unseal(&self, progress: &mut RemovalProgress) -> std::io::Result<Arc<CleanupDirectory>> {
+        let euid = rustix::process::geteuid().as_raw();
+        let check = || -> std::io::Result<libc::mode_t> {
+            self.parent.verify()?;
+            let stat = self.parent.stat_entry(&self.name)?;
+            let found = EntryIdentity::from_stat(stat);
+            if !found.is_directory()
+                || !found.same_inode(self.identity)
+                || !same_mount_by_name(found, &self.parent)
+                || stat.st_uid != euid
+            {
+                return Err(changed_entry());
+            }
+            Ok(stat.st_mode & 0o7777)
+        };
+        let mode = check()?;
+        if mode & 0o700 != 0o700 {
+            // SAFETY: one NUL-terminated name relative to the held parent.
+            // AT_SYMLINK_NOFOLLOW never follows a link swapped in since the check.
+            if unsafe {
+                libc::fchmodat(
+                    self.parent.file.as_raw_fd(),
+                    self.name.as_ptr(),
+                    mode | 0o700,
+                    libc::AT_SYMLINK_NOFOLLOW,
+                )
+            } != 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            progress.owner_access_restored = true;
+            progress.partial = true;
+            check()?;
+        }
+        let readable = self.parent.child(&self.name, self.identity)?;
+        readable.require_same_mount(&self.parent)?;
+        Ok(readable)
+    }
+
     pub(crate) fn remove(&self) -> std::io::Result<()> {
-        self.remove_after_open(|| {})
+        self.remove_after_open(|| {}, None)
     }
     #[cfg(test)]
     pub(crate) fn remove_after_check_for_test(&self, hook: impl FnOnce()) -> std::io::Result<()> {
-        self.remove_after_open(hook)
+        self.remove_after_open(hook, None)
     }
     // The hook also lets tests deterministically replace ancestors after capture.
-    fn remove_after_open(&self, after_open: impl FnOnce()) -> std::io::Result<()> {
+    fn remove_after_open(
+        &self,
+        after_open: impl FnOnce(),
+        mut progress: Option<&mut RemovalProgress>,
+    ) -> std::io::Result<()> {
+        let strict = progress.is_some();
         let remove = || {
             self.parent.verify()?;
             if !self.identity.same_inode(self.parent.stat(&self.name)?) {
                 return Err(changed_entry());
             }
+            if strict && self.identity.device != self.parent.identity.device {
+                return Err(changed_entry());
+            }
+            if strict && let Some(directory) = &self.directory {
+                directory.require_same_mount(&self.parent)?;
+            }
             after_open();
-            if let Some(directory) = &self.directory {
+            #[cfg(target_os = "macos")]
+            let directory = match progress.as_deref_mut() {
+                Some(progress) if self.sealed => Some(self.unseal(progress)?),
+                _ => self.directory.clone(),
+            };
+            #[cfg(not(target_os = "macos"))]
+            let directory = self.directory.clone();
+            if let Some(directory) = &directory {
                 directory.verify()?;
+                if !self.sealed
+                    && let Some(progress) = progress.as_deref_mut()
+                {
+                    self.restore_owner_access(directory, progress)?;
+                }
                 for name in directory.names()? {
-                    if let Some(entry) = Self::capture(directory.clone(), &name)? {
-                        entry.remove()?;
+                    if let Some(entry) = Self::capture_for(directory.clone(), &name, strict)? {
+                        entry.remove_after_open((|| {}) as fn(), progress.as_deref_mut())?;
                     }
                 }
             }
@@ -773,7 +1129,7 @@ impl CleanupEntry {
             if !self.identity.same_inode(self.parent.stat(&self.name)?) {
                 return Err(changed_entry());
             }
-            let flags = if self.directory.is_some() {
+            let flags = if self.identity.is_directory() {
                 libc::AT_REMOVEDIR
             } else {
                 0
@@ -785,9 +1141,13 @@ impl CleanupEntry {
             {
                 return Err(std::io::Error::last_os_error());
             }
+            if let Some(progress) = progress {
+                progress.partial = true;
+            }
             Ok(())
         };
         match remove() {
+            Err(error) if strict => Err(error),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             result => result,
         }
@@ -1028,6 +1388,7 @@ impl Store {
             name,
             identity: CleanupDirectory::file_identity(&file).map_err(|e| e.to_string())?,
             directory: None,
+            sealed: false,
         };
         let result = (|| -> std::io::Result<()> {
             file.set_permissions(fs::Permissions::from_mode(0o600))?;
@@ -1100,6 +1461,15 @@ impl Store {
                 state.resource_data.get(id) == Some(&conduit_controller::ResourceData::Retained)
             }) {
                 o["_resource_home"] = json!("present");
+                if o["state"] != "retired"
+                    && o.get("_resource_generation").is_none()
+                    && let Some(pin) = state
+                        .resource_storage
+                        .get(o["id"].as_str().unwrap())
+                        .filter(|x| x.as_str() != "absent")
+                {
+                    o["_resource_generation"] = json!(pin);
+                }
             }
         }
     }
@@ -1112,6 +1482,7 @@ impl Store {
             m["kind"] == "Machine" && m["first_start"] == true && m.get("spec").is_none()
         });
         state.resource_data.clear();
+        state.resource_storage.clear();
         for o in &state.objects {
             if o["kind"] != "Resource" || o.get("spec").is_some() {
                 continue;
@@ -1122,12 +1493,27 @@ impl Store {
                 && o.get("machine").is_none_or(|m| {
                     local.is_some_and(|machine| machine["id"] == *m.get("id").unwrap_or(m))
                 });
-            let data = if o["_resource_home"] == "present" {
-                Retained
-            } else if available && Uuid::parse_str(id).is_ok() {
+            let data = if available && Uuid::parse_str(id).is_ok_and(|v| v.to_string() == id) {
                 match fs::symlink_metadata(root.join(id)) {
-                    Ok(m) if m.is_dir() => Retained,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound && local_only => continue,
+                    Ok(m) if m.is_dir() => {
+                        if let Some(pin) = generation(&m) {
+                            state.resource_storage.insert(id.into(), pin);
+                        }
+                        Retained
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        state.resource_storage.insert(id.into(), "absent".into());
+                        if local_only
+                            || state.invocations.iter().any(|v| {
+                                v["purgeTombstone"]["resourceId"] == id
+                                    && v["state"] == "succeeded"
+                                    && v["erasure"]["revision"] == o["revision"]
+                            })
+                        {
+                            continue;
+                        }
+                        Unknown
+                    }
                     _ => Unknown,
                 }
             } else {
@@ -1532,8 +1918,1001 @@ fn never_kept(state: &State) -> BTreeSet<String> {
         .collect()
 }
 
+fn generation(m: &fs::Metadata) -> Option<String> {
+    // Missing owner bits can be restored on a verified home during
+    // signed erasure. Group or other access still disqualifies it.
+    if !m.is_dir() || m.mode() & 0o077 != 0 || m.uid() != rustix::process::geteuid().as_raw() {
+        return None;
+    }
+    let born = m
+        .created()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    Some(format!("{}:{}:{}", m.dev(), m.ino(), born.as_nanos()))
+}
+
+// The same generation, read by name for a sealed Darwin home (fstatat).
+#[cfg(target_os = "macos")]
+fn stat_generation(s: &libc::stat) -> Option<String> {
+    if s.st_mode & libc::S_IFMT != libc::S_IFDIR
+        || s.st_mode & 0o077 != 0
+        || s.st_uid != rustix::process::geteuid().as_raw()
+    {
+        return None;
+    }
+    let born = std::time::Duration::new(
+        u64::try_from(s.st_birthtime).ok()?,
+        u32::try_from(s.st_birthtime_nsec).ok()?,
+    );
+    Some(format!(
+        "{}:{}:{}",
+        s.st_dev as u64,
+        s.st_ino,
+        born.as_nanos()
+    ))
+}
+
+// One atomically replaced row per Resource. An intent without a terminal
+// result is the original open format. Keep displaced IDs in the same write
+// that transfers ownership, so an interrupted transfer never has two owners.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ErasureRow {
+    binding: Value,
+    invocation: String,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    superseded: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    receipt: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    partial_effect: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    owner_access_restored: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    erasure_cause: Option<String>,
+}
+
+impl ErasureRow {
+    fn read(path: &Path, binding: &Value) -> Result<Self> {
+        Self::parse(&private_read(path)?, binding)
+    }
+
+    fn parse(bytes: &[u8], binding: &Value) -> Result<Self> {
+        let invalid = "OPS-007: invalid erasure ledger";
+        let row: Self = serde_json::from_slice(bytes).map_err(|_| invalid)?;
+        let valid = match (&row.receipt, row.failed, row.partial_effect) {
+            (None, None, None) => row.erasure_cause.is_none(),
+            (None, Some(true), Some(_)) => row
+                .erasure_cause
+                .as_deref()
+                .is_none_or(|cause| cause == conduit_controller::cleanup::OWNER_ACCESS_UNAVAILABLE),
+            (Some(receipt), None, None) => {
+                row.erasure_cause.is_none()
+                    && conduit_controller::cleanup::matches_receipt(
+                        &row.binding,
+                        &json!(row.invocation),
+                        receipt,
+                    )
+            }
+            _ => false,
+        };
+        if !valid
+            || row.invocation.is_empty()
+            || row.superseded.contains(&row.invocation)
+            || !conduit_controller::cleanup::same_storage(&row.binding, binding)
+        {
+            return Err(invalid.into());
+        }
+        Ok(row)
+    }
+
+    fn result(&self, prefix: &str) -> Result<Value> {
+        let mut result = if let Some(proof) = &self.receipt {
+            json!({"content":[],"structuredContent":proof,"_meta":{format!("{prefix}outcome"):"succeeded"}})
+        } else if let Some(partial) = self.partial_effect {
+            json!({"content":[], "isError":true, "_meta":{
+                format!("{prefix}outcome"):"failed", format!("{prefix}partialEffect"):partial
+            }})
+        } else {
+            return Err("OPS-007: open erasure has no result".into());
+        };
+        if self.owner_access_restored {
+            result["_meta"][format!("{prefix}ownerAccessRestored")] = json!(true);
+        }
+        if let Some(cause) = &self.erasure_cause {
+            result["_meta"][format!("{prefix}erasureCause")] = json!(cause);
+        }
+        Ok(result)
+    }
+
+    // Storage present again after this row's receipt. The earlier removal
+    // stands, so report it explicitly with the receipt (IFC-055).
+    fn after_receipt(&self, prefix: &str) -> Result<Value> {
+        let receipt = self
+            .receipt
+            .as_ref()
+            .ok_or("OPS-007: erasure has no receipt")?;
+        Ok(json!({"content":[], "isError":true, "_meta":{
+            format!("{prefix}outcome"):"failed", format!("{prefix}partialEffect"):true,
+            format!("{prefix}priorErasureReceipt"):receipt
+        }}))
+    }
+
+    fn write(&self, ledger: &Path, name: &str) -> Result<()> {
+        atomic_write(
+            ledger,
+            name,
+            &serde_json::to_vec(self).map_err(|e| e.to_string())?,
+        )
+    }
+}
+
+pub(crate) fn erase(
+    directory: &Path,
+    intent: &Value,
+    prefix: &str,
+    claim: impl FnOnce() -> Result<()>,
+    #[cfg(test)] fault: Option<&str>,
+) -> Result<Value> {
+    let b = &intent["binding"];
+    let id = b["resourceId"]
+        .as_str()
+        .ok_or("LIF-035: missing Resource")?;
+    if !Uuid::parse_str(id).is_ok_and(|v| v.to_string() == id) {
+        return Err("LIF-035: invalid Resource".into());
+    }
+    let invocation = intent["invocation"]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .ok_or("OPS-007: missing invocation")?;
+    let ledger = directory.join("erasures");
+    private_directory(&ledger)?;
+    let fail = |e: std::io::Error| e.to_string();
+    File::open(directory)
+        .and_then(|f| f.sync_all())
+        .map_err(fail)?;
+    // Serialize through the entire effect, including handoff and publication.
+    // The lock survives row replacement and is released on process death.
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(libc::O_NOFOLLOW)
+        .mode(0o600)
+        .open(ledger.join(format!("lock-{id}")))
+        .map_err(fail)?;
+    lock.lock_exclusive().map_err(fail)?;
+    let store = CleanupDirectory::open(directory).map_err(fail)?;
+    let root = store
+        .child(c"objects", store.stat(c"objects").map_err(fail)?)
+        .map_err(fail)?;
+    root.require_same_mount(&store).map_err(fail)?;
+    if !is_private_directory(&root.file.metadata().map_err(fail)?) {
+        return Err("LIF-035: invalid storage".into());
+    }
+    let name = CString::new(id).unwrap();
+    let entry = CleanupEntry::capture_for(root.clone(), &name, true).map_err(fail)?;
+    let path = ledger.join(id);
+    let mut row = ErasureRow {
+        binding: b.clone(),
+        invocation: invocation.into(),
+        superseded: BTreeSet::new(),
+        receipt: None,
+        failed: None,
+        partial_effect: None,
+        owner_access_restored: false,
+        erasure_cause: None,
+    };
+    let mut destination = id.to_string();
+    let mut completed = None;
+    let mut progress = RemovalProgress::default();
+    let mut retained = None;
+    let mut receipt = conduit_controller::cleanup::receipt(b, &intent["invocation"]);
+    if path.try_exists().map_err(fail)? {
+        let bytes = private_read(&path)?;
+        let old = ErasureRow::parse(&bytes, b)?;
+        if old.superseded.contains(invocation) {
+            return Err("OPS-012: superseded erasure invocation".into());
+        }
+        if old.receipt.is_some() {
+            if entry.is_some() {
+                // A definite refusal before removal that leaves no new fence.
+                claim()?;
+                return old.after_receipt(prefix);
+            }
+            if old.invocation == invocation {
+                completed = Some(old);
+            } else {
+                // Preserve the first completed receipt on a fresh verification.
+                destination = format!("absence-{}", bytes_digest(invocation.as_bytes()));
+                let proof_path = ledger.join(&destination);
+                if proof_path.try_exists().map_err(fail)? {
+                    let verified = ErasureRow::read(&proof_path, b)?;
+                    if verified.invocation != invocation {
+                        return Err("OPS-007: mismatched absence receipt".into());
+                    }
+                    if verified.receipt.is_some() {
+                        completed = Some(verified);
+                    }
+                }
+                receipt["verifiedAbsence"] = json!(true);
+            }
+        } else {
+            if old.invocation == invocation && old.partial_effect.is_some() {
+                claim()?;
+                return old.result(prefix);
+            }
+            // The intent is written before the first chmod or unlink, and
+            // progress is not, so an open row means removal may have begun.
+            // No invocation, including this one repeating, can establish how
+            // far it got. A recorded partial failure is also still relevant.
+            progress.partial = old.partial_effect.unwrap_or(true);
+            if old.invocation != invocation {
+                // Keep a definite failure per invocation for inspection
+                // before this takeover replaces the Resource row.
+                if old.failed == Some(true) {
+                    retained = Some((
+                        format!(
+                            "failed-invocation-{}",
+                            bytes_digest(old.invocation.as_bytes())
+                        ),
+                        bytes,
+                    ));
+                }
+                row.superseded.insert(old.invocation.clone());
+            }
+            row.superseded.extend(old.superseded);
+            if entry.is_none() {
+                receipt["verifiedAbsence"] = json!(true);
+            }
+        }
+    } else if entry.is_none() {
+        return Err("LIF-035: no matching erasure intent".into());
+    }
+    if let Some(previous) = &completed
+        && conduit_controller::cleanup::input(&previous.binding)
+            != conduit_controller::cleanup::input(b)
+    {
+        return Err("LIF-035: receipt input changed".into());
+    }
+    if let Some(entry) = entry {
+        let owned = || -> Result<()> {
+            let storage = if let Some(home) = &entry.directory {
+                home.verify().map_err(fail)?;
+                home.require_same_mount(&root).map_err(fail)?;
+                generation(&home.file.metadata().map_err(fail)?)
+            } else if entry.sealed {
+                // Darwin, no owner read: the same checks by name on the held
+                // root. The mount is checked again on the readable handle
+                // before anything inside the home is listed.
+                #[cfg(target_os = "macos")]
+                {
+                    root.verify().map_err(fail)?;
+                    let stat = root.stat_entry(&name).map_err(fail)?;
+                    let found = EntryIdentity::from_stat(stat);
+                    if !found.same_inode(entry.identity) || !same_mount_by_name(found, &root) {
+                        return Err("LIF-035: storage changed".into());
+                    }
+                    stat_generation(&stat)
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    None
+                }
+            } else {
+                return Err("LIF-035: invalid home".into());
+            }
+            .ok_or("LIF-035: invalid home ownership or mode")?;
+            if b["storage"] != storage {
+                return Err("LIF-035: storage changed".into());
+            }
+            Ok(())
+        };
+        if owned().is_err() {
+            claim()?;
+            row.partial_effect = Some(progress.partial);
+            return row.result(prefix);
+        }
+        claim()?;
+        if let Some((archive, bytes)) = &retained {
+            atomic_write(&ledger, archive, bytes)?;
+        }
+        row.write(&ledger, id)?;
+        #[cfg(test)]
+        if fault == Some("erase-intent") {
+            return Err("interrupted before removal".into());
+        }
+        #[cfg(test)]
+        if fault == Some("erase-mount") {
+            let home = entry.directory.as_ref().unwrap();
+            let names = home.names().unwrap();
+            assert_eq!(names.len(), 2);
+            SIMULATED_MOUNT.set(Some(home.stat(names.last().unwrap()).unwrap().inode));
+        }
+        let removed = owned().and_then(|()| {
+            entry
+                .remove_after_open(|| {}, Some(&mut progress))
+                .map_err(fail)
+        });
+        #[cfg(test)]
+        SIMULATED_MOUNT.set(None);
+        row.owner_access_restored = progress.owner_access_restored;
+        if removed.is_err() {
+            row.failed = Some(true);
+            row.partial_effect = Some(progress.partial);
+            row.erasure_cause = progress.cause.map(str::to_owned);
+            row.write(&ledger, id)?;
+            return row.result(prefix);
+        }
+        root.verify().map_err(fail)?;
+        root.file.sync_all().map_err(fail)?;
+        #[cfg(test)]
+        if fault == Some("erase-removed") {
+            return Err("interrupted before receipt".into());
+        }
+    } else {
+        claim()?;
+        if completed.is_none() {
+            row.write(&ledger, &destination)?;
+        }
+        root.verify().map_err(fail)?;
+        if CleanupEntry::capture(root.clone(), &name)
+            .map_err(fail)?
+            .is_some()
+        {
+            return Err("LIF-035: storage reappeared".into());
+        }
+        root.file.sync_all().map_err(fail)?;
+        if let Some(previous) = completed {
+            return previous.result(prefix);
+        }
+    }
+    row.receipt = Some(receipt);
+    row.write(&ledger, &destination)?;
+    row.result(prefix)
+}
+
+#[cfg(test)]
+thread_local! {
+    static SIMULATED_MOUNT: std::cell::Cell<Option<libc::ino_t>> = const { std::cell::Cell::new(None) };
+}
+
+// Linux only: an errno fchmodat2 returns, a stand-in for /proc, and an
+// immutable inode, which tests cannot set without CAP_LINUX_IMMUTABLE.
+#[cfg(all(test, target_os = "linux"))]
+thread_local! {
+    static SIMULATED_FCHMODAT2: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    static SIMULATED_PROC: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+    static SIMULATED_LOCKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 #[cfg(test)]
 mod backend_tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn erasure_checks_real_mounted_on_names_and_rewinds_the_held_directory() {
+        let root = CleanupDirectory::open(Path::new("/")).unwrap();
+        let devices = CleanupDirectory::open(Path::new("/dev")).unwrap();
+        let mounted_on = |d: &CleanupDirectory| {
+            mount_id(&d.file)
+                .unwrap()
+                .into_iter()
+                .map(|c| c as u8)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(mounted_on(&root), b"/");
+        assert_eq!(mounted_on(&devices), b"/dev");
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("child"), b"").unwrap();
+        let held = CleanupDirectory::open(dir.path()).unwrap();
+        for _ in 0..2 {
+            assert_eq!(held.names().unwrap(), [c"child".to_owned()]);
+        }
+    }
+
+    fn erasure_fixture() -> (tempfile::TempDir, std::path::PathBuf, Value) {
+        let dir = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let root = dir.path().join("objects");
+        private_directory(&root).unwrap();
+        let home = root.join(&id);
+        private_directory(&home).unwrap();
+        let storage = generation(&fs::metadata(&home).unwrap()).unwrap();
+        let binding = json!({"resourceId":id,"storage":storage,"native":true,
+            "machine":"host","provider":"host","providerRevision":"before","revision":"held"});
+        (dir, home, binding)
+    }
+
+    fn attempt(
+        dir: &tempfile::TempDir,
+        binding: &Value,
+        invocation: &str,
+        fault: Option<&str>,
+    ) -> Result<Value> {
+        erase(
+            dir.path(),
+            &json!({"binding":binding,"invocation":invocation}),
+            "test/",
+            || Ok(()),
+            fault,
+        )
+    }
+
+    #[test]
+    fn erasure_takeover_keeps_storage_and_owner_across_revision_drift() {
+        let (dir, home, mut binding) = erasure_fixture();
+        assert!(attempt(&dir, &binding, "old", Some("erase-intent")).is_err());
+        let row = dir.path().join("erasures").join(home.file_name().unwrap());
+        let original = fs::read(&row).unwrap();
+        for field in ["resourceId", "storage", "provider", "machine", "native"] {
+            let mut foreign = binding.clone();
+            foreign[field] = json!("other");
+            assert!(ErasureRow::read(&row, &foreign).is_err(), "{field}");
+            assert!(home.exists());
+            assert_eq!(fs::read(&row).unwrap(), original);
+        }
+        binding["providerRevision"] = json!("after");
+        let result = attempt(&dir, &binding, "new", None).unwrap();
+        assert_eq!(result["_meta"]["test/outcome"], "succeeded");
+        assert!(!home.exists());
+        assert!(
+            attempt(&dir, &binding, "old", None)
+                .unwrap_err()
+                .contains("OPS-012")
+        );
+    }
+
+    #[test]
+    fn erasure_unreadable_nested_directory_never_chmods_the_link_target() {
+        unreadable_nested(0o000);
+    }
+
+    #[test]
+    fn erasure_unreadable_nested_search_only() {
+        unreadable_nested(0o100);
+    }
+
+    #[test]
+    fn erasure_unreadable_nested_write_and_search() {
+        unreadable_nested(0o300);
+    }
+
+    fn unreadable_nested(mode: u32) {
+        let (dir, home, binding) = erasure_fixture();
+        let nested = home.join("cache/module");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("file"), b"discard").unwrap();
+        let outside = dir.path().join("neighbor");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("file"), b"keep").unwrap();
+        std::os::unix::fs::symlink(&outside, nested.join("link")).unwrap();
+        fs::set_permissions(&outside, fs::Permissions::from_mode(0o500)).unwrap();
+        fs::set_permissions(&nested, fs::Permissions::from_mode(mode)).unwrap();
+        let result = attempt(&dir, &binding, "one", None).unwrap();
+        assert_eq!(fs::metadata(&outside).unwrap().mode() & 0o777, 0o500);
+        assert_eq!(fs::read(outside.join("file")).unwrap(), b"keep");
+        fs::set_permissions(&outside, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(result["_meta"]["test/outcome"], "succeeded");
+        assert!(!home.exists());
+    }
+
+    #[test]
+    fn erasure_unreadable_home_preserves_generation() {
+        unreadable_home(0o000);
+    }
+
+    #[test]
+    fn erasure_unreadable_home_search_only() {
+        unreadable_home(0o100);
+    }
+
+    #[test]
+    fn erasure_unreadable_home_write_and_search() {
+        unreadable_home(0o300);
+    }
+
+    fn unreadable_home(mode: u32) {
+        let (dir, home, binding) = erasure_fixture();
+        fs::write(home.join("file"), b"discard").unwrap();
+        fs::set_permissions(&home, fs::Permissions::from_mode(mode)).unwrap();
+        assert_eq!(
+            generation(&fs::metadata(&home).unwrap()).as_deref(),
+            binding["storage"].as_str()
+        );
+        let declined = erase(
+            dir.path(),
+            &json!({"binding":binding,"invocation":"one"}),
+            "test/",
+            || Err("no handoff".into()),
+            None,
+        );
+        assert_eq!(declined.unwrap_err(), "no handoff");
+        assert_eq!(fs::metadata(&home).unwrap().mode() & 0o777, mode);
+        assert_eq!(
+            attempt(&dir, &binding, "one", None).unwrap()["_meta"]["test/outcome"],
+            "succeeded"
+        );
+        assert!(!home.exists());
+    }
+
+    #[test]
+    fn erasure_interrupted_walk_carries_effect_on_repeat_and_reconciled_takeover() {
+        let (dir, home, binding) = erasure_fixture();
+        let file = home.join("first");
+        let mount = home.join("remaining");
+        fs::write(&file, b"discard").unwrap();
+        fs::create_dir(&mount).unwrap();
+        assert!(attempt(&dir, &binding, "one", Some("erase-intent")).is_err());
+        // Simulate the crash after the first unlink but before the result write.
+        fs::remove_file(&file).unwrap();
+        let mut flags = Vec::new();
+        for invocation in ["one", "one", "after-reconcile"] {
+            SIMULATED_MOUNT.set(Some(fs::metadata(&mount).unwrap().ino() as libc::ino_t));
+            let reply = attempt(&dir, &binding, invocation, None).unwrap();
+            assert_eq!(reply["_meta"]["test/outcome"], "failed");
+            assert!(mount.exists());
+            flags.push(reply["_meta"]["test/partialEffect"].clone());
+        }
+        assert_eq!(json!(flags), json!([true, true, true]));
+        assert_eq!(
+            attempt(&dir, &binding, "last", None).unwrap()["_meta"]["test/outcome"],
+            "succeeded"
+        );
+    }
+
+    #[test]
+    fn erasure_takeover_retains_failure_before_replacing_the_intent() {
+        let (dir, home, binding) = erasure_fixture();
+        let mount = home.join("attached");
+        fs::create_dir(&mount).unwrap();
+        SIMULATED_MOUNT.set(Some(fs::metadata(&mount).unwrap().ino() as libc::ino_t));
+        let failed = attempt(&dir, &binding, "one", None).unwrap();
+        assert_eq!(failed["_meta"]["test/partialEffect"], false);
+        let ledger = dir.path().join("erasures");
+        let original = private_read(&ledger.join(home.file_name().unwrap())).unwrap();
+        assert!(attempt(&dir, &binding, "two", Some("erase-intent")).is_err());
+        let history = ledger.join(format!("failed-invocation-{}", bytes_digest(b"one")));
+        assert_eq!(private_read(&history).unwrap(), original);
+        assert!(
+            attempt(&dir, &binding, "one", None)
+                .unwrap_err()
+                .contains("OPS-012")
+        );
+        assert_eq!(
+            attempt(&dir, &binding, "two", None).unwrap()["_meta"]["test/outcome"],
+            "succeeded"
+        );
+        assert_eq!(private_read(&history).unwrap(), original);
+    }
+
+    #[test]
+    fn erasure_reappeared_home_reports_prior_receipt_without_a_new_fence() {
+        let (dir, home, binding) = erasure_fixture();
+        let proof = attempt(&dir, &binding, "one", None).unwrap();
+        let path = dir.path().join("erasures").join(home.file_name().unwrap());
+        let original = private_read(&path).unwrap();
+        private_directory(&home).unwrap();
+        for invocation in ["one", "new"] {
+            let refused = attempt(&dir, &binding, invocation, None).unwrap();
+            assert_eq!(refused["_meta"]["test/outcome"], "failed");
+            assert_eq!(
+                refused["_meta"]["test/priorErasureReceipt"],
+                proof["structuredContent"]
+            );
+            assert_eq!(refused["_meta"]["test/partialEffect"], true);
+            assert_eq!(private_read(&path).unwrap(), original);
+            assert!(home.exists());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn erasure_unreadable_directory_rechecks_the_name_before_chmod() {
+        let (dir, home, _) = erasure_fixture();
+        let parent = CleanupDirectory::open(&home).unwrap();
+        let child = home.join("cache");
+        let neighbor = dir.path().join("neighbor");
+        fs::create_dir(&child).unwrap();
+        fs::create_dir(&neighbor).unwrap();
+        fs::set_permissions(&child, fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&neighbor, fs::Permissions::from_mode(0o500)).unwrap();
+        let entry = CleanupEntry::capture_for(parent, c"cache", true)
+            .unwrap()
+            .unwrap();
+        let mut progress = RemovalProgress::default();
+        let original = home.join("original");
+        let removed = entry.remove_after_open(
+            || {
+                fs::rename(&child, &original).unwrap();
+                std::os::unix::fs::symlink(&neighbor, &child).unwrap();
+            },
+            Some(&mut progress),
+        );
+        assert!(removed.is_err());
+        assert!(!progress.partial);
+        assert_eq!(fs::metadata(&neighbor).unwrap().mode() & 0o777, 0o500);
+        assert_eq!(fs::metadata(&original).unwrap().mode() & 0o777, 0);
+        fs::set_permissions(&original, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&neighbor, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[test]
+    fn erasure_chmod_counts_before_mount_refusal() {
+        let (dir, home, binding) = erasure_fixture();
+        let parent = home.join("cache");
+        let mount = parent.join("foreign");
+        fs::create_dir_all(&mount).unwrap();
+        fs::set_permissions(&mount, fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o500)).unwrap();
+        SIMULATED_MOUNT.set(Some(fs::metadata(&mount).unwrap().ino() as libc::ino_t));
+        let result = attempt(&dir, &binding, "one", None).unwrap();
+        assert_eq!(result["_meta"]["test/outcome"], "failed");
+        assert_eq!(fs::metadata(&parent).unwrap().mode() & 0o700, 0o700);
+        assert_eq!(fs::metadata(&mount).unwrap().mode() & 0o777, 0);
+        assert_eq!(result["_meta"]["test/partialEffect"], true);
+    }
+
+    #[test]
+    fn erasure_takeover_carries_possible_effect_into_mount_refusal() {
+        let (dir, home, binding) = erasure_fixture();
+        assert!(attempt(&dir, &binding, "old", Some("erase-intent")).is_err());
+        let mount = home.join("attached");
+        fs::create_dir(&mount).unwrap();
+        SIMULATED_MOUNT.set(Some(fs::metadata(&mount).unwrap().ino() as libc::ino_t));
+        let result = attempt(&dir, &binding, "new", None).unwrap();
+        assert_eq!(result["_meta"]["test/outcome"], "failed");
+        assert_eq!(result["_meta"]["test/partialEffect"], true);
+        assert!(mount.exists());
+        assert_eq!(attempt(&dir, &binding, "new", None).unwrap(), result);
+    }
+
+    #[test]
+    fn erasure_takeover_carries_possible_effect_into_ownership_refusal() {
+        let (dir, home, binding) = erasure_fixture();
+        assert!(attempt(&dir, &binding, "old", Some("erase-intent")).is_err());
+        fs::set_permissions(&home, fs::Permissions::from_mode(0o755)).unwrap();
+        let result = attempt(&dir, &binding, "new", None).unwrap();
+        assert_eq!(result["_meta"]["test/outcome"], "failed");
+        assert_eq!(result["_meta"]["test/partialEffect"], true);
+        fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(
+            attempt(&dir, &binding, "last", None).unwrap()["_meta"]["test/outcome"],
+            "succeeded"
+        );
+    }
+
+    #[test]
+    fn erasure_failed_repeat_replays_without_removing() {
+        let (dir, home, binding) = erasure_fixture();
+        let mount = home.join("attached");
+        fs::create_dir(&mount).unwrap();
+        SIMULATED_MOUNT.set(Some(fs::metadata(&mount).unwrap().ino() as libc::ino_t));
+        let failed = attempt(&dir, &binding, "one", None).unwrap();
+        assert_eq!(failed["_meta"]["test/outcome"], "failed");
+        assert_eq!(failed["_meta"]["test/partialEffect"], false);
+        assert_eq!(attempt(&dir, &binding, "one", None).unwrap(), failed);
+        assert!(mount.exists());
+        assert_eq!(
+            attempt(&dir, &binding, "two", None).unwrap()["_meta"]["test/outcome"],
+            "succeeded"
+        );
+    }
+
+    #[test]
+    fn erasure_reports_owner_access_on_success_and_replay() {
+        let (dir, home, binding) = erasure_fixture();
+        let nested = home.join("cache");
+        fs::create_dir(&nested).unwrap();
+        fs::set_permissions(&nested, fs::Permissions::from_mode(0o500)).unwrap();
+        let done = attempt(&dir, &binding, "one", None).unwrap();
+        assert_eq!(done["_meta"]["test/outcome"], "succeeded");
+        assert_eq!(done["_meta"]["test/ownerAccessRestored"], true);
+        assert_eq!(attempt(&dir, &binding, "one", None).unwrap(), done);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn erasure_checks_statx_against_real_mount_boundaries() {
+        // Ancestors of the test directory can include same-device bind
+        // mounts. Compare the production descriptor check to procfs without
+        // traversing or modifying any contents at a mount boundary.
+        let check = |d: &CleanupDirectory| {
+            let info =
+                fs::read_to_string(format!("/proc/self/fdinfo/{}", d.file.as_raw_fd())).unwrap();
+            let id = info
+                .lines()
+                .find_map(|l| l.strip_prefix("mnt_id:"))
+                .unwrap()
+                .trim()
+                .parse::<u64>()
+                .unwrap();
+            assert_eq!(mount_id(&d.file).unwrap(), id);
+            id
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let mut child = CleanupDirectory::open(dir.path()).unwrap();
+        let mut binds = 0;
+        for path in dir.path().ancestors().skip(1) {
+            let parent = CleanupDirectory::open(path).unwrap();
+            let same_mount = check(&child) == check(&parent);
+            // A btrfs subvolume shares its mount with a different st_dev.
+            // Production refuses either difference.
+            let same_device = child.identity.device == parent.identity.device;
+            assert_eq!(
+                child.require_same_mount(&parent).is_ok(),
+                same_mount && same_device
+            );
+            if !same_mount && same_device {
+                binds += 1;
+            }
+            child = parent;
+        }
+        let proc = CleanupDirectory::open(Path::new("/proc")).unwrap();
+        assert_ne!(check(&child), check(&proc));
+        assert!(proc.require_same_mount(&child).is_err());
+        eprintln!("Verified {binds} same-device boundaries and the proc mount");
+    }
+
+    #[test]
+    fn erasure_excludes_a_superseded_invocation_after_two_interruptions() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4().to_string();
+        let root = dir.path().join("objects");
+        private_directory(&root).unwrap();
+        let home = root.join(&id);
+        private_directory(&home).unwrap();
+        let mount = home.join("mount");
+        fs::create_dir(&mount).unwrap();
+        fs::write(mount.join("child"), b"keep").unwrap();
+        let storage = generation(&fs::metadata(&home).unwrap()).unwrap();
+        let call = |invocation: &str, fault: Option<&str>| {
+            erase(
+                dir.path(),
+                &json!({"binding":{"resourceId":id,"storage":storage},"invocation":invocation}),
+                "test/",
+                || Ok(()),
+                fault,
+            )
+        };
+        assert!(call("old", Some("erase-intent")).is_err());
+        assert!(call("current", Some("erase-intent")).is_err());
+        assert!(call("old", None).unwrap_err().contains("OPS-012"));
+        assert!(mount.join("child").exists());
+        SIMULATED_MOUNT.set(Some(fs::metadata(&mount).unwrap().ino() as libc::ino_t));
+        let refused = call("current", None).unwrap();
+        assert_eq!(refused["_meta"]["test/outcome"], "failed");
+        // Neither interrupted attempt proved how far the removal got.
+        assert_eq!(refused["_meta"]["test/partialEffect"], true);
+        assert!(mount.join("child").exists());
+        let done = call("last", None).unwrap();
+        assert_eq!(done["_meta"]["test/outcome"], "succeeded");
+        assert_eq!(call("last", None).unwrap(), done);
+        assert!(call("old", None).unwrap_err().contains("OPS-012"));
+        assert!(!home.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    fn pinned_unreadable(dir: &tempfile::TempDir) -> (std::path::PathBuf, File) {
+        let path = dir.path().join("sealed");
+        fs::create_dir(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(&path)
+            .unwrap();
+        (path, file)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn owner_access_falls_back_to_the_proc_descriptor_link() {
+        let dir = tempfile::tempdir().unwrap();
+        for errno in [libc::ENOSYS, libc::EPERM] {
+            let (path, file) = pinned_unreadable(&dir);
+            // The name now holds another directory; the held inode changes.
+            let moved = dir.path().join("moved");
+            fs::rename(&path, &moved).unwrap();
+            fs::create_dir(&path).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o500)).unwrap();
+            SIMULATED_FCHMODAT2.set(Some(errno));
+            let changed = chmod_pinned(&file, 0o700, Path::new("/proc"));
+            SIMULATED_FCHMODAT2.set(None);
+            changed.unwrap();
+            assert_eq!(fs::metadata(&moved).unwrap().mode() & 0o777, 0o700);
+            assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o500);
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+            fs::remove_dir(&path).unwrap();
+            fs::remove_dir(&moved).unwrap();
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn owner_access_names_the_missing_kernel_facility() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, file) = pinned_unreadable(&dir);
+        let not_proc = tempfile::tempdir().unwrap();
+        SIMULATED_FCHMODAT2.set(Some(libc::ENOSYS));
+        let missing = chmod_pinned(&file, 0o700, not_proc.path()).unwrap_err();
+        SIMULATED_FCHMODAT2.set(Some(libc::EACCES));
+        let other = chmod_pinned(&file, 0o700, Path::new("/proc")).unwrap_err();
+        SIMULATED_FCHMODAT2.set(None);
+        assert!(
+            missing
+                .get_ref()
+                .is_some_and(|e| e.is::<OwnerAccessUnavailable>())
+        );
+        assert!(missing.to_string().contains("fchmodat2"));
+        assert!(missing.to_string().contains("/proc"));
+        // Any other refusal is returned as it is, without a fallback.
+        assert_eq!(other.raw_os_error(), Some(libc::EACCES));
+        assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn owner_access_names_a_permission_refusal_apart_from_a_missing_facility() {
+        let unavailable = |error: &std::io::Error| {
+            error
+                .get_ref()
+                .is_some_and(|e| e.is::<OwnerAccessUnavailable>())
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (path, file) = pinned_unreadable(&dir);
+        let not_proc = tempfile::tempdir().unwrap();
+        // A filtered fchmodat2 on an ordinary inode, without procfs.
+        SIMULATED_FCHMODAT2.set(Some(libc::EPERM));
+        let filtered = chmod_pinned(&file, 0o700, not_proc.path()).unwrap_err();
+        // The same EPERM from an immutable or append-only inode.
+        SIMULATED_LOCKED.set(true);
+        let locked = chmod_pinned(&file, 0o700, not_proc.path()).unwrap_err();
+        SIMULATED_LOCKED.set(false);
+        // A procfs mount whose descriptor link does not resolve.
+        SIMULATED_FCHMODAT2.set(Some(libc::ENOSYS));
+        let unresolved = chmod_pinned(&file, 0o700, Path::new("/proc/sys")).unwrap_err();
+        SIMULATED_FCHMODAT2.set(None);
+        assert!(unavailable(&filtered), "{filtered}");
+        assert!(!unavailable(&locked), "{locked}");
+        assert_eq!(locked.raw_os_error(), Some(libc::EPERM));
+        assert!(unavailable(&unresolved), "{unresolved}");
+        assert_eq!(
+            unresolved
+                .get_ref()
+                .and_then(|e| e.downcast_ref::<OwnerAccessUnavailable>())
+                .map(|e| e.0.kind()),
+            Some(std::io::ErrorKind::NotFound)
+        );
+        assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+        // The kernel's own refusal of the procfs change: an unprivileged
+        // caller does not own the root directory. Unchanged mode, so a
+        // privileged run changes nothing.
+        let root = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open("/")
+            .unwrap();
+        let mode = fs::metadata("/").unwrap().mode() & 0o7777;
+        for errno in [libc::ENOSYS, libc::EPERM] {
+            SIMULATED_FCHMODAT2.set(Some(errno));
+            let refused = chmod_pinned(&root, mode, Path::new("/proc"));
+            SIMULATED_FCHMODAT2.set(None);
+            if rustix::process::geteuid().as_raw() == 0 {
+                eprintln!("Skipped the procfs refusal: the test runs as root");
+                continue;
+            }
+            let refused = refused.unwrap_err();
+            assert!(!unavailable(&refused), "{refused}");
+            // The kernel itself refuses with EROFS on a read-only root or EPERM for an unprivileged caller on a writable root.
+            assert!(matches!(
+                refused.raw_os_error(),
+                Some(libc::EPERM | libc::EROFS)
+            ));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn erasure_reports_a_locked_directory_without_the_facility_cause() {
+        let (dir, home, binding) = erasure_fixture();
+        let nested = home.join("cache");
+        fs::create_dir(&nested).unwrap();
+        fs::set_permissions(&nested, fs::Permissions::from_mode(0o000)).unwrap();
+        let not_proc = tempfile::tempdir().unwrap();
+        SIMULATED_FCHMODAT2.set(Some(libc::EPERM));
+        SIMULATED_PROC.set(Some(not_proc.path().to_owned()));
+        SIMULATED_LOCKED.set(true);
+        let failed = attempt(&dir, &binding, "one", None);
+        SIMULATED_LOCKED.set(false);
+        SIMULATED_PROC.set(None);
+        SIMULATED_FCHMODAT2.set(None);
+        let failed = failed.unwrap();
+        assert_eq!(failed["_meta"]["test/outcome"], "failed");
+        assert!(failed["_meta"].get("test/erasureCause").is_none());
+        assert_eq!(fs::metadata(&nested).unwrap().mode() & 0o777, 0);
+        assert_eq!(attempt(&dir, &binding, "one", None).unwrap(), failed);
+        let done = attempt(&dir, &binding, "two", None).unwrap();
+        assert_eq!(done["_meta"]["test/outcome"], "succeeded");
+        assert!(!home.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn erasure_reports_the_missing_owner_access_facility() {
+        let (dir, home, binding) = erasure_fixture();
+        let nested = home.join("cache");
+        fs::create_dir(&nested).unwrap();
+        fs::write(home.join("file"), b"discard").unwrap();
+        fs::set_permissions(&nested, fs::Permissions::from_mode(0o000)).unwrap();
+        let not_proc = tempfile::tempdir().unwrap();
+        SIMULATED_FCHMODAT2.set(Some(libc::ENOSYS));
+        SIMULATED_PROC.set(Some(not_proc.path().to_owned()));
+        let failed = attempt(&dir, &binding, "one", None);
+        SIMULATED_PROC.set(None);
+        let failed = failed.unwrap();
+        assert_eq!(failed["_meta"]["test/outcome"], "failed");
+        assert_eq!(
+            failed["_meta"]["test/erasureCause"],
+            conduit_controller::cleanup::OWNER_ACCESS_UNAVAILABLE
+        );
+        assert_eq!(fs::metadata(&nested).unwrap().mode() & 0o777, 0);
+        assert_eq!(attempt(&dir, &binding, "one", None).unwrap(), failed);
+        // With procfs the same kernel restores access through the pinned inode.
+        let done = attempt(&dir, &binding, "two", None);
+        SIMULATED_FCHMODAT2.set(None);
+        let done = done.unwrap();
+        assert_eq!(done["_meta"]["test/outcome"], "succeeded");
+        assert_eq!(done["_meta"]["test/ownerAccessRestored"], true);
+        assert!(!home.exists());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sealed_home_generation_matches_the_metadata_generation() {
+        let (dir, home, binding) = erasure_fixture();
+        let root = CleanupDirectory::open(&dir.path().join("objects")).unwrap();
+        let name = CString::new(home.file_name().unwrap().to_str().unwrap()).unwrap();
+        for mode in [0o700, 0o000] {
+            fs::set_permissions(&home, fs::Permissions::from_mode(mode)).unwrap();
+            let stat = root.stat_entry(&name).unwrap();
+            assert_eq!(
+                stat_generation(&stat).as_deref(),
+                binding["storage"].as_str()
+            );
+        }
+        fs::set_permissions(&home, fs::Permissions::from_mode(0o750)).unwrap();
+        assert!(stat_generation(&root.stat_entry(&name).unwrap()).is_none());
+        fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn erasure_distinguishes_the_proc_mount() {
+        let root = CleanupDirectory::open(Path::new("/")).unwrap();
+        let proc = CleanupDirectory::open(Path::new("/proc")).unwrap();
+        assert_ne!(mount_id(&root.file).unwrap(), mount_id(&proc.file).unwrap());
+    }
+
+    #[test]
+    fn strict_erasure_refuses_a_nested_same_device_mount() {
+        let dir = tempfile::tempdir().unwrap();
+        let mount = dir.path().join("home/attached");
+        fs::create_dir_all(&mount).unwrap();
+        fs::write(mount.join("foreign"), b"keep").unwrap();
+        let root = CleanupDirectory::open(dir.path()).unwrap();
+        let entry = CleanupEntry::capture(root, c"home").unwrap().unwrap();
+        SIMULATED_MOUNT.set(Some(fs::metadata(&mount).unwrap().ino() as libc::ino_t));
+        let result = entry.remove_after_open(|| {}, Some(&mut RemovalProgress::default()));
+        SIMULATED_MOUNT.set(None);
+        assert!(result.is_err(), "descended into a mounted directory");
+        assert!(mount.join("foreign").exists());
+    }
+
     use super::*;
 
     #[test]

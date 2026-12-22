@@ -1,0 +1,3 @@
+- Added: A Machine provider can offer a separate erasure receipt for one retired Resource under IFC-055 (D-04, D-72).
+- Changed: Resource erasure reports possible partial effects when a signed purge takes over an interrupted attempt (D-04, D-72).
+- Changed: A refusal over an earlier erasure receipt reports that receipt, and a failed erasure can name a missing owner-access facility (D-04, D-72).

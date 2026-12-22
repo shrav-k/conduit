@@ -46,7 +46,8 @@ impl Requirement {
         Self::declared(&doc)
     }
 
-    fn declared(contract: &Value) -> Result<Self> {
+    /// Read the CTR-002 declaration on an operation document. MCP hints carry no authority.
+    pub fn declared(contract: &Value) -> Result<Self> {
         if contract["kind"] != "Operation" || !contract["spec"].is_object() {
             return Err("CTR-002: expected an installed operation".into());
         }
@@ -95,6 +96,30 @@ impl Requirement {
             }
         }
         Ok(self)
+    }
+
+    /// Resolve the private exchange before the daemon binds the locator.
+    pub fn secret(ctx: &Context, exchange: &str) -> Result<(&'static str, Self)> {
+        let (operation, effect) = match exchange {
+            "secret-write" => ("set-secret.v1", Effect::SecretReplacement),
+            "secret-read" => ("get-secret.v1", Effect::Signed),
+            _ => return Err("IFC-068: unknown secret exchange".into()),
+        };
+        Ok((operation, Self::controller(ctx, operation)?.with(effect)?))
+    }
+
+    pub fn opening(ctx: &Context, grant: &Value, root: bool) -> Result<Self> {
+        let declaration = Self::controller(ctx, "open.v1")?;
+        if access::open(grant) {
+            return Ok(declaration);
+        }
+        // The current open contract carries no expiry (CNF-011).
+        declaration.with(Effect::Grant {
+            root,
+            sensitive: false,
+            expires: None,
+            ceiling: None,
+        })
     }
 
     pub fn signed(self) -> bool {
@@ -156,7 +181,7 @@ fn fingerprint(v: &Value) -> Result<String> {
     ))
 }
 
-fn retirement(state: &State, subject: &Value, ctx: &Context) -> Result<(Requirement, Value)> {
+pub fn retirement(state: &State, subject: &Value, ctx: &Context) -> Result<(Requirement, Value)> {
     let a = state.trust.active()?;
     let id = subject["id"]
         .as_str()
@@ -182,11 +207,12 @@ fn retirement(state: &State, subject: &Value, ctx: &Context) -> Result<(Requirem
         ends_work: !work.is_empty(),
         has_clients: clients,
     })?;
-    Ok((
-        requirement,
-        json!({"object":reference(subject),"deletesResourceData":false,
-        "endsWork":work,"endsAdmissions":clients}),
-    ))
+    let mut terms = json!({"object":reference(subject),"deletesResourceData":false,
+        "endsWork":work,"endsAdmissions":clients});
+    if !subject["volume"].is_null() {
+        terms["temporaryVolume"] = json!(crate::retirement::temporary_home(subject));
+    }
+    Ok((requirement, terms))
 }
 
 /// A registration trial can allocate related objects in the same batch.
@@ -218,6 +244,12 @@ pub(crate) fn value_part(state: &State, trial: &State, object: &Value) -> Result
     )
 }
 
+pub(crate) enum Resolution {
+    Signed(Resolved),
+    Unsigned,
+    Rejected(crate::explain::Rejection),
+}
+
 /// Called only after access, effective defaults and the repeat decision.
 /// Only qualified identities select conditional effects. An installed
 /// operation of another package with the same export retains its own mark.
@@ -229,9 +261,9 @@ pub(crate) fn resolve(
     key: Option<&str>,
     values: &[Value],
     now: &str,
-) -> Result<Option<Resolved>> {
+) -> Result<Resolution> {
     let Trust::Active(a) = &state.trust else {
-        return Ok(None);
+        return Ok(Resolution::Unsigned);
     };
     let mut required = Requirement::declared(contract)?;
     let op = route["operation"]
@@ -247,6 +279,10 @@ pub(crate) fn resolve(
         .split_once('#')
         .filter(|(package, _)| *package == ctx.core_package)
         .map(|(_, name)| name);
+    let mut effect = contract["spec"]["effect"]
+        .as_str()
+        .unwrap_or("Apply the resolved operation")
+        .to_owned();
     match core {
         Some("admit-machine.v1" | "refuse-machine.v1") => {
             required = required.with(Effect::Signed)?;
@@ -256,6 +292,33 @@ pub(crate) fn resolve(
             if let Some(review) = crate::admission::reference(state, id) {
                 constraints["actionRevision"] = json!(review.digest);
                 constraints["admission"] = json!(review);
+            }
+        }
+        Some("purge.v1") => {
+            if !required.destroys_data() {
+                return Err("CNF-010: purge requires a destructive declaration".into());
+            }
+            if let Some(id) = args.get("resourceId") {
+                let Some(o) = access::object_by_id(state, id) else {
+                    return Ok(Resolution::Rejected(crate::explain::Rejection::new(
+                        "invalid", "OPS-029",
+                    )));
+                };
+                let Some(binding) = crate::cleanup::binding(state, ctx, o, None) else {
+                    return Ok(Resolution::Rejected(crate::cleanup::unverified()));
+                };
+                targets.push(reference(o));
+                effect = format!(
+                    "Permanently erase the data of retired Resource {} at revision {} on Machine {}. Keep its records and retirement.",
+                    id.as_str().ok_or("OPS-029: missing ID")?,
+                    args["revision"]
+                        .as_str()
+                        .ok_or("REV-002: missing revision")?,
+                    binding["machine"]
+                        .as_str()
+                        .ok_or("LIF-035: missing Machine ID")?
+                );
+                parts.push(binding);
             }
         }
         Some("install.v1" | "sign-in.v1" | "declare-lost.v1" | "lift.v1") => {
@@ -281,24 +344,21 @@ pub(crate) fn resolve(
                 let access = crate::registration::publication_object(access, ctx)?;
                 let (_, _, open) =
                     schemas::operation(&access, &ctx.qualified("open.v1"), &ctx.core_package)?;
-                if let Some(part) = resolve(state, ctx, &opening, &open, None, &[], now)? {
-                    required.include(part.requirement);
-                    parts.push(part.terms);
+                match resolve(state, ctx, &opening, &open, None, &[], now)? {
+                    Resolution::Signed(part) => {
+                        required.include(part.requirement);
+                        parts.push(part.terms);
+                    }
+                    Resolution::Unsigned => {}
+                    rejected @ Resolution::Rejected(_) => return Ok(rejected),
                 }
             }
         }
         Some("open.v1") => {
             let path = access::fixed_object(state, &args["conduit"], "Conduit")
                 .ok_or("OPS-029: missing grant")?;
+            required.include(Requirement::opening(ctx, path, route["caller"] == a.root)?);
             if !access::open(path) {
-                // The current open contract carries no expiry. Each actual
-                // opening therefore creates indefinite authority (CNF-011).
-                required = required.with(Effect::Grant {
-                    root: route["caller"] == a.root,
-                    sensitive: false,
-                    expires: None,
-                    ceiling: None,
-                })?;
                 constraints["opening"] = path.clone();
                 targets.push(reference(path));
                 for end in ["consumer", "target"] {
@@ -350,7 +410,7 @@ pub(crate) fn resolve(
         _ => (),
     }
     if !required.signed() {
-        return Ok(None);
+        return Ok(Resolution::Unsigned);
     }
     if let Some(subject) = args.get("object").and_then(|r| access::object(state, r)) {
         let subject = reference(subject);
@@ -362,12 +422,12 @@ pub(crate) fn resolve(
         "client":route["client"]["id"],"caller":route["caller"],"operation":op,
         "inputs":args,"targets":targets,"constraints":constraints,"parts":parts,
         "conduits":[{"id":grant["id"],"revision":grant["revision"],"terms":grant}],
-        "effects":[contract["spec"]["effect"].as_str().unwrap_or("Apply the resolved operation")],
+        "effects":[effect],
         "destroysData":required.destroys_data(),"requiredKeyClass":required.required_class()});
     if let Some(key) = key {
         terms["idempotencyKey"] = json!(key)
     }
-    Ok(Some(Resolved {
+    Ok(Resolution::Signed(Resolved {
         terms,
         requirement: required,
     }))

@@ -9436,7 +9436,7 @@ Inspecting what the effect changes shows the effect present.
 
 **When**
 
-An implementation reports the outcome failed.
+An implementation reports the outcome failed, except for a Resource purge with a definite failure after a possible partial effect under IFC-055.
 
 **Then**
 
@@ -9450,7 +9450,7 @@ Inspecting what the effect changes shows no trace of the effect. Invoking the op
 
 **Unconfirmed effects require an unknown outcome**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L40) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L41) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9458,17 +9458,17 @@ An implementation cannot confirm that the effect occurred, cannot confirm that i
 
 **Then**
 
-It reports the outcome unknown.
+It reports the outcome unknown. The sole exception is Resource purge with a definite failure after a possible partial effect under IFC-055. Report failed in that case.
 
 **Observable**
 
-The record of the invocation's end states unknown in each of those three cases.
+The invocation's end states unknown except for that definite failure. For that failure the provider-call record states `partialEffect: true` and the data claim remains in place.
 
 ### OPS-005
 
 **Undispatched requests report a reason unless replaying an outcome**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L52) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L57) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9486,7 +9486,7 @@ Where a reason is given, the record agrees on it and the deciding `ruleId`. With
 
 **Keyed implementations state the outcome or applicable reason**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L83) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L88) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9504,7 +9504,7 @@ Every final result such an implementation returns carries one of the three outco
 
 **Missing results leave outcomes unknown**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L99) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L104) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9522,7 +9522,7 @@ In each of those five cases the record of the invocation's end states unknown. A
 
 **Idempotency keys have a defined scope**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L141) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L146) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9540,7 +9540,7 @@ A repeat of the request, from the object that sent it, for that caller and to th
 
 **Eligible repeats return the earlier success without dispatch**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L175) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L180) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9552,13 +9552,13 @@ The request is a repeat, not a new request. Nothing is dispatched, and the resul
 
 **Observable**
 
-For this promise and OPS-034, the content of a succeeded plain invocation counts as outputs to keep even where the operation declares none. While DL10 retains them, release that content and any declared outputs. Withhold only the pending items and record fields that the current checks hide. Release everything else unchanged. After it no longer keeps the content, a repeat reports conflict under OPS-034, and is never dispatched to recover it. A reconciliation supplies no content. The implementation receives no further call. An authorized result includes the invocation’s outputs and controller ID (IFC-025). Two requests have the same contents when they name the same operation and their arguments are equal under SCH-007, judged after the defaults are filled in under OPS-026: that of an input that was left out, and that of a property that is absent from a map that was supplied. A request that supplies `{}` for an input whose schema gives a property a `default`, and one that supplies the map with that default written out, have the same contents. The controller keeps the outputs of an invocation that succeeded for as long as DL10 of the implementation-defined list says, and keeps none of one whose outcome a reconciliation set, since `reconcile.v1` takes none. An operation that declares no outputs and is not implemented by a plain server has none to lose: a repeat of an invocation of it that succeeded is answered so, with no `structuredContent`, unless OPS-024 dispatches it again. IFC-033 omits `outputSchema` for such an operation: the protocol makes it optional, a client that sees one may prefer the structured result, and an empty map would hide the content. Where a filter applies to the repeat, that answer gives only the outcome already recorded, and no filter judges it, under ACC-008. A repeat of an invocation that has not ended reports conflict under OPS-032, and so, under OPS-034, does one of an invocation that succeeded, of an operation that declares outputs or is implemented by a plain server, where no filter applies to the repeat and the controller does not keep them, or where a filter applies to it and OPS-024 does not dispatch it. A repeat of an invocation that succeeded, of an operation whose contract states no `effect`, that is not a control and whose contract is not marked `startsModelWork: true`, to which a filter applies, is dispatched as a new attempt under OPS-024, so that its filters decide afresh; a repeat of one whose outcome is unknown is OPS-012, and of one that failed OPS-024. A repeat is a request through a Conduit, and the access decision is made for it like any other, under ACC-036: a repeat sent through a Conduit that has been closed reports refused under ACC-001.
+For this promise and OPS-034, the content of a succeeded plain invocation counts as outputs to keep even where the operation declares none. While DL10 retains them, release that content and any declared outputs. Withhold only the pending items and record fields that the current checks hide. Release everything else unchanged. After it no longer keeps the content, a repeat reports conflict under OPS-034, and is never dispatched to recover it. A reconciliation supplies no content. The implementation receives no further call. An authorized result includes the invocation’s outputs and controller ID (IFC-025). Two requests have the same contents when they name the same operation and their arguments are equal under SCH-007, judged after the defaults are filled in under OPS-026: that of an input that was left out, and that of a property that is absent from a map that was supplied. A request that supplies `{}` for an input whose schema gives a property a `default`, and one that supplies the map with that default written out, have the same contents. The controller keeps the outputs of an invocation that succeeded for as long as DL10 of the implementation-defined list says, and keeps none of one whose outcome a reconciliation set, since `reconcile.v1` takes none. An operation that declares no outputs and is not implemented by a plain server has none to lose: a repeat of an invocation of it that succeeded is answered so, with no `structuredContent`, unless OPS-024 dispatches it again or a Resource purge was reconciled without provider proof and the data claim remains. In that case report conflict under LIF-035 and direct root to a fresh signed purge. IFC-033 omits `outputSchema` for such an operation: the protocol makes it optional, a client that sees one may prefer the structured result, and an empty map would hide the content. Where a filter applies to the repeat, that answer gives only the outcome already recorded, and no filter judges it, under ACC-008. A repeat of an invocation that has not ended reports conflict under OPS-032, and so, under OPS-034, does one of an invocation that succeeded, of an operation that declares outputs or is implemented by a plain server, where no filter applies to the repeat and the controller does not keep them, or where a filter applies to it and OPS-024 does not dispatch it. A repeat of an invocation that succeeded, of an operation whose contract states no `effect`, that is not a control and whose contract is not marked `startsModelWork: true`, to which a filter applies, is dispatched as a new attempt under OPS-024, so that its filters decide afresh; a repeat of one whose outcome is unknown is OPS-012, and of one that failed OPS-024. A repeat is a request through a Conduit, and the access decision is made for it like any other, under ACC-036: a repeat sent through a Conduit that has been closed reports refused under ACC-001.
 
 ### OPS-010
 
 **Reusing a key with different contents reports conflict**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L242) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L249) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9576,7 +9576,7 @@ The implementation receives no call for the second request. The invocation's sta
 
 **Requests without an idempotency key begin fresh invocations**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L257) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L264) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9594,15 +9594,15 @@ Two requests with identical contents and no idempotency key are two invocations,
 
 **Repeats after unknown outcomes have limited retry rights**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L270) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L277) · [Index](INDEX.md#ops)
 
 **When**
 
-A request arrives that matches the request of an invocation whose outcome is unknown, as OPS-009 describes a match: from the same object, with the same caller, target, idempotency key and contents. It is a repeat.
+A request arrives that matches the request of an invocation whose outcome is unknown, as OPS-009 describes a match: from the same object, with the same caller, target, idempotency key and contents. It is a repeat. Also consider a new purge of the same Resource while an earlier erasure is unknown, or a repeat of a superseded erasure.
 
 **Then**
 
-For a bounded turn under CON-040 return unknown without replay. Otherwise the repeat is dispatched as a new attempt only if the operation's contract declares `deduplicates: true` and the implementation is not marked `plain`. Otherwise nothing is dispatched, and the result gives the state unknown. Where a new attempt is answered failed while an earlier attempt of the invocation has no answer or was answered succeeded, the invocation's outcome is unknown, not failed.
+Report conflict for a superseded invocation (IFC-055). While a Resource purge is unknown, report conflict for a different or missing key on that Resource. Direct root to the matching repeat or reconciliation. For a bounded turn under CON-040 return unknown without replay. Otherwise the repeat is dispatched as a new attempt only if the operation's contract declares `deduplicates: true` and the implementation is not marked `plain`. Otherwise nothing is dispatched, and the result gives the state unknown. Where a new attempt is answered failed while an earlier attempt of the invocation has no answer or was answered succeeded, the invocation's outcome is unknown, not failed.
 
 **Observable**
 
@@ -9612,7 +9612,7 @@ Where the contract does not declare it, or the implementation is plain and so ne
 
 **An unresolved outcome stays unknown without reconciliation or another attempt**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L309) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L320) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9630,7 +9630,7 @@ Asking for the invocation's state at any later time reports unknown, until a rec
 
 **Reconciliation requires current authority**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L321) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L332) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9648,7 +9648,7 @@ On success set the outcome to succeeded. Keep the earlier unknown record and app
 
 **One scoped idempotency key never applies an effect twice**
 
-`convention` · `must not` · [Source](conventions/operations.yaml#L350) · [Index](INDEX.md#ops)
+`convention` · `must not` · [Source](conventions/operations.yaml#L361) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9666,7 +9666,7 @@ Inspecting what the effect changes shows it applied at most once for that idempo
 
 **Management follows ordinary request and access rules**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L364) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L375) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9684,7 +9684,7 @@ Core defines `object-management.v1` on `management`, `access-control.v1` on `acc
 
 **Controls are operations that declare configuration changes**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L385) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L396) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9702,7 +9702,7 @@ A control needs an open Conduit, whose target is the object itself, that lists i
 
 **An unresolved lifecycle hook restricts later attempts**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L403) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L414) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9720,7 +9720,7 @@ Neither `setup-hook.v1` nor `retire-hook.v1` declares `deduplicates: true`. Unde
 
 **Setup and retirement each report one combined outcome**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L424) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L435) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9738,7 +9738,7 @@ Count the parts of LIF-043 through LIF-046, including starts and launch reads. O
 
 **Choose one reason in priority order before dispatch**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L450) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L461) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9756,7 +9756,7 @@ A request that is not permitted reports refused whatever else is wrong with it, 
 
 **Eligibility for another attempt after failure or filtered success**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L483) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L494) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9774,7 +9774,7 @@ The implementation receives a further call. The invocation's state is then in pr
 
 **A reason without an invocation permits fresh evaluation**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L524) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L535) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9792,7 +9792,7 @@ The earlier request has no outcome and began no invocation that OPS-008 keeps, w
 
 **Operation defaults apply before argument validation**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L547) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L558) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9810,7 +9810,7 @@ The implementation receives the default as the value of that input: the `argumen
 
 **Authorized cancellation differs from client disconnection**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L571) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L582) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9828,7 +9828,7 @@ Authorize `tasks/cancel` through the dispatch Conduit (IFC-016). Loss of the inv
 
 **Lifecycle hook keys derive from object identity and operation**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L600) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L611) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9846,7 +9846,7 @@ The hook's implementation receives the idempotency key in `io.github.shrav-k.con
 
 **Missing subjects report invalid after authorization**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L638) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L649) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9864,7 +9864,7 @@ Removed and unregistered objects are missing. This covers inspection, setup, ret
 
 **Only unknown outcomes can be reconciled**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L665) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L676) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9882,7 +9882,7 @@ The invocation's state is as it was, and no record of a reconciliation is added.
 
 **Repeating unfinished work reports conflict**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L686) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L697) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9900,7 +9900,7 @@ The implementation receives no further call for the invocation, and the invocati
 
 **Invalid arguments prevent dispatch**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L711) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L722) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9918,7 +9918,7 @@ No implementation receives a call, and the result carries an error diagnostic th
 
 **A missing required success result can block replay**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L732) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L743) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9936,7 +9936,7 @@ The implementation receives no further call for the invocation, and the invocati
 
 **Lists include only independently inspectable items**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L773) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L784) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9954,7 +9954,7 @@ Listing through a container (ACC-033 row 15) adds no inspection authority. Give 
 
 **Controller shutdown records the stop and drains active work**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L803) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L814) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9972,7 +9972,7 @@ Continue deciding onward requests serving live invocations (IFC-020), other requ
 
 **Steering and interruption resolve repeats before checking turn liveness**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L835) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L846) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -9990,7 +9990,7 @@ Send once. Never queue, start or resume a native turn, extend any bound, bypass 
 
 **Interventions and affected invocations settle independently**
 
-`convention` · `must` · [Source](conventions/operations.yaml#L872) · [Index](INDEX.md#ops)
+`convention` · `must` · [Source](conventions/operations.yaml#L883) · [Index](INDEX.md#ops)
 
 **When**
 
@@ -11542,7 +11542,7 @@ If `typed-code` is selected or the hook may start a `carried: true` redirect or 
 
 **When**
 
-The controller invokes an operation of `machine-provider.v1` or `package-source.v1` (CTR-016), which is a provider call.
+The controller invokes an operation of `machine-provider.v1` or `package-source.v1` (CTR-016), or the optional Machine provider erasure below. Each is a provider call.
 
 **Then**
 
@@ -11550,13 +11550,13 @@ A provider call is not a request: no Conduit permits it, no access decision is m
 
 **Observable**
 
-`start-instance.v1`, `stop-instance.v1` and `inspect-instance.v1`, the Machine's provider's operations on an Instance (INST-001, INST-002, INST-008), are made within the invocation of the setup or the retirement that they serve, and count in the part they serve (OPS-022); the stop that a request to unregister asks for once more is made within that request's invocation (LIF-036). The controller calls `fetch-package.v1` while deciding a request to install, before dispatch. The call carries its `caller` and no `invocation`. A call that the controller makes of its own accord, such as `list-machines.v1` to learn the Machines or `inspect-instance.v1` to learn an Instance's state, is made for no request and carries neither. `_meta`'s `object` names the provider, and the input `object` of an operation on an Instance names the Instance's object, which the call's record names in its `subject`; the record holds in `invocation` the invocation within which the call is made, and no `serving` (REC-002). `config` is current on each call, while an Instance keeps the variables it started with (INST-001). Where the provider's result of `server/discover` does not list the extension at `v0`, the call is not dispatched. Record the call as unavailable and name the missing extension (IFC-037). The part of a setup or retirement that needed the call reports unavailable (INST-001), with one exception. Under INST-002 the retirement stop part succeeds if the Instance's end is already established or its absence is proven when the part settles. Preserve the first end and its cause. Assess each unresolved stop separately under INST-005. A request to install reports unavailable (PKG-024). A call that the controller would make of its own accord is not made, and counts as a report not received (DL5, INST-016). The read of a secret is a request, not a provider call (SEC-011). A Machine provider can include a cause code in the result's `io.github.shrav-k.conduit/cause` metadata, one of: `input`, `metadata`, `command`, `package`, `archive`, `stage`, `start`, `delivery`, `stop`, `identity`, `runtime`, `ledger`, `subject` and `ended`. `input` and `metadata` name a call that fails the operation's schema or this promise's keys; `command`, `package` and `archive` name a form the provider does not support on the Machine (INST-003); `stage`, `start` and `delivery` name the step of a start that failed (INST-004, IFC-057); `stop` names a stop that is owed or that canceled the start (INST-005); `identity` names invalid credentials or recipients (IFC-057); `runtime` names a different runtime identity (MCH-026); `ledger` names a provider record that cannot be read or written (INST-005); `subject` names an Instance ID held for another subject (INST-008); and `ended` names an ended Instance (PRV-010). For a failed call the machine role uses a recognized code to choose a local diagnostic. A missing or unrecognized code leaves the failure intact. The record carries no message text from the provider. The code has no bearing on the outcome or on the checks for a reason under IFC-009.
+`start-instance.v1`, `stop-instance.v1` and `inspect-instance.v1`, the Machine's provider's operations on an Instance (INST-001, INST-002, INST-008), are made within the invocation of the setup or the retirement that they serve, and count in the part they serve (OPS-022); the stop that a request to unregister asks for once more is made within that request's invocation (LIF-036). The controller calls `fetch-package.v1` while deciding a request to install, before dispatch. The call carries its `caller` and no `invocation`. A call that the controller makes of its own accord, such as `list-machines.v1` to learn the Machines or `inspect-instance.v1` to learn an Instance's state, is made for no request and carries neither. `_meta`'s `object` names the provider, and the input `object` of an operation on an Instance names the Instance's object, which the call's record names in its `subject`; the record holds in `invocation` the invocation within which the call is made, and no `serving` (REC-002). `config` is current on each call, while an Instance keeps the variables it started with (INST-001). Where the provider's result of `server/discover` does not list the extension at `v0`, the call is not dispatched. Record the call as unavailable and name the missing extension (IFC-037). The part of a setup or retirement that needed the call reports unavailable (INST-001), with one exception. Under INST-002 the retirement stop part succeeds if the Instance's end is already established or its absence is proven when the part settles. Preserve the first end and its cause. Assess each unresolved stop separately under INST-005. A request to install reports unavailable (PKG-024). A call that the controller would make of its own accord is not made, and counts as a report not received (DL5, INST-016). The read of a secret is a request, not a provider call (SEC-011). A Machine provider may advertise `resourceErasure: v1` inside its implementation-interface extension at discovery. Only a role declaring the same support may call its `erase-resource.v1` tool inside a hardware-confirmed Resource purge. Use the core qualified operation and the original provider, revision and admitted runtime. Without that extension report unavailable. Never infer this permission from a stop. The closed input has six nonempty strings. `resourceId` and `revision` identify the retired Resource. `machine` and `runtimeIdentity` pin its placement. `instance` and `storage` both name the first Instance to hold that generation of its home. Check the acting connection, exclusive ownership of the generation, absence of every unit and release of all attachments before erasing. Serialize by Resource and bind the invocation durably outside the volume before acting. Success requires a durable receipt containing exactly the input fields and their values plus `invocation` from metadata and `erased: true`. Return it again for the same invocation and binding. Compare the storage generation with the first holder recorded on the volume when it was created. Never infer it from the existence of an Instance. Keep one active intent per Resource. After interruption a matching invocation checks the same generation and continues any remaining removal. After the controller reconciles an unknown, a new signed invocation may take over the same binding. For native storage, identify that home by Resource ID, storage generation, owning Machine and its execution provider. A Machine revision change still requires current approval. Replace the intent durably before acting. Refuse a superseded invocation (OPS-012). A Machine provider marks that refusal with `io.github.shrav-k.conduit/erasureRule: OPS-012` in failed result metadata, without claiming an effect or its absence. Check it before any other refusal. A superseded call that reached the provider reports conflict and keeps the invocation's earlier outcome. If storage is gone, check absence on the original runtime against the matching intent or receipt. Issue a receipt with the additional field `verifiedAbsence: true` for that verification. Never certify an unrecorded absence. Keep earlier receipts. On definite failure record `failed` and set `io.github.shrav-k.conduit/partialEffect` in result metadata when removal or a directory permission change occurred or may have occurred during a prior attempt. An open intent means removal may have begun, so carry that possibility over it, whether a matching repeat continues it or a new invocation takes it over. Otherwise set it false. A refusal before removal, including a binding mismatch or storage present despite a receipt, leaves no new fence. When the provider already holds a receipt for the Resource, such a refusal sets `partialEffect: true` and returns that receipt as `io.github.shrav-k.conduit/priorErasureReceipt`, never a confirmed absence of effect. If a directory lacks owner read permission and the provider cannot restore owner access, set `io.github.shrav-k.conduit/erasureCause: owner-access-unavailable`. The controller records only that closed code and ignores any other. Replay a recorded failure on a matching repeat. Keep each failure for inspection per invocation and allow a fresh signed purge to take over the intent. Leave an intent open only for a genuinely unknown result. Only a new start that passes its checks and verifies both the receipt and current absence releases the completed generation. No Conduit can list this operation. A Machine provider can include a cause code in the result's `io.github.shrav-k.conduit/cause` metadata, one of: `input`, `metadata`, `command`, `package`, `archive`, `stage`, `start`, `delivery`, `stop`, `identity`, `runtime`, `ledger`, `subject` and `ended`. `input` and `metadata` name a call that fails the operation's schema or this promise's keys; `command`, `package` and `archive` name a form the provider does not support on the Machine (INST-003); `stage`, `start` and `delivery` name the step of a start that failed (INST-004, IFC-057); `stop` names a stop that is owed or that canceled the start (INST-005); `identity` names invalid credentials or recipients (IFC-057); `runtime` names a different runtime identity (MCH-026); `ledger` names a provider record that cannot be read or written (INST-005); `subject` names an Instance ID held for another subject (INST-008); and `ended` names an ended Instance (PRV-010). For a failed call the machine role uses a recognized code to choose a local diagnostic. A missing or unrecognized code leaves the failure intact. The record carries no message text from the provider. The code has no bearing on the outcome or on the checks for a reason under IFC-009.
 
 ### IFC-081
 
 **Turn interventions use designated capabilities and operations**
 
-`interface` · `must` · [Source](interface/implementation.yaml#L922) · [Index](INDEX.md#ifc)
+`interface` · `must` · [Source](interface/implementation.yaml#L969) · [Index](INDEX.md#ifc)
 
 **When**
 

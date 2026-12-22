@@ -1,14 +1,14 @@
 {
   "promises": [
     {
-      "id": "CNF-010",
+      "id": "IFC-055",
       "kind": "ahead-of-build",
-      "reason": "The cutoff and login cases check unsigned refusal, retention and the Resource ID and revision. V-41 section 4 requires the physical volume and signed provider cleanup unavailable to the portable runner. Exercise that proof with V-18r sections 5 and 6 for the signed record cutoff. Test hardware-only record purge, secret replacement and declared deletion versus empty removal. Check hardware-only Resource purge bound to one ID and revision. Verify that both forms of purge.v1 carry the destructive mark and require hardware confirmation, and that retirement, reconciliation and unregistration carry no erasure mark. Retire an idle Agent unsigned. Verify that deleting only its temporary home, even on a volume, has no destructive declaration and needs no hardware-held key. Contrast ending running work and destructive erasure of Resource data. V-16a and V-18i check that confirmed retirement and signed reconciliation preserve Resource homes without a destructive mark or deferred deletion. Verify unregistration refuses even if signed while data remains. Contrast setup, open, empty removal and temporary Agent cleanup. With no root key change, expect destroysData true and requiredKeyClass hardware for a direct marked package operation with no parts and for a marked nested operation in an unmarked parent. For an unmarked operation with only destructiveHint expect false and any."
+      "reason": "machines-confirmed-guest checks the admitted runtime and Instance calls. The signed erasure cases use native storage. On the V-41 section 4 volume, check mutual erasure discovery, the original provider and admitted runtime, the first storage holder, refusal while attached and the durable receipt across reply loss, restart and takeover."
     },
     {
       "id": "OPS-018",
       "kind": "ahead-of-build",
-      "reason": "The controller case checks a keyed removal across restart and name reuse. V-41 section 4 requires losing the provider cleanup reply, reopening and reconciling by ID. Repeat the authorized Resource purge after both restarts. Check the same invocation, ID and revision, one erasure, surviving tombstone and record, conflict on changed contents, no automatic retry and no effect on a namesake. Include the remote login volume from V-22 section 3.4."
+      "reason": "The controller cases retry a signed purge with its original invocation after a lost receipt and repeat success after removal. V-41 section 4 must prove one physical erasure across both restarts on PostgreSQL storage, with mount, sentinel, neighbor, successor and remote login volume checks."
     }
   ]
 }

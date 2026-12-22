@@ -133,6 +133,7 @@ later input or assertion. Missing pointers and forward references fail.
 | `machine-evidence` | Captured action ID and an optional independent host reading for the local challenge. |
 | `resolve-project`, `register-project`, `registration-orders` | A project recipe and, for registration, the established authorizing request. |
 | `submit-files`, `install-archive` | Submitted aliases and request, or an archive recipe with completion evidence. |
+| `confirmation-plan` | A private exchange, a controller operation with subject facts, or a package declaration and its parts. The controller resolves the effect. Compares the public confirmation requirements without dispatch. |
 | `founded-client` | The name of a registered Interface and the name of the joining client. |
 | `list-tools`, `invoke` | Identity, and for invocation the tool and arguments, with any explicit key or archive. |
 | `complete`, `respond`, `cancel`, `setup-report` | The relevant invocation and actual completion, response, cancellation or provider report. |

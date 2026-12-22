@@ -1,0 +1,24 @@
+from: signed-resource
+files: {}
+steps:
+  - input:
+      kind: invoke
+      home: {resourceId: $resource, generation: native-one}
+      key: once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $resource, revision: $revision}
+    expect:
+      reply: {pending: true, attempt: 1}
+      records:
+        - {type: confirmation}
+        - {type: confirmation, data: {decision: approve}}
+        - {type: access-decision, data: {target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#purge.v1", target: $management, attempt: 1, approvalMode: signature, keyClass: hardware-claimed}}
+      external_intents:
+        - kind: resource-erasure
+          caller: $root
+          attempt: 1
+          binding: {native: true, resourceId: $resource, revision: $revision, machine: $local, provider: $local, storage: native-one}
+    capture: {purge: /reply/invocation}

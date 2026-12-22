@@ -6,15 +6,27 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-fn setup(mut w: Writer<'_>, ctx: &Context, peer: Peer) -> Value {
+fn setup(mut w: Writer<'_>, ctx: &Context, peer: Peer, domain: &str) -> Value {
     let mut start = input();
     start["machine"]["name"] = json!("local");
+    start["trustDomain"] = json!(domain);
+    let device = |label, purpose, peer| {
+        let check = ConsoleDevice::begin(domain, ROOT, purpose, peer, now()).unwrap();
+        let proof = possession(
+            check.challenge(),
+            label,
+            purpose == Purpose::EnrollConfirmer,
+        );
+        check
+            .compare(label, proof, fingerprint(label), now())
+            .unwrap()
+    };
     let display = w
         .begin_founding(
             ctx,
             start,
-            device("first", Purpose::EnrollConfirmer),
-            device_at("request", Purpose::EnrollClient, peer),
+            device("first", Purpose::EnrollConfirmer, PEER),
+            device("request", Purpose::EnrollClient, peer),
             now(),
         )
         .unwrap();
@@ -24,7 +36,7 @@ fn setup(mut w: Writer<'_>, ctx: &Context, peer: Peer) -> Value {
     let other = admit(&mut w, &who, "other");
     let key = key_id(&w, "first");
     json!({"client":who.client(),"key":key,"interface":who.interface(),
-        "controller":input()["trustDomain"],"other":other})
+        "controller":domain,"other":other})
 }
 
 async fn read(io: &mut UnixStream) -> (String, Value) {
@@ -46,6 +58,9 @@ async fn read(io: &mut UnixStream) -> (String, Value) {
 }
 
 pub(super) async fn serving_fixture() -> (TempDir, Arc<crate::Shell>, Value, Peer) {
+    socket_fixture(false).await
+}
+async fn socket_fixture(reopen: bool) -> (TempDir, Arc<crate::Shell>, Value, Peer) {
     let directory = tempfile::tempdir_in(crate::store_checks::socket_root()).unwrap();
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let ctx = console::tests::context();
@@ -80,11 +95,17 @@ pub(super) async fn serving_fixture() -> (TempDir, Arc<crate::Shell>, Value, Pee
         .unwrap(),
     );
     let ids = {
+        let start = input();
         let mut locked = shell.writer.lock().unwrap();
         setup(
             Writer::new(&mut locked, Publisher::Shell(&shell)),
             &ctx,
             peer,
+            if reopen {
+                shell.authority.trust_domain()
+            } else {
+                start["trustDomain"].as_str().unwrap()
+            },
         )
     };
     (directory, shell, ids, peer)
@@ -295,6 +316,13 @@ async fn signed_request(
                 B64.encode(canonical(&key).unwrap()),
             );
         }
+    } else if endpoint == "/client/challenge"
+        && let Some(key) = ids["requestKey"].as_str()
+    {
+        headers.insert(
+            "conduit-idempotency-key",
+            B64.encode(canonical(&key).unwrap()),
+        );
     } else if endpoint == "/operations/turn.v1" {
         headers.insert("conduit-route", B64.encode(canonical(&"first").unwrap()));
         headers.insert(
@@ -770,5 +798,980 @@ async fn package_source_signed_purge_preserves_a_pending_fetch() {
             1
         );
         assert!(resume(state.clone()).is_err());
+    }
+}
+
+#[tokio::test]
+async fn signed_resource_erasure_keeps_shutdown_and_requires_separate_removal() {
+    for guest in [false, true] {
+        signed_erasure(guest, Recovery::Repeat).await
+    }
+}
+
+#[tokio::test]
+async fn reconciled_native_erasure_requires_fresh_proof() {
+    signed_erasure(false, Recovery::Reconcile).await
+}
+
+#[tokio::test]
+async fn reconciled_guest_erasure_requires_fresh_proof() {
+    signed_erasure(true, Recovery::Reconcile).await
+}
+
+#[tokio::test]
+async fn guest_erasure_reports_invalid_program_before_handoff() {
+    signed_erasure(true, Recovery::InvalidProgram).await
+}
+
+#[tokio::test]
+async fn erasure_read_only_descendant() {
+    signed_erasure(false, Recovery::ReadOnly).await
+}
+
+#[tokio::test]
+async fn erasure_mount_after_partial_removal() {
+    signed_erasure(false, Recovery::Mount).await
+}
+
+#[tokio::test]
+async fn erasure_guest_attachment_after_partial_removal() {
+    signed_erasure(true, Recovery::Mount).await
+}
+
+#[tokio::test]
+async fn erasure_matching_repeat_continues_open_intent() {
+    signed_erasure(false, Recovery::Intent).await
+}
+
+#[tokio::test]
+async fn erasure_native_absence_after_crash_before_receipt() {
+    signed_erasure(false, Recovery::Removed).await
+}
+
+#[tokio::test]
+async fn erasure_guest_absence_after_crash_before_receipt() {
+    signed_erasure(true, Recovery::Removed).await
+}
+
+#[tokio::test]
+async fn erasure_native_unknown_blocks_new_key() {
+    signed_erasure(false, Recovery::NewKey).await
+}
+
+#[tokio::test]
+async fn erasure_guest_unknown_blocks_new_key() {
+    signed_erasure(true, Recovery::NewKey).await
+}
+
+#[tokio::test]
+async fn erasure_drift_matching_repeat_after_restart() {
+    signed_erasure(false, Recovery::DriftRepeat).await
+}
+
+#[tokio::test]
+async fn erasure_drift_reconciled_absent_home_after_restart() {
+    signed_erasure(false, Recovery::DriftAbsent).await
+}
+
+enum Recovery {
+    DriftRepeat,
+    DriftAbsent,
+    ReadOnly,
+    Mount,
+    Intent,
+    Removed,
+    NewKey,
+    Repeat,
+    Reconcile,
+    InvalidProgram,
+}
+
+async fn signed_erasure(guest: bool, recovery: Recovery) {
+    let reconcile = matches!(
+        recovery,
+        Recovery::Reconcile | Recovery::Removed | Recovery::DriftAbsent
+    );
+    let partial = matches!(recovery, Recovery::Mount);
+    let continued = matches!(recovery, Recovery::Intent | Recovery::DriftRepeat);
+    let missing_receipt = matches!(recovery, Recovery::Removed | Recovery::DriftAbsent);
+    let fresh = reconcile || partial;
+    let invalid_program = matches!(recovery, Recovery::InvalidProgram);
+    let (dir, mut shell, mut ids, peer) = socket_fixture(true).await;
+    let id = uuid::Uuid::new_v4().to_string();
+    let provider = uuid::Uuid::new_v4().to_string();
+    let home = dir
+        .path()
+        .join(if guest { "volume" } else { "objects" })
+        .join(&id);
+    if guest {
+        crate::store::private_directory(home.parent().unwrap()).unwrap();
+    }
+    crate::store::private_directory(&home).unwrap();
+    if partial {
+        // Both children are directories. The provider marks the second one
+        // in descriptor enumeration order as a foreign mount.
+        for child in ["one", "two"] {
+            std::fs::create_dir(home.join(child)).unwrap();
+            std::fs::write(home.join(child).join("foreign"), b"keep").unwrap();
+        }
+    } else {
+        std::fs::write(home.join("sentinel"), b"disposable").unwrap();
+    }
+    if matches!(recovery, Recovery::ReadOnly) {
+        let nested = home.join("cache/module");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("data"), b"disposable").unwrap();
+        std::os::unix::fs::symlink(dir.path(), nested.join("link")).unwrap();
+        std::fs::set_permissions(nested, std::fs::Permissions::from_mode(0o555)).unwrap();
+    }
+    let other = dir
+        .path()
+        .join("objects")
+        .join(uuid::Uuid::new_v4().to_string());
+    crate::store::private_directory(&other).unwrap();
+    {
+        let mut writer = shell.writer.lock().unwrap();
+        Writer::new(&mut writer,Publisher::Shell(&shell)).update(|s| {
+            let pool=s.objects.iter().find(|o| o["kind"]=="Pool" && o["name"]=="core").unwrap()["id"].clone();
+            s.allocated_ids.insert(id.clone());
+            s.objects.push(json!({"kind":"Resource","id":id,"name":"kept","owner":{"kind":"Pool","id":pool},"revision":"current","state":"registered"}));
+            if guest{
+                guest_storage(s,&shell.context,&id,&provider,dir.path(),&pool)?;
+                if invalid_program {
+                    s.objects.iter_mut().find(|o|o["id"]==provider).unwrap()["resolved_implementations"]
+                        [format!("{}#start-instance.v1",shell.context.core_package)]["item"]["plain"]=json!(true);
+                }
+            }
+            Ok(())
+        }).unwrap();
+    }
+    let object = json!({"kind":"Resource","name":"kept"});
+    let listener = service::bind(&shell).unwrap().unwrap();
+    let path = listener.path().to_owned();
+    let mut cancel = CancellationToken::new();
+    let serve = |shell: &Arc<crate::Shell>| {
+        let executor: Arc<dyn crate::Executor> = if guest {
+            let bin = std::env::current_exe().unwrap();
+            Arc::new(
+                crate::runner::Runner::new(
+                    shell,
+                    &dir.path().join("test-role"),
+                    bin.parent().unwrap().parent().unwrap().join("conduit"),
+                )
+                .unwrap(),
+            )
+        } else {
+            Arc::new(crate::MissingExecutor)
+        };
+        Arc::new(crate::server::ServingExecutor::new(executor))
+    };
+    let executor = serve(&shell);
+    let mut server = tokio::spawn(service::serve(
+        listener,
+        shell.clone(),
+        executor.clone(),
+        cancel.clone(),
+    ));
+    let post = async |ids: &Value, endpoint: &str, input: Value, issue: Option<&Value>| {
+        read(
+            &mut signed_request(
+                &path,
+                ids,
+                endpoint,
+                input,
+                issue.and_then(signed_act::proof),
+            )
+            .await,
+        )
+        .await
+    };
+    ids["route"] = json!("core");
+    let (h, reply) = post(
+        &ids,
+        "/operations/retire.v1",
+        json!({"object":object}),
+        None,
+    )
+    .await;
+    assert!(h.starts_with("HTTP/1.1 200"), "{reply}");
+    let inspect = async |ids: &Value| {
+        let (h, body) = post(
+            ids,
+            "/operations/inspect.v1",
+            json!({"object":object}),
+            None,
+        )
+        .await;
+        assert!(h.starts_with("HTTP/1.1 200"), "{body}");
+        assert_eq!(body["status"]["state"], "retired");
+        assert_eq!(body["status"]["shutdown"], "confirmed");
+        body["status"].clone()
+    };
+    assert_eq!(inspect(&ids).await["removalBlocker"], "resource-data");
+    ids["route"] = json!("management");
+    let input = json!({"resourceId":id,"revision":"current"});
+    ids["requestKey"] = json!("erase-one");
+    let purge = "/operations/purge.v1";
+    let (h, err) = post(&ids, purge, input.clone(), None).await;
+    assert!(h.starts_with("HTTP/1.1 403"), "{err}");
+    assert_eq!(err["diagnostic"]["ruleId"], "CNF-001");
+    let (h, challenge) = post(
+        &ids,
+        "/client/challenge",
+        json!({"route":"management","operation":"purge.v1","inputs":input}),
+        None,
+    )
+    .await;
+    assert!(h.starts_with("HTTP/1.1 200"), "{challenge}");
+    assert_eq!(challenge["challenge"]["requiredKeyClass"], "hardware");
+    let answer = signed_act::answer(&challenge, ids["key"].as_str().unwrap(), "first", "approve");
+    let (h, body) = post(&ids, "/client/answer", answer, None).await;
+    assert!(h.starts_with("HTTP/1.1 200"), "{body}");
+    assert!(home.is_dir());
+    let spends = shell
+        .state()
+        .unwrap()
+        .trust
+        .active()
+        .unwrap()
+        .approvals
+        .len();
+    if !invalid_program {
+        *shell.dispatch_fault.lock().unwrap() = Some(match recovery {
+            Recovery::Intent | Recovery::DriftRepeat => "erase-intent",
+            Recovery::Removed | Recovery::DriftAbsent => "erase-removed",
+            Recovery::Mount => "erase-mount",
+            _ => "erase-reply",
+        });
+        if guest && missing_receipt {
+            std::fs::write(dir.path().join("interrupt"), b"before receipt").unwrap();
+        }
+    }
+    let (h, task) = post(&ids, purge, input.clone(), Some(&challenge)).await;
+    assert!(h.starts_with("HTTP/1.1 202"), "{task}");
+    let (h, done) = post(
+        &ids,
+        "/client/task",
+        json!({"action":"wait","taskId":task["taskId"]}),
+        None,
+    )
+    .await;
+    if invalid_program {
+        assert!(h.starts_with("HTTP/1.1 503"), "{done}");
+        assert_eq!(done["diagnostic"]["ruleId"], "MCH-019", "{done}");
+        assert!(
+            shell
+                .state()
+                .unwrap()
+                .records
+                .iter()
+                .any(|r| r["type"] == "provider-call" && r["data"]["ruleId"] == "MCH-019")
+        );
+        assert!(home.join("sentinel").exists());
+        assert!(shell.writer.lock().unwrap().reservations.is_empty());
+        cancel.cancel();
+        server.await.unwrap().unwrap();
+        tokio::task::spawn_blocking(move || drop(executor))
+            .await
+            .unwrap();
+        return;
+    }
+    if partial {
+        let remaining = std::fs::read_dir(&home).unwrap().collect::<Vec<_>>();
+        assert_eq!(remaining.len(), 1);
+        assert!(
+            remaining[0]
+                .as_ref()
+                .unwrap()
+                .path()
+                .join("foreign")
+                .is_file()
+        );
+        assert_eq!(done["type"], "/problems/failed", "{done}");
+        assert_eq!(done["diagnostic"]["ruleId"], "LIF-035");
+        assert!(
+            done["detail"]
+                .as_str()
+                .unwrap()
+                .contains("removing some data")
+        );
+        assert!(
+            shell
+                .state()
+                .unwrap()
+                .records
+                .iter()
+                .any(|r| r["type"] == "provider-call"
+                    && r["data"]["outcome"] == "failed"
+                    && r["data"]["partialEffect"] == true)
+        );
+    } else {
+        assert!(h.starts_with("HTTP/1.1 502"), "{done}");
+        assert_eq!(done["type"], "/problems/unknown", "{done}");
+    }
+    assert_eq!(home.exists(), continued || partial);
+    assert!(other.is_dir());
+    let ledger = if guest {
+        dir.path().join("scripted-receipt")
+    } else {
+        dir.path().join("erasures").join(&id)
+    };
+    let original = if guest && (missing_receipt || partial) {
+        assert!(!ledger.exists());
+        None
+    } else {
+        let row: Value = serde_json::from_slice(&std::fs::read(&ledger).unwrap()).unwrap();
+        if partial {
+            assert_eq!(row["failed"], true);
+            assert_eq!(row["partialEffect"], true);
+        }
+        if continued || missing_receipt {
+            assert!(row.get("receipt").is_none());
+        }
+        Some(std::fs::metadata(&ledger).unwrap().modified().unwrap())
+    };
+    let invocation = &task["taskId"];
+    assert!(shell.writer.lock().unwrap().reservations.is_empty());
+    cancel.cancel();
+    server.await.unwrap().unwrap();
+    tokio::task::spawn_blocking(move || drop(executor))
+        .await
+        .unwrap();
+    drop(shell);
+    shell = Arc::new(
+        crate::Shell::open_with_role(
+            dir.path(),
+            console::tests::context(),
+            crate::Config {
+                store: Some(crate::store_checks::kind()),
+                ..Default::default()
+            },
+            Some(&dir.path().join("test-role")),
+        )
+        .unwrap(),
+    );
+    if matches!(recovery, Recovery::DriftRepeat | Recovery::DriftAbsent) {
+        let mut writer = shell.writer.lock().unwrap();
+        Writer::new(&mut writer, Publisher::Shell(&shell))
+            .update(|s| {
+                let host = s
+                    .objects
+                    .iter_mut()
+                    .find(|m| m["kind"] == "Machine" && m["first_start"] == true)
+                    .unwrap();
+                host["revision"] = json!("after-restart");
+                Ok(())
+            })
+            .unwrap();
+    }
+    let listener = service::bind(&shell).unwrap().unwrap();
+    assert_eq!(listener.path(), path);
+    cancel = CancellationToken::new();
+    let executor = serve(&shell);
+    server = tokio::spawn(service::serve(
+        listener,
+        shell.clone(),
+        executor.clone(),
+        cancel.clone(),
+    ));
+    ids["route"] = json!("core");
+    ids.as_object_mut().unwrap().remove("requestKey");
+    let blocked = inspect(&ids).await;
+    assert_eq!(blocked["removalBlocker"], "resource-data");
+    if partial {
+        assert_eq!(blocked["unreconciled"], json!([]));
+    } else {
+        assert_eq!(blocked["unreconciled"], json!([invocation]));
+    }
+    ids["route"] = json!("management");
+    if partial {
+        ids["requestKey"] = json!("after-detach");
+    } else if reconcile {
+        let (h, body) = post(&ids, "/operations/reconcile.v1",
+            json!({"invocation":invocation,"occurred":true,"checked":"Verified the original provider ledger"}),None).await;
+        assert!(h.starts_with("HTTP/1.1 200"), "{body}");
+        ids["route"] = json!("core");
+        let blocked = inspect(&ids).await;
+        assert_eq!(blocked["removalBlocker"], "resource-data");
+        assert_eq!(blocked["unreconciled"], json!([]));
+        ids["route"] = json!("management");
+        ids["requestKey"] = json!("erase-one");
+        if !missing_receipt {
+            let (h, body) = post(&ids, purge, input.clone(), None).await;
+            assert!(h.starts_with("HTTP/1.1 409"), "{h} {body}");
+            assert_eq!(body["diagnostic"]["ruleId"], "LIF-035");
+            assert!(body.to_string().contains("fresh"));
+        }
+        ids["requestKey"] = json!("verify-absence");
+    } else {
+        if matches!(recovery, Recovery::Repeat | Recovery::NewKey) {
+            if matches!(recovery, Recovery::NewKey) {
+                ids["requestKey"] = json!("another");
+            }
+            let (_, denied) = post(&ids, purge, input.clone(), None).await;
+            assert_eq!(denied["diagnostic"]["ruleId"], "OPS-012", "{denied}");
+            assert!(denied.to_string().contains("reconcile"));
+            let (_, denied) = post(
+                &ids,
+                "/client/challenge",
+                json!({"route":"management","operation":"purge.v1","inputs":input}),
+                None,
+            )
+            .await;
+            assert_eq!(denied["diagnostic"]["ruleId"], "OPS-012", "{denied}");
+            assert_eq!(
+                shell
+                    .state()
+                    .unwrap()
+                    .trust
+                    .active()
+                    .unwrap()
+                    .approvals
+                    .len(),
+                spends + 1
+            );
+        }
+        ids["requestKey"] = json!("erase-one");
+        let (_, changed) = post(
+            &ids,
+            purge,
+            json!({"resourceId":id,"revision":"changed"}),
+            None,
+        )
+        .await;
+        assert_eq!(changed["diagnostic"]["ruleId"], "OPS-010", "{changed}");
+        let (_, denied) = post(&ids, purge, input.clone(), Some(&challenge)).await;
+        assert_eq!(denied["diagnostic"]["ruleId"], "CNF-001", "{denied}");
+    }
+    let (h, next) = post(
+        &ids,
+        "/client/challenge",
+        json!({"route":"management","operation":"purge.v1","inputs":input}),
+        None,
+    )
+    .await;
+    assert!(h.starts_with("HTTP/1.1 200"), "{next}");
+    let answer = signed_act::answer(&next, ids["key"].as_str().unwrap(), "first", "approve");
+    let (h, body) = post(&ids, "/client/answer", answer, None).await;
+    assert!(h.starts_with("HTTP/1.1 200"), "{body}");
+    let (first, mapped) = mapped_erasure(&shell, peer, &ids, &input, &next);
+    let (h, retry) = post(&ids, purge, input.clone(), Some(&next)).await;
+    assert!(h.starts_with("HTTP/1.1 202"), "{retry}");
+    let proved = &retry["taskId"];
+    assert_eq!(proved != invocation, fresh);
+    let invocation = proved;
+    let (_, done) = post(
+        &ids,
+        "/client/task",
+        json!({"action":"wait","taskId":invocation}),
+        None,
+    )
+    .await;
+    assert_eq!(done["result"]["outcome"], "succeeded", "{done}");
+    assert_eq!(
+        &done["result"]["outcome"],
+        dispatch::meta(&mapped.reply, &shell.context, "outcome")
+    );
+    let after = shell.state().unwrap();
+    if matches!(recovery, Recovery::ReadOnly) {
+        assert!(
+            after.records[first..]
+                .iter()
+                .any(|r| r["type"] == "provider-call"
+                    && r["data"]["phase"] == "end"
+                    && r["data"]["ownerAccessRestored"] == true)
+        );
+    }
+    let recorded = erasure_records(&after.records[first..], invocation);
+    assert!(
+        recorded
+            .iter()
+            .any(|r| r[0] == "access-decision" && r[1] == true)
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|r| r[0] == "object-change" && r[8] == "resource-purged")
+    );
+    assert_eq!(
+        recorded,
+        erasure_records(
+            &mapped.state.records[first..],
+            dispatch::meta(&mapped.reply, &shell.context, "invocation")
+        )
+    );
+    if missing_receipt {
+        let row: Value = serde_json::from_slice(&std::fs::read(&ledger).unwrap()).unwrap();
+        let receipt = if guest { &row } else { &row["receipt"] };
+        assert_eq!(receipt["verifiedAbsence"], true);
+        assert_eq!(&receipt["invocation"], invocation);
+        assert_eq!(
+            after
+                .invocations
+                .iter()
+                .find(|v| v["id"] == *invocation)
+                .unwrap()["purgeTombstone"]["verifiedAbsence"],
+            true
+        );
+    } else if !continued && !partial {
+        assert_eq!(
+            std::fs::metadata(&ledger).unwrap().modified().unwrap(),
+            original.unwrap()
+        );
+    }
+    assert!(shell.writer.lock().unwrap().reservations.is_empty());
+    assert!(done["result"].get("outputs").is_none());
+    let (h, body) = post(&ids, purge, input, None).await;
+    assert!(
+        h.starts_with("HTTP/1.1 200")
+            && h.contains("conduit-outcome: succeeded")
+            && h.contains(&format!(
+                "conduit-invocation: {}",
+                B64.encode(canonical(invocation).unwrap())
+            )),
+        "{h} {body}"
+    );
+    // purge.v1 declares no output schema. MCP omits structuredContent,
+    // the completed task omits outputs and HTTP encodes that as {}.
+    assert!(mapped.reply.get("structuredContent").is_none());
+    assert_eq!(mapped.reply["content"], json!([]));
+    assert_eq!(body, json!({}));
+    if fresh {
+        ids["requestKey"] = json!("erase-one");
+        let (_, stale) = post(
+            &ids,
+            purge,
+            json!({"resourceId":id,"revision":"current"}),
+            None,
+        )
+        .await;
+        assert_eq!(stale["diagnostic"]["ruleId"], "OPS-012", "{stale}");
+        assert!(stale.to_string().contains("superseded"));
+    }
+    ids.as_object_mut().unwrap().remove("requestKey");
+    assert!(!home.exists() && other.exists());
+    ids["route"] = json!("core");
+    let status = inspect(&ids).await;
+    assert!(status.get("removal").is_none() && status.get("removalBlocker").is_none());
+    ids["route"] = json!("management");
+    {
+        let (h, body) = post(
+            &ids,
+            "/operations/unregister.v1",
+            json!({"object":object,"revision":"current"}),
+            None,
+        )
+        .await;
+        if guest {
+            assert!(h.starts_with("HTTP/1.1 202"), "{body}");
+            let (_, done) = post(
+                &ids,
+                "/client/task",
+                json!({"action":"wait","taskId":body["taskId"]}),
+                None,
+            )
+            .await;
+            assert_eq!(done["result"]["outcome"], "succeeded", "{done}");
+            assert!(dir.path().join("stopped").exists());
+        } else {
+            assert!(h.starts_with("HTTP/1.1 200"), "{body}");
+        }
+    }
+    let s = shell.state().unwrap();
+    assert!(!s.objects.iter().any(|o| o["id"] == id));
+    if guest {
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("calls")).unwrap(),
+            "xx"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("effects")).unwrap(),
+            "x"
+        );
+    }
+    assert_eq!(s.trust.active().unwrap().approvals.len(), spends + 2);
+    let v = s
+        .invocations
+        .iter()
+        .find(|v| v["id"] == *invocation)
+        .unwrap();
+    assert_eq!(v["attempt"], if fresh { 1 } else { 2 });
+    assert_eq!(v["purgeTombstone"]["resourceId"], id);
+    assert_eq!(v["purgeTombstone"]["keyClass"], "hardware-claimed");
+    assert_eq!(
+        s.records
+            .iter()
+            .filter(|r| r["type"] == "provider-call" && r["data"]["invocation"] == *invocation)
+            .count(),
+        if fresh { 2 } else { 4 }
+    );
+    assert!(s.record_gaps.is_empty());
+    assert_eq!(
+        s.records
+            .iter()
+            .filter(|r| r["data"]["action"] == "resource-purged"
+                && r["data"]["invocation"] == *invocation)
+            .count(),
+        1
+    );
+    assert!(s.tombstones.values().any(|t| t["object"]["id"] == id));
+    cancel.cancel();
+    server.await.unwrap().unwrap();
+    tokio::task::spawn_blocking(move || drop(executor))
+        .await
+        .unwrap();
+}
+
+// Compare the MCP mapper on a discarded snapshot with the HTTP socket.
+// Use the same signed decision and verify it again at dispatch. Only the
+// socket publishes the intent. The trial supplies the matching provider proof.
+fn mapped_erasure(
+    shell: &crate::Shell,
+    peer: Peer,
+    ids: &Value,
+    input: &Value,
+    issue: &Value,
+) -> (usize, conduit_controller::Transition) {
+    use conduit_controller::{Delivery, RecordFault, confirmation::Review, requests::Completion};
+    let ctx = &shell.context;
+    let mut locked = shell.writer.lock().unwrap();
+    let mut writer = Writer::new(&mut locked, Publisher::Shell(shell));
+    let who = authenticated_at(&mut writer, "request", peer).unwrap();
+    let op = signed_act::operation("purge.v1", input.clone());
+    let request = Confirmation {
+        context: ctx,
+        who: &who,
+        operation: &op,
+        key: ids["requestKey"].as_str(),
+    };
+    let issued = writer
+        .store
+        .confirmations
+        .proof(&request, signed_act::proof(issue).as_ref())
+        .unwrap();
+    let mut state = (*writer.store.snapshot().unwrap()).clone();
+    writer.store.observe_resource_data(&mut state);
+    let first = state.records.len();
+    let client = &state.trust.active().unwrap().clients[who.client()];
+    let actor = json!({"kind":"object","id":who.interface(),"client":{"id":who.client(),"name":client.name}});
+    let mut mcp = crate::server::tool_input(
+        actor,
+        "management.purge.v1",
+        input.clone(),
+        Value::Null,
+        ids["requestKey"].clone(),
+    );
+    // Use the listener's clock for the approval window.
+    let at = chrono::Utc::now();
+    mcp["evidence"] = crate::evidence("invoke", &timestamp(at), 256).unwrap();
+    let mut trial = conduit_controller::step_reviewed(
+        state,
+        serde_json::from_value(mcp).unwrap(),
+        ctx,
+        Some(Review {
+            verify: &mut |s, plan| issued.at_dispatch(s, &who, plan, at).map(Some),
+        }),
+    )
+    .unwrap();
+    assert_eq!(trial.reply["pending"], true);
+    let intent = &trial.external_intents[0];
+    let id = &intent["invocation"];
+    let invocation = id.as_str().unwrap().to_owned();
+    let attempt = intent["attempt"].as_u64().unwrap();
+    writer.store.observe_resource_data(&mut trial.state);
+    let mut claim = RecordFault::delivery(
+        dispatch::evidence(at).unwrap(),
+        invocation.clone(),
+        attempt,
+        Delivery::Handed,
+    )
+    .step(trial.state, ctx)
+    .unwrap();
+    writer.store.observe_resource_data(&mut claim.state);
+    // Model the observation at completion, after a continued removal.
+    claim.state.resource_storage.insert(
+        input["resourceId"].as_str().unwrap().into(),
+        "absent".into(),
+    );
+    let result = json!({"content":[],"_meta":{format!("{}outcome",ctx.meta_prefix):"succeeded"},
+        "structuredContent":conduit_controller::cleanup::receipt(&intent["binding"], id)});
+    let done = conduit_controller::step_owned(
+        claim.state,
+        Input::Complete {
+            evidence: dispatch::evidence(at).unwrap(),
+            invocation,
+            attempt,
+            completion: Completion::Result { result },
+        },
+        ctx,
+    )
+    .unwrap();
+    (first, done)
+}
+
+fn erasure_records(records: &[Value], id: &Value) -> Vec<Value> {
+    records
+        .iter()
+        .filter_map(|r| {
+            let d = &r["data"];
+            // Access is decided before an invocation ID is allocated.
+            let access = r["type"] == "access-decision"
+                && d["operation"]
+                    .as_str()
+                    .is_some_and(|op| op.ends_with("#purge.v1"));
+            if (!access && d["invocation"] != *id)
+                || !matches!(
+                    r["type"].as_str(),
+                    Some(
+                        "access-decision"
+                            | "invocation-dispatched"
+                            | "provider-call"
+                            | "object-change"
+                            | "invocation-ended"
+                            | "request-ended"
+                    )
+                )
+            {
+                return None;
+            }
+            Some(json!([
+                r["type"],
+                d["permitted"],
+                d["caller"],
+                d["target"],
+                d["operation"],
+                d["attempt"],
+                d["approvalMode"],
+                d["keyClass"],
+                d["action"],
+                d["resourceId"],
+                d["phase"],
+                d["outcome"],
+                d["ruleId"],
+                d["conduit"],
+                d["signer"],
+                d["revision"],
+                d["effect"]
+            ]))
+        })
+        .collect()
+}
+
+// Seed an ended guest and its original provider without enrolling a Machine.
+fn guest_storage(
+    s: &mut State,
+    c: &Context,
+    id: &str,
+    provider: &str,
+    dir: &Path,
+    pool: &Value,
+) -> Result<()> {
+    let machine = uuid::Uuid::new_v4().to_string();
+    let unit = uuid::Uuid::now_v7().to_string();
+    let host_machine = s
+        .objects
+        .iter()
+        .find(|o| o["first_start"] == true && o["kind"] == "Machine")
+        .unwrap();
+    let host = host_machine["id"].clone();
+    let host_revision = host_machine["revision"].clone();
+    let mut environment = c.core_environment.clone();
+    let contracts = &mut environment.scopes.get_mut("core").unwrap().contracts;
+    let guest = json!({"kind":"Type","spec":{"family":"Machine","kind":"container-host","isolation":"container"}});
+    let runtime = json!({"kind":"Type","spec":{"family":"Resource","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]}}});
+    contracts.insert("guest.v1".into(), guest.clone());
+    contracts.insert("provider.v1".into(), runtime.clone());
+    let held = json!({"scope":"core","contexts":{},"environment":environment,
+        "indexes":{"core":{"guest.v1":guest,"provider.v1":runtime}}});
+    let command = json!([
+        "/bin/sh",
+        "-c",
+        r#""$@" | while IFS= read -r line; do case "$line" in '{'*) printf '%s\n' "$line";; esac; done"#,
+        "peer",
+        std::env::current_exe().unwrap(),
+        "--exact",
+        "client_api::tests::socket::erasure_provider",
+        "--ignored",
+        "--nocapture"
+    ]);
+    s.allocated_ids
+        .extend([unit.clone(), machine.clone(), provider.to_owned()]);
+    s.objects.iter_mut().find(|o| o["id"] == id).unwrap()["machine"] = json!({"id":machine});
+    let core = &c.core_package;
+    s.objects.push(json!({"kind":"Machine","id":machine,"name":"guest","type":format!("{core}#guest.v1"),"state":"ready","revision":"guest-one","host":host,"platform":"linux/arm64","held":held}));
+    s.objects.push(json!({"kind":"Resource","id":provider,"name":"provider","type":format!("{core}#provider.v1"),"state":"ready","revision":"provider-one",
+        "owner":pool,"config":{"directory":dir},"held":held,
+        "resolved_implementations":{
+            format!("{core}#start-instance.v1"):{"selection":"fixture#private","item":{"command":command}},
+            format!("{core}#stop-instance.v1"):{"selection":"fixture#private","item":{"command":command}}
+        }}));
+    // MCH-026 rechecks the original pin against the closed admission on every reopen.
+    let at = timestamp(now());
+    let expiry = timestamp(now() + Duration::minutes(5));
+    let runtime = "scripted-runtime";
+    let action = fresh(s)?;
+    let observation = fresh(s)?;
+    let nonce = fresh(s)?;
+    let status = s.core_status().unwrap();
+    let subject = json!({"kind":"Machine","name":"guest","id":machine});
+    let snapshot = json!({
+        "guest":subject,"revision":"guest-one","host":host,"hostRevision":host_revision,
+        "declaredPlatform":"linux/arm64","reportedPlatform":"linux/arm64","exclusive":false,
+        "facts":{"os":"linux","arch":"arm64","runtimeIdentity":runtime},"steps":["host-runtime"]
+    });
+    let challenge = json!({
+        "nonce":nonce,"installation":status["trustDomain"],"epoch":status["epoch"],
+        "action":action,"observation":observation,"revision":1,"issued":at,"expiry":expiry,
+        "host":host,"guest":machine,"runtimeIdentity":runtime,"channel":"local",
+        "snapshotDigest":conduit_controller::packages::document_digest(&snapshot)?,"steps":snapshot["steps"]
+    });
+    let response = json!({
+        "binding":conduit_controller::packages::document_digest(&challenge)?,"at":at,
+        "host":host,"guest":machine,"runtimeIdentity":runtime,"channel":"local","steps":snapshot["steps"]
+    });
+    s.pending_actions.insert(
+        action.clone(),
+        json!({
+            "action":{"id":action,"kind":"admission","subject":[subject],"expiry":expiry,"evidence":[],
+                "answer":{"value":"admitted","actor":ROOT,"at":at,"invocation":"fixture-admission"}},
+            "snapshot":snapshot,"observation":observation,"observedAt":at,"revision":1,"history":[],
+            "proof":{"challenge":challenge,"response":response},"spent":at
+        }),
+    );
+    s.machine_reports.insert(
+        machine.clone(),
+        serde_json::from_value(json!({"observed":{},"admitted_runtime":runtime,
+            "pin":{"action":action,"runtime":runtime,"exclusive":false,"neighbors":[]}}))
+        .unwrap(),
+    );
+    conduit_controller::admission::validate_store(s)?;
+    s.instances=serde_json::from_value(json!({"highWater":unit,"issued":[unit],"rows":{&unit:{
+        "key":{"instance":unit,"object":id,"machine":machine,"provider":provider,"runtime":runtime,"epoch":1,"placement":"placed"},
+        "label":"kept","owner":pool,"revision":"current","item":{},"setup":"setup","caller":ROOT,"sender":ROOT,"invocation":"setup","attempt":1,
+        "grant":{"permitted":true,"target":machine,"providerRevision":"provider-one","placement":"placed"},
+        "local":false,"builtInRole":false,"startedAt":at,"resource":true,"home":true,
+        "events":[{"event":"start","automatic":false,"retired":false},{"event":"stop-reserved"},{"event":"stop-reply","reply":"succeeded","at":at}],
+        "phase":"ended","ran":false,"end":{"endCause":"retired"},"owed":false,"retirement":"succeeded","restart":false,"disconnected":false,"observedAt":at
+    }}})).unwrap();
+    conduit_controller::instances::validate(s)
+}
+
+#[test]
+#[ignore = "private stdio peer for the signed socket test"]
+fn erasure_provider() {
+    use std::io::Write;
+    let prefix = "io.github.shrav-k.conduit/";
+    let key = |name: &str| format!("{prefix}{name}");
+    for line in std::io::stdin().lines() {
+        let msg: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let response = match msg["method"].as_str().unwrap() {
+            "initialize" => {
+                json!({"protocolVersion":msg["params"]["protocolVersion"],"serverInfo":{"name":"volume","version":"1"},"capabilities":{"tools":{}}})
+            }
+            "notifications/initialized" => continue,
+            "server/discover" => {
+                json!({"supportedVersions":["2026-07-28"],"capabilities":{"extensions":{key("implementation-interface"):{"revision":"v0","resourceErasure":"v1"}}}})
+            }
+            "tools/call" if msg["params"]["name"] == "stop-instance.v1" => {
+                let params = &msg["params"];
+                let dir = Path::new(
+                    params["_meta"][key("config")]["directory"]
+                        .as_str()
+                        .unwrap(),
+                );
+                std::fs::write(dir.join("stopped"), b"stop").unwrap();
+                json!({"content":[],"_meta":{key("outcome"):"succeeded"},"structuredContent":{"instance":params["arguments"]["instance"],"state":"stopped"}})
+            }
+            "tools/call" => {
+                let params = &msg["params"];
+                assert_eq!(params["name"], "erase-resource.v1");
+                let m = &params["_meta"];
+                let mut receipt = params["arguments"].clone();
+                assert_eq!(receipt["runtimeIdentity"], "scripted-runtime");
+                assert_eq!(receipt["storage"], receipt["instance"]);
+                assert_eq!(m[key("revision")], "provider-one");
+                assert_eq!(m[key("caller")], ROOT);
+                for field in [
+                    "conduit",
+                    "filters",
+                    "idempotencyKey",
+                    "approvalId",
+                    "signature",
+                ] {
+                    assert!(m.get(key(field)).is_none());
+                }
+                let dir = Path::new(m[key("config")]["directory"].as_str().unwrap());
+                let count = |file: &str| {
+                    std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(dir.join(file))
+                        .unwrap()
+                        .write_all(b"x")
+                        .unwrap()
+                };
+                count("calls");
+                receipt["invocation"] = m[key("invocation")].clone();
+                receipt["erased"] = json!(true);
+                let ledger = dir.join("scripted-receipt");
+                let home = dir
+                    .join("volume")
+                    .join(receipt["resourceId"].as_str().unwrap());
+                if home.join("one").is_dir() {
+                    std::fs::remove_dir_all(home.join("one")).unwrap();
+                    json!({"content":[],"isError":true,"_meta":{key("outcome"):"failed",key("partialEffect"):true}})
+                } else {
+                    if dir.join("interrupted").exists() {
+                        let prior: Value = serde_json::from_slice(
+                            &std::fs::read(dir.join("interrupted")).unwrap(),
+                        )
+                        .unwrap();
+                        assert_eq!(prior, params["arguments"]);
+                        assert!(
+                            !dir.join("volume")
+                                .join(receipt["resourceId"].as_str().unwrap())
+                                .try_exists()
+                                .unwrap()
+                        );
+                        receipt["verifiedAbsence"] = json!(true);
+                        std::fs::write(&ledger, receipt.to_string()).unwrap();
+                    } else if ledger.exists() {
+                        let mut prior: Value =
+                            serde_json::from_slice(&std::fs::read(ledger).unwrap()).unwrap();
+                        prior["invocation"] = receipt["invocation"].clone();
+                        assert_eq!(prior, receipt);
+                        assert!(
+                            !dir.join("volume")
+                                .join(receipt["resourceId"].as_str().unwrap())
+                                .try_exists()
+                                .unwrap()
+                        );
+                    } else {
+                        if home.join("two").is_dir() {
+                            std::fs::remove_dir_all(home.join("two")).unwrap();
+                        } else {
+                            std::fs::remove_file(home.join("sentinel")).unwrap();
+                        }
+                        std::fs::remove_dir(home).unwrap();
+                        count("effects");
+                        if dir.join("interrupt").exists() {
+                            std::fs::write(
+                                dir.join("interrupted"),
+                                params["arguments"].to_string(),
+                            )
+                            .unwrap();
+                            break;
+                        }
+                        std::fs::write(ledger, receipt.to_string()).unwrap();
+                    }
+                    json!({"content":[],"_meta":{key("outcome"):"succeeded"},"structuredContent":receipt})
+                }
+            }
+            _ => continue,
+        };
+        println!(
+            "{}",
+            json!({"jsonrpc":"2.0","id":msg["id"],"result":response})
+        );
     }
 }

@@ -96,6 +96,18 @@ pub struct Terminal {
     pub expired: Option<bool>,
 }
 
+/// IFC-055. The first home-holding Instance identifies this storage generation.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Erasure {
+    pub resource_id: String,
+    pub revision: String,
+    pub machine: String,
+    pub instance: String,
+    pub runtime_identity: String,
+    pub storage: String,
+}
+
 /// Durable recovery data only: never add input items, environment, secrets or identity.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct RunRecord {
@@ -306,12 +318,42 @@ impl From<Unavailable> for StartFailed {
     }
 }
 
+/// A definitive result from the actor that held exclusion through removal.
+/// An error instead of this result leaves the intent open for recovery.
+pub enum ErasureOutcome {
+    Erased,
+    Failed { partial_effect: bool },
+}
+
 /// Before any effect, including a recovery stop, compare the connected runtime's
 /// identity with `CallContext::runtime_identity` on that connection. Never act on
 /// a different runtime or use it to prove absence (MCH-026).
 #[async_trait]
 pub trait RuntimeBackend: Send + Sync + 'static {
     type Staged: Send;
+    /// Opt in only with a private durable directory outside every Resource home.
+    /// One server owns it and the run ledger together for its entire lifetime.
+    fn erasure_directory(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+    /// Read the first holder recorded on the volume at creation, independently
+    /// of the requested Instance. Return None only for proved absence on the
+    /// admitted runtime. Missing ownership evidence or attachments are errors.
+    async fn storage_generation(
+        &self,
+        _context: &CallContext,
+        _object: &str,
+    ) -> Result<Option<String>> {
+        Err(Unavailable)
+    }
+    /// On the acting connection verify the admitted runtime, exclusive ownership
+    /// of this exact generation, whole-unit absence and no attachments. Hold
+    /// those conditions through deletion. A refusal before any deletion is a
+    /// definite failure with partial_effect false. Return Err only when the
+    /// outcome is unknown. Recovery can continue the same remaining generation.
+    async fn erase(&self, _context: &CallContext, _request: &Erasure) -> Result<ErasureOutcome> {
+        Err(Unavailable)
+    }
     fn declaration(&self) -> Declaration;
     /// Return exactly the units observed in the backend, including orphans, with their
     /// original provider-call context. Never infer presence from a ledger entry. Return

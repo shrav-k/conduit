@@ -1344,3 +1344,67 @@ mod tests;
 
 #[cfg(test)]
 pub(crate) mod model;
+
+// Match every holding, including Agent login mounts, to the same owner.
+// A terminal process report by itself cannot pay a whole-unit stop debt.
+pub(crate) fn storage_owner<'a>(
+    s: &'a State,
+    id: &Value,
+    machine: &Value,
+    provider: &str,
+    local: bool,
+) -> Option<Option<&'a Row>> {
+    let mut owner = None;
+    for r in s.instances.rows.values() {
+        let direct = id == &r.key.object;
+        let login = r.login_home.as_ref().is_some_and(|x| id == x);
+        if !direct && !login {
+            continue;
+        }
+        if r.blocks_start() || r.restart || r.phase != Phase::Ended {
+            return None;
+        }
+        if !(direct && r.home || login) {
+            continue;
+        }
+        if r.local != local
+            || machine != &r.key.machine
+            || r.key.provider != provider
+            || !local && r.bound_provider(s).is_none()
+            || !(r.teardown == Some(true)
+                || r.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        Event::StopReply {
+                            reply: StopReply::Succeeded,
+                            ..
+                        } | Event::RoleStopReply {
+                            reply: StopReply::Succeeded
+                        }
+                    )
+                })
+                || r.end
+                    .as_ref()
+                    .is_some_and(|e| matches!(e.end_cause, Cause::Stopped | Cause::Retired)))
+        {
+            return None;
+        }
+        if direct && r.home {
+            // Rows are ordered by monotonic Instance ID (INST-012). A clock
+            // rollback can make a later holder's startedAt earlier.
+            owner.get_or_insert(r);
+        }
+    }
+    Some(owner)
+}
+
+pub(crate) fn discharge(s: &mut State, id: &Value) {
+    for r in s.instances.rows.values_mut() {
+        if id == &r.key.object {
+            r.home = false
+        }
+        if r.login_home.as_ref().is_some_and(|x| id == x) {
+            r.login_home = None
+        }
+    }
+}

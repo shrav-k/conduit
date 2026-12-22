@@ -102,6 +102,7 @@ exports:
   - start-instance.v1
   - inspect-instance.v1
   - stop-instance.v1
+  - erase-resource.v1
   - fetch-package.v1
   - get-secret.v1
   - set-secret.v1

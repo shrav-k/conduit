@@ -217,7 +217,17 @@ impl ResponseBody {
     }
 
     pub(super) fn problem(context: &Context, path: &str, why: &str) -> Self {
-        let (status, rule, reason) = Self::classification(why);
+        let (id, text) = why.split_once(": ").unwrap_or_default();
+        let erasure = conduit_controller::cleanup::repair(id)
+            .filter(|repair| path == "/client/task" && text == *repair);
+        let conflict = conduit_controller::cleanup::conflict(id, text);
+        let (status, rule, reason) = if erasure.is_some() {
+            (503, id, "unavailable")
+        } else if conflict.is_some() {
+            (409, id, "conflict")
+        } else {
+            Self::classification(why)
+        };
         let (title, repair) = match reason {
             "invalid" => (
                 "Invalid request",
@@ -246,6 +256,8 @@ impl ResponseBody {
             }
         } else if rule == "IFC-074" {
             "Supply the Fleet, a valid filter and bounded page or poll. Use HTTP/2 for a stream."
+        } else if let Some(repair) = erasure.or(conflict) {
+            repair
         } else if why == lifecycle::LAST_ROOT {
             "The last root client cannot be removed. Admit another root client first or freeze instead."
         } else if why == lifecycle::DUPLICATE_NAME {
@@ -312,7 +324,7 @@ impl ResponseBody {
         } else if view.body["result"]["outcome"] == "succeeded" {
             ResponseBody::success(view.body)
         } else {
-            ResponseBody::ended_task(view.body, view.stopped)
+            ResponseBody::ended_task(view.body, view.stopped, view.partial_erasure)
         };
         if let Some(login) = view.login {
             response.metadata.push(("conduit-sign-in-login", login));
@@ -320,8 +332,17 @@ impl ResponseBody {
         response.invocation = Some(view.invocation);
         response
     }
-    fn ended_task(value: Value, stopped: bool) -> Self {
-        let (outcome, title, rule, detail) = if value["result"]["outcome"] == "failed" {
+    fn ended_task(value: Value, stopped: bool, partial_erasure: bool) -> Self {
+        let (outcome, title, rule, detail) = if partial_erasure
+            && value["result"]["outcome"] == "failed"
+        {
+            (
+                "failed",
+                "Partial erasure",
+                "LIF-035",
+                conduit_controller::cleanup::PARTIAL_ERASURE,
+            )
+        } else if value["result"]["outcome"] == "failed" {
             (
                 "failed",
                 "Operation failed",

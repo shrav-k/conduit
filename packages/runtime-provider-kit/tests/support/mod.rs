@@ -181,6 +181,11 @@ fn fake_error(reason: &Mutex<Option<String>>) -> Unavailable {
 }
 #[derive(Default)]
 pub struct FakeBackend {
+    pub erasures: AtomicUsize,
+    pub attached: AtomicBool,
+    pub interrupted: AtomicBool,
+    pub lost_after_removal: AtomicBool,
+    pub erasure_dir: Option<PathBuf>,
     pub packaged_programs: AtomicBool,
     /// Declare a selector with no hostname, as a backend serving the machine role must.
     pub any_hostname: AtomicBool,
@@ -233,6 +238,12 @@ impl Drop for Staged {
     }
 }
 impl FakeBackend {
+    pub fn with_erasure(dir: PathBuf) -> Self {
+        Self {
+            erasure_dir: Some(dir),
+            ..Self::default()
+        }
+    }
     fn contains(&self, context: &CallContext, object: &str) -> bool {
         self.runs
             .lock()
@@ -261,6 +272,73 @@ impl FakeBackend {
 #[async_trait]
 impl RuntimeBackend for FakeBackend {
     type Staged = Staged;
+    fn erasure_directory(&self) -> Option<PathBuf> {
+        self.erasure_dir.clone()
+    }
+    async fn storage_generation(
+        &self,
+        _context: &CallContext,
+        object: &str,
+    ) -> Result<Option<String>> {
+        if object != ID {
+            return Err(Unavailable);
+        }
+        let path = self
+            .erasure_dir
+            .as_ref()
+            .ok_or(Unavailable)?
+            .join("generation");
+        match std::fs::read_to_string(path) {
+            Ok(generation) => Ok(Some(generation)),
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && !self.unavailable.load(Ordering::SeqCst) =>
+            {
+                Ok(None)
+            }
+            Err(_) => Err(Unavailable),
+        }
+    }
+    async fn erase(&self, context: &CallContext, request: &Erasure) -> Result<ErasureOutcome> {
+        if context.runtime_identity != "test-runtime"
+            || self
+                .storage_generation(context, &request.resource_id)
+                .await?
+                .as_ref()
+                != Some(&request.storage)
+            || self.contains(context, &request.resource_id)
+            || self.attached.load(Ordering::SeqCst)
+        {
+            return Ok(ErasureOutcome::Failed {
+                partial_effect: false,
+            });
+        }
+        if self.interrupted.load(Ordering::SeqCst) {
+            return Err(Unavailable);
+        }
+        let child = self.erasure_dir.as_ref().unwrap().join("removable-child");
+        if child.exists() {
+            std::fs::remove_file(child).unwrap();
+            return Ok(ErasureOutcome::Failed {
+                partial_effect: true,
+            });
+        }
+        self.erasures.fetch_add(1, Ordering::SeqCst);
+        std::fs::remove_file(
+            self.erasure_dir
+                .as_ref()
+                .ok_or(Unavailable)?
+                .join("generation"),
+        )
+        .map_err(|_| Unavailable)?;
+        // A lost response may coincide with an outage during which even
+        // generation lookup cannot re-establish absence.
+        if self.unavailable.load(Ordering::SeqCst) || self.lost_after_removal.load(Ordering::SeqCst)
+        {
+            return Err(Unavailable);
+        }
+        Ok(ErasureOutcome::Erased)
+    }
     fn declaration(&self) -> Declaration {
         Declaration {
             registry_types: vec!["oci".into()],
@@ -549,6 +627,14 @@ impl Harness {
         let directory = tempfile::tempdir().unwrap();
         let store = Arc::new(FileStore::new(directory.path().join("ledger.json")));
         let backend = Arc::new(FakeBackend::default());
+        Self::with_backend(directory, store, backend, options).await
+    }
+    pub async fn with_backend(
+        directory: tempfile::TempDir,
+        store: Arc<FileStore>,
+        backend: Arc<FakeBackend>,
+        options: Options,
+    ) -> Self {
         let gate = Arc::new(FakeGate::default());
         let server = Server::new(backend.clone(), store.clone(), gate.clone(), options)
             .await

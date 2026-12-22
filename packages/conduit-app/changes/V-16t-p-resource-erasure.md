@@ -1,0 +1,1 @@
+- Changed: The app inventory withholds the controller-only provider call that erases a retired Resource’s data (D-04, D-72).

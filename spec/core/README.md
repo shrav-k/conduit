@@ -71,8 +71,11 @@ holds `type: object`. The root of an operation that is not a control may hold an
 of the profile, as the protocol lets a tool's `inputSchema` do, such as a `oneOf` whose branches
 say which inputs are present; that of a control may hold beside `type` only `properties`,
 `required` and `additionalProperties`, so that every input but `revision` may be left out
-(CTR-012, REV-006). Operations of the core package use `type`, `properties` and `required` at their roots;
-refuse-machine.v1 also uses `anyOf` to require at least one of enrollment or machine. An operation with no inputs or no outputs states no `inputSchema` or no
+(CTR-012, REV-006). Operations of the core package use `type`, `properties` and `required` at their roots.
+Both Machine admission operations require only `action`, the pending admission ID.
+They reject additional inputs and return no outputs. Refusal leaves the registration
+and default Conduit intact and requests no provider removal (ENR-008).
+An operation with no inputs or no outputs states no `inputSchema` or no
 `outputSchema`.
 
 The controller derives a tool's definition from the contract as the target holds it (IFC-033). The
@@ -122,8 +125,9 @@ observation. A socket holder alone says nothing about the number of neighbors. A
 neither grants access nor prevents setup. Before admission only reachability and a
 platform mismatch flag can disclose anything about a report. Neither report input is
 an operation. Guest admission and refusal belong to `object-management.v1` and
-remain reserved to root. Until V-13d provides the evidence checks, an authorized
-request for either operation reports unavailable under IFC-064 before confirmation.
+remain reserved to root. Use the current management grant and the signed client
+exchange (IFC-064). The signing client reviews the action privately under PND-017.
+A change to the reviewed facts requires a fresh review and signature (MCH-022).
 
 | Operation | Included in | `revision` input | `deduplicates` | Reserved to `root` | Promise |
 | --- | --- | --- | --- | --- | --- |
@@ -146,8 +150,8 @@ request for either operation reports unavailable under IFC-064 before confirmati
 | `answer.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | yes | — | PND-009, ACC-033 |
 | `sign-in.v1` | `pool-management.v1`, `fleet-management.v1` | — | no | — | LGN-004, LGN-005, IFC-049 |
 | `enroll-machine.v1` | No capability | — | no | yes | MCH-013, ACC-032, IFC-049 |
-| `admit-machine.v1` | `object-management.v1` | — | no | yes | MCH-017, MCH-018, ACC-032 |
-| `refuse-machine.v1` | `object-management.v1` | — | no | yes | ENR-008, ENR-012, ACC-032 |
+| `admit-machine.v1` | `object-management.v1` | — | no | yes | MCH-018, MCH-022, MCH-026, ACC-032 |
+| `refuse-machine.v1` | `object-management.v1` | — | no | yes | MCH-022, ACC-032 |
 | `admit-client.v1` | `object-management.v1` | — | yes | yes | CLT-001, CLT-002, ACC-032 |
 | `invite-client.v1` | `object-management.v1` | — | yes | — | IFC-064 row 14, IFC-068, CLT-013 |
 | `remove-client.v1` | `object-management.v1` | — | yes | — | CLT-003, CLT-009 |
@@ -168,7 +172,7 @@ and the [confirmer promises](../promises/confirmers.yaml) govern both the contro
 and its clients. The manifest's `controller.implements`, the `object-management.v1`
 capability and the `root-management` template include the IFC-064 operations,
 followed by guest admission and refusal.
-Admission and removal return only the CLT-001 receipt.
+Client admission and removal return only the CLT-001 receipt.
 The request key and the confirmation key serve separate purposes. V-18i must settle
 who signs an ordinary steward change and which revision rule applies to it.
 Until V-18i implements `change-steward.v1`, `transfer-root.v1` and
@@ -204,7 +208,7 @@ no such Conduit. The read takes `{}` and returns only `stateBytes`, `warningAtBy
 | `list-machines.v1` | `machine-provider.v1` | The controller, by a provider call | MCH-021 |
 | `enroll.v1` | No capability | The controller, by provider call within root's enrollment | ENR-002, IFC-055 |
 | `accept-machine.v1` | No capability | The controller, by provider call within root's admission | MCH-018, IFC-055 |
-| `remove-machine.v1` | No capability | The controller, by provider call within root's refusal | ENR-008, ENR-012, IFC-055 |
+| `remove-machine.v1` | No capability | The controller, by provider call on root's separate removal request | ENR-008, ENR-012, IFC-055 |
 | `fetch-package.v1` | `package-source.v1` | The controller, by a provider call | PRV-017 |
 | `get-secret.v1` | `secret.v1` | Launch reads through the referring Resource's Conduit and confirmed private reads | SEC-005 to SEC-007, SEC-010, INST-007 |
 | `set-secret.v1` | `secret.v1` | Confirmed private replacement without a Conduit | SEC-005, SEC-026 |
@@ -718,8 +722,8 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `root-fleet` | Conduit template | FLEET-005, ACC-024 |
 | `fleet-reference.v1` | Schema, a reference schema | FLEET-002, OBJ-006, OBJ-021 |
 | `enroll-machine.v1` | Operation | MCH-013, IFC-049: open enrollment and return its two IDs |
-| `admit-machine.v1` | Operation | MCH-017, MCH-018: compare the fingerprint and admit |
-| `refuse-machine.v1` | Operation | ENR-008, ENR-012: refuse or remove a machine |
+| `admit-machine.v1` | Operation | MCH-018, MCH-026, signed guest admission |
+| `refuse-machine.v1` | Operation | MCH-022, signed refusal of guest admission |
 | `enroll.v1` | Operation | ENR-002: provider join action and declared evidence kinds |
 | `accept-machine.v1` | Operation | MCH-018: accept the pending machine at its provider |
 | `remove-machine.v1` | Operation | ENR-008: remove the machine at its provider |

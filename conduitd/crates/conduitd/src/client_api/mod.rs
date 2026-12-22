@@ -35,7 +35,12 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
-use conduit_controller::{State, Transition, authority::*, feed::Batch};
+use conduit_controller::{
+    State, Transition,
+    admission::{HostChallenge, HostResponse},
+    authority::*,
+    feed::Batch,
+};
 use draws::Draws;
 use p256::ecdsa::signature::Verifier;
 use serde::{Deserialize, Serialize};
@@ -167,6 +172,144 @@ impl<'a> Writer<'a> {
 enum Update {
     Request,
     FeedResults,
+}
+
+/// The supervised host role owns the connection. No client request can
+/// install a reader or supply its report. Bind an independent local reading
+/// to this challenge, then read again under the dispatch lock.
+pub trait GuestReader: Send + Sync {
+    fn read(&self, challenge: &HostChallenge) -> Option<HostResponse>;
+}
+
+#[cfg(feature = "store-checks")]
+impl crate::Shell {
+    /// The in-process machine role uses the same exclusive writer as the
+    /// client listener. This is not a client operation or a decoded Input.
+    fn guest_observation<T>(
+        &self,
+        observe: impl FnOnce(&mut Writer<'_>) -> Result<T>,
+    ) -> Result<T> {
+        let mut locked = self
+            .writer
+            .lock()
+            .map_err(|_| "ACC-037: writer unavailable")?;
+        if !locked.held_records.is_empty() || self.outcome_unknown.is_cancelled() {
+            return Err("REC-007: restore recording before serving guest observations".into());
+        }
+        observe(&mut Writer::new(&mut locked, Publisher::Shell(self)))
+    }
+
+    pub fn attach_guest_reader(&self, reader: Arc<dyn GuestReader>) -> Result<()> {
+        self.guest_observation(|w| {
+            w.attach_guest_reader(reader);
+            Ok(())
+        })
+    }
+
+    pub fn observe_guest(
+        &self,
+        guest: &str,
+        purpose: Option<conduit_controller::admission::Confirmation<'_>>,
+        now: Time,
+    ) -> Result<Value> {
+        self.guest_observation(|w| w.observe_guest(&self.context, guest, purpose, now))
+    }
+
+    pub fn report_guest(
+        &self,
+        ticket: &conduit_controller::machines::Ticket,
+        provider: &str,
+        facts: &[conduit_controller::machines::Fact],
+        now: Time,
+    ) -> Result<Value> {
+        self.guest_observation(|w| w.report_guest(&self.context, ticket, provider, facts, now))
+    }
+
+    pub fn prove_guest(&self, action: &str, now: Time) -> Result<()> {
+        self.guest_observation(|w| w.prove_guest(action, now))
+    }
+}
+
+#[cfg(feature = "store-checks")]
+impl Writer<'_> {
+    /// Attach the local host channel independently of the pending action.
+    fn attach_guest_reader(&mut self, reader: Arc<dyn GuestReader>) {
+        self.store.guest_reader = Some(reader);
+    }
+
+    fn observe_guest(
+        &mut self,
+        context: &conduit_controller::Context,
+        guest: &str,
+        purpose: Option<conduit_controller::admission::Confirmation<'_>>,
+        now: Time,
+    ) -> Result<Value> {
+        use conduit_controller::machines;
+        let ev = dispatch::evidence(now)?;
+        self.update_with_store(None, |trial, _, _| {
+            let s = &trial.state;
+            *trial = match purpose {
+                Some(p) => machines::request_guest_confirmation(s, guest, &ev, context, p),
+                None => machines::request_machine_observation(s, guest, &ev),
+            };
+            Ok(trial.reply.take())
+        })
+    }
+
+    fn report_guest(
+        &mut self,
+        context: &conduit_controller::Context,
+        ticket: &conduit_controller::machines::Ticket,
+        provider: &str,
+        facts: &[conduit_controller::machines::Fact],
+        now: Time,
+    ) -> Result<Value> {
+        self.update_with_store(None, |trial, _, _| {
+            let supply =
+                conduit_controller::instances::report_id_supply(&trial.state, &ticket.machine);
+            let ev = conduit_controller::Evidence {
+                time: timestamp(now),
+                ids: (0..supply)
+                    .map(|_| uuid::Uuid::new_v4().to_string())
+                    .collect(),
+                revisions: vec![],
+                suffixes: vec![],
+                state_bytes: None,
+            };
+            *trial = conduit_controller::machines::machine_report(
+                &trial.state,
+                ticket,
+                provider,
+                facts,
+                &ev,
+                context,
+            );
+            Ok(trial.reply.take())
+        })
+    }
+
+    /// DL5. A report can ask for confirmation, but cannot answer this
+    /// challenge. Obtain a separate reading on the admitted host.
+    fn prove_guest(&mut self, action: &str, now: Time) -> Result<()> {
+        use conduit_controller::admission;
+        let reader = self
+            .store
+            .guest_reader
+            .clone()
+            .ok_or("MCH-026: no host channel")?;
+        let ev = dispatch::evidence(now)?;
+        self.update(|state| {
+            let (next, challenge) =
+                admission::challenge(state, action, &ev).map_err(|r| r.message)?;
+            let live = reader
+                .read(&challenge)
+                .ok_or("MCH-026: missing local reading")?;
+            *state = live
+                .answer(&next, &challenge, &ev.time)
+                .map_err(|r| r.message)?;
+            Ok(())
+        })
+    }
 }
 
 impl Writer<'_> {

@@ -11,6 +11,15 @@ black-box suite for that level with declared choices. An internal check or a loc
 expected failure earns no credit. The [profile](profiles/first-build.yaml) records this
 build's choices.
 
+For `machine-observe`, only `purpose: confirmation` asks for guest admission.
+An optional `deadline` caps its lifetime. Capture the observation ID and return it
+with `machine-report`. A confirmation report gives the single open admission ID
+in `pendingAction` when one exists. A verified change from the admitted runtime
+requires one `object-change` record for each live Instance on that Machine, in
+Instance ID order. Supply fresh IDs for those records after any new sharing
+notice. Assert `lost` with `runtime-changed` and no end cause. Other observation
+steps have empty records. Neither observation step dispatches work.
+
 ## Running
 
 Run these commands from `conduitd/`. They show standing, run a prefix, run the whole
@@ -121,6 +130,7 @@ later input or assertion. Missing pointers and forward references fail.
 | `read`, `load`, `translate` | One file and syntax for raw reading, or submitted files for loading or translation. |
 | `first-start` | Local Machine facts and a trust domain. |
 | `machine-observe`, `machine-report` | Machine ID, then observation, provider Machine and ordered facts with observation times. |
+| `machine-evidence` | Captured action ID and an optional independent host reading for the local challenge. |
 | `resolve-project`, `register-project`, `registration-orders` | A project recipe and, for registration, the established authorizing request. |
 | `submit-files`, `install-archive` | Submitted aliases and request, or an archive recipe with completion evidence. |
 | `founded-client` | The name of a registered Interface and the name of the joining client. |
@@ -137,6 +147,17 @@ comparisons share the same evidence. Explicit values, including empty lists,
 are preserved. A reused or exhausted allocation fails. Supply authority,
 provider facts, signatures, archive bytes and `stateBytes` wherever required.
 No clock, hostname or randomness comes from the host.
+
+### Reviewing a guest
+
+A case using `machine-evidence` starts with the same signed first start as
+`founded-client`. Use a confirmation observation to raise an action. Supply
+`localReading` on `machine-evidence` to answer the host challenge before the
+private read. Omit it to read evidence alone. Supply a fresh `localReading`
+on the admitting `invoke` for the independent comparison at dispatch. Both
+readings name the host, guest, runtime identity and channel. Neither belongs
+in the operation arguments. Check the private reply separately from the
+public records, as in [confirmed guest](conventions/machines/confirmed-guest/case.yaml).
 
 ### Admitting a client
 

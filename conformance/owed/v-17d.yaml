@@ -62,8 +62,8 @@
     },
     {
       "id": "PND-017",
-      "kind": "unbuilt",
-      "reason": "Drive the device-code producer through replacement, expiry and voiding. Check the original reader on each past-code read. Refuse mixed selectors and withhold both evidence and unsafe repair details from other readers."
+      "kind": "ahead-of-build",
+      "reason": "machines-admission-evidence checks the private Machine read. Drive device-code replacement, expiry and voiding. Check the original reader on past-code reads, refuse mixed selectors and withhold evidence and unsafe repair details from others."
     }
   ]
 }

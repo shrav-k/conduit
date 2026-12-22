@@ -395,6 +395,7 @@ fn rejected_role_end(end: End) {
     let report = crate::step(
         &t.state,
         crate::Input::InstanceObserved {
+            runtime_identity: None,
             key: key.clone(),
             observation: Observation::Ended { end },
             evidence: e,
@@ -590,6 +591,7 @@ fn boot_ends_old_epochs_but_role_reports_cannot() {
         let error = crate::step(
             &t.state,
             crate::Input::InstanceObserved {
+                runtime_identity: None,
                 key: key.clone(),
                 observation: Observation::end(cause),
                 evidence: e.clone(),

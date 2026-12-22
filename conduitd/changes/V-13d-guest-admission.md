@@ -1,0 +1,5 @@
+- Added: An admitted root client can review a guest's evidence privately and sign admission or refusal. After refusal or expiry, confirmation requires a fresh request and observation (D-41, MCH-022, PND-017).
+- Security: The controller commits the signed answer, runtime pin and readiness together. A runtime change blocks further use and marks the guest's nonterminal Instances lost in the same commit (D-16, MCH-026, INST-015).
+- Changed: Setup, inspection, stop and lease cleanup use the guest Instance's original provider and runtime. A live Instance blocks provider retirement (D-19, PRV-013).
+- Added: Root can acknowledge sharing notices for a guest marked for exclusive use. A notice leaves work running. Socket holders alone raise no notice (D-20, MCH-028).
+- Fixed: An unavailable host blocks admission. Root can still sign a refusal to close the action without spending a host proof. Changed facts require a new signature. The feed reports readiness with admission and includes pending action changes on expiry (D-06, MCH-022, MCH-025, CNF-001, REC-009).

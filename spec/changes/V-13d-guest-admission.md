@@ -1,0 +1,3 @@
+- Changed: Root's signed `admit-machine.v1` and `refuse-machine.v1` operations accept only `action`, the pending admission ID. Refusal keeps the Machine and its default Conduit. Provider removal requires a separate request (D-16, D-41, MCH-022, ENR-008).
+- Security: Guest admission binds the host's local runtime check and the reviewed evidence to the signature. A change to the facts invalidates approval. A changed runtime after admission permanently blocks the Machine (D-72, MCH-026).
+- Changed: A marked guest's neighbors raise a notice at admission or on a later report. After acknowledgment, an addition or a return after a known empty list raises another notice (D-20, MCH-028).

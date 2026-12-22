@@ -42,6 +42,9 @@ pub(super) struct Issued {
     challenge: Value,
     program_check: &'static str,
     token_hash: [u8; 32],
+    match_number: String,
+    // A restart discards both this lock and the challenge it protects.
+    wrong_pick: std::sync::atomic::AtomicBool,
     expires: Time,
     answer: Option<(Answer, Time, Principal)>,
 }
@@ -58,8 +61,21 @@ struct Answer {
     decision: String,
     client: String,
     key_id: String,
+    #[serde(
+        default,
+        deserialize_with = "selection",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pick: Option<String>,
     #[serde(skip_serializing)]
     signature: String,
+}
+
+// An explicit null must never verify as a signed answer with no pick.
+fn selection<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 fn display(act: &Value, expires: Time) -> Result<(String, String)> {
@@ -148,12 +164,25 @@ impl Issued {
             || signed_at > now
             || signed_at < self.issued_at
             || recipient != who.interface()
-            || (self.request.operation != "invite-client.v1" && who.client() != requester)
+            || (!self.request.guest()
+                && self.request.operation != "invite-client.v1"
+                && who.client() != requester)
             || self.challenge["requester"] != requester
             || answer.client != who.client()
             || !participant.clients.contains(requester)
             || answer.challenge_id != self.id()
             || !matches!(answer.decision.as_str(), "approve" | "deny")
+        {
+            return Err(NEED.into());
+        }
+        if self.request.guest()
+            && answer.decision == "approve"
+            && !conduit_controller::admission::reviewed(
+                state,
+                self.request.inputs["action"].as_str().ok_or(NEED)?,
+                who.client(),
+                &plan.terms["constraints"]["actionRevision"],
+            )
         {
             return Err(NEED.into());
         }
@@ -181,6 +210,24 @@ impl Issued {
             || self.challenge["destroysData"] != requirement.destroys_data()
             || requirement.hardware() && key.class == Class::Software
         {
+            return Err(NEED.into());
+        }
+        // IFC-069 and CNF-015. A malformed or unsigned answer cannot lock
+        // another device. Only the requester can dismiss a locked challenge.
+        let cross = self.request.guest() && who.client() != requester;
+        if self.wrong_pick.load(std::sync::atomic::Ordering::Relaxed)
+            && (cross || answer.decision != "deny")
+        {
+            return Err(NEED.into());
+        }
+        if cross && answer.decision == "approve" {
+            let pick = answer.pick.as_ref().ok_or(NEED)?;
+            if pick != &self.match_number {
+                self.wrong_pick
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                return Err(NEED.into());
+            }
+        } else if answer.pick.is_some() {
             return Err(NEED.into());
         }
         Ok(ApprovalAtUse {
@@ -287,9 +334,15 @@ impl Issued {
         plan: &Resolved,
         now: Time,
     ) -> Result<Verified> {
-        let (answer, at, _) = self.answer.as_ref().ok_or(NEED)?;
-        self.verify(plan, state, who, answer, *at, now)?;
+        let (answer, at, signer) = self.answer.as_ref().ok_or(NEED)?;
+        who.recheck(state)?;
+        if who.client() != self.requester.client() {
+            return Err(NEED.into());
+        }
+        self.verify(plan, state, signer, answer, *at, now)?;
         Ok(Verified {
+            approving_client: signer.client().into(),
+            live: None,
             program_check: self.program_check,
             id: self.id().into(),
             key: answer.key_id.clone(),
@@ -380,7 +433,8 @@ impl Writer<'_> {
             .cloned()
             .ok_or(NEED)?;
         if issued.answer.is_some()
-            || (issued.request.operation != "invite-client.v1"
+            || (!issued.request.guest()
+                && issued.request.operation != "invite-client.v1"
                 && issued.challenge["requester"] != who.client())
         {
             return Err(NEED.into());
@@ -490,6 +544,27 @@ impl Pending {
             return Err("CNF-001: this act needs no signature".into());
         }
         let mut expires = now + Duration::seconds(60);
+        if operation.guest() {
+            let id = operation.inputs["action"].as_str().ok_or(NEED)?;
+            let entry = state
+                .pending_actions
+                .get(id)
+                .filter(|e| e["action"]["kind"] == "admission")
+                .ok_or(NEED)?;
+            if entry["action"].get("answer").is_none() {
+                expires = expires.min(
+                    instant(entry["action"]["expiry"].as_str().ok_or(NEED)?)?.with_timezone(&Utc),
+                );
+                if operation.operation == "admit-machine.v1"
+                    && let Some(until) = entry["proof"]["challenge"]["expiry"].as_str()
+                {
+                    expires = expires.min(instant(until)?.with_timezone(&Utc));
+                }
+                if expires <= now {
+                    return Err(NEED.into());
+                }
+            }
+        }
         if let Some(end) = act
             .pointer("/constraints/identity/invitation/expires")
             .and_then(Value::as_str)
@@ -530,6 +605,8 @@ impl Pending {
             challenge: challenge.clone(),
             program_check: draws.program_check(),
             token_hash: Sha256::digest(&token).into(),
+            match_number: pick.clone(),
+            wrong_pick: Default::default(),
             expires,
             answer: None,
         };

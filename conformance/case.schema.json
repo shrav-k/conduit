@@ -94,10 +94,7 @@
                 "input": {
                   "properties": {
                     "kind": {
-                      "enum": [
-                        "machine-observe",
-                        "machine-report"
-                      ]
+                      "const": "machine-observe"
                     }
                   }
                 }
@@ -114,6 +111,73 @@
                   "properties": {
                     "records": {
                       "maxItems": 0
+                    },
+                    "external_intents": {
+                      "maxItems": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "input": {
+                  "properties": {
+                    "kind": {
+                      "const": "machine-report"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "expect": {
+                  "required": [
+                    "reply",
+                    "records",
+                    "external_intents"
+                  ],
+                  "properties": {
+                    "records": {
+                      "items": {
+                        "required": [
+                          "subject"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "object-change"
+                          },
+                          "data": {
+                            "required": [
+                              "action",
+                              "instance",
+                              "machine",
+                              "provider",
+                              "state",
+                              "evidence"
+                            ],
+                            "properties": {
+                              "action": {
+                                "const": "instance-state"
+                              },
+                              "state": {
+                                "const": "lost"
+                              },
+                              "evidence": {
+                                "const": "runtime-changed"
+                              }
+                            },
+                            "not": {
+                              "required": [
+                                "endCause"
+                              ]
+                            }
+                          }
+                        }
+                      }
                     },
                     "external_intents": {
                       "maxItems": 0

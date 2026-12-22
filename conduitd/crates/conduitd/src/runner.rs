@@ -728,6 +728,18 @@ impl Runner {
     }
 
     #[cfg(feature = "store-checks")]
+    pub fn test_instance_isolation(&self, subject: &str) -> Option<String> {
+        let runs = self.inner.runs.lock().unwrap();
+        runs.get(subject)
+            .map(|r| r.instance.isolation.clone())
+            .or_else(|| {
+                runs.providers
+                    .get(subject)
+                    .map(|p| p.instance.isolation.clone())
+            })
+    }
+
+    #[cfg(feature = "store-checks")]
     pub fn test_transport_closed(&self, subject: &str) -> bool {
         let runs = self.inner.runs.lock().unwrap();
         runs.get(subject)

@@ -32,8 +32,8 @@
     },
     {
       "id": "CLT-012",
-      "kind": "no-input",
-      "reason": "The portable runner cannot present a private invitation, compare a pending join and substitute a possession proof or an issuance signature at admission. Port the Rust checks in one_private_read_then_compare_and_sign_a_separate_admission."
+      "kind": "ahead-of-build",
+      "reason": "machines-confirmed-guest checks guest proof and history. Port one_private_read_then_compare_and_sign_a_separate_admission to check private invitations, pending join comparison and substitution of possession proof or issuance signature."
     },
     {
       "id": "CNF-001",

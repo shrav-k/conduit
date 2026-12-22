@@ -56,7 +56,9 @@ pub(super) fn notices_with(
             Some("CNF-017") if n.get("phase").is_some() => "confirmation",
             Some("CNF-002" | "CNF-007" | "CNF-008") => "console",
             Some("CLT-010") => "client-join",
-            Some("PND-017") if n["outcome"] == "succeeded" => "evidence-read",
+            Some("PND-017") if n["outcome"] == "succeeded" || n["actionRead"] == true => {
+                "evidence-read"
+            }
             Some("REC-008" | "IFC-079") if n["decision"] == "allow" => {
                 if rule == Some("REC-008") {
                     "export"
@@ -95,6 +97,10 @@ pub(super) fn notices_with(
         }
         if let Some(id) = n.get("pendingAction") {
             data["pendingAction"] = json!([id]);
+        }
+        if kind == "evidence-read" && n["outcome"] == "refused" {
+            data.as_object_mut().unwrap().remove("outcome");
+            data["reason"] = json!("refused");
         }
         if kind == "client-join" || kind == "console" {
             data["admittedClient"] = data["client"].take();

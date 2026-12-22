@@ -1371,8 +1371,6 @@ pub(crate) fn publication_omission(
                     | "transfer-root.v1"
                     | "resume-approval.v1"
                     | "invite-client.v1"
-                    | "admit-machine.v1"
-                    | "refuse-machine.v1"
             )
     }) {
         return Ok(Some(("IFC-064", "refused")));
@@ -1429,11 +1427,13 @@ pub fn publish(
     let target = view
         .find(|o| o["id"] == path["target"])?
         .ok_or("missing target")?;
-    // These two predate the client service in portable controller states.
-    // Active installations accept them exclusively on the admitted socket.
+    // Client admission and removal predate the signed service and move
+    // exclusively to its socket at founding. Guest decisions require that
+    // service from the outset. An unfounded controller cannot offer them.
     if view.admitted_clients
         && (operation == context.qualified("admit-client.v1")
             || operation == context.qualified("remove-client.v1"))
+        || !view.admitted_clients && crate::admission::handles(operation, context)
     {
         return Ok((
             json!({"tool":null,"reason":"refused"}),

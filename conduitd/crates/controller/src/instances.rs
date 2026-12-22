@@ -771,19 +771,60 @@ pub(crate) fn runtime_changed(
     a: &mut Allocation<'_>,
     c: &Context,
     key: &Key,
+    runtime: Option<&str>,
 ) -> Result<bool> {
-    if key.runtime.is_none()
+    let Some(runtime) = runtime.filter(|id| !id.trim().is_empty()) else {
+        return Ok(false);
+    };
+    if key.runtime.as_deref().is_none_or(|old| old == runtime)
+        || key.runtime.as_deref() != crate::machines::admitted_runtime(&t.state, &key.machine)
         || key.epoch != t.state.epoch()?
         || by_id(&t.state, &json!(key.instance)).is_none_or(|r| r.key != *key || !r.live())
     {
         return Ok(false);
     }
+    let at = &a.evidence.time;
+    if let Some(pin) = t
+        .state
+        .machine_reports
+        .get_mut(&key.machine)
+        .and_then(|r| r.pin.as_mut())
+    {
+        pin.changed = Some(crate::admission::Change {
+            runtime: runtime.into(),
+            at: at.clone(),
+            source: key.provider.clone(),
+        });
+    }
+    feed::machine(&t.state, &mut t.feed, &key.machine, &key.provider, at);
+    runtime_changed_on(t, a, c, &key.machine)?;
+    Ok(true)
+}
+
+/// A report may also open one notice. Each live reservation needs a record.
+pub fn report_id_supply(s: &State, machine: &str) -> usize {
+    1 + s
+        .instances
+        .rows
+        .values()
+        .filter(|r| r.live() && r.key.machine == machine)
+        .count()
+}
+
+// The verified report identifies the Machine directly, even before its
+// first reservation. Never select a representative Instance or a new provider.
+pub(crate) fn runtime_changed_on(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    machine: &str,
+) -> Result<()> {
     let keys = t
         .state
         .instances
         .rows
         .values()
-        .filter(|r| r.live() && r.key.machine == key.machine && r.key.runtime == key.runtime)
+        .filter(|r| r.live() && r.key.machine == machine)
         .map(|r| r.key.clone())
         .collect::<Vec<_>>();
     for k in keys {
@@ -797,8 +838,8 @@ pub(crate) fn runtime_changed(
             },
         )?;
     }
-    crate::machines::revoke_runtime(&mut t.state, &key.machine);
-    Ok(true)
+    crate::machines::revoke_runtime(&mut t.state, machine);
+    Ok(())
 }
 
 /// Only the exact committed unit can be stopped. Missing history is
@@ -839,12 +880,21 @@ pub(crate) fn observe_at(
 ) -> Result<ObservationResult> {
     use ObservationResult::*;
     let epoch = t.state.epoch()?;
+    // The current admission writer can establish Machine-wide loss even
+    // for an older reservation. The role input checks its epoch before
+    // entering runtime_changed_on.
+    let verified_change = matches!(
+        observation,
+        Observation::Gone {
+            evidence: Loss::RuntimeChanged
+        }
+    );
     let Some(row) = t
         .state
         .instances
         .rows
         .get_mut(&key.instance)
-        .filter(|r| r.key == *key && key.epoch == epoch)
+        .filter(|r| r.key == *key && (verified_change || key.epoch == epoch))
     else {
         t.decisions.push(crate::decision("ignore-stale-instance-observation",
             &["INST-013","MCH-036"], &[], json!({"instance":key.instance,

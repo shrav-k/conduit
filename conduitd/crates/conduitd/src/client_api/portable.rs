@@ -626,7 +626,27 @@ impl Exchange<'_> {
         Ok(receipt.output)
     }
 
-    pub fn invoke(&mut self, mut state: State, mut input: Input) -> Result<Transition> {
+    pub fn machine_evidence(&mut self, trial: &mut Transition, action: &str) -> Result<Value> {
+        let state = &mut trial.state;
+        let client = self.clients.primary.clone();
+        let body = json!({"action":action});
+        let who = self.request(state, &client, "/client/evidence", &body, &[])?;
+        let start = state.trust.active()?.notices.len();
+        let value = invitation::read_action(state, &mut trial.feed, &who, action, None, self.now)??;
+        self.record(state, &mut trial.feed, start)?;
+        Ok(value)
+    }
+
+    pub fn invoke(&mut self, state: State, input: Input) -> Result<Transition> {
+        self.invoke_with_reading(state, input, None)
+    }
+
+    pub fn invoke_with_reading(
+        &mut self,
+        mut state: State,
+        mut input: Input,
+        mut reading: Option<conduit_controller::admission::RuntimeReading>,
+    ) -> Result<Transition> {
         let Input::Invoke { request, key, .. } = &mut input else {
             return Err(CLIENT.into());
         };
@@ -678,10 +698,15 @@ impl Exchange<'_> {
             self.context,
             Some(Review {
                 verify: &mut |s, resolved| {
-                    answer
-                        .issued
-                        .at_dispatch(s, &who, resolved, self.now)
-                        .map(Some)
+                    let mut verified = answer.issued.at_dispatch(s, &who, resolved, self.now)?;
+                    if let Some(reading) = reading.take()
+                        && let Some(id) = resolved.terms["inputs"]["action"].as_str()
+                        && let Some(challenge) =
+                            HostChallenge::for_dispatch(s, id, &timestamp(self.now))
+                    {
+                        verified.live = Some(challenge.bind(reading));
+                    }
+                    Ok(Some(verified))
                 },
             }),
         )?;

@@ -173,7 +173,9 @@ metadata:
     invocation that an onward request names; the idempotency key, where the caller supplied one
     or the controller gave one to a hook; and how the request ended, by its outcome or its
     reason. The change that makes the controller's Machine ready carries `check` set to
-    `first-start` (MCH-018). Use `invocation` for the enclosing invocation where applicable
+    `first-start` (MCH-018). A guest admission uses `confirmed`. Record the requesting and approving
+    clients, signer, class, mark and verified channel. Protect proof separately (CLT-012).
+    Use `invocation` for the enclosing invocation where applicable
     (IFC-055). Identify the object in `subject` and give the Machine and Instance IDs for
     Instance calls. Keep the original caller and `setup` on restart reads. Give `serving` only
     for live service (IMP-007, SEC-015). Only an end has `endCause`, `endMessage` and any
@@ -217,7 +219,12 @@ spec:
     data:
       type: object
       properties:
-        check: {const: first-start}
+        check: {enum: [first-start, confirmed]}
+        exclusive: {type: boolean}
+        channel: {type: string, minLength: 1}
+        approvingClient: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        confirmer: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        keyClass: {enum: [hardware-verified, hardware-claimed, software]}
         caller: {$ref: github.com/shrav-k/conduit/core#id.v1}
         causedBy: {$ref: github.com/shrav-k/conduit/core#id.v1}
         client:
@@ -1421,7 +1428,8 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
   name: pending-action.v1
-  description: An action waiting on a person (PND-001 to PND-004). Answer values and kind
+  description: >-
+    An action waiting on a person (PND-001 to PND-004). Answer values and kind
     are extensible strings. Wire views remove code and fingerprint evidence, and disclose
     no omitted count; complete evidence is retained for the evidence read (PND-017) and
     the answer. Eligible admission rows carry an empty evidence array even for root

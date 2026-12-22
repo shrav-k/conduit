@@ -41,7 +41,7 @@ use tokio_util::sync::CancellationToken;
 pub const REVISIONS: [&str; 3] = ["2025-06-18", "2025-11-25", "2026-07-28"];
 // Executable controller operations. The inventory test in tests.rs checks
 // this list and the unfinished list below against the manifest (MAN-012).
-pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 27] = [
+pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 29] = [
     "store-size.v1",
     "install.v1",
     "retire.v1",
@@ -53,6 +53,8 @@ pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 27] = [
     "replace.v1",
     "inspect.v1",
     "purge.v1",
+    "admit-machine.v1",
+    "refuse-machine.v1",
     "admit-client.v1",
     "remove-client.v1",
     "freeze-client.v1",
@@ -73,12 +75,10 @@ pub(crate) const EXECUTABLE_CONTROLLER_OPERATIONS: [&str; 27] = [
 // An order that builds one of these moves it to EXECUTABLE_CONTROLLER_OPERATIONS.
 // A test in tests.rs checks both lists against the core package (MAN-012).
 #[cfg(test)]
-pub(crate) const UNFINISHED_CONTROLLER_OPERATIONS: [(&str, &str); 8] = [
+pub(crate) const UNFINISHED_CONTROLLER_OPERATIONS: [(&str, &str); 6] = [
     ("change-steward.v1", "V-18i"),
     ("transfer-root.v1", "V-18i"),
     ("resume-approval.v1", "V-18i"),
-    ("admit-machine.v1", "V-13d"),
-    ("refuse-machine.v1", "V-13d"),
     ("declare-lost.v1", "none yet: ROADMAP.md S3, AUDIT.md A35"),
     ("request-access.v1", "DEC-064"),
     ("withdraw-access-request.v1", "DEC-064"),

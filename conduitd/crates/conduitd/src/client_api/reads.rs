@@ -55,7 +55,7 @@ impl Query {
                     .map(|(_, terms)| (terms, None))
             }
             Self::Action(id, issuance) => {
-                invitation::action(state, who, id, issuance.as_deref()).map(|v| (v, None))
+                invitation::action(state, who, id, issuance.as_deref(), now).map(|v| (v, None))
             }
             Self::Lookup(input) => task::lookup(state, ctx, who, input, now).map(|v| (v, None)),
             Self::Inbox(action) => {

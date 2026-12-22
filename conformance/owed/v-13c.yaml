@@ -29,6 +29,11 @@
       "id": "MCH-012",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-13c owes its case."
+    },
+    {
+      "id": "PRV-013",
+      "kind": "ahead-of-build",
+      "reason": "machines-provider-ownership checks registration and machines-confirmed-guest blocks provider retirement with a live Instance. After provider replacement, check that omission preserves the Machine and its placements (MCH-011). Contrast blocked Machine retirement with guests (MCH-006) and signed loss (MCH-007). With Network, check that retiring or replacing the provider closes open enrollments as refused, answers their actions as refused and hides join actions. Keep evidence and the flag in answer records (PND-012) and make no provider call."
     }
   ]
 }

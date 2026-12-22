@@ -1,10 +1,10 @@
 //! V-13: declarations and refusals use synthetic evidence, never a host or provider.
 use super::*;
 
-fn context() -> Context {
+pub(super) fn context() -> Context {
     crate::login_resource_tests::context()
 }
-fn start(c: &Context) -> Transition {
+pub(super) fn start(c: &Context) -> Transition {
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../../conformance/conventions/machines/registered-not-ready/case.yaml"
     ))
@@ -16,7 +16,7 @@ fn start(c: &Context) -> Transition {
     )
     .unwrap()
 }
-fn doc(kind: &str, name: &str, fields: Value) -> Value {
+pub(super) fn doc(kind: &str, name: &str, fields: Value) -> Value {
     let mut document =
         json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":kind,"metadata":{"name":name}});
     document
@@ -32,7 +32,7 @@ fn computer(name: &str) -> Value {
         json!({"from":"github.com/shrav-k/conduit/core#computer","platform":"darwin/arm64"}),
     )
 }
-fn call(s: &State, c: &Context, n: usize, tool: &str, arguments: Value) -> Transition {
+pub(super) fn call(s: &State, c: &Context, n: usize, tool: &str, arguments: Value) -> Transition {
     let input = json!({
         "kind": "invoke",
         "request": {
@@ -49,7 +49,7 @@ fn call(s: &State, c: &Context, n: usize, tool: &str, arguments: Value) -> Trans
     });
     step(s, serde_json::from_value(input).unwrap(), c).unwrap()
 }
-fn register(s: &State, c: &Context, docs: Vec<Value>) -> Transition {
+pub(super) fn register(s: &State, c: &Context, docs: Vec<Value>) -> Transition {
     call(
         s,
         c,
@@ -58,7 +58,7 @@ fn register(s: &State, c: &Context, docs: Vec<Value>) -> Transition {
         json!({"manifest":{"apiVersion":"github.com/shrav-k/conduit/v0","address":"example.org/test/machines"},"documents":docs}),
     )
 }
-fn rule(t: &Transition, reason: &str, rule: &str) {
+pub(super) fn rule(t: &Transition, reason: &str, rule: &str) {
     assert_eq!(
         t.reply["_meta"]["io.github.shrav-k.conduit/reason"], reason,
         "{}",
@@ -787,7 +787,7 @@ fn supply(s: &State, c: &Context, name: &str, n: u64, facts: Vec<machines::Fact>
     assert!(t.records.is_empty() && t.external_intents.is_empty());
     t.state
 }
-fn inspect(s: &State, c: &Context, name: &str) -> Value {
+pub(super) fn inspect(s: &State, c: &Context, name: &str) -> Value {
     let t = call(
         s,
         c,

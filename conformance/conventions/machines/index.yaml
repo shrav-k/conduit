@@ -1,11 +1,48 @@
 {
   "cases": [
     {
+      "id": "machines-admission-evidence",
+      "case": "conventions/machines/admission-evidence/case.yaml",
+      "promises": [
+        "MCH-016",
+        "MCH-022",
+        "PND-004",
+        "PND-017",
+        "FST-002"
+      ]
+    },
+    {
+      "id": "machines-confirmed-guest",
+      "case": "conventions/machines/confirmed-guest/case.yaml",
+      "promises": [
+        "MCH-018",
+        "MCH-022",
+        "MCH-026",
+        "CLT-012",
+        "IFC-055",
+        "IFC-057",
+        "IFC-058",
+        "INST-003",
+        "INST-015",
+        "MCH-019",
+        "PRV-010",
+        "PRV-013"
+      ]
+    },
+    {
       "id": "machines-epoch-at-first-start",
       "case": "conventions/machines/epoch-at-first-start/case.yaml",
       "promises": [
         "MCH-036",
         "FST-007"
+      ]
+    },
+    {
+      "id": "machines-exclusive-notice",
+      "case": "conventions/machines/exclusive-notice/case.yaml",
+      "promises": [
+        "MCH-028",
+        "OBJ-029"
       ]
     },
     {

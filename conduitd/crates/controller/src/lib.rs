@@ -12,6 +12,7 @@
 )]
 
 pub mod access;
+pub mod admission;
 pub mod archives;
 mod assignment;
 pub mod authority;
@@ -482,6 +483,9 @@ pub enum Input {
         evidence: Evidence,
         key: instances::Key,
         observation: instances::Observation,
+        /// A host reading distinct from the reservation's admitted runtime.
+        #[serde(default, rename = "runtimeIdentity")]
+        runtime_identity: Option<String>,
     },
     RestartResource {
         evidence: Evidence,
@@ -1039,6 +1043,12 @@ fn step_body(
     let stop_evidence = state.stop.and_then(|_| stop::evidence(&input).cloned());
     // DL2: vectors and the shell execute this same transition body.
     let mut transition = Transition::empty(state);
+    if let Some(clock) = match &input {
+        Input::FirstStart { evidence, .. } => Some(evidence),
+        _ => stop::evidence(&input),
+    } {
+        admission::expire_with_feed(&mut transition.state, &mut transition.feed, &clock.time);
+    }
     if stop::reject_input(&mut transition, &input, context)? {
         return Ok(transition);
     }
@@ -1150,6 +1160,7 @@ fn step_body(
             evidence,
             key,
             observation,
+            runtime_identity,
         } => {
             use instances::{Cause, Observation, ObservationResult};
             if let Observation::Ended { end } = &observation
@@ -1175,7 +1186,13 @@ fn step_body(
                     evidence: instances::Loss::RuntimeChanged
                 }
             ) {
-                instances::runtime_changed(&mut transition, a, context, &key)?
+                instances::runtime_changed(
+                    &mut transition,
+                    a,
+                    context,
+                    &key,
+                    runtime_identity.as_deref(),
+                )?
             } else {
                 instances::observe(&mut transition, a, context, &key, observation)?
                     == ObservationResult::Applied

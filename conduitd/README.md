@@ -874,8 +874,11 @@ If that same program also implements an unrelated operation, authorized clients 
 call it through a Conduit while the child is attached.
 A guest receives four workload files and no controller address. A separate gate receives
 the TLS key. The role keeps the certificate pin from the original start for that Instance.
-Without the pin it refuses to open a bridge (IFC-060). The controller selects these calls by placement. Until V-13d supplies guest admission,
-tests use a typed admission at the role boundary. A registered guest alone cannot start.
+Without the pin it refuses to open a bridge (IFC-060). The controller selects
+these calls by placement. A registered guest alone cannot start. After signed
+admission, setup reserves an Instance with the guest's pinned runtime and the
+core Pool's Machine provider. Inspection, retirement and lease cleanup use that
+original binding. Live Instances block retirement of their provider (PRV-013).
 
 Only a matching, accepted reply can
 settle a call. An incomplete tool result or a malformed reply followed by EOF leaves the
@@ -922,12 +925,12 @@ the original hostname and labels, including extra labels supplied by an embeddin
 missing input stops the instruction before launch. Reading a store alone does not refresh
 observations.
 
-Under DL5 the controller exposes two typed functions in `conduit_controller::machines`.
+Under DL5 the controller exposes typed functions in `conduit_controller::machines`.
 `request_machine_observation` binds one fresh ID to the Machine, its revision and the
 provider's Machine. That provider runs on the declared host or, for another hostless
 Machine, on the controller's Machine. A later request supersedes the ticket. Only the
-embedding supplies the provider identity to `machine_report`. Neither function is a
-client operation. There is no poller, omission timer or live guest provider yet.
+embedding supplies the provider identity to `machine_report`. These functions are
+internal to the embedding. There is no poller, omission timer or live guest provider yet.
 
 A report is a snapshot. Each fact's time must fall between issue and receipt, inclusive.
 A duplicate name, invalid value, wrong provider or stale ticket leaves the last report
@@ -942,9 +945,56 @@ Use `management.list.v1` with `kind` set to `Machine` to check availability. Ins
 the Machine through management or its own Conduit for the cause. A guest follows its
 declared host chain. Restore the host and correct any platform mismatch at its source.
 A subsequent matching report clears the mismatch. Retry setup explicitly. A registered
-Machine stays unavailable until admitted. Only first start admits a Machine here.
+Machine stays unavailable until admitted. First start admits the local Machine.
 Other reported values beyond reachability and the mismatch flag stay private before
-admission. The mark is declared now. Confirmation, the pin and notices are still pending.
+admission.
+
+For a registered `container-host` or `sandbox` on the controller's Machine, the
+embedding can issue `request_guest_confirmation`. A report with a runtime identity
+then raises one admission for the guest. DL19 gives it seven days or the earlier
+supplied deadline. Changed or omitted observations invalidate the review, even
+after a return to the same values. Polling never opens or reopens an admission.
+The built-in role's local runtime challenge lasts at most five minutes and ends
+no later than the action. `GuestReader::read` receives the `HostChallenge` and
+binds its own local reading to it. A response to an earlier challenge fails even
+when the host, guest and runtime match. The response and the reviewed facts stay
+separate from the action's wire view for DL22.
+
+On the owner socket, use an active root client to read the action from
+`/client/inbox`. The client signing the decision must first review `{action}`
+through `/client/evidence`. Check the declared and reported platform, host,
+runtime and local proof there. Historical items remain readable after closure
+and record purge. The prompt binds the reviewed version and shows `exclusive`,
+including false. After a change, read again and request a new challenge.
+
+Use `admit-machine.v1` or `refuse-machine.v1` through `management` with only
+`{action}` as inputs. Follow the signed operation procedure above. A second
+root client approving the request signs the selected `pick` with the answer.
+A wrong selection locks the challenge. The requester can deny it and start
+again. Denial leaves the action open. Root's signed refusal closes the action
+and leaves the Machine registered even if its host is unavailable. Refusal
+starts nothing and neither requires nor spends a host proof. If the host is
+unavailable, the controller rejects admission under MCH-025 and leaves the
+action open.
+
+Admission requires a fresh local comparison by the host role at dispatch.
+If the reviewed facts change after signing, including a new runtime identity
+on the same channel, the controller refuses the approval under CNF-001.
+A replayed or substituted host challenge conflicts under MCH-026.
+The controller commits the pin with readiness and confirms the declared
+`exclusive` mark. A later identity change permanently blocks use. A marked
+guest's neighbors raise a root notice, acknowledged with `answer.v1`. The
+test embedding supplies the local reader. Production has no reader yet and
+cannot complete guest admission.
+The first verified change and the loss of every starting, running, stopping
+or unknown Instance on that Machine commit together (INST-015). Inspect the
+Machine for both runtime identities and the Instance for `runtime-changed`.
+For `instance-observed` with `gone` and `runtime-changed`, the host supplies
+the observed `runtimeIdentity` alongside the reservation key. A missing,
+blank or unchanged identity cannot establish loss.
+Returning to the original identity leaves the block in place. Register a new
+Machine for a replacement. A live provider must still compare the runtime on
+the same connection before acting, including after reconnect and during cleanup.
 
 ### The built-in machine role
 

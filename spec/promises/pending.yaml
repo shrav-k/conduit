@@ -202,11 +202,11 @@
     root. Use retained subjects and current rights for unlisted answered actions. Any further
     authorized answer reports conflict (PND-003). Unsupported answers report invalid under
     PND-009 with the failed check and permitted form or operation, including `sign-in.v1` for
-    sign-in, `admit-machine.v1` or `refuse-machine.v1` for admission or legacy enrollment,
-    `refuse-machine.v1` for legacy machine and `approve-creation.v1` for creation. Only granting
-    returns outputs (ACC-062). Dismissing setup dispatches nothing and touches no secret even if
-    retry would. `answer.v1` calls no package hook, runs no setup or callback, starts no
-    declared Hook directly and starts no model work. PROTO-008 governs relay.
+    sign-in, `admit-machine.v1` or `refuse-machine.v1` with only the `action` ID for admission
+    and `approve-creation.v1` for creation. Only granting returns outputs (ACC-062).
+    Dismissing setup dispatches nothing and touches no secret even if retry would. `answer.v1`
+    calls no package hook, runs no setup or callback, starts no declared Hook directly and
+    starts no model work. PROTO-008 governs relay.
 
 - id: PND-012
   layer: convention

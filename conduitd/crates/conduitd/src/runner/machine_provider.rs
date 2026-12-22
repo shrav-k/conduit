@@ -68,6 +68,8 @@ pub struct Provider<'a> {
     session: Arc<Session>,
     admission: Admission,
     binding: Committed,
+    // A fresh unregister stop can name a reservation from a prior epoch.
+    launch_epoch: u64,
 }
 type Waiters = Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>;
 /// The child serves one provider program for one role generation and epoch, never one Instance.
@@ -515,7 +517,47 @@ fn provider<'a>(state: &'a State, shell: &Shell, id: &str, revision: &str) -> Re
         })
         .ok_or_else(|| STALE.into())
 }
-fn check(inner: &Inner, shell: &Shell, b: &Committed, a: &Admission) -> Result<()> {
+// An admission supplied when the child attached can expire before
+// discovery, delivery, a reply or autonomous cleanup. Recheck the durable
+// binding each time. Only unfounded, direct role fixtures model reservations
+// held by a separate controller.
+fn tracked_binding(state: &State, b: &Committed, launch_epoch: u64) -> Result<bool> {
+    let Some(k) = conduit_controller::instances::recorded_key(state, &b.instance) else {
+        #[cfg(feature = "store-checks")]
+        if matches!(state.trust, conduit_controller::authority::Trust::Empty)
+            && state
+                .objects
+                .iter()
+                .any(|m| m["id"] == b.machine && m["state"] == "registered")
+        {
+            return Ok(false);
+        }
+        return Err(STALE.into());
+    };
+    if k.object != b.object
+        || k.machine != b.machine
+        || k.provider != b.provider
+        || k.runtime.as_ref() != Some(&b.runtime)
+        || k.epoch != launch_epoch
+        || k.placement != b.attempt
+    {
+        return Err(STALE.into());
+    }
+    if conduit_controller::machines::admitted_runtime(state, &k.machine) != Some(&b.runtime) {
+        return Err(
+            "Guest binding revoked (MCH-026). Inspect the Machine before further use.".into(),
+        );
+    }
+    Ok(true)
+}
+
+fn check(
+    inner: &Inner,
+    shell: &Shell,
+    b: &Committed,
+    a: &Admission,
+    launch_epoch: u64,
+) -> Result<()> {
     if b.runtime.is_empty() || b.runtime != a.runtime {
         return Err("Missing or changed runtime identity (MCH-026). Check the Machine's admission before calling its provider.".into());
     }
@@ -531,6 +573,7 @@ fn check(inner: &Inner, shell: &Shell, b: &Committed, a: &Admission) -> Result<(
         return Err(GUEST.into());
     }
     let state = shell.state()?;
+    tracked_binding(&state, b, launch_epoch)?;
     let host = state
         .objects
         .iter()
@@ -560,6 +603,39 @@ fn check(inner: &Inner, shell: &Shell, b: &Committed, a: &Admission) -> Result<(
     conduit_controller::registration::provider_host(program, host, &shell.context.core_package)
 }
 impl Runner {
+    /// LIF-036 fixture. Carry the durable reservations into a fresh test
+    /// store at a later epoch, without carrying the previous role child.
+    #[cfg(feature = "store-checks")]
+    pub fn test_next_provider_epoch(&self, directory: &Path) {
+        use crate::store::{Store, backend::Marker};
+        let shell = self.inner.shell.upgrade().unwrap();
+        self.inner.machine_child.lock().unwrap().take();
+        let mut role = self.inner.role.lock().unwrap();
+        let mut writer = shell.writer.lock().unwrap();
+        let mut saved = writer.store.read().unwrap();
+        let backend = crate::store_checks::kind().into();
+        let mut marker = Marker::of(backend);
+        marker.epoch = saved.epoch + 1;
+        let pool = saved
+            .state
+            .objects
+            .iter_mut()
+            .find(|o| o["kind"] == "Pool" && o["name"] == "core")
+            .unwrap();
+        pool["status"]["epoch"] = json!(marker.epoch);
+        let next = Store::open(directory, backend, marker).unwrap();
+        assert!(!next.has_commit().unwrap());
+        next.write_state(&saved.state, &saved.output_times).unwrap();
+        assert_eq!(next.snapshot().unwrap().instances, saved.state.instances);
+        writer.store = next;
+        drop(writer);
+        // The fresh instruction and lease share an epoch. Only the
+        // reservation keeps the epoch of the original launch.
+        let mut fence = self.inner.fence.lock().unwrap();
+        *role = Role::attach(Arc::downgrade(&shell), &mut fence).unwrap();
+        assert_eq!(role.current().epoch, saved.epoch + 1);
+    }
+
     #[cfg(feature = "store-checks")]
     pub fn test_machine_provider_closed(&self) -> bool {
         let child = self.inner.machine_child.lock().unwrap();
@@ -570,21 +646,26 @@ impl Runner {
     pub fn role_generation(&self) -> Result<u64> {
         self.inner.check(false).ok_or_else(|| STALE.into())
     }
-    /// The controller reattaches the held program when it attaches a new role.
-    /// Blocks; never call from an async context.
+    /// Direct role fixtures only. The controller attaches from provider_later.
+    #[cfg(feature = "store-checks")]
     pub fn attach_provider(
         &self,
         binding: Committed,
         admission: Admission,
     ) -> Result<Provider<'_>> {
-        self.inner.attach(binding, admission)
+        self.inner.attach(binding.epoch, binding, admission)
     }
 }
 impl Inner {
-    fn attach(self: &Arc<Self>, binding: Committed, admission: Admission) -> Result<Provider<'_>> {
+    fn attach(
+        self: &Arc<Self>,
+        launch_epoch: u64,
+        binding: Committed,
+        admission: Admission,
+    ) -> Result<Provider<'_>> {
         let _attach = self.machine_attach.lock().unwrap();
         let shell = self.shell.upgrade().ok_or(UNAVAILABLE)?;
-        check(self, &shell, &binding, &admission)?;
+        check(self, &shell, &binding, &admission, launch_epoch)?;
         let state = shell.state()?;
         let p = provider(&state, &shell, &binding.provider, &binding.revision)?;
         let selection = &p["resolved_implementations"]
@@ -625,6 +706,7 @@ impl Inner {
                             session: old.session.clone(),
                             admission,
                             binding,
+                            launch_epoch,
                         });
                     }
                 } else {
@@ -670,7 +752,7 @@ impl Inner {
             *session.pins.lock().unwrap() = pins;
             *session.active.lock().unwrap() = active;
         }
-        check(self, &shell, &binding, &admission)?;
+        check(self, &shell, &binding, &admission, launch_epoch)?;
         *self.machine_child.lock().unwrap() = Some(Supervised {
             program: selected,
             binding: ChildBinding::from(&binding),
@@ -681,6 +763,7 @@ impl Inner {
             session,
             admission,
             binding,
+            launch_epoch,
         })
     }
 }
@@ -698,7 +781,7 @@ impl Provider<'_> {
         {
             return Err(STALE.into());
         }
-        check(self.inner, shell, b, &self.admission)?;
+        check(self.inner, shell, b, &self.admission, self.launch_epoch)?;
         if !self
             .inner
             .machine_child
@@ -1238,13 +1321,17 @@ impl Session {
     async fn cleanup(&self, shell: &Shell, b: &Committed) -> Result<()> {
         let c = &shell.context;
         let state = shell.state()?;
+        let tracked = tracked_binding(&state, b, b.epoch)?;
         let p = provider(&state, shell, &b.provider, &b.revision)?;
         let op = Operation::Stop;
         let prefix = &c.meta_prefix;
         let ext = format!("{prefix}implementation-interface");
         let mut meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{&ext:{"revision":"v0"}}}});
         let current = || {
-            if shell.epoch()? == b.epoch && !self.closed.load(Ordering::Acquire) {
+            if shell.epoch()? == b.epoch
+                && !self.closed.load(Ordering::Acquire)
+                && tracked_binding(shell.state()?.as_ref(), b, b.epoch)? == tracked
+            {
                 Ok(())
             } else {
                 Err(STALE.to_owned())
@@ -1267,15 +1354,7 @@ impl Session {
         let mut call = json!({"kind":"role-provider-stop","subject":b.object,"target":b.provider,"instance":b.instance});
         // An exit can precede cleanup. Keep receipts for the original
         // binding even when its program is no longer live (INST-005).
-        let tracked =
-            conduit_controller::instances::recorded_key(&state, &b.instance).is_some_and(|k| {
-                k.object == b.object
-                    && k.machine == b.machine
-                    && k.provider == b.provider
-                    && k.runtime.as_ref() == Some(&b.runtime)
-                    && k.epoch == b.epoch
-                    && k.placement == b.attempt
-            });
+        let mut claimed = false;
         let answer = self
             .rpc(
                 "tools/call",
@@ -1285,10 +1364,16 @@ impl Session {
                     if tracked {
                         shell.submit(call.clone(), &crate::MissingExecutor)?;
                     }
+                    claimed = true;
                     Ok(())
                 },
             )
             .await;
+        // Discovery or the writer can veto the stop before any request
+        // leaves the role. Only a claimed call can have a receipt.
+        if !claimed {
+            return answer.map(drop);
+        }
         let schema =
             &c.core_environment.scopes["core"].contracts[op.name()]["spec"]["outputSchema"];
         let result = answer.and_then(|answer| {
@@ -1500,7 +1585,9 @@ impl Inner {
             let mut veto = false;
             let mut claimed = false;
             let complete = || -> Result<Value> {
-                let provider = this.attach(binding.clone(), admission)?;
+                // instance_key checked the epoch pair and permits a newer
+                // instruction only for the last stop under LIF-036.
+                let provider = this.attach(key.epoch, binding.clone(), admission)?;
                 let enclosing = intent.get("caller").map(|caller| Enclosing {
                     invocation: setup,
                     caller: caller.as_str(),

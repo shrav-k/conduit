@@ -342,10 +342,16 @@
     runtime identity) to an admitted client of root (PND-017, PND-004). For eligible root use
     `pending-action.v1` with ID, kind, subject, expiry, `evidence: []` and only the conditional
     `answerState` under PND-002. Inspection alone permits only PND-019's delay status.
+    For a keyless guest, only a deliberate request for confirmation followed by a
+    provider report with the runtime identity raises an admission. Keep its ID and
+    deadline on refresh. A changed or omitted fact invalidates the previous review,
+    host proof and any unused approval, even if the fact returns to its earlier value.
+    Apply expiry first at the deadline. After refusal or expiry require a new request,
+    observation and action ID. Preserve the closed evidence under PND-012.
   observable: >-
     Root's pending actions show the action, and the evidence read shows its evidence. For a
     keyless guest, `subject` lists only the guest even after repeated reports. The host, runtime
-    and channel belong to the proof (MCH-026).
+    and channel belong to the proof (MCH-026). Polling never requests admission.
 
 - id: MCH-023
   layer: language
@@ -407,10 +413,13 @@
     unavailable with a condition naming both. Preserve lifecycle and mark nonterminal
     Instances lost (INST-015). Re-admission reports conflict. Admit the replacement
     only as a new Machine under its own document.
+    Commit the pin by Machine ID together with the answer, proof spend and readiness.
+    Neither an omitted identity nor a change of `providerId` proves a different runtime.
+    A return to the pinned identity cannot clear the condition.
   observable: >-
     ACC-032 refuses any other actor first. For a keyless guest a missing host response reports
     invalid and a replay or substitution reports conflict under MCH-026. Neither admits a guest.
-    Status shows the pinned identity or both identities after a change.
+    Status shows the pin in `pinnedRuntimeIdentity` and both identities after a change.
 
 - id: MCH-027
   layer: convention
@@ -438,6 +447,10 @@
     pending action of kind `notice` (PND-001) is raised at root naming the Machine and each
     neighbor; a repeated report raises no second unanswered one; nothing is refused because of a
     neighbor.
+    Check at admission and on later reports. Update one open notice by neighbor ID,
+    keeping its last named list when the list clears. After acknowledgment raise another
+    for an addition or a return after a known empty list. Reordering, missing reports
+    and socket holders alone never start another notice.
   observable: >-
     Root's pending actions show the notice, naming the Machine and each neighbor listed.
 

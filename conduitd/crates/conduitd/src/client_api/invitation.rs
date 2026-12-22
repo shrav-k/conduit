@@ -6,6 +6,20 @@ use p256::elliptic_curve::zeroize::Zeroizing;
 
 const DENIED: &str = "PND-017: this evidence is unavailable. No repair is safe to disclose.";
 
+// Check the authenticated Interface before asking the controller for any
+// protected items. The controller checks the client independently.
+pub(super) fn admission_reader<'a>(
+    authority: &Authority,
+    who: &'a Principal,
+    issuance: Option<&str>,
+) -> Result<&'a str> {
+    let root = who.interface() == authority.root;
+    if !root || issuance.is_some() {
+        return Err(DENIED.into());
+    }
+    Ok(who.client())
+}
+
 // The producer pins both the login declaration reference and its resolved
 // verification page at issuance. Never resolve an old reference in a new
 // installation or inherit the readers of a neighboring item.
@@ -14,9 +28,17 @@ pub(super) fn action(
     who: &Principal,
     id: &str,
     issuance: Option<&str>,
+    now: Time,
 ) -> Result<Value> {
     who.recheck(state)?;
     let a = state.trust.active()?;
+    if let Some(entry) = state.pending_actions.get(id)
+        && entry["action"]["kind"] == "admission"
+    {
+        let reader = admission_reader(a, who, issuance)?;
+        return conduit_controller::admission::evidence(state, id, reader, &timestamp(now))
+            .ok_or_else(|| DENIED.into());
+    }
     let root = who.interface() == a.root;
     let mut items = vec![];
     for entry in a.protected.get(id).ok_or(DENIED)? {
@@ -318,26 +340,9 @@ impl Writer<'_> {
             if input.as_object().ok_or(invalid)?.len() != 1 + usize::from(issuance.is_some()) {
                 return Err(invalid.into());
             }
-            let result = action(self.store.snapshot()?.as_ref(), who, id, issuance);
-            self.update(|state| {
-                who.recheck(state)?;
-                let a = state.trust.active_mut()?;
-                read_record(
-                    a,
-                    who,
-                    now,
-                    if result.is_ok() {
-                        "succeeded"
-                    } else {
-                        "refused"
-                    },
-                );
-                if a.protected.contains_key(id) {
-                    a.notices.last_mut().ok_or(DENIED)?["pendingAction"] = json!(id);
-                }
-                Ok(())
+            return self.update_with_feed(|state, batch| {
+                read_action(state, batch, who, id, issuance, now)
             })?;
-            return result;
         }
         let fields = input.as_object().filter(|m| m.len() == 1).ok_or(invalid)?;
         let (kind, v) = fields.iter().next().ok_or(invalid)?;
@@ -408,4 +413,44 @@ pub(super) fn pending_evidence(
         {"current":true,"item":{"kind":"fact","where":"enrollment","proves":id,"value":facts}},
         {"current":true,"item":{"kind":"fingerprint","where":"enrollment","proves":id,"value":&fingerprint[..8]}}
     ]}))
+}
+
+/// Audit in the writer transaction. An ordinary denial is a result so its
+/// record can commit without disclosing any evidence.
+pub(super) fn read_action(
+    state: &mut State,
+    batch: &mut Batch,
+    who: &Principal,
+    id: &str,
+    issuance: Option<&str>,
+    now: Time,
+) -> Result<Result<Value>> {
+    who.recheck(state)?;
+    conduit_controller::admission::expire_with_feed(state, batch, &timestamp(now));
+    let result = action(state, who, id, issuance, now);
+    let machine = state
+        .pending_actions
+        .get(id)
+        .is_some_and(|e| e["action"]["kind"] == "admission");
+    if machine && result.is_ok() {
+        conduit_controller::admission::mark_reviewed(state, id, who.client())?;
+    }
+    let a = state.trust.active_mut()?;
+    read_record(
+        a,
+        who,
+        now,
+        if result.is_ok() {
+            "succeeded"
+        } else {
+            "refused"
+        },
+    );
+    let known = machine || a.protected.contains_key(id);
+    let notice = a.notices.last_mut().ok_or(DENIED)?;
+    notice["actionRead"] = json!(true);
+    if known {
+        notice["pendingAction"] = json!(id);
+    }
+    Ok(result)
 }

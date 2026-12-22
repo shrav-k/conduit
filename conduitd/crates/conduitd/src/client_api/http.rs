@@ -259,15 +259,13 @@ impl ResponseBody {
                 .is_some_and(|name| {
                     matches!(
                         name,
-                        "admit-machine.v1"
-                            | "refuse-machine.v1"
-                            | "change-steward.v1"
-                            | "transfer-root.v1"
-                            | "resume-approval.v1"
+                        "change-steward.v1" | "transfer-root.v1" | "resume-approval.v1"
                     )
                 })
         {
             why.strip_prefix("IFC-064: ").unwrap_or(repair)
+        } else if rule == "PND-017" {
+            "This evidence is unavailable. No repair is safe to disclose."
         } else if rule == "IFC-016" {
             "Continue from an active client of the initiating Interface. No other Interface can."
         } else {
@@ -601,7 +599,14 @@ impl Writer<'_> {
                 return Ok(ResponseBody::success(json!({})));
             }
             if path == "/client/evidence" {
-                let output = self.private_evidence(who, &input, now)?;
+                let result = self.private_evidence(who, &input, now);
+                if input.get("action").is_some()
+                    && result.as_ref().is_err_and(|e| e.starts_with("PND-017:"))
+                {
+                    // read_action has already recorded this refusal once.
+                    common = true;
+                }
+                let output = result?;
                 read = reads::Read::evidence(&input, &output)?;
                 return Ok(ResponseBody::success(output));
             }

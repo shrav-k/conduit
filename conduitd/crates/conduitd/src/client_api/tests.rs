@@ -1,3 +1,4 @@
+mod guest;
 mod invitations;
 mod parity;
 mod signed_act;
@@ -181,14 +182,27 @@ impl Lab {
         self.store.as_ref().unwrap().store.snapshot().unwrap()
     }
     fn race<T: Send>(&mut self, run: impl Fn(usize, &mut Writer<'_>) -> T + Sync) -> [T; 2] {
+        self.race_with_first(None, run)
+    }
+    fn race_with_first<T: Send>(
+        &mut self,
+        first: Option<usize>,
+        run: impl Fn(usize, &mut Writer<'_>) -> T + Sync,
+    ) -> [T; 2] {
         let mutex = Mutex::new(self.store.take().unwrap());
         let barrier = Barrier::new(2);
+        let locked = Barrier::new(2);
         let attempt = |n| {
             barrier.wait();
-            run(
-                n,
-                &mut Writer::new(&mut mutex.lock().unwrap(), Publisher::Offline),
-            )
+            // The chosen writer holds the mutex before its peer tries to lock it.
+            if first.is_some_and(|i| i != n) {
+                locked.wait();
+            }
+            let mut store = mutex.lock().unwrap();
+            if first == Some(n) {
+                locked.wait();
+            }
+            run(n, &mut Writer::new(&mut store, Publisher::Offline))
         };
         let results = std::thread::scope(|s| {
             let first = s.spawn(|| attempt(0));

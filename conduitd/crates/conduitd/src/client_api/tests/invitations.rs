@@ -587,7 +587,7 @@ fn foreign_installation_frozen_reader_and_failed_comparison_have_no_continuation
 }
 
 #[test]
-fn management_inventory_appends_each_operation_once_and_omits_them_from_mcp() {
+fn management_inventory_lists_each_once_and_publishes_the_guest_operations() {
     on_store(|lab, ctx| {
         found(&mut lab.writer(), ctx);
         let state = lab.state();
@@ -631,8 +631,16 @@ fn management_inventory_appends_each_operation_once_and_omits_them_from_mcp() {
             ));
             let (publication, decision) =
                 conduit_controller::schemas::publish(&view, ROOT, MANAGEMENT, op, ctx).unwrap();
-            assert!(publication["tool"].is_null());
-            assert_eq!(decision.action, "omit-unavailable-tool");
+            if op.ends_with("#admit-machine.v1") || op.ends_with("#refuse-machine.v1") {
+                assert!(publication["tool"].is_object(), "{publication}");
+                assert_eq!(
+                    publication["tool"]["inputSchema"]["required"],
+                    json!(["action"])
+                );
+            } else {
+                assert!(publication["tool"].is_null());
+                assert_eq!(decision.action, "omit-unavailable-tool");
+            }
         }
     })
 }

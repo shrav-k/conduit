@@ -1418,6 +1418,42 @@ fn unsupported(reason: &Value, key: &instances::Key) -> Option<Value> {
     )
 }
 
+// Project calls for signed guest reservations onto record.v1. The binding
+// survives revocation, so a late receipt keeps the original attribution.
+// An independent role receipt without an admission retains its own format.
+pub(crate) fn guest_record(s: &State, data: &mut Value) {
+    let Some(key) = data["instance"]
+        .as_str()
+        .and_then(|id| instances::recorded_key(s, id))
+    else {
+        return;
+    };
+    let Some(pin) = s
+        .machine_reports
+        .get(&key.machine)
+        .and_then(|report| report.pin.as_ref())
+    else {
+        return;
+    };
+    if key.runtime.as_ref() != Some(&pin.runtime) || data["attempt"] != key.placement {
+        return;
+    }
+    // The role's attempt token is the placement ID. REC-010 reserves
+    // attempt for dispatch numbers. A local failure message is a diagnostic,
+    // separate from an unavailable reason for a withheld call.
+    let fields = data.as_object_mut().unwrap();
+    fields.remove("attempt");
+    fields.insert("placement".into(), json!(key.placement));
+    if fields.contains_key("outcome")
+        && let Some(detail) = fields.remove("reason")
+    {
+        let diagnostic = unsupported(&detail, key).unwrap_or_else(
+            || json!({"level":"error","ruleId":"IFC-055","message":{"text":detail}}),
+        );
+        fields.insert("diagnostic".into(), diagnostic);
+    }
+}
+
 // JSON Schema integers include 0.0 and numbers outside the host's word
 // size. Normalize integral decimals in the exact range, retaining the
 // original Number for large values (including unsigned integers).

@@ -1517,6 +1517,7 @@ async fn feed_instance_observation_resumes_once() {
     instance_change(
         starting,
         |key, evidence| Input::InstanceObserved {
+            runtime_identity: None,
             key,
             evidence,
             observation: Observation::Running { provider_id: None },

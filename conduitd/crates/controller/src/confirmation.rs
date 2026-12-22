@@ -129,6 +129,8 @@ pub struct Resolved {
 /// The embedding verifier returns this only for a verified answer and process
 /// token. The controller still checks the unspent participants at commit.
 pub struct Verified {
+    pub approving_client: String,
+    pub live: Option<crate::admission::HostResponse>,
     pub program_check: &'static str,
     pub id: String,
     pub key: String,
@@ -246,6 +248,16 @@ pub(crate) fn resolve(
         .filter(|(package, _)| *package == ctx.core_package)
         .map(|(_, name)| name);
     match core {
+        Some("admit-machine.v1" | "refuse-machine.v1") => {
+            required = required.with(Effect::Signed)?;
+            let id = args["action"]
+                .as_str()
+                .ok_or("OPS-023: missing admission ID")?;
+            if let Some(review) = crate::admission::reference(state, id) {
+                constraints["actionRevision"] = json!(review.digest);
+                constraints["admission"] = json!(review);
+            }
+        }
         Some("install.v1" | "sign-in.v1" | "declare-lost.v1" | "lift.v1") => {
             required = required.with(Effect::Signed)?;
         }

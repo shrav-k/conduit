@@ -544,6 +544,14 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
         .remove("arguments")
         .filter(|v| !v.is_null())
         .or_else(|| invocation.map(|v| v["arguments"].clone()));
+    if let Some(v) = invocation
+        && v["operation"]
+            .as_str()
+            .is_some_and(|op| crate::admission::handles(op, c))
+    {
+        data["pendingAction"] = json!([v["arguments"]["action"]]);
+        arguments = None;
+    }
     if data["operation"] == c.qualified("install.v1") {
         // A dispatch record is written before it appears in this transition's records.
         // An ending record for a retained repeat has an outcome or reason but no dispatch here.
@@ -985,6 +993,7 @@ pub(crate) fn record(
     // IFC-055 / REC-002: the enclosing invocation supplies correlation only.
     // A provider call has its own target and inputs, and no request route.
     if event == "provider-call" {
+        crate::lifecycle::guest_record(&t.state, &mut data);
         let enclosing = data.as_object_mut().unwrap().remove("invocation");
         record_content(t, c, &mut data)?;
         if let Some(id) = enclosing {
@@ -2499,6 +2508,11 @@ fn invoke_inner(
     // A retained completion consumes nothing. Every new dispatch, including
     // an onward call or retry, uses the current installed contract here.
     let mut approved_part = None;
+    let guest = crate::admission::handles(op, c);
+    if guest && (!matches!(t.state.trust, crate::authority::Trust::Active(_)) || parent.is_some()) {
+        return reject(t, a, c, &route, "refused", "CNF-001", None, None);
+    }
+    let mut admission = None;
     let signed = if needs_archive.is_some() {
         // No installation dispatch yet. Resume with verified bytes before review.
         None
@@ -2535,8 +2549,31 @@ fn invoke_inner(
             else {
                 return reject(t, a, c, &route, "refused", "CNF-001", None, None);
             };
+            if guest {
+                match crate::admission::authorize(&mut t.state, &route, &proof, &a.evidence.time, c)
+                {
+                    Ok(approved) => admission = Some(approved),
+                    Err(r) => {
+                        return reject_diagnostics(
+                            t,
+                            a,
+                            c,
+                            &route,
+                            r.reason,
+                            r.rule,
+                            None,
+                            None,
+                            Some(
+                                json!([{"level":"error","ruleId":r.rule,"message":{"text":r.message}}]),
+                            ),
+                        );
+                    }
+                }
+            }
             Some((plan, proof))
         }
+    } else if guest {
+        return reject(t, a, c, &route, "refused", "CNF-001", None, None);
     } else {
         None
     };
@@ -2590,7 +2627,7 @@ fn invoke_inner(
     // capabilities even when the target Type has no implementation slot.
     // ACC-033 has already checked the operation, caller and target.
     let mut implementation = target["resolved_implementations"][op].clone();
-    if implementation.is_null() && (answer || op == c.qualified("sign-in.v1")) {
+    if implementation.is_null() && (guest || answer || op == c.qualified("sign-in.v1")) {
         implementation = json!({"source":"controller"});
     }
     if implementation.is_null() {
@@ -2598,6 +2635,7 @@ fn invoke_inner(
     }
     if implementation["source"] == "controller"
         && reconcile.is_none()
+        && !guest
         && !crate::lifecycle::handles(op, c)
         && !crate::records::handles(op, c)
         && op != c.qualified("install.v1")
@@ -2752,6 +2790,7 @@ fn invoke_inner(
         t.state.invocations.len() - 1
     };
     let discover = !plain
+        && !guest
         && reconciled.is_none()
         && installation.is_none()
         && !crate::records::handles(op, c)
@@ -2798,7 +2837,19 @@ fn invoke_inner(
         json!({"invocation":id}),
         vec![],
     ));
-    if let Some(reconciled) = reconciled {
+    if let Some(approved) = admission {
+        crate::admission::finish(t, a, c, &invocation, approved)?;
+        t.decisions.push(decision(
+            "answer-guest-admission",
+            &[
+                "MCH-018", "MCH-022", "MCH-026", "PND-003", "PND-012", "CNF-001", "REC-007",
+            ],
+            &[],
+            json!({"action":route["arguments"]["action"]}),
+            vec![],
+        ));
+        finish(t, a, c, i, "succeeded", json!({}), json!([]), None)?;
+    } else if let Some(reconciled) = reconciled {
         let args = &route["arguments"];
         t.state.invocations[reconciled]["state"] = json!("succeeded");
         let previous_end = t.state.invocations[reconciled].as_object_mut().unwrap();

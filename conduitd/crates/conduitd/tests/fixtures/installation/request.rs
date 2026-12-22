@@ -399,6 +399,15 @@ pub async fn call(dir: &Path, tool: Option<&str>, args: Value, key: Option<&str>
     )?;
     Ok(t.reply)
 }
+/// Read the current guest evidence over the authenticated client socket.
+pub async fn review_guest(dir: &Path, action: &str) -> Result<Value> {
+    Client::connect(dir)
+        .await?
+        .post(Wire::new("/client/evidence", &json!({"action":action})))
+        .await?
+        .success()
+}
+
 pub async fn export(dir: &Path) -> Result<Value> {
     let mut client = Client::connect(dir).await?;
     let mut input = json!({"scope":"full"});

@@ -1,0 +1,46 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "address": "example.org/packages/secret-input-place",
+  "implementations": {
+    "store-exec": {
+      "implements": [
+        "github.com/shrav-k/conduit/core#get-secret.v1",
+        "github.com/shrav-k/conduit/core#set-secret.v1"
+      ],
+      "command": [
+        "/fixture/store"
+      ]
+    },
+    "plain-exec": {
+      "implements": [
+        "#probe.v1"
+      ],
+      "command": [
+        "/fixture/plain"
+      ]
+    },
+    "packaged": {
+      "implements": [
+        "#probe.v1"
+      ],
+      "package": {
+        "registryType": "npm",
+        "identifier": "example-server",
+        "version": "1.0.0",
+        "fileSha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "transport": {
+          "type": "stdio"
+        },
+        "environmentVariables": [
+          {
+            "name": "SERVICE_TOKEN",
+            "isSecret": true
+          }
+        ]
+      },
+      "environment": {
+        "SERVICE_TOKEN": "/spare"
+      }
+    }
+  }
+}

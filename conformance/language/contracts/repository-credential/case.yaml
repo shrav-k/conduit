@@ -1,0 +1,207 @@
+id: contracts-repository-credential
+layers: [language, convention]
+promises: [PROTO-002, SEC-001, SEC-002, SEC-009, SEC-020]
+title: A git repository's credential is only its governed config.credential, naming a secret Resource through a Resource's own read grant
+from: first-start
+files:
+  conduit.json: conduit.json
+  accepted: accepted.json
+  accepted-documents.json: accepted-documents.json
+  literal: literal.json
+  literal-documents.json: literal-documents.json
+  bare-name: bare-name.json
+  bare-name-documents.json: bare-name-documents.json
+  string-branch: string-branch.json
+  string-branch-documents.json: string-branch-documents.json
+  not-a-secret: not-a-secret.json
+  not-a-secret-documents.json: not-a-secret-documents.json
+  lookalike: lookalike.json
+  lookalike-documents.json: lookalike-documents.json
+  grant-interface: grant-interface.json
+  grant-interface-documents.json: grant-interface-documents.json
+  grant-protocol: grant-protocol.json
+  grant-protocol-documents.json: grant-protocol-documents.json
+  grant-mixed: grant-mixed.json
+  grant-mixed-documents.json: grant-mixed-documents.json
+  core-store: core-store.json
+  core-store-documents.json: core-store-documents.json
+steps:
+  # SEC-001: a literal at the governed place rejects the document, naming the place and withholding the value
+  - input:
+      kind: register-project
+      file: literal
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: TPL-114
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/source-t/spec/config/credential}]}]
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: TPL-114}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: TPL-114}}
+      external_intents: []
+      absent:
+        - {text: plain-token-literal, under: [/reply, /records]}
+  # SEC-001: so does a bare name, which only resource-reference.v1 would accept
+  - input:
+      kind: register-project
+      file: bare-name
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: TPL-114
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/source-t/spec/config/credential}]}]
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: TPL-114}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: TPL-114}}
+      external_intents: []
+  # SEC-001: secret-reference.v1 beside a string branch is rejected wherever the schema is read
+  - input:
+      kind: register-project
+      file: string-branch
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: SEC-001
+            message: {text: "secret-reference.v1 at /spec/schema/properties/credential/anyOf/0/$ref must govern the place directly, as items, or with only null alternatives"}
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: SEC-001}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: SEC-001}}
+      external_intents: []
+  # SEC-002: a repository Resource is not a secret Resource
+  - input:
+      kind: register-project
+      file: not-a-secret
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: SEC-002
+            message: {text: "source: /credential: Resource \"plain\" does not offer github.com/shrav-k/conduit/core#secret.v1. Name a secret Resource, one whose Type offers github.com/shrav-k/conduit/core#secret.v1"}
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/source}]}]
+          - ruleId: SEC-002
+            message: {text: "source-t: /credential: Resource \"plain\" does not offer github.com/shrav-k/conduit/core#secret.v1. Name a secret Resource, one whose Type offers github.com/shrav-k/conduit/core#secret.v1"}
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/source-t}]}]
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: SEC-002}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: SEC-002}}
+      external_intents: []
+  # SEC-002: nor is one whose Type offers a project Capability spelled secret.v1
+  - input:
+      kind: register-project
+      file: lookalike
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: SEC-002
+            message: {text: "source: /credential: Resource \"lookalike\" does not offer github.com/shrav-k/conduit/core#secret.v1. Name a secret Resource, one whose Type offers github.com/shrav-k/conduit/core#secret.v1"}
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/source}]}]
+          - ruleId: SEC-002
+            message: {text: "source-t: /credential: Resource \"lookalike\" does not offer github.com/shrav-k/conduit/core#secret.v1. Name a secret Resource, one whose Type offers github.com/shrav-k/conduit/core#secret.v1"}
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/source-t}]}]
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: SEC-002}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: SEC-002}}
+      external_intents: []
+  # SEC-009: an Interface consumer of get-secret.v1 is rejected
+  - input:
+      kind: register-project
+      file: grant-interface
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: SEC-009
+            message: {text: 'root-credential: consumer "root" is not a Resource for get-secret.v1'}
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/root-credential/consumer}]}]
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: SEC-009}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: SEC-009}}
+      external_intents: []
+  # SEC-009: a protocol is rejected; CON-017 decides first
+  - input:
+      kind: register-project
+      file: grant-protocol
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: CON-017
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/secret-over-git/spec/operations/0}]}]
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: CON-017}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: CON-017}}
+      external_intents: []
+  # SEC-009: another operation beside get-secret.v1 is rejected; CON-017 decides first
+  - input:
+      kind: register-project
+      file: grant-mixed
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: CON-017
+            message: {text: 'secret-and-more: without protocol, list only core get-secret.v1'}
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: CON-017}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: CON-017}}
+      external_intents: []
+  # SEC-020: the controller's core implementation serves neither secret operation
+  - input:
+      kind: register-project
+      file: core-store
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: SEC-005
+            message: {text: 'example.org/contracts/repository-credential: secret store Type scripted-secret.v1: TPL-005: github.com/shrav-k/conduit/core#controller does not implement github.com/shrav-k/conduit/core#get-secret.v1. Select a program implementing both secret operations'}
+      records:
+        - {type: access-decision, data: {caller: $root, ruleId: SEC-005}}
+        - {type: request-ended, data: {caller: $root, reason: invalid, ruleId: SEC-005}}
+      external_intents: []
+  # PROTO-002, SEC-001 and SEC-009: a reference to a secret Resource and null fill a governed
+  # /credential, and the repository's own grant lists get-secret.v1 alone
+  - input:
+      kind: register-project
+      file: accepted
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      reply: {accepted: true, diagnostics: []}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, target: $management}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - type: access-decision
+          data: {caller: $root, consumer: $root, target: $local, operation: "@core#register.v1", permitted: true}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []

@@ -1,6 +1,27 @@
 use serde_json::{Value, json};
 use std::{fs, os::unix::fs::DirBuilderExt, path::Path, process::Command};
 
+// Cargo supplies the binary paths for integration targets. Unit tests
+// use the same adjacent programs as the Runner tests.
+pub(super) fn program(path: Option<&str>, name: &str) -> std::path::PathBuf {
+    path.map(Into::into).unwrap_or_else(|| {
+        std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join(name)
+    })
+}
+
+fn fixture_program() -> std::path::PathBuf {
+    program(
+        option_env!("CARGO_BIN_EXE_fixture-installation"),
+        "fixture-installation",
+    )
+}
+
 /// Existing integration fixtures share the real startup-file and program boundary.
 pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
     let parent = store.parent().unwrap();
@@ -58,9 +79,9 @@ pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
         let file = parent.join(format!("conduitd-{}.yaml", uuid::Uuid::new_v4()));
         fs::write(&file, serde_json::to_vec(&config).unwrap()).unwrap();
         command = Command::new(if verb == "init" {
-            env!("CARGO_BIN_EXE_fixture-installation")
+            fixture_program()
         } else {
-            env!("CARGO_BIN_EXE_conduitd")
+            program(option_env!("CARGO_BIN_EXE_conduitd"), "conduitd")
         });
         if verb == "init" {
             command.args(["controller", "init"]);
@@ -69,7 +90,7 @@ pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
         }
         command.arg("--config").arg(file);
     } else {
-        command = Command::new(env!("CARGO_BIN_EXE_fixture-installation"));
+        command = Command::new(fixture_program());
         command.arg(verb).arg("--store").arg(store).args(extra);
     }
     command

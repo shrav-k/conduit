@@ -100,6 +100,7 @@ pub fn context(repository: &Path) -> Result<Context> {
             .into(),
         templates,
         own_launch_receiver: false,
+        credential_enforcer: false,
         record_source: profile["DL8"]["source"]
             .as_str()
             .ok_or("missing record source")?

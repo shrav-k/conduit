@@ -1,5 +1,10 @@
 //! For tests only (the store-checks feature): the store selector, store files,
 //! readers of the last commit and private socket roots.
+//!
+//! Enabling store checks must never expose a launch receiver to another crate.
+//! ```compile_fail,E0432
+//! use conduitd::store_checks::own_launch_receiver;
+//! ```
 use super::backend::{Backend, StoreKind, held};
 use super::{CleanupDirectory, CleanupEntry};
 #[cfg(test)]
@@ -17,7 +22,8 @@ use std::{
 };
 
 /// Register the Rust test receiver before the shell is shared.
-pub fn own_launch_receiver(shell: &mut crate::Shell, receive: fn(&str)) {
+#[cfg(test)]
+pub(crate) fn own_launch_receiver(shell: &mut crate::Shell, receive: fn(&str)) {
     shell.receivers.own_launch = Some(receive);
     shell.context.own_launch_receiver = true;
 }

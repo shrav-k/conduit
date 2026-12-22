@@ -1516,6 +1516,7 @@ pub(crate) mod tests {
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
             own_launch_receiver: false,
+            credential_enforcer: false,
             record_source: "urn:test".into(),
             core_environment: env.clone(),
         };

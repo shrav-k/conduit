@@ -1,0 +1,9 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "documents.json": "core-store-documents.json",
+      "conduit.json": "conduit.json"
+    }
+  }
+}

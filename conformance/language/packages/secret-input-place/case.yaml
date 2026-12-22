@@ -1,0 +1,55 @@
+id: packages-secret-input-place
+layers: [language]
+promises: [SEC-021]
+title: A package input marked isSecret binds only a place that secret-reference.v1 governs
+from: first-start
+files:
+  governed.json: governed.json
+  governed-manifest.json: governed-manifest.json
+  governed-documents.json: governed-documents.json
+  governed-null.json: governed-null.json
+  governed-null-manifest.json: governed-null-manifest.json
+  governed-null-documents.json: governed-null-documents.json
+  default-ungoverned.json: default-ungoverned.json
+  default-ungoverned-manifest.json: default-ungoverned-manifest.json
+  default-ungoverned-documents.json: default-ungoverned-documents.json
+  selected-ungoverned.json: selected-ungoverned.json
+  selected-ungoverned-manifest.json: selected-ungoverned-manifest.json
+  selected-ungoverned-documents.json: selected-ungoverned-documents.json
+steps:
+  # A marked name bound to a place secret-reference.v1 governs is accepted.
+  - input: {kind: resolve-project, file: governed.json}
+    expect:
+      reply: {accepted: true, diagnostics: []}
+      records: []
+      external_intents: []
+  # A place governed beside {type: null} is governed; its null is legal and reads nothing.
+  - input: {kind: resolve-project, file: governed-null.json}
+    expect:
+      reply: {accepted: true, diagnostics: []}
+      records: []
+      external_intents: []
+  # The Type's default selection binds the marked name to an ungoverned place.
+  - input: {kind: resolve-project, file: default-ungoverned.json}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: SEC-021
+            message: {text: 'template "packaged-t" selects #packaged: SERVICE_TOKEN -> /directory is marked isSecret by its Package, and secret-reference.v1 does not govern that place. Bind it to a place that secret-reference.v1 governs'}
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/packaged-t}]}]
+      records: []
+      external_intents: []
+  # A template's own selection is checked the same way, though its Type's default is plain.
+  - input: {kind: resolve-project, file: selected-ungoverned.json}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics:
+          - ruleId: SEC-021
+            message: {text: 'template "chooser-t" selects #packaged: SERVICE_TOKEN -> /directory is marked isSecret by its Package, and secret-reference.v1 does not govern that place. Bind it to a place that secret-reference.v1 governs'}
+            locations: [{logicalLocations: [{fullyQualifiedName: /objects/chooser-t}]}]
+      records: []
+      external_intents: []

@@ -56,7 +56,11 @@ pub(crate) fn prepare_run(
         .values()
         .flat_map(|m| m.as_object().unwrap().values().filter_map(Value::as_str))
         .collect();
-    if resources.is_empty() {
+    let credentials = match credential_plan(&t.state, &v["object"], c) {
+        Ok(plan) => plan,
+        Err(why) => return refuse_credential_assignment(t, a, c, i, why),
+    };
+    if resources.is_empty() && credentials.is_empty() {
         return emit_run(t, a, c, i, inputs);
     }
     let v = &mut t.state.invocations[i];
@@ -65,8 +69,173 @@ pub(crate) fn prepare_run(
     } else if v.get("provider_restart").is_none() {
         v["setup"]["run_phase"] = json!("read-secrets");
     }
-    t.state.invocations[i]["secret_reads"] = json!({"targets":resources,"reads":{}});
+    let mut reads = json!({"targets":resources,"reads":{}});
+    // Absent unless the start needs a consumer's credential (SEC-010).
+    if !credentials.is_empty() {
+        reads["credentials"] = json!(credentials);
+        reads["credential_reads"] = json!({});
+    }
+    t.state.invocations[i]["secret_reads"] = reads;
     advance(t, a, c, i)
+}
+
+/// SEC-010: the credential that a consumer's git target needs. The target is the
+/// referring Resource, separate from the object to be started. Its credential is
+/// only the `/credential` place that the target's held schema governs by
+/// `secret-reference.v1` (`grants::git_slot`); no other key, name or address
+/// counts. One planned read per referring Resource, sorted by its ID, with every
+/// open git Conduit of the consumer that the credential would serve.
+pub(crate) fn credential_plan(
+    state: &crate::State,
+    subject: &Value,
+    c: &Context,
+) -> std::result::Result<Vec<Value>, String> {
+    let mut plan = std::collections::BTreeMap::<String, Value>::new();
+    let paths = state.objects.iter().filter(|path| {
+        access::open(path) && path["protocol"] == "git" && access::id(&path["consumer"]) == subject
+    });
+    for path in paths {
+        let Some(target) = access::object(state, &path["target"]) else {
+            continue;
+        };
+        let credential = &target["config"]["credential"];
+        if credential.is_null() {
+            continue;
+        }
+        let repository = crate::login_resource::label(target);
+        let route = crate::login_resource::label(path);
+        let governed = crate::grants::git_slot(target, c).map_err(|_| {
+            format!("the schema of repository {repository} could not be read to find its credential place, for git Conduit {route}")
+        })?;
+        if !governed {
+            continue;
+        }
+        let secret = credential
+            .as_object()
+            .filter(|fields| fields.len() == 2 && credential["kind"] == "Resource")
+            .and_then(|_| credential["id"].as_str())
+            .ok_or_else(|| {
+                format!("repository {repository} for git Conduit {route} names no single resolved secret Resource at /credential")
+            })?;
+        let referrer = target["id"].as_str().ok_or("credential target has no ID")?;
+        let entry = plan
+            .entry(referrer.to_owned())
+            .or_insert_with(|| json!({"referrer":referrer,"target":secret,"destinations":[]}));
+        // Keep the approved operations with the revision. A close during a
+        // read removes the grant. The read can still succeed, but advance
+        // must reject the changed route before the start.
+        // The label names a route in a diagnostic even after it closes.
+        entry["destinations"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"conduit":path["id"],"operations":path["operations"],
+            "revision":path["revision"],"targetRevision":target["revision"],"label":route}));
+    }
+    Ok(plan
+        .into_values()
+        .map(|mut entry| {
+            let destinations = entry["destinations"].as_array_mut().unwrap();
+            destinations.sort_by(|x, y| x["conduit"].as_str().cmp(&y["conduit"].as_str()));
+            entry
+        })
+        .collect())
+}
+
+// The planned destinations still stand: each git Conduit is open with the same
+// revision, the same consumer and target, and the target, at the same revision,
+// still names this secret Resource. Checked again at every decision and dispatch.
+fn destinations_current(state: &crate::State, credential: &Value, secret: &Value) -> bool {
+    let Some(referrer) = access::object_by_id(state, &credential["referrer"]) else {
+        return false;
+    };
+    referrer["state"] != "retired"
+        && referrer["config"]["credential"]["id"] == *secret
+        && credential["destinations"]
+            .as_array()
+            .is_some_and(|all| !all.is_empty())
+        && credential["destinations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .all(|d| {
+                access::object_by_id(state, &d["conduit"]).is_some_and(|path| {
+                    access::open(path)
+                        && path["protocol"] == "git"
+                        && path["revision"] == d["revision"]
+                        && access::id(&path["consumer"]) == &credential["consumer"]
+                        && access::id(&path["target"]) == &referrer["id"]
+                        && referrer["revision"] == d["targetRevision"]
+                })
+            })
+}
+
+// The object whose start a read serves: the consumer, for a consumer's
+// credential (SEC-011); otherwise the read's own sender.
+fn served(v: &Value) -> &Value {
+    v["secret_read"]["credential"]
+        .get("consumer")
+        .unwrap_or(&v["sender"])
+}
+
+fn read_invocation(
+    id: &Value,
+    run: &Value,
+    target: &Value,
+    entry: Option<&Value>,
+    op: &str,
+) -> Value {
+    // SEC-011 attributes a reread to the original setup. secret_read.run
+    // still links the active attempt for completion and cancellation.
+    let mut secret_read = json!({"run":run["id"],"phase":"deciding"});
+    // A consumer's credential is read by the referring Resource, through its own
+    // Conduit to the secret Resource, for the consumer's setup.
+    let sender = match entry {
+        Some(entry) => {
+            secret_read["credential"] = json!({"consumer":run["object"],
+                "referrer":entry["referrer"],"destinations":entry["destinations"]});
+            &entry["referrer"]
+        }
+        None => &run["object"],
+    };
+    let mut read = json!({
+        "id":id, "attempt":1, "state":"in-progress", "operation":op, "sender":sender,
+        "caller":run["caller"], "target":target, "arguments":{},
+        "secret_read":secret_read
+    });
+    if let Some(setup) = run["provider_restart"].get("setup") {
+        read["secret_read"]["setup"] = setup.clone();
+    } else {
+        read["serving"] = run["id"].clone();
+    }
+    read
+}
+
+fn refuse_credential_assignment(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    why: String,
+) -> Result<()> {
+    let invocation = &t.state.invocations[i];
+    let subject = access::object(&t.state, &invocation["object"]).ok_or("run subject missing")?;
+    let name = crate::login_resource::label(subject);
+    t.decisions.push(decision(
+        "refuse-credential-assignment",
+        &["SEC-010", "LIF-044"],
+        &[],
+        json!({"object":invocation["object"]}),
+        vec![],
+    ));
+    lifecycle::provider_part_unavailable(
+        t,
+        a,
+        c,
+        i,
+        json!({"level":"error","ruleId":"SEC-010","message":{"text":format!(
+            "SEC-010: {name} cannot start: {why}. Register the repository with one secret Resource reference at /credential, or null for no credential. No read or start was dispatched (LIF-044)."
+        )}}),
+    )
 }
 
 enum RunSelection {
@@ -213,32 +382,123 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
     {
         return unavailable(t, a, c, i);
     }
-    let Some(target) = v["secret_reads"]["targets"]
+    let own = v["secret_reads"]["targets"].as_array().unwrap();
+    let next_own = own.iter().find(|target| {
+        v["secret_reads"]["reads"]
+            .get(target.as_str().unwrap())
+            .is_none()
+    });
+    let next_credential = v["secret_reads"]["credentials"]
         .as_array()
-        .unwrap()
-        .iter()
-        .find(|target| {
-            v["secret_reads"]["reads"]
-                .get(target.as_str().unwrap())
+        .into_iter()
+        .flatten()
+        .find(|entry| {
+            v["secret_reads"]["credential_reads"]
+                .get(entry["referrer"].as_str().unwrap_or(""))
                 .is_none()
-        })
-    else {
-        // The test receiver can exercise reads but cannot launch a workload.
-        return unavailable(t, a, c, i);
-    };
-    let id = a.next(&mut t.state)?;
-    // SEC-011 attributes a reread to the original setup. secret_read.run
-    // still links the active attempt for completion and cancellation.
-    let serving = v["provider_restart"].get("setup").unwrap_or(&v["id"]);
+        });
     let op = c.qualified("get-secret.v1");
-    t.state.invocations.push(json!({
-        "id":id, "attempt":1, "state":"in-progress", "operation":op, "sender":v["object"],
-        "caller":v["caller"], "serving":serving, "target":target, "arguments":{},
-        "secret_read":{"run":v["id"],"phase":"deciding"}
-    }));
-    let read = t.state.invocations.len() - 1;
-    t.state.invocations[i]["secret_reads"]["reads"][target.as_str().unwrap()] = json!(id);
-    decide(t, a, c, read)
+    let id = match (next_own, next_credential) {
+        (Some(target), _) => {
+            let id = json!(a.next(&mut t.state)?);
+            t.state
+                .invocations
+                .push(read_invocation(&id, &v, target, None, &op));
+            t.state.invocations[i]["secret_reads"]["reads"][target.as_str().unwrap()] = id;
+            t.state.invocations.len() - 1
+        }
+        (None, Some(entry)) => {
+            let id = json!(a.next(&mut t.state)?);
+            t.state
+                .invocations
+                .push(read_invocation(&id, &v, &entry["target"], Some(entry), &op));
+            let referrer = entry["referrer"].as_str().unwrap();
+            t.state.invocations[i]["secret_reads"]["credential_reads"][referrer] = id;
+            t.state.invocations.len() - 1
+        }
+        (None, None) if own.is_empty() => {
+            // §3.3.4: a route that changed while the reads waited is never
+            // started. Each read's own outcome stands; the start is unavailable.
+            if let Some(stale) = v["secret_reads"]["credentials"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|entry| {
+                    let credential = json!({"consumer":v["object"],
+                        "referrer":entry["referrer"],"destinations":entry["destinations"]});
+                    !destinations_current(&t.state, &credential, &entry["target"])
+                })
+            {
+                return route_changed(t, a, c, i, stale.clone());
+            }
+            // Every credential is read and held for the consumer's enforcer.
+            // The values never enter the start's inputs (SEC-018).
+            let object = access::object(&t.state, &v["object"]).ok_or("run subject missing")?;
+            let (inputs, _) = lifecycle::run_inputs(object, &v, c)?;
+            return emit_run(t, a, c, i, inputs);
+        }
+        // The test receiver can exercise reads but cannot launch a workload.
+        (None, None) => return unavailable(t, a, c, i),
+    };
+    decide(t, a, c, id)
+}
+
+fn route_changed(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    entry: Value,
+) -> Result<()> {
+    let label = |state: &crate::State, id: &Value| {
+        access::object_by_id(state, id)
+            .map(crate::login_resource::label)
+            .unwrap_or_else(|| "a missing object".into())
+    };
+    let consumer = label(&t.state, &t.state.invocations[i]["object"]);
+    let repository = label(&t.state, &entry["referrer"]);
+    let conduits: Vec<_> = entry["destinations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| {
+            d["label"]
+                .as_str()
+                .map_or_else(|| label(&t.state, &d["conduit"]), str::to_owned)
+        })
+        .collect();
+    t.state.invocations[i]
+        .as_object_mut()
+        .unwrap()
+        .remove("secret_reads");
+    lifecycle::provider_part_unavailable(
+        t,
+        a,
+        c,
+        i,
+        json!({"level":"error","ruleId":"SEC-010","message":{"text":format!(
+            "SEC-010: {consumer} cannot start: git Conduit {} or repository {repository} changed while its credential was read, so that credential serves no current route. Request setup again for a fresh read. No start was dispatched (LIF-044).",
+            conduits.join(", ")
+        )}}),
+    )
+}
+
+// Every planned read needs its own receiver: the launch receiver for the
+// object's own secrets (SEC-025), the consumer's enforcer for a credential
+// (SEC-010). Without one no read of that start is dispatched.
+fn missing_receiver(run: &Value, c: &Context) -> Option<&'static str> {
+    let reads = &run["secret_reads"];
+    if !c.own_launch_receiver && reads["targets"].as_array().is_some_and(|t| !t.is_empty()) {
+        return Some("SEC-025");
+    }
+    if !c.credential_enforcer
+        && reads["credentials"]
+            .as_array()
+            .is_some_and(|t| !t.is_empty())
+    {
+        return Some("SEC-010");
+    }
+    None
 }
 
 fn launch_grants<'a>(
@@ -281,13 +541,27 @@ pub(crate) fn current_grant(state: &crate::State, v: &Value, c: &Context) -> boo
     grants.next().is_none()
         && path["id"] == v["conduit"]
         && v["filters"] == json!(launch_filters(path, c))
+        && v["secret_read"]
+            .get("credential")
+            .is_none_or(|credential| destinations_current(state, credential, &v["target"]))
         && state.invocations.iter().any(|run| {
             run["id"] == v["secret_read"]["run"]
                 && run["state"] == "in-progress"
                 && run["cancelled"] != true
-                && run["object"] == v["sender"]
+                && run["object"] == *served(v)
                 && run["caller"] == v["caller"]
-                && run["provider_restart"].get("setup").unwrap_or(&run["id"]) == &v["serving"]
+                && match run["provider_restart"].get("setup") {
+                    Some(setup) => {
+                        setup.is_string()
+                            && v["secret_read"]["setup"] == *setup
+                            && v.get("serving").is_none()
+                    }
+                    None => {
+                        v["serving"].is_string()
+                            && v["serving"] == run["id"]
+                            && v["secret_read"].get("setup").is_none()
+                    }
+                }
         })
 }
 
@@ -306,7 +580,10 @@ fn authorize_read(
         (paths.next(), paths.next().is_some())
     };
     let path = first.filter(|_| !multiple);
-    let retiring = t.state.invocations[run].get("retirement").is_some();
+    let credential = v["secret_read"].get("credential");
+    // ACC-039's retirement exception covers only the retiring object's own
+    // reads. A referring Resource that is retired never reads for another.
+    let retiring = t.state.invocations[run].get("retirement").is_some() && credential.is_none();
     let consumer = access::object(&t.state, &v["sender"]);
     let implementation = target
         .and_then(|o| o["resolved_implementations"].get(op))
@@ -317,6 +594,12 @@ fn authorize_read(
         Some(("refused", "ACC-001"))
     } else if multiple {
         Some(("refused", "SEC-010"))
+    } else if credential
+        .is_some_and(|credential| !destinations_current(&t.state, credential, &v["target"]))
+    {
+        // The consumer's git Conduit, the repository or its credential changed
+        // after the plan was made. Start afresh; never read for a stale route.
+        Some(("unavailable", "SEC-010"))
     } else if target.is_none_or(|o| o["state"] != "ready")
         || implementation.as_ref().is_none()
         || target.is_some_and(|o| {
@@ -338,7 +621,7 @@ fn authorize_read(
 }
 
 // Decide every route without opening a reader, discovery session or restart.
-// A denied route takes precedence over the lack of a delivery channel.
+// A denied route takes precedence over the lack of a receiver (SEC-010).
 fn withhold_delivery(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -346,29 +629,38 @@ fn withhold_delivery(
     run: usize,
     first: usize,
     first_refusal: Option<Refusal>,
+    blocking: &'static str,
 ) -> Result<()> {
     let parent = t.state.invocations[run].clone();
     let subject = access::object(&t.state, &parent["object"]).ok_or("SEC-010: missing consumer")?;
     let name = crate::login_resource::label(subject);
     let (_, bindings) = lifecycle::run_inputs(subject, &parent, c)?;
     let mut routes = Vec::new();
-    let mut decisive = None;
-    let initial = t.state.invocations[first].clone();
-    for (n, target) in parent["secret_reads"]["targets"]
+    let mut decisive: Option<Refusal> = None;
+    let op = c.qualified("get-secret.v1");
+    // The plan's order: the object's own secrets, then each consumer credential.
+    let planned: Vec<(Value, Option<Value>)> = parent["secret_reads"]["targets"]
         .as_array()
-        .unwrap()
-        .iter()
-        .enumerate()
-    {
+        .into_iter()
+        .flatten()
+        .map(|target| (target.clone(), None))
+        .chain(
+            parent["secret_reads"]["credentials"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|entry| (entry["target"].clone(), Some(entry.clone()))),
+        )
+        .collect();
+    for (n, (target, entry)) in planned.iter().enumerate() {
         let (index, refusal) = if n == 0 {
+            if t.state.invocations[first]["target"] != *target {
+                return Err("SEC-010: the first read is not the plan's first".into());
+            }
             (first, first_refusal)
         } else {
-            let id = a.next(&mut t.state)?;
-            let mut v = initial.clone();
-            v["id"] = json!(id);
-            v["target"] = target.clone();
-            v["state"] = json!("in-progress");
-            v.as_object_mut().unwrap().remove("conduit");
+            let id = json!(a.next(&mut t.state)?);
+            let mut v = read_invocation(&id, &parent, target, entry.as_ref(), &op);
             let (path, rejection) = authorize_read(t, c, &v, run);
             if let Some(path) = path {
                 v["conduit"] = path["id"].clone();
@@ -378,26 +670,51 @@ fn withhold_delivery(
             (index, rejection)
         };
         let v = &t.state.invocations[index];
+        // A refused read names why it had no route: none open, or several.
         let route = access::object_by_id(&t.state, &v["conduit"])
             .map(crate::login_resource::label)
-            .unwrap_or_else(|| "no unique Conduit".into());
+            .unwrap_or_else(|| match refusal {
+                Some((_, "SEC-010")) => "more than one open Conduit".into(),
+                _ => "no open Conduit".into(),
+            });
         let resource = access::object_by_id(&t.state, target)
             .map(crate::login_resource::label)
             .unwrap_or_else(|| "missing Resource".into());
-        for kind in ["environment", "packageArguments"] {
-            for (key, value) in bindings[kind].as_object().into_iter().flatten() {
-                if value == target {
-                    routes.push(format!("{kind}.{key} through {route} to {resource}"));
+        if let Some(entry) = entry {
+            let repository = access::object_by_id(&t.state, &entry["referrer"])
+                .map(crate::login_resource::label)
+                .unwrap_or_else(|| "missing Resource".into());
+            for d in entry["destinations"].as_array().into_iter().flatten() {
+                let git = access::object_by_id(&t.state, &d["conduit"])
+                    .map(crate::login_resource::label)
+                    .unwrap_or_else(|| "missing Conduit".into());
+                routes.push(format!(
+                    "the credential of repository {repository} for git Conduit {git}, read through {route} to {resource}"
+                ));
+            }
+        } else {
+            for kind in ["environment", "packageArguments"] {
+                for (key, value) in bindings[kind].as_object().into_iter().flatten() {
+                    if value == target {
+                        routes.push(format!("{kind}.{key} through {route} to {resource}"));
+                    }
                 }
             }
         }
         if let Some((reason, rule)) = refusal
-            && (decisive.is_none() || reason == "refused")
+            && decisive.is_none_or(|(prior, _)| prior != "refused" && reason == "refused")
         {
-            decisive = Some(rule);
+            decisive = Some((reason, rule));
         }
-        record_decision(t, a, c, index, refusal)?;
-        let (reason, rule) = refusal.unwrap_or(("unavailable", "SEC-025"));
+        record_decision_with(t, a, c, index, refusal, true)?;
+        // A read whose own receiver is missing names that receiver's rule. A read
+        // whose receiver exists ends with the start that cannot proceed.
+        let missing = match entry {
+            None if !c.own_launch_receiver => "SEC-025",
+            Some(_) if !c.credential_enforcer => "SEC-010",
+            _ => blocking,
+        };
+        let (reason, rule) = refusal.unwrap_or(("unavailable", missing));
         let read = &mut t.state.invocations[index];
         read["state"] = json!(reason);
         let data =
@@ -409,11 +726,13 @@ fn withhold_delivery(
         .as_object_mut()
         .unwrap()
         .remove("secret_reads");
-    let rule = decisive.unwrap_or("SEC-025");
+    let rule = decisive.map_or(blocking, |(_, rule)| rule);
     let why = if decisive.is_some() {
         "Access to a required secret Resource was denied or unavailable."
-    } else {
+    } else if blocking == "SEC-025" {
         "There is no private launch receiver."
+    } else {
+        "No enforcer on its Machine can hold a credential, so the credential cannot be added at the consumer's enforcer."
     };
     lifecycle::provider_part_unavailable(
         t,
@@ -421,7 +740,7 @@ fn withhold_delivery(
         c,
         run,
         json!({"level":"error","ruleId":rule,
-        "message":{"text":format!("{rule}: {name} cannot start. {why} {}. No read or start was dispatched (LIF-044).",routes.join(", "))}}),
+        "message":{"text":format!("{rule}: {name} cannot start. {why} Routes: {}. No read or start was dispatched (LIF-044).",routes.join("; "))}}),
     )
 }
 
@@ -441,8 +760,8 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
             .unwrap()
             .remove("conduit");
     }
-    if !c.own_launch_receiver {
-        return withhold_delivery(t, a, c, run, i, rejection);
+    if let Some(blocking) = missing_receiver(&t.state.invocations[run], c) {
+        return withhold_delivery(t, a, c, run, i, rejection, blocking);
     }
     if let Some((reason, rule)) = rejection {
         record_decision(t, a, c, i, Some((reason, rule)))?;
@@ -494,8 +813,33 @@ fn record_decision(
     i: usize,
     refusal: Option<(&str, &str)>,
 ) -> Result<()> {
+    // Withheld when the start this read serves lacks a receiver for any of
+    // its planned reads (SEC-025, SEC-010): nothing of that start is sent.
+    let read = &t.state.invocations[i]["secret_read"];
+    let own = if read.get("credential").is_some() {
+        c.credential_enforcer
+    } else {
+        c.own_launch_receiver
+    };
+    let withheld = t
+        .state
+        .invocations
+        .iter()
+        .find(|v| v["id"] == read["run"] && v.get("secret_reads").is_some())
+        .map_or(!own, |run| missing_receiver(run, c).is_some());
+    record_decision_with(t, a, c, i, refusal, withheld)
+}
+
+fn record_decision_with(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    refusal: Option<(&str, &str)>,
+    withheld: bool,
+) -> Result<()> {
     let mut data = json!({"invocation":t.state.invocations[i]["id"],"permitted":refusal.is_none()});
-    if !c.own_launch_receiver {
+    if withheld {
         data["dispatched"] = json!(false);
     }
     if let Some((reason, rule)) = refusal {
@@ -584,8 +928,15 @@ pub(crate) fn complete(
         return end(t, a, c, i, "refused", Some(cause), None);
     }
     if matches!(completion, requests::Completion::NoReceiver) {
-        record_decision(t, a, c, i, Some(("unavailable", "SEC-025")))?;
-        return end(t, a, c, i, "unavailable", Some("SEC-025"), None);
+        // The shell holds no receiver for this read: the launch receiver for
+        // an own secret (SEC-025), the consumer's enforcer for a credential.
+        let rule = if v["secret_read"].get("credential").is_some() {
+            "SEC-010"
+        } else {
+            "SEC-025"
+        };
+        record_decision(t, a, c, i, Some(("unavailable", rule)))?;
+        return end(t, a, c, i, "unavailable", Some(rule), None);
     }
     if v["secret_read"]["phase"] == "discover" {
         let extension = format!("{}implementation-interface", c.meta_prefix);
@@ -605,27 +956,27 @@ pub(crate) fn complete(
         t.reply = json!({"ignored":true});
         return Ok(());
     }
-    if matches!(completion, requests::Completion::ClientToken { .. }) {
-        return end(t, a, c, i, "failed", Some("CLT-002"), None);
-    }
+    let client_token = matches!(completion, requests::Completion::ClientToken { .. });
     let mut outcome = "unknown";
-    if let requests::Completion::Result { result } = completion {
-        // IFC-009: no outcome or filter reason counts before the typed decode.
-        let typed = requests::tool_result(&result);
+    if let requests::Completion::Result { result } | requests::Completion::ClientToken { result } =
+        completion
+    {
+        // IFC-009: only the common MCP reader decides whether a result exists.
+        let Some(typed) = requests::tool_result(&result) else {
+            return end(t, a, c, i, outcome, None, None);
+        };
+        if client_token {
+            return end(t, a, c, i, "failed", Some("CLT-002"), None);
+        }
+        let error = typed.is_error.unwrap_or(false);
         let meta = &result["_meta"];
         let stated = meta.get(format!("{}outcome", c.meta_prefix));
         let reason = meta.get(format!("{}reason", c.meta_prefix));
-        if typed.is_some()
-            && (result["isError"] != true || result.get("structuredContent").is_none())
-        {
+        if !error || typed.structured_content.is_none() {
             if v["plain"] == true {
-                outcome = if result["isError"] == true {
-                    "failed"
-                } else {
-                    "succeeded"
-                };
+                outcome = if error { "failed" } else { "succeeded" };
             } else if stated.is_none()
-                && result["isError"] == true
+                && error
                 && let Some(reason @ ("refused" | "unavailable")) = reason.and_then(Value::as_str)
                 && let Some(restriction) = meta.get(format!("{}restriction", c.meta_prefix))
                 && v["filters"]
@@ -642,7 +993,7 @@ pub(crate) fn complete(
             } else if reason.is_none()
                 && meta.get(format!("{}restriction", c.meta_prefix)).is_none()
             {
-                outcome = match (stated.and_then(Value::as_str), result["isError"] == true) {
+                outcome = match (stated.and_then(Value::as_str), error) {
                     (Some("succeeded"), false) => "succeeded",
                     (Some("failed"), true) => "failed",
                     _ => "unknown",
@@ -653,15 +1004,13 @@ pub(crate) fn complete(
             let operation = v["operation"].as_str().unwrap();
             let (env, scope, _) =
                 schemas::operation(&v["held_target"], operation, &c.core_package)?;
-            let outputs = &result["structuredContent"];
-            if !outputs["value"].is_string()
-                || !env.valid(
-                    &scope,
-                    &v["contract"]["spec"]["outputSchema"],
-                    outputs,
-                    &c.core_package,
-                )?
-            {
+            let outputs = typed.structured_content.unwrap_or(&Value::Null);
+            if !env.valid(
+                &scope,
+                &v["contract"]["spec"]["outputSchema"],
+                outputs,
+                &c.core_package,
+            )? {
                 outcome = "unknown";
             }
         }
@@ -717,6 +1066,8 @@ fn end(
     let run = v["secret_read"]["run"].clone();
     let restart = v["secret_read"].get("restart").is_some();
     let role_refused = v["secret_read"]["role_refused"] == true;
+    let credential = v["secret_read"].get("credential").is_some();
+    let ended = v.clone();
     if let Some(rule) = rule {
         data[if status == "failed" {
             "outcome"
@@ -759,6 +1110,7 @@ fn end(
         #[cfg(any(test, feature = "test-hooks"))]
         Some("REV-014") => json!({"ruleId":"REV-014","level":"error",
             "message":{"text":"The Resource is already being set up or changed. Wait for that work to end before requesting setup again."}}),
+        _ if credential && !role_refused => credential_diagnostic(&t.state, run, &ended, rule),
         Some("SEC-025" | "CLT-002") => {
             let owner = access::object(&t.state, &run["object"]).ok_or("missing launch subject")?;
             let (_, bindings) = lifecycle::run_inputs(owner, run, c)?;
@@ -787,6 +1139,56 @@ fn end(
         .unwrap()
         .remove("secret_reads");
     lifecycle::provider_part_unavailable(t, a, c, i, diagnostic)
+}
+
+// SEC-010 and LIF-044: a consumer's start blocked by its credential's read.
+// Names the consumer, the repository, each git Conduit, the read's route and
+// secret Resource, the read's ending and its rule. Never a value.
+fn credential_diagnostic(
+    state: &crate::State,
+    run: &Value,
+    read: &Value,
+    rule: Option<&str>,
+) -> Value {
+    let label = |id: &Value, missing: &str| {
+        access::object_by_id(state, id)
+            .map(crate::login_resource::label)
+            .unwrap_or_else(|| missing.into())
+    };
+    let credential = &read["secret_read"]["credential"];
+    let consumer = label(&run["object"], "missing consumer");
+    let repository = label(&credential["referrer"], "missing Resource");
+    let secret = label(&read["target"], "missing Resource");
+    let conduits: Vec<_> = credential["destinations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| {
+            d["label"]
+                .as_str()
+                .map_or_else(|| label(&d["conduit"], "missing Conduit"), str::to_owned)
+        })
+        .collect();
+    let route = read
+        .get("conduit")
+        .map_or("no open Conduit".into(), |c| label(c, "missing Conduit"));
+    let status = read["state"].as_str().unwrap_or("unknown");
+    let ruled = rule.map_or_else(String::new, |r| format!(" under {r}"));
+    let remedy = match rule {
+        Some("CLT-002") => {
+            "A client credential is never a repository credential: put the repository's own credential in its secret Resource's entry, then request setup again."
+        }
+        Some("SEC-016") => {
+            "The read's records could not be kept, so it was not sent. Request setup again once records can be written."
+        }
+        _ => {
+            "Check the repository's one Conduit to its secret Resource and the entry it names, then request setup again."
+        }
+    };
+    json!({"ruleId":rule.unwrap_or("SEC-010"),"level":"error","message":{"text":format!(
+        "{}: {consumer} cannot start: the credential of repository {repository} for git Conduit {}, read through {route} from {secret}, ended {status}{ruled}. {remedy} No start was dispatched (LIF-044).",
+        rule.unwrap_or("SEC-010"), conduits.join(", ")
+    )}})
 }
 
 pub(crate) fn record_fault(
@@ -1642,6 +2044,52 @@ mod tests {
                     .unwrap()
                     .contains("reflection")
             );
+        }
+    }
+
+    // ACC-039 and SEC-011: a retirement may read through its own object's
+    // grant though that object is retired, but a retired repository never
+    // reads a credential for another object, in a retirement or not.
+    #[test]
+    fn a_retired_referrer_reads_no_credential_even_in_a_retirement() {
+        let (mut state, c) = crate::explain::tests::fixture();
+        let operation = c.qualified("get-secret.v1");
+        state.objects.push(
+            json!({"kind":"Resource","id":"repository","name":"repository",
+            "state":"retired","config":{}}),
+        );
+        state
+            .objects
+            .push(json!({"kind":"Resource","id":"store","name":"store",
+            "state":"ready","config":{}}));
+        state
+            .objects
+            .push(json!({"kind":"Conduit","id":"repository-store",
+            "name":"repository-store","consumer":"repository","target":"store",
+            "local_name":"store","state":"ready","open":true,"operations":[operation]}));
+        let own = json!({"id":"read","caller":"root","sender":"repository","target":"store",
+            "operation":operation,"secret_read":{"run":"run"}});
+        let mut credential = own.clone();
+        credential["secret_read"]["credential"] =
+            json!({"consumer":"worker","referrer":"repository","destinations":[]});
+        for retirement in [false, true] {
+            let mut run = json!({"id":"run","object":"repository"});
+            if retirement {
+                run["retirement"] = json!({});
+            }
+            state.invocations = vec![run];
+            let t = crate::explain::tests::transition(state.clone());
+            let (_, refusal) = authorize_read(&t, &c, &credential, 0);
+            assert_eq!(refusal, Some(("refused", "ACC-039")), "{retirement}");
+            let (path, refusal) = authorize_read(&t, &c, &own, 0);
+            if retirement {
+                // The retiring object's own read passes ACC-039 and is decided
+                // through its one grant (here the store is not servable).
+                assert_eq!(path.unwrap()["id"], "repository-store");
+                assert_eq!(refusal, Some(("unavailable", "CON-024")));
+            } else {
+                assert_eq!(refusal, Some(("refused", "ACC-039")));
+            }
         }
     }
 

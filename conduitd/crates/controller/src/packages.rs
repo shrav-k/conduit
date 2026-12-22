@@ -1985,6 +1985,20 @@ fn check_items(
                         if !ok {
                             diagnostics.push(diag("MAN-017",format!("template {} selects {r}: {name} -> {pointer} is not a required scalar place, or required input admits null",d["metadata"]["name"])));
                         }
+                        // SEC-021: a name the Package marks secret is read from a store,
+                        // never written in a document. Checked on every selection,
+                        // a default included, apart from MAN-017 and whether it runs.
+                        let marked = implementation[source][declared]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .any(|a| {
+                                a["isSecret"] == true
+                                    && (a["name"] == *name || a["valueHint"] == *name)
+                            });
+                        if marked && place.as_ref().is_some_and(|place| !place.secret) {
+                            diagnostics.push(diag("SEC-021",format!("template {} selects {r}: {name} -> {pointer} is marked isSecret by its Package, and secret-reference.v1 does not govern that place. Bind it to a place that secret-reference.v1 governs",d["metadata"]["name"])));
+                        }
                     }
                 }
             }

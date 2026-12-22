@@ -559,6 +559,7 @@ fn case_context(
         templates: BTreeMap::new(),
         core_environment: core_environment(repository, spec)?,
         own_launch_receiver: false,
+        credential_enforcer: false,
         record_source: profile["DL8"]["source"]
             .as_str()
             .ok_or("profile needs DL8.source")?
@@ -1004,6 +1005,7 @@ mod explanation_regressions {
             templates: BTreeMap::new(),
             core_environment: core_environment(&root, &spec).unwrap(),
             own_launch_receiver: false,
+            credential_enforcer: false,
             record_source: "urn:conduit:test".into(),
         };
         for doc in read_file(&root.join("spec/core/templates.yaml")).unwrap() {

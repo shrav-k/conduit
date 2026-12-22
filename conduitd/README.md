@@ -848,10 +848,16 @@ completions through the shell. A secret Resource selects a program on its Machin
 without starting an Instance. The [file store](../packages/secrets-file/README.md)
 uses a directory pinned at role startup. Installation checks both operations even
 when the package exports only a Type. A Conduit can never grant replacement.
-Private client confirmation and delivery are pending. Production launches that
-need their own secret stop before reading it until a private receiver is available
-(SEC-025). The installed program's private calls are exercised with synthetic
-decisions in tests.
+Private client confirmation and delivery are pending. Each launch read needs its
+receiver before it is sent, in every build: an own-secret read needs the launch
+receiver, which production lacks until V-17c (SEC-025), and a consumer's repository
+credential needs the credential enforcer, which production lacks until V-17e (SEC-010).
+Without one, the read is decided and recorded but not sent, and no Instance starts.
+Only unit tests register a test receiver. A credential that is read is held in private
+custody for one start. It holds at most 8 KiB, never prints or serializes the value,
+and clears the bytes on drop. The Instance key binds the controller epoch. The enforcer
+must check the role's fence and activate that same Instance at its current generation.
+Tests exercise the installed program’s private calls with synthetic decisions.
 
 The machine role also accepts a committed Instance ID and attempt from the controller
 embedding. It supervises the Machine provider as a private stdio child outside the Instance
@@ -1532,7 +1538,11 @@ Instance unknown. The role materializes native identity only after commit and a
 currency check. For a launch that needs its own secret, the controller checks access to
 each Resource. Without a private delivery channel the run part ends unavailable (SEC-025,
 LIF-044) before any read, provider restart or launch. The diagnostic names the bindings
-and routes. Retirement preserves a Resource's home. Inspection shows the original
+and routes. A consumer's open git Conduit to a repository whose Type governs
+`config.credential` plans that credential's read as the repository's own, through its one
+open Conduit to the secret Resource (SEC-010, SEC-011). Without an enforcer the run part
+ends unavailable under SEC-010, naming the consumer, git Conduits, repository and route.
+Retirement preserves a Resource's home. Inspection shows the original
 retirement invocation in `status.retirement`, its shutdown state in `status.shutdown`
 and any removal blocker in `status.removal`. Only `purge.v1` can erase Resource data.
 The Resource form takes `resourceId` and `revision` together and requires proof of

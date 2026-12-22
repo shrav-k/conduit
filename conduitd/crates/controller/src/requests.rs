@@ -509,6 +509,11 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
         .find(|v| v["id"] == data["invocation"])
         .filter(|_| data["identityStatus"] != "not-established");
     if let Some(v) = invocation {
+        // SEC-011/015: a fresh restart read cites the earlier setup without
+        // resuming its serving chain. This also applies to failed reads.
+        if let Some(setup) = v["secret_read"].get("setup") {
+            data["setup"] = setup.clone();
+        }
         for (dest, source) in [
             ("idempotencyKey", "key"),
             ("target", "target"),
@@ -1354,7 +1359,6 @@ pub fn store_instruction(state: &State, intent: &Value, c: &Context) -> bool {
             || object["state"] != "ready"
             || v["arguments"] != json!({})
             || !v["conduit"].is_string()
-            || !v["serving"].is_string()
             || !v["caller"].is_string()
         {
             return false;
@@ -7496,6 +7500,7 @@ mod tests {
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
             own_launch_receiver: false,
+            credential_enforcer: false,
             record_source: "urn:test".into(),
             core_environment: env.clone(),
         };

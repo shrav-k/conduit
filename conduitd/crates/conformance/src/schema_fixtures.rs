@@ -262,6 +262,7 @@ mod tests {
         let spec = Specification::read(&repository.join("spec")).unwrap();
         let context = Context {
             own_launch_receiver: false,
+            credential_enforcer: false,
             builtin: None,
             core_package: spec.names().core_package.clone(),
             meta_prefix: read_file(&repository.join("spec/names.yaml")).unwrap()[0]

@@ -452,7 +452,7 @@ fn secret_read_reports_private_delivery_and_explicit_role_refusal_without_restar
             "no private launch receiver",
         ),
         (
-            json!({"kind":"client-token","result":{"value":"withheld-marker"}}),
+            json!({"kind":"client-token","result":{"content":[],"structuredContent":{"value":"withheld-marker"}}}),
             "CLT-002",
             "a client credential cannot be delivered",
         ),
@@ -573,9 +573,10 @@ fn rec002_reread_names_the_setup() {
         .unwrap()["data"];
     assert_eq!(access["consumer"], w);
     assert_eq!(
-        access["serving"], k,
+        access["setup"], k,
         "REC-002: read for setup {k} points at restart {j}"
     );
+    assert!(access.get("serving").is_none());
 }
 #[test]
 fn login_pool_must_precede_placement() {

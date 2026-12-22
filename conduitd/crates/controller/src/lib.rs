@@ -106,6 +106,10 @@ pub struct Context {
     pub record_source: String,
     /// Availability only. The shell owns the private receiver and its values.
     pub own_launch_receiver: bool,
+    /// Availability only: whether the machine role holds an enforcer that can
+    /// take a consumer's credential into private custody (SEC-010). The shell
+    /// owns the enforcer and the value; production registers none.
+    pub credential_enforcer: bool,
     pub core_environment: schemas::Environment,
 }
 

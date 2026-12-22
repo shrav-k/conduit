@@ -1365,6 +1365,31 @@ impl References<'_> {
         }
         Ok(json!({"kind":found["kind"],"id":found["id"]}))
     }
+    // SEC-002: a secret reference names a Resource whose Type offers the core
+    // package's `secret.v1`, as that Type's held contracts spell it. A Capability
+    // of another scope with the same name is not it. An unresolved template
+    // reference is checked when its object is made (OBJ-008, OBJ-009).
+    fn secret_resource(&self, resolved: &Value) -> Checked<()> {
+        let Some(found) = self
+            .objects
+            .iter()
+            .find(|o| resolved.get("id").is_some() && o["id"] == resolved["id"])
+        else {
+            return Ok(());
+        };
+        let expected = format!("{}#secret.v1", self.core);
+        if found["kind"] == "Resource" && offered(found, self.core)?.contains(&expected) {
+            return Ok(());
+        }
+        Err(fault(
+            "SEC-002",
+            format!(
+                "{} {} does not offer {expected}. Name a secret Resource, one whose Type offers {expected}",
+                found["kind"].as_str().unwrap_or("object"),
+                found["name"]
+            ),
+        ))
+    }
     fn schema(&self, h: &Held, schema: &Value, value: &Value, authored: bool) -> Checked<Value> {
         self.schema_with_trace(h, schema, value, authored, ValueTrace::default())
     }
@@ -1464,6 +1489,9 @@ impl References<'_> {
                     }
                     result => result,
                 }?;
+                if name == "secret-reference.v1" {
+                    self.secret_resource(&resolved)?;
+                }
                 if let Some(collected) = self.collected
                     && ["Agent", "Resource"].contains(&resolved["kind"].as_str().unwrap_or(""))
                     && let Some(id) = resolved["id"].as_str()

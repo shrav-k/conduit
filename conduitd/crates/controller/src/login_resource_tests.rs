@@ -67,6 +67,7 @@ pub(super) fn context() -> Context {
             .map(named)
             .collect(),
         own_launch_receiver: false,
+        credential_enforcer: false,
         record_source: "urn:conduit:first-build".into(),
         core_environment: schemas::Environment {
             scopes: BTreeMap::from([("core".into(), scope)]),

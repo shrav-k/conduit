@@ -1,0 +1,2 @@
+- Changed: A git repository's credential is only its target's `config.credential`, a place its Type governs by `secret-reference.v1`, with null for none. No other member, name, host or address is one (D-37).
+- Changed: SEC-010 requires a consumer credential read for an open git Conduit whose target names a secret Resource in that slot (D-37).

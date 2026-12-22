@@ -8,6 +8,34 @@
     "evidence": {
       "type": "object"
     },
+    "localReading": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "guest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtimeIdentity": {
+          "type": "string",
+          "minLength": 1
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "host",
+        "guest",
+        "runtimeIdentity",
+        "channel"
+      ]
+    },
     "request": {
       "type": "object"
     },

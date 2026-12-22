@@ -1,0 +1,1079 @@
+{
+  "id": "machines-exclusive-notice",
+  "layers": [
+    "language",
+    "convention",
+    "interface"
+  ],
+  "promises": [
+    "MCH-028",
+    "OBJ-029"
+  ],
+  "title": "A marked guest remains available while root acknowledges sharing and a new episode raises another notice",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "conduit.json": "../../../fixtures/machines/conduit.json",
+    "types.json": "../../../fixtures/machines/types.json",
+    "objects": "../reported-facts/objects.json",
+    "project": "../reported-facts/project.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "first-start",
+        "evidence": {
+          "time": "2026-11-09T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000002",
+            "00000000-0000-4000-8000-000000000003",
+            "00000000-0000-4000-8000-000000000004",
+            "00000000-0000-4000-8000-000000000005",
+            "00000000-0000-4000-8000-000000000006",
+            "00000000-0000-4000-8000-000000000007",
+            "00000000-0000-4000-8000-000000000008",
+            "00000000-0000-4000-8000-000000000009",
+            "00000000-0000-4000-8000-000000000010",
+            "00000000-0000-4000-8000-000000000011",
+            "00000000-0000-4000-8000-000000000012",
+            "00000000-0000-4000-8000-000000000013",
+            "00000000-0000-4000-8000-000000000014",
+            "00000000-0000-4000-8000-000000000015",
+            "00000000-0000-4000-8000-000000000016",
+            "00000000-0000-4000-8000-000000000017",
+            "00000000-0000-4000-8000-000000000018",
+            "00000000-0000-4000-8000-000000000019",
+            "00000000-0000-4000-8000-000000000020",
+            "00000000-0000-4000-8000-000000000021",
+            "00000000-0000-4000-8000-000000000022",
+            "00000000-0000-4000-8000-000000000023",
+            "00000000-0000-4000-8000-000000000024",
+            "00000000-0000-4000-8000-000000000025",
+            "00000000-0000-4000-8000-000000000026",
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
+          ],
+          "revisions": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6",
+            "r7",
+            "r8",
+            "r9",
+            "r10"
+          ],
+          "suffixes": [
+            "abc01",
+            "abc02",
+            "abc03",
+            "abc04"
+          ]
+        },
+        "machine": {
+          "hostname": " WORKSTATION.Example ",
+          "labels": {
+            "kubernetes.io/hostname": "workstation.example",
+            "kubernetes.io/os": "darwin",
+            "kubernetes.io/arch": "arm64",
+            "example.org/role": "test"
+          },
+          "state": "reachable"
+        },
+        "trustDomain": "vectors-040.example"
+      },
+      "expect": {
+        "reply": {
+          "started": true
+        },
+        "state": {
+          "started": true
+        },
+        "record_facts": [],
+        "external_intents": [],
+        "required_promises": [
+          "FST-001"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "project",
+        "evidence": {
+          "time": "2026-11-21T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-b025-000000000001",
+            "00000000-0000-4000-b025-000000000002",
+            "00000000-0000-4000-b025-000000000003",
+            "00000000-0000-4000-b025-000000000004",
+            "00000000-0000-4000-b025-000000000005",
+            "00000000-0000-4000-b025-000000000006",
+            "00000000-0000-4000-b025-000000000007",
+            "00000000-0000-4000-b025-000000000008",
+            "00000000-0000-4000-b025-000000000009",
+            "00000000-0000-4000-b025-000000000010",
+            "00000000-0000-4000-b025-000000000011",
+            "00000000-0000-4000-b025-000000000012",
+            "00000000-0000-4000-b025-000000000013",
+            "00000000-0000-4000-b025-000000000014",
+            "00000000-0000-4000-b025-000000000015",
+            "00000000-0000-4000-b025-000000000016",
+            "00000000-0000-4000-b025-000000000017",
+            "00000000-0000-4000-b025-000000000018",
+            "00000000-0000-4000-b025-000000000019",
+            "00000000-0000-4000-b025-000000000020",
+            "00000000-0000-4000-b025-000000000021",
+            "00000000-0000-4000-b025-000000000022",
+            "00000000-0000-4000-b025-000000000023",
+            "00000000-0000-4000-b025-000000000024",
+            "00000000-0000-4000-b025-000000000025",
+            "00000000-0000-4000-b025-000000000026",
+            "00000000-0000-4000-b025-000000000027",
+            "00000000-0000-4000-b025-000000000028",
+            "00000000-0000-4000-b025-000000000029",
+            "00000000-0000-4000-b025-000000000030",
+            "00000000-0000-4000-b025-000000000031",
+            "00000000-0000-4000-b025-000000000032",
+            "00000000-0000-4000-b025-000000000033",
+            "00000000-0000-4000-b025-000000000034",
+            "00000000-0000-4000-b025-000000000035",
+            "00000000-0000-4000-b025-000000000036",
+            "00000000-0000-4000-b025-000000000037",
+            "00000000-0000-4000-b025-000000000038",
+            "00000000-0000-4000-b025-000000000039",
+            "00000000-0000-4000-b025-000000000040",
+            "00000000-0000-4000-b025-000000000041",
+            "00000000-0000-4000-b025-000000000042",
+            "00000000-0000-4000-b025-000000000043",
+            "00000000-0000-4000-b025-000000000044",
+            "00000000-0000-4000-b025-000000000045",
+            "00000000-0000-4000-b025-000000000046",
+            "00000000-0000-4000-b025-000000000047",
+            "00000000-0000-4000-b025-000000000048",
+            "00000000-0000-4000-b025-000000000049",
+            "00000000-0000-4000-b025-000000000050"
+          ],
+          "revisions": [
+            "b025-0",
+            "b025-1",
+            "b025-2",
+            "b025-3",
+            "b025-4",
+            "b025-5",
+            "b025-6",
+            "b025-7",
+            "b025-8",
+            "b025-9",
+            "b025-10",
+            "b025-11",
+            "b025-12",
+            "b025-13",
+            "b025-14",
+            "b025-15",
+            "b025-16",
+            "b025-17",
+            "b025-18",
+            "b025-19",
+            "b025-20",
+            "b025-21"
+          ],
+          "suffixes": [
+            "m0000",
+            "m0001",
+            "m0002",
+            "m0003",
+            "m0004",
+            "m0005",
+            "m0006",
+            "m0007",
+            "m0008",
+            "m0009",
+            "m0010",
+            "m0011",
+            "m0012",
+            "m0013",
+            "m0014",
+            "m0015",
+            "m0016",
+            "m0017",
+            "m0018",
+            "m0019"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "state": {
+          "started": true
+        },
+        "record_facts": [],
+        "external_intents": [],
+        "required_promises": [
+          "SUB-001"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:04Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000000200",
+            "00000000-0000-4000-b13b-000000000201",
+            "00000000-0000-4000-b13b-000000000202",
+            "00000000-0000-4000-b13b-000000000203",
+            "00000000-0000-4000-b13b-000000000204",
+            "00000000-0000-4000-b13b-000000000205"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "status": {
+              "state": "registered",
+              "available": false,
+              "reachable": "unknown"
+            },
+            "declared": {
+              "host": {
+                "kind": "Machine",
+                "id": "00000000-0000-4000-8000-000000000002"
+              },
+              "exclusive": true
+            }
+          }
+        },
+        "external_intents": []
+      },
+      "capture": {
+        "guest": "/reply/structuredContent/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:05Z",
+          "ids": [
+            "00000000-0000-4000-ad13-000000000005"
+          ]
+        },
+        "machine": "$guest",
+        "purpose": "confirmation"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-ad13-000000000005"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "initial": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:06Z",
+          "ids": [
+            "00000000-0000-4000-ad13-000000000006"
+          ]
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$initial"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "os",
+            "value": "linux",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "arch",
+            "value": "arm64",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "hostname",
+            "value": "withheld.example",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "runtimeIdentity",
+            "value": "private-runtime-id",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "reachable",
+            "value": true,
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "neighbors",
+            "value": [
+              {
+                "id": "nearby"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "socketHolders",
+            "value": [
+              {
+                "id": "holder"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:05Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "pendingAction": [
+            "00000000-0000-4000-ad13-000000000006"
+          ]
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "admission": "/reply/pendingAction/0"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-evidence",
+        "evidence": {
+          "time": "2026-12-01T12:00:07Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000007000000"
+          ]
+        },
+        "action": "$admission",
+        "localReading": {
+          "host": "00000000-0000-4000-8000-000000000002",
+          "guest": "$guest",
+          "runtimeIdentity": "private-runtime-id",
+          "channel": "local"
+        }
+      },
+      "expect": {
+        "reply": {
+          "items": [
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "machine": {
+                    "id": "$guest"
+                  },
+                  "platform": "linux/arm64",
+                  "exclusive": true
+                }
+              }
+            },
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "host": "00000000-0000-4000-8000-000000000002",
+                  "reportedPlatform": "linux/arm64",
+                  "facts": {
+                    "runtimeIdentity": "private-runtime-id",
+                    "hostname": "withheld.example"
+                  }
+                }
+              }
+            },
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "steps": [
+                    "host-runtime"
+                  ],
+                  "platformMatches": true,
+                  "hostResponded": true
+                }
+              }
+            },
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "response": {
+                    "channel": "local",
+                    "guest": "$guest",
+                    "host": "00000000-0000-4000-8000-000000000002",
+                    "runtimeIdentity": "private-runtime-id"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "private-",
+            "under": [
+              "/records",
+              "/external_intents"
+            ]
+          },
+          "/records/1"
+        ],
+        "record_facts": [
+          {
+            "type": "evidence-read",
+            "data": {
+              "pendingAction": [
+                "$admission"
+              ],
+              "outcome": "succeeded"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.admit-machine.v1",
+          "arguments": {
+            "action": "$admission"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:08Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000008000000",
+            "00000000-0000-4000-e13d-000008000001",
+            "00000000-0000-4000-e13d-000008000002",
+            "00000000-0000-4000-e13d-000008000003",
+            "00000000-0000-4000-e13d-000008000004",
+            "00000000-0000-4000-e13d-000008000005",
+            "00000000-0000-4000-e13d-000008000006",
+            "00000000-0000-4000-e13d-000008000007",
+            "00000000-0000-4000-e13d-000008000008",
+            "00000000-0000-4000-e13d-000008000009",
+            "00000000-0000-4000-e13d-000008000010",
+            "00000000-0000-4000-e13d-000008000011"
+          ]
+        },
+        "localReading": {
+          "host": "00000000-0000-4000-8000-000000000002",
+          "guest": "$guest",
+          "runtimeIdentity": "private-runtime-id",
+          "channel": "local"
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records"
+            ]
+          },
+          "/records/8"
+        ],
+        "record_facts": [
+          {
+            "type": "confirmation",
+            "data": {
+              "phase": "requested"
+            }
+          },
+          {
+            "type": "confirmation",
+            "data": {
+              "phase": "answered",
+              "decision": "approve"
+            }
+          },
+          {
+            "type": "access-decision"
+          },
+          {
+            "type": "invocation-dispatched"
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "target": "$guest",
+              "check": "confirmed",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "pending-action-answered",
+            "data": {
+              "pendingAction": [
+                "$admission"
+              ],
+              "exclusive": true,
+              "answer": {
+                "id": "$admission",
+                "kind": "admission",
+                "evidence": [],
+                "answer": {
+                  "value": "admitted"
+                }
+              },
+              "channel": "local"
+            },
+            "subject": "$guest"
+          },
+          {
+            "type": "invocation-ended"
+          },
+          {
+            "type": "request-ended"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:09Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000009000000",
+            "00000000-0000-4000-e13d-000009000001",
+            "00000000-0000-4000-e13d-000009000002",
+            "00000000-0000-4000-e13d-000009000003",
+            "00000000-0000-4000-e13d-000009000004",
+            "00000000-0000-4000-e13d-000009000005",
+            "00000000-0000-4000-e13d-000009000006",
+            "00000000-0000-4000-e13d-000009000007",
+            "00000000-0000-4000-e13d-000009000008",
+            "00000000-0000-4000-e13d-000009000009",
+            "00000000-0000-4000-e13d-000009000010",
+            "00000000-0000-4000-e13d-000009000011"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "status": {
+              "state": "ready",
+              "available": true,
+              "sharing": {
+                "neighbors": 1,
+                "socketHolders": [
+                  {
+                    "id": "holder"
+                  }
+                ]
+              },
+              "pending": [
+                {
+                  "kind": "notice",
+                  "subject": [
+                    {
+                      "id": "$guest"
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "value": {
+                        "machine": {
+                          "id": "$guest"
+                        },
+                        "neighbors": [
+                          {
+                            "id": "nearby"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "external_intents": []
+      },
+      "capture": {
+        "notice": "/reply/structuredContent/status/pending/0/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.answer.v1",
+          "arguments": {
+            "action": "$notice",
+            "answer": "acknowledged"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000010000000",
+            "00000000-0000-4000-e13d-000010000001",
+            "00000000-0000-4000-e13d-000010000002",
+            "00000000-0000-4000-e13d-000010000003",
+            "00000000-0000-4000-e13d-000010000004",
+            "00000000-0000-4000-e13d-000010000005",
+            "00000000-0000-4000-e13d-000010000006",
+            "00000000-0000-4000-e13d-000010000007",
+            "00000000-0000-4000-e13d-000010000008",
+            "00000000-0000-4000-e13d-000010000009",
+            "00000000-0000-4000-e13d-000010000010",
+            "00000000-0000-4000-e13d-000010000011"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "pending-action-answered",
+            "data": {
+              "answer": {
+                "id": "$notice",
+                "answer": {
+                  "value": "acknowledged"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:11Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000011000000"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-e13d-000011000000"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "ticket11": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:12Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000012000000"
+          ]
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$ticket11"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "neighbors",
+            "value": [
+              {
+                "id": "nearby"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:11Z"
+          },
+          {
+            "name": "socketHolders",
+            "value": [
+              {
+                "id": "holder"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:11Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "records": [],
+        "external_intents": [],
+        "absent": [
+          "/reply/pendingAction"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:13Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000013000000",
+            "00000000-0000-4000-e13d-000013000001",
+            "00000000-0000-4000-e13d-000013000002",
+            "00000000-0000-4000-e13d-000013000003",
+            "00000000-0000-4000-e13d-000013000004",
+            "00000000-0000-4000-e13d-000013000005",
+            "00000000-0000-4000-e13d-000013000006",
+            "00000000-0000-4000-e13d-000013000007",
+            "00000000-0000-4000-e13d-000013000008",
+            "00000000-0000-4000-e13d-000013000009",
+            "00000000-0000-4000-e13d-000013000010",
+            "00000000-0000-4000-e13d-000013000011"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "status": {
+              "available": true
+            }
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          "/reply/structuredContent/status/pending",
+          "/reply/_meta/io.github.shrav-k.conduit~1unanswered"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:14Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000014000000"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-e13d-000014000000"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "ticket14": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:15Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000015000000"
+          ]
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$ticket14"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "neighbors",
+            "value": [],
+            "observedAt": "2026-12-01T12:00:14Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "records": [],
+        "external_intents": [],
+        "absent": [
+          "/reply/pendingAction"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:16Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000016000000"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-e13d-000016000000"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "ticket16": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:17Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000017000000"
+          ]
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$ticket16"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "neighbors",
+            "value": [
+              {
+                "id": "nearby"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:16Z"
+          },
+          {
+            "name": "socketHolders",
+            "value": [
+              {
+                "id": "holder"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:16Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "records": [],
+        "external_intents": [],
+        "absent": [
+          "/reply/pendingAction"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:18Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000018000000",
+            "00000000-0000-4000-e13d-000018000001",
+            "00000000-0000-4000-e13d-000018000002",
+            "00000000-0000-4000-e13d-000018000003",
+            "00000000-0000-4000-e13d-000018000004",
+            "00000000-0000-4000-e13d-000018000005",
+            "00000000-0000-4000-e13d-000018000006",
+            "00000000-0000-4000-e13d-000018000007",
+            "00000000-0000-4000-e13d-000018000008",
+            "00000000-0000-4000-e13d-000018000009",
+            "00000000-0000-4000-e13d-000018000010",
+            "00000000-0000-4000-e13d-000018000011"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "status": {
+              "state": "ready",
+              "available": true,
+              "sharing": {
+                "neighbors": 1,
+                "socketHolders": [
+                  {
+                    "id": "holder"
+                  }
+                ]
+              },
+              "pending": [
+                {
+                  "kind": "notice",
+                  "subject": [
+                    {
+                      "id": "$guest"
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "value": {
+                        "machine": {
+                          "id": "$guest"
+                        },
+                        "neighbors": [
+                          {
+                            "id": "nearby"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "external_intents": []
+      }
+    }
+  ]
+}

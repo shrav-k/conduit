@@ -989,6 +989,23 @@ impl Shell {
                 Some(state) => state,
                 None => self.replay_held(store.read()?.state, held)?,
             };
+            // Fence the last cleanup claim under the report writer. A call
+            // already sent still owes its receipt, even after substitution.
+            if let Input::RoleProviderStop {
+                instance,
+                outcome: None,
+                ..
+            } = &parsed
+                && let Some(key) = conduit_controller::instances::recorded_key(&state, instance)
+                && (key.epoch != store.epoch()
+                    || key.runtime.is_none()
+                    || key.runtime.as_deref()
+                        != conduit_controller::machines::admitted_runtime(&state, &key.machine))
+            {
+                return Err(
+                    "Cleanup binding expired (MCH-026). Inspect the original Machine.".into(),
+                );
+            }
             if kind == "recover" {
                 // Recovery can settle an interrupted stop. Supply current
                 // evidence without changing objects on a failed dispatch.

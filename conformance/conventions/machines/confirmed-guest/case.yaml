@@ -1,0 +1,2381 @@
+{
+  "id": "machines-confirmed-guest",
+  "layers": [
+    "language",
+    "convention",
+    "interface"
+  ],
+  "promises": [
+    "MCH-018",
+    "MCH-022",
+    "MCH-026",
+    "CLT-012",
+    "IFC-055",
+    "IFC-057",
+    "IFC-058",
+    "INST-003",
+    "INST-015",
+    "MCH-019",
+    "PRV-010",
+    "PRV-013"
+  ],
+  "title": "Only signed confirmation pins a guest and returning to the original identity cannot restore use",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "conduit.json": "../../../fixtures/machines/conduit.json",
+    "types.json": "../../../fixtures/machines/types.json",
+    "objects": "../reported-facts/objects.json",
+    "project": "../reported-facts/project.json",
+    "valid": "../provider-ownership/valid.json",
+    "valid-documents": "../provider-ownership/valid-documents.json",
+    "valid-manifest": "../provider-ownership/valid-manifest.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "first-start",
+        "evidence": {
+          "time": "2026-11-09T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000002",
+            "00000000-0000-4000-8000-000000000003",
+            "00000000-0000-4000-8000-000000000004",
+            "00000000-0000-4000-8000-000000000005",
+            "00000000-0000-4000-8000-000000000006",
+            "00000000-0000-4000-8000-000000000007",
+            "00000000-0000-4000-8000-000000000008",
+            "00000000-0000-4000-8000-000000000009",
+            "00000000-0000-4000-8000-000000000010",
+            "00000000-0000-4000-8000-000000000011",
+            "00000000-0000-4000-8000-000000000012",
+            "00000000-0000-4000-8000-000000000013",
+            "00000000-0000-4000-8000-000000000014",
+            "00000000-0000-4000-8000-000000000015",
+            "00000000-0000-4000-8000-000000000016",
+            "00000000-0000-4000-8000-000000000017",
+            "00000000-0000-4000-8000-000000000018",
+            "00000000-0000-4000-8000-000000000019",
+            "00000000-0000-4000-8000-000000000020",
+            "00000000-0000-4000-8000-000000000021",
+            "00000000-0000-4000-8000-000000000022",
+            "00000000-0000-4000-8000-000000000023",
+            "00000000-0000-4000-8000-000000000024",
+            "00000000-0000-4000-8000-000000000025",
+            "00000000-0000-4000-8000-000000000026",
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
+          ],
+          "revisions": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6",
+            "r7",
+            "r8",
+            "r9",
+            "r10"
+          ],
+          "suffixes": [
+            "abc01",
+            "abc02",
+            "abc03",
+            "abc04"
+          ]
+        },
+        "machine": {
+          "hostname": " WORKSTATION.Example ",
+          "labels": {
+            "kubernetes.io/hostname": "workstation.example",
+            "kubernetes.io/os": "darwin",
+            "kubernetes.io/arch": "arm64",
+            "example.org/role": "test"
+          },
+          "state": "reachable"
+        },
+        "trustDomain": "vectors-040.example"
+      },
+      "expect": {
+        "reply": {
+          "started": true
+        },
+        "state": {
+          "started": true
+        },
+        "record_facts": [],
+        "external_intents": [],
+        "required_promises": [
+          "FST-001"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "project",
+        "evidence": {
+          "time": "2026-11-21T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-b025-000000000001",
+            "00000000-0000-4000-b025-000000000002",
+            "00000000-0000-4000-b025-000000000003",
+            "00000000-0000-4000-b025-000000000004",
+            "00000000-0000-4000-b025-000000000005",
+            "00000000-0000-4000-b025-000000000006",
+            "00000000-0000-4000-b025-000000000007",
+            "00000000-0000-4000-b025-000000000008",
+            "00000000-0000-4000-b025-000000000009",
+            "00000000-0000-4000-b025-000000000010",
+            "00000000-0000-4000-b025-000000000011",
+            "00000000-0000-4000-b025-000000000012",
+            "00000000-0000-4000-b025-000000000013",
+            "00000000-0000-4000-b025-000000000014",
+            "00000000-0000-4000-b025-000000000015",
+            "00000000-0000-4000-b025-000000000016",
+            "00000000-0000-4000-b025-000000000017",
+            "00000000-0000-4000-b025-000000000018",
+            "00000000-0000-4000-b025-000000000019",
+            "00000000-0000-4000-b025-000000000020",
+            "00000000-0000-4000-b025-000000000021",
+            "00000000-0000-4000-b025-000000000022",
+            "00000000-0000-4000-b025-000000000023",
+            "00000000-0000-4000-b025-000000000024",
+            "00000000-0000-4000-b025-000000000025",
+            "00000000-0000-4000-b025-000000000026",
+            "00000000-0000-4000-b025-000000000027",
+            "00000000-0000-4000-b025-000000000028",
+            "00000000-0000-4000-b025-000000000029",
+            "00000000-0000-4000-b025-000000000030",
+            "00000000-0000-4000-b025-000000000031",
+            "00000000-0000-4000-b025-000000000032",
+            "00000000-0000-4000-b025-000000000033",
+            "00000000-0000-4000-b025-000000000034",
+            "00000000-0000-4000-b025-000000000035",
+            "00000000-0000-4000-b025-000000000036",
+            "00000000-0000-4000-b025-000000000037",
+            "00000000-0000-4000-b025-000000000038",
+            "00000000-0000-4000-b025-000000000039",
+            "00000000-0000-4000-b025-000000000040",
+            "00000000-0000-4000-b025-000000000041",
+            "00000000-0000-4000-b025-000000000042",
+            "00000000-0000-4000-b025-000000000043",
+            "00000000-0000-4000-b025-000000000044",
+            "00000000-0000-4000-b025-000000000045",
+            "00000000-0000-4000-b025-000000000046",
+            "00000000-0000-4000-b025-000000000047",
+            "00000000-0000-4000-b025-000000000048",
+            "00000000-0000-4000-b025-000000000049",
+            "00000000-0000-4000-b025-000000000050"
+          ],
+          "revisions": [
+            "b025-0",
+            "b025-1",
+            "b025-2",
+            "b025-3",
+            "b025-4",
+            "b025-5",
+            "b025-6",
+            "b025-7",
+            "b025-8",
+            "b025-9",
+            "b025-10",
+            "b025-11",
+            "b025-12",
+            "b025-13",
+            "b025-14",
+            "b025-15",
+            "b025-16",
+            "b025-17",
+            "b025-18",
+            "b025-19",
+            "b025-20",
+            "b025-21"
+          ],
+          "suffixes": [
+            "m0000",
+            "m0001",
+            "m0002",
+            "m0003",
+            "m0004",
+            "m0005",
+            "m0006",
+            "m0007",
+            "m0008",
+            "m0009",
+            "m0010",
+            "m0011",
+            "m0012",
+            "m0013",
+            "m0014",
+            "m0015",
+            "m0016",
+            "m0017",
+            "m0018",
+            "m0019"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "state": {
+          "started": true
+        },
+        "record_facts": [],
+        "external_intents": [],
+        "required_promises": [
+          "SUB-001"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "valid",
+        "evidence": {
+          "time": "2026-11-21T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-c004-000000000001",
+            "00000000-0000-4000-c004-000000000002",
+            "00000000-0000-4000-c004-000000000003",
+            "00000000-0000-4000-c004-000000000004",
+            "00000000-0000-4000-c004-000000000005",
+            "00000000-0000-4000-c004-000000000006",
+            "00000000-0000-4000-c004-000000000007",
+            "00000000-0000-4000-c004-000000000008",
+            "00000000-0000-4000-c004-000000000009",
+            "00000000-0000-4000-c004-000000000010",
+            "00000000-0000-4000-c004-000000000011",
+            "00000000-0000-4000-c004-000000000012",
+            "00000000-0000-4000-c004-000000000013",
+            "00000000-0000-4000-c004-000000000014",
+            "00000000-0000-4000-c004-000000000015",
+            "00000000-0000-4000-c004-000000000016",
+            "00000000-0000-4000-c004-000000000017",
+            "00000000-0000-4000-c004-000000000018",
+            "00000000-0000-4000-c004-000000000019",
+            "00000000-0000-4000-c004-000000000020",
+            "00000000-0000-4000-c004-000000000021",
+            "00000000-0000-4000-c004-000000000022",
+            "00000000-0000-4000-c004-000000000023",
+            "00000000-0000-4000-c004-000000000024",
+            "00000000-0000-4000-c004-000000000025",
+            "00000000-0000-4000-c004-000000000026",
+            "00000000-0000-4000-c004-000000000027",
+            "00000000-0000-4000-c004-000000000028",
+            "00000000-0000-4000-c004-000000000029",
+            "00000000-0000-4000-c004-000000000030",
+            "00000000-0000-4000-c004-000000000031",
+            "00000000-0000-4000-c004-000000000032",
+            "00000000-0000-4000-c004-000000000033",
+            "00000000-0000-4000-c004-000000000034",
+            "00000000-0000-4000-c004-000000000035",
+            "00000000-0000-4000-c004-000000000036",
+            "00000000-0000-4000-c004-000000000037",
+            "00000000-0000-4000-c004-000000000038",
+            "00000000-0000-4000-c004-000000000039",
+            "00000000-0000-4000-c004-000000000040",
+            "00000000-0000-4000-c004-000000000041",
+            "00000000-0000-4000-c004-000000000042",
+            "00000000-0000-4000-c004-000000000043",
+            "00000000-0000-4000-c004-000000000044",
+            "00000000-0000-4000-c004-000000000045",
+            "00000000-0000-4000-c004-000000000046",
+            "00000000-0000-4000-c004-000000000047",
+            "00000000-0000-4000-c004-000000000048",
+            "00000000-0000-4000-c004-000000000049",
+            "00000000-0000-4000-c004-000000000050"
+          ],
+          "revisions": [
+            "c012-0",
+            "c012-1",
+            "c012-2",
+            "c012-3",
+            "c012-4",
+            "c012-5",
+            "c012-6",
+            "c012-7",
+            "c012-8",
+            "c012-9",
+            "c012-10",
+            "c012-11",
+            "c012-12",
+            "c012-13",
+            "c012-14",
+            "c012-15",
+            "c012-16",
+            "c012-17",
+            "c012-18",
+            "c012-19",
+            "c012-20",
+            "c012-21"
+          ],
+          "suffixes": [
+            "m0000",
+            "m0001",
+            "m0002",
+            "m0003",
+            "m0004",
+            "m0005",
+            "m0006",
+            "m0007",
+            "m0008",
+            "m0009",
+            "m0010",
+            "m0011",
+            "m0012",
+            "m0013",
+            "m0014",
+            "m0015",
+            "m0016",
+            "m0017",
+            "m0018",
+            "m0019"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "state": {
+          "started": true
+        },
+        "record_facts": [],
+        "external_intents": [],
+        "required_promises": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "first"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:03Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000001000000",
+            "00000000-0000-4000-f13d-000001000001",
+            "00000000-0000-4000-f13d-000001000002",
+            "00000000-0000-4000-f13d-000001000003",
+            "00000000-0000-4000-f13d-000001000004",
+            "00000000-0000-4000-f13d-000001000005",
+            "00000000-0000-4000-f13d-000001000006",
+            "00000000-0000-4000-f13d-000001000007",
+            "00000000-0000-4000-f13d-000001000008",
+            "00000000-0000-4000-f13d-000001000009",
+            "00000000-0000-4000-f13d-000001000010",
+            "00000000-0000-4000-f13d-000001000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "first"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:03Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000002000000",
+            "00000000-0000-4000-f13d-000002000001",
+            "00000000-0000-4000-f13d-000002000002",
+            "00000000-0000-4000-f13d-000002000003",
+            "00000000-0000-4000-f13d-000002000004",
+            "00000000-0000-4000-f13d-000002000005",
+            "00000000-0000-4000-f13d-000002000006",
+            "00000000-0000-4000-f13d-000002000007",
+            "00000000-0000-4000-f13d-000002000008",
+            "00000000-0000-4000-f13d-000002000009",
+            "00000000-0000-4000-f13d-000002000010",
+            "00000000-0000-4000-f13d-000002000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "status": {
+              "state": "ready"
+            }
+          }
+        },
+        "absent": [
+          "/reply/structuredContent/status/instance"
+        ]
+      },
+      "capture": {
+        "provider": "/reply/structuredContent/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "ledger"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:03Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000003000000",
+            "00000000-0000-4000-f13d-000003000001",
+            "00000000-0000-4000-f13d-000003000002",
+            "00000000-0000-4000-f13d-000003000003",
+            "00000000-0000-4000-f13d-000003000004",
+            "00000000-0000-4000-f13d-000003000005",
+            "00000000-0000-4000-f13d-000003000006",
+            "00000000-0000-4000-f13d-000003000007",
+            "00000000-0000-4000-f13d-000003000008",
+            "00000000-0000-4000-f13d-000003000009",
+            "00000000-0000-4000-f13d-000003000010",
+            "00000000-0000-4000-f13d-000003000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "status": {
+              "state": "registered"
+            }
+          }
+        },
+        "absent": [
+          "/reply/structuredContent/status/instance"
+        ]
+      },
+      "capture": {
+        "subject": "/reply/structuredContent/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "ledger"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:03Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000004000000",
+            "00000000-0000-4000-f13d-000004000001",
+            "00000000-0000-4000-f13d-000004000002",
+            "00000000-0000-4000-f13d-000004000003",
+            "00000000-0000-4000-f13d-000004000004",
+            "00000000-0000-4000-f13d-000004000005",
+            "00000000-0000-4000-f13d-000004000006",
+            "00000000-0000-4000-f13d-000004000007",
+            "00000000-0000-4000-f13d-000004000008",
+            "00000000-0000-4000-f13d-000004000009",
+            "00000000-0000-4000-f13d-000004000010",
+            "00000000-0000-4000-f13d-000004000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "unavailable"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "MCH-009"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:04Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000000200",
+            "00000000-0000-4000-b13b-000000000201",
+            "00000000-0000-4000-b13b-000000000202",
+            "00000000-0000-4000-b13b-000000000203",
+            "00000000-0000-4000-b13b-000000000204",
+            "00000000-0000-4000-b13b-000000000205"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "status": {
+              "state": "registered",
+              "available": false,
+              "reachable": "unknown"
+            },
+            "declared": {
+              "host": {
+                "kind": "Machine",
+                "id": "00000000-0000-4000-8000-000000000002"
+              },
+              "exclusive": true
+            }
+          }
+        },
+        "external_intents": []
+      },
+      "capture": {
+        "guest": "/reply/structuredContent/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:05Z",
+          "ids": [
+            "00000000-0000-4000-ad13-000000000005"
+          ]
+        },
+        "machine": "$guest",
+        "purpose": "confirmation"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-ad13-000000000005"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "initial": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:06Z",
+          "ids": [
+            "00000000-0000-4000-ad13-000000000006"
+          ]
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$initial"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "os",
+            "value": "linux",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "arch",
+            "value": "arm64",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "hostname",
+            "value": "withheld.example",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "runtimeIdentity",
+            "value": "private-runtime-id",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "reachable",
+            "value": true,
+            "observedAt": "2026-12-01T12:00:05Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "pendingAction": [
+            "00000000-0000-4000-ad13-000000000006"
+          ]
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "admission": "/reply/pendingAction/0"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-evidence",
+        "evidence": {
+          "time": "2026-12-01T12:00:07Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000007000000"
+          ]
+        },
+        "action": "$admission",
+        "localReading": {
+          "host": "00000000-0000-4000-8000-000000000002",
+          "guest": "$guest",
+          "runtimeIdentity": "private-runtime-id",
+          "channel": "local"
+        }
+      },
+      "expect": {
+        "reply": {
+          "items": [
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "machine": {
+                    "id": "$guest"
+                  },
+                  "platform": "linux/arm64",
+                  "exclusive": true
+                }
+              }
+            },
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "host": "00000000-0000-4000-8000-000000000002",
+                  "reportedPlatform": "linux/arm64",
+                  "facts": {
+                    "runtimeIdentity": "private-runtime-id",
+                    "hostname": "withheld.example"
+                  }
+                }
+              }
+            },
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "steps": [
+                    "host-runtime"
+                  ],
+                  "platformMatches": true,
+                  "hostResponded": true
+                }
+              }
+            },
+            {
+              "current": true,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "response": {
+                    "channel": "local",
+                    "guest": "$guest",
+                    "host": "00000000-0000-4000-8000-000000000002",
+                    "runtimeIdentity": "private-runtime-id"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "private-",
+            "under": [
+              "/records",
+              "/external_intents"
+            ]
+          },
+          "/records/1"
+        ],
+        "record_facts": [
+          {
+            "type": "evidence-read",
+            "data": {
+              "pendingAction": [
+                "$admission"
+              ],
+              "outcome": "succeeded"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.admit-machine.v1",
+          "arguments": {
+            "action": "$admission"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:08Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000008000000",
+            "00000000-0000-4000-e13d-000008000001",
+            "00000000-0000-4000-e13d-000008000002",
+            "00000000-0000-4000-e13d-000008000003",
+            "00000000-0000-4000-e13d-000008000004",
+            "00000000-0000-4000-e13d-000008000005",
+            "00000000-0000-4000-e13d-000008000006",
+            "00000000-0000-4000-e13d-000008000007",
+            "00000000-0000-4000-e13d-000008000008",
+            "00000000-0000-4000-e13d-000008000009",
+            "00000000-0000-4000-e13d-000008000010",
+            "00000000-0000-4000-e13d-000008000011"
+          ]
+        },
+        "localReading": {
+          "host": "00000000-0000-4000-8000-000000000002",
+          "guest": "$guest",
+          "runtimeIdentity": "private-runtime-id",
+          "channel": "local"
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records"
+            ]
+          },
+          "/records/8"
+        ],
+        "record_facts": [
+          {
+            "type": "confirmation",
+            "data": {
+              "phase": "requested"
+            }
+          },
+          {
+            "type": "confirmation",
+            "data": {
+              "phase": "answered",
+              "decision": "approve"
+            }
+          },
+          {
+            "type": "access-decision"
+          },
+          {
+            "type": "invocation-dispatched"
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "target": "$guest",
+              "check": "confirmed",
+              "state": "ready"
+            }
+          },
+          {
+            "type": "pending-action-answered",
+            "data": {
+              "pendingAction": [
+                "$admission"
+              ],
+              "exclusive": true,
+              "answer": {
+                "id": "$admission",
+                "kind": "admission",
+                "evidence": [],
+                "answer": {
+                  "value": "admitted"
+                }
+              },
+              "channel": "local"
+            },
+            "subject": "$guest"
+          },
+          {
+            "type": "invocation-ended"
+          },
+          {
+            "type": "request-ended"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:09Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000009000000",
+            "00000000-0000-4000-e13d-000009000001",
+            "00000000-0000-4000-e13d-000009000002",
+            "00000000-0000-4000-e13d-000009000003",
+            "00000000-0000-4000-e13d-000009000004",
+            "00000000-0000-4000-e13d-000009000005",
+            "00000000-0000-4000-e13d-000009000006",
+            "00000000-0000-4000-e13d-000009000007",
+            "00000000-0000-4000-e13d-000009000008",
+            "00000000-0000-4000-e13d-000009000009",
+            "00000000-0000-4000-e13d-000009000010",
+            "00000000-0000-4000-e13d-000009000011"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "status": {
+              "state": "ready",
+              "available": true,
+              "pinnedRuntimeIdentity": "private-runtime-id"
+            }
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-evidence",
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000010000000"
+          ]
+        },
+        "action": "$admission"
+      },
+      "expect": {
+        "reply": {
+          "items": [
+            {
+              "current": false,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "machine": {
+                    "id": "$guest"
+                  },
+                  "platform": "linux/arm64",
+                  "exclusive": true
+                }
+              }
+            },
+            {
+              "current": false,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "host": "00000000-0000-4000-8000-000000000002",
+                  "reportedPlatform": "linux/arm64",
+                  "facts": {
+                    "runtimeIdentity": "private-runtime-id",
+                    "hostname": "withheld.example"
+                  }
+                }
+              }
+            },
+            {
+              "current": false,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "steps": [
+                    "host-runtime"
+                  ],
+                  "platformMatches": true,
+                  "hostResponded": true
+                }
+              }
+            },
+            {
+              "current": false,
+              "item": {
+                "kind": "fact",
+                "value": {
+                  "response": {
+                    "channel": "local",
+                    "guest": "$guest",
+                    "host": "00000000-0000-4000-8000-000000000002",
+                    "runtimeIdentity": "private-runtime-id"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "private-",
+            "under": [
+              "/records",
+              "/external_intents"
+            ]
+          },
+          "/records/1"
+        ],
+        "record_facts": [
+          {
+            "type": "evidence-read",
+            "data": {
+              "pendingAction": [
+                "$admission"
+              ],
+              "outcome": "succeeded"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "ledger"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000012000000",
+            "00000000-0000-4000-f13d-000012000001",
+            "00000000-0000-4000-f13d-000012000002",
+            "00000000-0000-4000-f13d-000012000003",
+            "00000000-0000-4000-f13d-000012000004",
+            "00000000-0000-4000-f13d-000012000005",
+            "00000000-0000-4000-f13d-000012000006",
+            "00000000-0000-4000-f13d-000012000007",
+            "00000000-0000-4000-f13d-000012000008",
+            "00000000-0000-4000-f13d-000012000009",
+            "00000000-0000-4000-f13d-000012000010",
+            "00000000-0000-4000-f13d-000012000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [
+          {
+            "kind": "provider-call",
+            "caller": "00000000-0000-4000-8000-000000000005",
+            "provider": "$provider",
+            "operation": "@core#start-instance.v1",
+            "inputs": {
+              "machine": "$guest",
+              "object": "$subject",
+              "identity": {
+                "fileNames": [
+                  "ca.crt",
+                  "jwks.json",
+                  "controller-id",
+                  "token"
+                ]
+              }
+            },
+            "instanceKey": {
+              "machine": "$guest",
+              "object": "$subject",
+              "provider": "$provider",
+              "runtime": "private-runtime-id"
+            }
+          }
+        ],
+        "reply": {
+          "pending": true
+        },
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          },
+          "/external_intents/1"
+        ],
+        "record_facts": [
+          {
+            "type": "access-decision",
+            "data": {
+              "target": "$guest",
+              "object": "$subject",
+              "permitted": true
+            }
+          },
+          {
+            "type": "object-change",
+            "subject": "$subject",
+            "data": {
+              "action": "instance-state",
+              "machine": "$guest",
+              "state": "starting",
+              "provider": "$provider"
+            }
+          }
+        ]
+      },
+      "capture": {
+        "rejected": "/reply/invocation",
+        "failed": "/records/3/data/instance",
+        "firstPlacement": "/records/3/data/placement"
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$rejected",
+        "report": {
+          "kind": "provider-call-ready",
+          "operation": "@core#start-instance.v1",
+          "placement": "$firstPlacement"
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000013000000",
+            "00000000-0000-4000-f13d-000013000001",
+            "00000000-0000-4000-f13d-000013000002",
+            "00000000-0000-4000-f13d-000013000003",
+            "00000000-0000-4000-f13d-000013000004",
+            "00000000-0000-4000-f13d-000013000005",
+            "00000000-0000-4000-f13d-000013000006",
+            "00000000-0000-4000-f13d-000013000007",
+            "00000000-0000-4000-f13d-000013000008",
+            "00000000-0000-4000-f13d-000013000009",
+            "00000000-0000-4000-f13d-000013000010",
+            "00000000-0000-4000-f13d-000013000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "accepted": true
+        },
+        "record_facts": [
+          {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#start-instance.v1",
+              "instance": "$failed",
+              "machine": "$guest",
+              "placement": "$firstPlacement",
+              "target": "$provider",
+              "phase": "made",
+              "caller": "00000000-0000-4000-8000-000000000005",
+              "invocation": "$rejected"
+            }
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          },
+          "/records/1",
+          "/records/0/data/conduit",
+          "/records/0/data/idempotencyKey"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$rejected",
+        "report": {
+          "kind": "provider-reply",
+          "record": {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#start-instance.v1",
+              "instance": "$failed",
+              "machine": "$guest",
+              "attempt": "$firstPlacement",
+              "provider": "$provider",
+              "outcome": "failed",
+              "reason": "Unsupported command (INST-003). Select a provider supporting commands on this Machine."
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000014000000",
+            "00000000-0000-4000-f13d-000014000001",
+            "00000000-0000-4000-f13d-000014000002",
+            "00000000-0000-4000-f13d-000014000003",
+            "00000000-0000-4000-f13d-000014000004",
+            "00000000-0000-4000-f13d-000014000005",
+            "00000000-0000-4000-f13d-000014000006",
+            "00000000-0000-4000-f13d-000014000007",
+            "00000000-0000-4000-f13d-000014000008",
+            "00000000-0000-4000-f13d-000014000009",
+            "00000000-0000-4000-f13d-000014000010",
+            "00000000-0000-4000-f13d-000014000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "failed"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "OPS-022"
+              },
+              {
+                "ruleId": "INST-003"
+              }
+            ]
+          }
+        },
+        "record_facts": [
+          {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#start-instance.v1",
+              "instance": "$failed",
+              "machine": "$guest",
+              "placement": "$firstPlacement",
+              "target": "$provider",
+              "phase": "ended",
+              "caller": "00000000-0000-4000-8000-000000000005",
+              "invocation": "$rejected",
+              "outcome": "failed",
+              "diagnostic": {
+                "ruleId": "INST-003"
+              }
+            }
+          },
+          {
+            "type": "object-change",
+            "subject": "$subject",
+            "data": {
+              "action": "instance-state",
+              "instance": "$failed",
+              "object": "$subject",
+              "machine": "$guest",
+              "provider": "$provider",
+              "state": "ended",
+              "endCause": "start-failed"
+            }
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "instance": "$failed"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000015000000",
+            "00000000-0000-4000-f13d-000015000001",
+            "00000000-0000-4000-f13d-000015000002",
+            "00000000-0000-4000-f13d-000015000003",
+            "00000000-0000-4000-f13d-000015000004",
+            "00000000-0000-4000-f13d-000015000005",
+            "00000000-0000-4000-f13d-000015000006",
+            "00000000-0000-4000-f13d-000015000007",
+            "00000000-0000-4000-f13d-000015000008",
+            "00000000-0000-4000-f13d-000015000009",
+            "00000000-0000-4000-f13d-000015000010",
+            "00000000-0000-4000-f13d-000015000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$failed",
+            "object": "$subject",
+            "machine": "$guest",
+            "state": "ended",
+            "endCause": "start-failed"
+          }
+        },
+        "absent": [
+          "/reply/structuredContent/evidence"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "ledger"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000016000000",
+            "00000000-0000-4000-f13d-000016000001",
+            "00000000-0000-4000-f13d-000016000002",
+            "00000000-0000-4000-f13d-000016000003",
+            "00000000-0000-4000-f13d-000016000004",
+            "00000000-0000-4000-f13d-000016000005",
+            "00000000-0000-4000-f13d-000016000006",
+            "00000000-0000-4000-f13d-000016000007",
+            "00000000-0000-4000-f13d-000016000008",
+            "00000000-0000-4000-f13d-000016000009",
+            "00000000-0000-4000-f13d-000016000010",
+            "00000000-0000-4000-f13d-000016000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [
+          {
+            "kind": "provider-call",
+            "caller": "00000000-0000-4000-8000-000000000005",
+            "provider": "$provider",
+            "operation": "@core#start-instance.v1",
+            "inputs": {
+              "machine": "$guest",
+              "object": "$subject",
+              "identity": {
+                "fileNames": [
+                  "ca.crt",
+                  "jwks.json",
+                  "controller-id",
+                  "token"
+                ]
+              }
+            },
+            "instanceKey": {
+              "machine": "$guest",
+              "object": "$subject",
+              "provider": "$provider",
+              "runtime": "private-runtime-id"
+            }
+          }
+        ],
+        "reply": {
+          "pending": true
+        },
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          },
+          "/external_intents/1"
+        ],
+        "record_facts": [
+          {
+            "type": "access-decision",
+            "data": {
+              "target": "$guest",
+              "object": "$subject",
+              "permitted": true
+            }
+          },
+          {
+            "type": "object-change",
+            "subject": "$subject",
+            "data": {
+              "action": "instance-state",
+              "machine": "$guest",
+              "state": "starting",
+              "provider": "$provider"
+            }
+          }
+        ]
+      },
+      "capture": {
+        "setup": "/reply/invocation",
+        "instance": "/records/4/data/instance",
+        "placement": "/records/4/data/placement"
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$setup",
+        "report": {
+          "kind": "provider-call-ready",
+          "operation": "@core#start-instance.v1",
+          "placement": "$placement"
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000017000000",
+            "00000000-0000-4000-f13d-000017000001",
+            "00000000-0000-4000-f13d-000017000002",
+            "00000000-0000-4000-f13d-000017000003",
+            "00000000-0000-4000-f13d-000017000004",
+            "00000000-0000-4000-f13d-000017000005",
+            "00000000-0000-4000-f13d-000017000006",
+            "00000000-0000-4000-f13d-000017000007",
+            "00000000-0000-4000-f13d-000017000008",
+            "00000000-0000-4000-f13d-000017000009",
+            "00000000-0000-4000-f13d-000017000010",
+            "00000000-0000-4000-f13d-000017000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "accepted": true
+        },
+        "record_facts": [
+          {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#start-instance.v1",
+              "instance": "$instance",
+              "machine": "$guest",
+              "placement": "$placement",
+              "target": "$provider",
+              "phase": "made",
+              "caller": "00000000-0000-4000-8000-000000000005",
+              "invocation": "$setup"
+            }
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          },
+          "/records/1",
+          "/records/0/data/conduit",
+          "/records/0/data/idempotencyKey"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$setup",
+        "report": {
+          "kind": "provider-reply",
+          "record": {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#start-instance.v1",
+              "instance": "$instance",
+              "machine": "$guest",
+              "attempt": "$placement",
+              "provider": "$provider",
+              "outcome": "succeeded"
+            }
+          },
+          "observation": {
+            "instance": "$instance",
+            "state": "running",
+            "providerId": "ledger-unit"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000018000000",
+            "00000000-0000-4000-f13d-000018000001",
+            "00000000-0000-4000-f13d-000018000002",
+            "00000000-0000-4000-f13d-000018000003",
+            "00000000-0000-4000-f13d-000018000004",
+            "00000000-0000-4000-f13d-000018000005",
+            "00000000-0000-4000-f13d-000018000006",
+            "00000000-0000-4000-f13d-000018000007",
+            "00000000-0000-4000-f13d-000018000008",
+            "00000000-0000-4000-f13d-000018000009",
+            "00000000-0000-4000-f13d-000018000010",
+            "00000000-0000-4000-f13d-000018000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "record_facts": [
+          {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#start-instance.v1",
+              "instance": "$instance",
+              "machine": "$guest",
+              "placement": "$placement",
+              "target": "$provider",
+              "phase": "ended",
+              "caller": "00000000-0000-4000-8000-000000000005",
+              "invocation": "$setup",
+              "outcome": "succeeded"
+            }
+          },
+          {
+            "type": "object-change",
+            "subject": "$subject",
+            "data": {
+              "action": "instance-state",
+              "instance": "$instance",
+              "object": "$subject",
+              "machine": "$guest",
+              "provider": "$provider",
+              "state": "running",
+              "providerId": "ledger-unit"
+            }
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "instance": "$failed"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000019000000",
+            "00000000-0000-4000-f13d-000019000001",
+            "00000000-0000-4000-f13d-000019000002",
+            "00000000-0000-4000-f13d-000019000003",
+            "00000000-0000-4000-f13d-000019000004",
+            "00000000-0000-4000-f13d-000019000005",
+            "00000000-0000-4000-f13d-000019000006",
+            "00000000-0000-4000-f13d-000019000007",
+            "00000000-0000-4000-f13d-000019000008",
+            "00000000-0000-4000-f13d-000019000009",
+            "00000000-0000-4000-f13d-000019000010",
+            "00000000-0000-4000-f13d-000019000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$failed",
+            "object": "$subject",
+            "machine": "$guest",
+            "state": "ended",
+            "endCause": "start-failed"
+          }
+        },
+        "absent": [
+          "/reply/structuredContent/evidence"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.retire.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "first"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000020000000",
+            "00000000-0000-4000-f13d-000020000001",
+            "00000000-0000-4000-f13d-000020000002",
+            "00000000-0000-4000-f13d-000020000003",
+            "00000000-0000-4000-f13d-000020000004",
+            "00000000-0000-4000-f13d-000020000005",
+            "00000000-0000-4000-f13d-000020000006",
+            "00000000-0000-4000-f13d-000020000007",
+            "00000000-0000-4000-f13d-000020000008",
+            "00000000-0000-4000-f13d-000020000009",
+            "00000000-0000-4000-f13d-000020000010",
+            "00000000-0000-4000-f13d-000020000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "conflict"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "PRV-013"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "ledger"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000021000000",
+            "00000000-0000-4000-f13d-000021000001",
+            "00000000-0000-4000-f13d-000021000002",
+            "00000000-0000-4000-f13d-000021000003",
+            "00000000-0000-4000-f13d-000021000004",
+            "00000000-0000-4000-f13d-000021000005",
+            "00000000-0000-4000-f13d-000021000006",
+            "00000000-0000-4000-f13d-000021000007",
+            "00000000-0000-4000-f13d-000021000008",
+            "00000000-0000-4000-f13d-000021000009",
+            "00000000-0000-4000-f13d-000021000010",
+            "00000000-0000-4000-f13d-000021000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [
+          {
+            "kind": "provider-call",
+            "caller": "00000000-0000-4000-8000-000000000005",
+            "provider": "$provider",
+            "operation": "@core#inspect-instance.v1",
+            "inputs": {
+              "machine": "$guest",
+              "object": "$subject",
+              "instance": "$instance"
+            },
+            "instanceKey": {
+              "machine": "$guest",
+              "object": "$subject",
+              "provider": "$provider",
+              "runtime": "private-runtime-id",
+              "instance": "$instance",
+              "placement": "$placement"
+            }
+          }
+        ],
+        "reply": {
+          "pending": true
+        },
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          },
+          "/external_intents/1"
+        ]
+      },
+      "capture": {
+        "reuse": "/reply/invocation"
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$reuse",
+        "report": {
+          "kind": "provider-call-ready",
+          "operation": "@core#inspect-instance.v1"
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000022000000",
+            "00000000-0000-4000-f13d-000022000001",
+            "00000000-0000-4000-f13d-000022000002",
+            "00000000-0000-4000-f13d-000022000003",
+            "00000000-0000-4000-f13d-000022000004",
+            "00000000-0000-4000-f13d-000022000005",
+            "00000000-0000-4000-f13d-000022000006",
+            "00000000-0000-4000-f13d-000022000007",
+            "00000000-0000-4000-f13d-000022000008",
+            "00000000-0000-4000-f13d-000022000009",
+            "00000000-0000-4000-f13d-000022000010",
+            "00000000-0000-4000-f13d-000022000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "accepted": true
+        },
+        "record_facts": [
+          {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#inspect-instance.v1",
+              "instance": "$instance",
+              "machine": "$guest",
+              "placement": "$placement",
+              "target": "$provider",
+              "phase": "made",
+              "caller": "00000000-0000-4000-8000-000000000005",
+              "invocation": "$reuse"
+            }
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          },
+          "/records/1",
+          "/records/0/data/conduit",
+          "/records/0/data/idempotencyKey"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "invocation": "$reuse",
+        "report": {
+          "kind": "provider-reply",
+          "record": {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#inspect-instance.v1",
+              "instance": "$instance",
+              "machine": "$guest",
+              "attempt": "$placement",
+              "provider": "$provider",
+              "outcome": "succeeded"
+            }
+          },
+          "observation": {
+            "instance": "$instance",
+            "state": "running",
+            "providerId": "ledger-unit"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000023000000",
+            "00000000-0000-4000-f13d-000023000001",
+            "00000000-0000-4000-f13d-000023000002",
+            "00000000-0000-4000-f13d-000023000003",
+            "00000000-0000-4000-f13d-000023000004",
+            "00000000-0000-4000-f13d-000023000005",
+            "00000000-0000-4000-f13d-000023000006",
+            "00000000-0000-4000-f13d-000023000007",
+            "00000000-0000-4000-f13d-000023000008",
+            "00000000-0000-4000-f13d-000023000009",
+            "00000000-0000-4000-f13d-000023000010",
+            "00000000-0000-4000-f13d-000023000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "record_facts": [
+          {
+            "type": "provider-call",
+            "subject": "$subject",
+            "data": {
+              "operation": "@core#inspect-instance.v1",
+              "instance": "$instance",
+              "machine": "$guest",
+              "placement": "$placement",
+              "target": "$provider",
+              "phase": "ended",
+              "caller": "00000000-0000-4000-8000-000000000005",
+              "invocation": "$reuse",
+              "outcome": "succeeded"
+            }
+          }
+        ],
+        "absent": [
+          {
+            "text": "\"secrets\":",
+            "under": [
+              "/records"
+            ]
+          },
+          {
+            "text": "\"identity\":",
+            "under": [
+              "/records"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "instance": "$instance"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000024000000",
+            "00000000-0000-4000-f13d-000024000001",
+            "00000000-0000-4000-f13d-000024000002",
+            "00000000-0000-4000-f13d-000024000003",
+            "00000000-0000-4000-f13d-000024000004",
+            "00000000-0000-4000-f13d-000024000005",
+            "00000000-0000-4000-f13d-000024000006",
+            "00000000-0000-4000-f13d-000024000007",
+            "00000000-0000-4000-f13d-000024000008",
+            "00000000-0000-4000-f13d-000024000009",
+            "00000000-0000-4000-f13d-000024000010",
+            "00000000-0000-4000-f13d-000024000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$instance",
+            "object": "$subject",
+            "machine": "$guest",
+            "state": "running",
+            "providerId": "ledger-unit"
+          }
+        },
+        "absent": [
+          "/reply/structuredContent/evidence"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:11Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000011000000"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-e13d-000011000000"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "ticket11": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:12Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000012000000",
+            "00000000-0000-4000-e13d-000012000001"
+          ]
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$ticket11"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "runtimeIdentity",
+            "value": "other-runtime",
+            "observedAt": "2026-12-01T12:00:11Z"
+          },
+          {
+            "name": "neighbors",
+            "value": [
+              {
+                "id": "other-unit"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:11Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "external_intents": [],
+        "absent": [
+          "/reply/pendingAction",
+          "/records/1",
+          "/records/0/data/endCause"
+        ],
+        "records": [
+          {
+            "id": "00000000-0000-4000-e13d-000012000001",
+            "specversion": "1.0",
+            "source": "urn:conduit:first-build",
+            "time": "2026-12-01T12:00:12Z",
+            "type": "object-change",
+            "subject": "$subject",
+            "data": {
+              "action": "instance-state",
+              "instance": "$instance",
+              "object": "$subject",
+              "machine": "$guest",
+              "provider": "$provider",
+              "state": "lost",
+              "evidence": "runtime-changed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:13Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000013000000",
+            "00000000-0000-4000-e13d-000013000001",
+            "00000000-0000-4000-e13d-000013000002",
+            "00000000-0000-4000-e13d-000013000003",
+            "00000000-0000-4000-e13d-000013000004",
+            "00000000-0000-4000-e13d-000013000005",
+            "00000000-0000-4000-e13d-000013000006",
+            "00000000-0000-4000-e13d-000013000007",
+            "00000000-0000-4000-e13d-000013000008",
+            "00000000-0000-4000-e13d-000013000009",
+            "00000000-0000-4000-e13d-000013000010",
+            "00000000-0000-4000-e13d-000013000011"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "status": {
+              "state": "ready",
+              "available": false,
+              "pinnedRuntimeIdentity": "private-runtime-id"
+            }
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:14Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000014000000"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-e13d-000014000000"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "ticket14": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:15Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000015000000"
+          ]
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$ticket14"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "runtimeIdentity",
+            "value": "private-runtime-id",
+            "observedAt": "2026-12-01T12:00:14Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "records": [],
+        "external_intents": [],
+        "absent": [
+          "/reply/pendingAction"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:16Z",
+          "ids": [
+            "00000000-0000-4000-e13d-000016000000",
+            "00000000-0000-4000-e13d-000016000001",
+            "00000000-0000-4000-e13d-000016000002",
+            "00000000-0000-4000-e13d-000016000003",
+            "00000000-0000-4000-e13d-000016000004",
+            "00000000-0000-4000-e13d-000016000005",
+            "00000000-0000-4000-e13d-000016000006",
+            "00000000-0000-4000-e13d-000016000007",
+            "00000000-0000-4000-e13d-000016000008",
+            "00000000-0000-4000-e13d-000016000009",
+            "00000000-0000-4000-e13d-000016000010",
+            "00000000-0000-4000-e13d-000016000011"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "status": {
+              "state": "ready",
+              "available": false,
+              "pinnedRuntimeIdentity": "private-runtime-id"
+            }
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "instance": "$instance"
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:16Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000031000000",
+            "00000000-0000-4000-f13d-000031000001",
+            "00000000-0000-4000-f13d-000031000002",
+            "00000000-0000-4000-f13d-000031000003",
+            "00000000-0000-4000-f13d-000031000004",
+            "00000000-0000-4000-f13d-000031000005",
+            "00000000-0000-4000-f13d-000031000006",
+            "00000000-0000-4000-f13d-000031000007",
+            "00000000-0000-4000-f13d-000031000008",
+            "00000000-0000-4000-f13d-000031000009",
+            "00000000-0000-4000-f13d-000031000010",
+            "00000000-0000-4000-f13d-000031000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$instance",
+            "object": "$subject",
+            "machine": "$guest",
+            "state": "lost",
+            "evidence": "runtime-changed"
+          }
+        },
+        "absent": [
+          "/reply/structuredContent/endCause"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "ledger"
+            }
+          }
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:16Z",
+          "ids": [
+            "00000000-0000-4000-f13d-000032000000",
+            "00000000-0000-4000-f13d-000032000001",
+            "00000000-0000-4000-f13d-000032000002",
+            "00000000-0000-4000-f13d-000032000003",
+            "00000000-0000-4000-f13d-000032000004",
+            "00000000-0000-4000-f13d-000032000005",
+            "00000000-0000-4000-f13d-000032000006",
+            "00000000-0000-4000-f13d-000032000007",
+            "00000000-0000-4000-f13d-000032000008",
+            "00000000-0000-4000-f13d-000032000009",
+            "00000000-0000-4000-f13d-000032000010",
+            "00000000-0000-4000-f13d-000032000011"
+          ]
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "unavailable"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "MCH-009"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

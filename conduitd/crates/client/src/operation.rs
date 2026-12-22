@@ -1636,17 +1636,13 @@ mod tests {
                 json!({"stateBytes":2048,"warningAtBytes":1024,"warning":true,
                     "message":"Store exceeds the warning threshold"}),
             ),
-            (
-                "admit-machine",
-                json!({"enrollment":"join","machine":"worker"}),
-                json!({"node":{"kind":"Machine","name":"worker","id":"machine"}}),
-            ),
+            ("admit-machine", json!({"action":"ask"}), empty.clone()),
             (
                 "invite-client",
                 json!({"interface":"viewer","lifetimeSeconds":300}),
                 json!({"invitationId":"invite","interfaceId":"actor","expires":time}),
             ),
-            ("refuse-machine", json!({"enrollment":"join"}), empty),
+            ("refuse-machine", json!({"action":"ask"}), empty),
         ];
         for (name, args, result) in fixtures {
             let export = format!("{name}.v1");

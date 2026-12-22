@@ -259,6 +259,7 @@ fn decode(
     check_epoch(&stored.state, marker.epoch)?;
     crate::client_api::validate(&stored.state)?;
     conduit_controller::instances::validate(&stored.state)?;
+    conduit_controller::admission::validate_store(&stored.state)?;
     conduit_controller::grants::validate_store(&stored.state)?;
     conduit_controller::login_resource::validate_store(&stored.state)?;
     let mut kept = BTreeMap::new();
@@ -809,6 +810,7 @@ pub(crate) struct Memory {
 }
 pub(crate) struct Store {
     pub(crate) open_micros: u64,
+    pub(crate) guest_reader: Option<Arc<dyn crate::client_api::GuestReader>>,
     pub(crate) confirmations: crate::client_api::Pending,
     pub(crate) handoffs: crate::client_api::Handoffs,
     pub(crate) pages: crate::client_api::Pages,
@@ -1043,6 +1045,7 @@ impl Store {
         let backend = backend::open(&directory, backend, marker)?;
         let store = Self {
             open_micros: crate::micros(opening.elapsed()),
+            guest_reader: None,
             confirmations: Default::default(),
             handoffs: Default::default(),
             pages: Default::default(),

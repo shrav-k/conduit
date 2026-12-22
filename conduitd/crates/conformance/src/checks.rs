@@ -20,6 +20,78 @@ fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Checked<()> 
     Ok(())
 }
 
+// Derive the expected loss set from the prior admission, supplied facts
+// and prior reservations, independently of the controller's report result.
+fn report_losses(
+    input: &Value,
+    actual: &Value,
+    state: &State,
+    next: &State,
+    allocated: &mut BTreeSet<String>,
+) -> Checked<()> {
+    use conduit_controller::{instances, machines};
+    let machine = input["observation"]["machine"]
+        .as_str()
+        .ok_or("missing Machine ID")?;
+    let changed = machines::admitted_runtime(state, machine).is_some_and(|pin| {
+        input["facts"].as_array().is_some_and(|facts| {
+            facts.iter().any(|f| {
+                f["name"] == "runtimeIdentity" && f["value"].as_str().is_some_and(|v| v != pin)
+            })
+        })
+    });
+    let records = actual["records"]
+        .as_array()
+        .ok_or("missing observation records")?;
+    let mut live = BTreeMap::new();
+    if changed {
+        if machines::admitted_runtime(next, machine).is_some() {
+            return Err("MCH-026: changed runtime still usable".into());
+        }
+        for provider in state
+            .objects
+            .iter()
+            .filter(|o| o["kind"] == "Resource")
+            .filter_map(|o| o["id"].as_str())
+        {
+            for key in instances::live_for_provider(state, provider) {
+                if key.machine == machine {
+                    live.insert(key.instance.clone(), key);
+                }
+            }
+        }
+    }
+    if live.len() != records.len() {
+        return Err(
+            "INST-015: expected exactly one loss for each live reservation on a changed Machine"
+                .into(),
+        );
+    }
+    let start = allocated.len() - state.allocated_ids.len();
+    for (i, (r, (id, key))) in records.iter().zip(live).enumerate() {
+        let d = &r["data"];
+        if r["type"] != "object-change"
+            || r["subject"] != key.object
+            || d["instance"] != id
+            || d["machine"] != machine
+            || d["provider"] != key.provider
+            || d["placement"] != key.placement
+            || d["action"] != "instance-state"
+            || d["state"] != "lost"
+            || d["evidence"] != "runtime-changed"
+            || d.get("endCause").is_some()
+            || d.get("endMessage").is_some()
+            || r["id"] != input["evidence"]["ids"][start + i]
+            || !allocated.insert(r["id"].as_str().ok_or("missing loss record ID")?.into())
+            || instances::recorded_key(next, &id) != Some(&key)
+            || instances::live_for_provider(next, &key.provider).contains(&key)
+        {
+            return Err("INST-015: incorrect loss attribution, state or allocation".into());
+        }
+    }
+    Ok(())
+}
+
 fn first_start_record(records: &Value, ids: &Value, state: &State) -> Checked<()> {
     let machine = state
         .objects
@@ -261,7 +333,8 @@ impl Checks {
         self.reply(input, actual, context)?;
         if matches!(kind, "machine-observe" | "machine-report") {
             let reply = &actual["reply"];
-            if actual["records"] != json!([])
+            if ((kind == "machine-observe" || reply["accepted"] == false)
+                && actual["records"] != json!([]))
                 || actual["external_intents"] != json!([])
                 || next.objects != state.objects
             {
@@ -287,10 +360,58 @@ impl Checks {
                 {
                     return Err("MCH-021: observation lacks its fresh ID or binding".into());
                 }
-            } else if reply != &json!({"accepted":true})
-                || next.allocated_ids != state.allocated_ids
-            {
-                return Err("MCH-021: unexpected report result or allocation".into());
+            } else {
+                let mut allocated = state.allocated_ids.clone();
+                let mut expected = json!({"accepted":true});
+                if let Some(actions) = reply.get("pendingAction") {
+                    let id = actions[0].as_str().ok_or("MCH-022: missing action ID")?;
+                    let guest = &input["observation"]["machine"];
+                    let mut open =
+                        next.pending_actions
+                            .values()
+                            .map(|e| &e["action"])
+                            .filter(|a| {
+                                a["kind"] == "admission"
+                                    && a["subject"][0]["id"] == *guest
+                                    && a.get("answer").is_none()
+                            });
+                    let action = open.next().ok_or("MCH-022: missing pending admission")?;
+                    if open.next().is_some()
+                        || action["id"] != id
+                        || action["subject"][0]["kind"] != "Machine"
+                        || action["subject"].as_array().is_none_or(|v| v.len() != 1)
+                        || action["evidence"] != json!([])
+                    {
+                        return Err(
+                            "MCH-022: duplicate, misdirected or unprotected admission".into()
+                        );
+                    }
+                    if let Some(old) = state.pending_actions.get(id) {
+                        if old["action"] != *action {
+                            return Err("MCH-022: refresh changed the action or its expiry".into());
+                        }
+                    } else if input["evidence"]["ids"][0] != id || !allocated.insert(id.into()) {
+                        return Err("PND-001: admission lacks a fresh allocation".into());
+                    }
+                    expected["pendingAction"] = json!([id]);
+                }
+                for (id, e) in &next.pending_actions {
+                    if e["action"]["kind"] == "notice"
+                        && !state.pending_actions.contains_key(id)
+                        && (e["action"]["subject"][0]["id"] != input["observation"]["machine"]
+                            || input["evidence"]["ids"][0] != *id
+                            || !allocated.insert(id.clone()))
+                    {
+                        return Err(
+                            "MCH-028: new Machine notice has no unique allocation for this guest"
+                                .into(),
+                        );
+                    }
+                }
+                report_losses(input, actual, state, next, &mut allocated)?;
+                if *reply != expected || next.allocated_ids != allocated {
+                    return Err("MCH-021: unexpected report result or allocation".into());
+                }
             }
         }
         if kind == "first-start" && actual["reply"]["started"] == true {

@@ -492,7 +492,7 @@ steps for repository links, Fleet roles and settings (item 544).
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-21, through #757).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-22, through #759).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -610,6 +610,12 @@ V-18e merged (#721).
   the enforcer, production reports SEC-010 before any such read or start.
 - V-p3k merged (#757). Concurrent context tests take turns using port 3000.
   If the server exits before reporting readiness, the test shows its stderr.
+
+**12-22 landings in order**
+
+- V-13d merged (#759). Root can review a guest's evidence and sign admission or
+  refusal. A runtime change permanently blocks the Machine and marks its
+  nonterminal Instances lost in the same commit.
 
 **Current work as of item 782.** Plan sync 9 covers items 731 to 782.
 Plan sync 8 (`37291f76`, through item 730) is gate-ready and unmerged.
@@ -777,7 +783,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-12r | V-12's Part B: the executed `remote` grammar removed; `toolsDirectory` removed; the Agent's `login` key (`loginResource` becomes `login`) | Codex | M | V-12 | merged (#687) |
 | V-13 | Machines I, Part A: registration, `host:`, placement naming a Machine, root's default Conduit to each Machine, first start from `conduitd.yaml` | Codex | XL (about 2.6) | V-12, V-05, V-11 | merged (#692) |
 | V-13b | Machines II, Part A only. Machine reports, readiness, the "Conduit's alone" mark and Machines in `list` and `inspect` (items 207 and 238). Admission belongs to V-13d | Codex | L to XL (about 1.9 with a rebase) [estimate] | V-13, V-16b | merged (#698) |
-| V-13d | Machines II, Part B. Pending guest admission, restricted evidence, signed admit or refuse and changed reports invalidating approval. For a keyless guest, the admitted host's role reads the runtime identity locally against a one-use challenge bound to host, guest and runtime. Record the channel. Root signs those facts (items 207, 222, 223, 243, 260 and 263). Show only a mismatch flag before admission outside root evidence, ask afresh after refusal or expiry and notify on new sharing episodes [default] | Codex | XL [estimate] | V-13b, V-08b, V-08t, V-18a | built through S2; holds at S3 for V-18a and V-16a A (item 406) |
+| V-13d | Machines II, Part B. Pending guest admission, restricted evidence, signed admit or refuse and changed reports invalidating approval. For a keyless guest, the admitted host's role reads the runtime identity locally against a one-use challenge bound to host, guest and runtime. Record the channel. Root signs those facts (items 207, 222, 223, 243, 260 and 263). Show only a mismatch flag before admission outside root evidence, ask afresh after refusal or expiry and notify on new sharing episodes [default] | Codex | XL [estimate] | V-13b, V-08b, V-08t, V-18a | merged (#759) |
 | V-13r | Machines I, Part B. Part 1 deletes the Pool-entry code and schemas, PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` (items 207 and 230) | Codex | L | V-13, after V-25 | merged (#696) |
 | V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (items 207, 238 and 273) | Codex | M to L [estimate] | V-13r, V-16b | merged (#699) |
 | V-13s | The Resource `store` of the Pool `core`, made at first start. Show its size and let Conduits reach it like any Resource. At first start also refuse a nonempty orphan SQLite rollback journal when the database is absent (item 273) | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | merged (#709) |

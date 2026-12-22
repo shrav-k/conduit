@@ -1920,24 +1920,16 @@ kind: Operation
 metadata:
   name: admit-machine.v1
   description: >-
-    Earlier enrollment wire form with a provider ID and an enrollment ID. The `node` output
-    below belongs only to that form. For Machine admission require root through `management`,
-    apply MCH-017 and MCH-026 and protect typed evidence (PND-017). MCH-018 makes the existing
-    Machine ready and creates no object or Conduit.
+    Admit the registered guest named by the pending action. Require a current
+    host proof and root’s signed review of the runtime and sharing mark (MCH-022, MCH-026).
 spec:
   inputSchema:
     type: object
     properties:
-      enrollment: {$ref: github.com/shrav-k/conduit/core#id.v1}
-      machine: {type: string, minLength: 1}
-      fingerprint: {type: string, minLength: 6, maxLength: 8}
-    required: [enrollment, machine]
-  outputSchema:
-    type: object
-    properties:
-      node: {$ref: github.com/shrav-k/conduit/core#object.v1}
-    required: [node]
-  effect: Records acceptance. Admission makes the registered Machine ready (MCH-018).
+      action: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [action]
+    additionalProperties: false
+  effect: Confirm the guest, pin its runtime identity and make it ready (MCH-018).
   reservedToRoot: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -1945,24 +1937,16 @@ kind: Operation
 metadata:
   name: refuse-machine.v1
   description: >-
-    Refuse an enrollment or remove pending machines at their provider, or answer a retired
-    Machine's removal question. At least enrollment or machine, an opaque provider id,
-    is required. Both select their union. An active Machine reports conflict. Reserved
-    to root and authorized against management. Closing an enrollment prevents later admission;
-    successful removals answer refused, or removed for machine-removal (ENR-008, ENR-012).
+    Refuse the guest admission named by the pending action. Require root’s signed
+    review (MCH-022). Preserve the registration and its default Conduit.
 spec:
   inputSchema:
     type: object
     properties:
-      enrollment: {$ref: github.com/shrav-k/conduit/core#id.v1}
-      machine: {type: string, minLength: 1}
-    anyOf:
-    - required: [enrollment]
-    - required: [machine]
-  effect: >-
-    Closes a named open enrollment. Removes each selected machine from the original
-    provider's network if it has no admitted Machine or its retired Machine is pending
-    removal under ENR-012. Successful removal answers the corresponding question (ENR-008).
+      action: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [action]
+    additionalProperties: false
+  effect: Close the admission as refused without admitting or removing the guest (PND-003).
   reservedToRoot: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -2055,7 +2039,8 @@ metadata:
   name: remove-machine.v1
   description: >-
     Remove the machine named by id from this provider's network (ENR-008). The controller calls
-    it only within root's refuse-machine.v1 invocation, never through a Conduit or on expiry.
+    it only on root's separate removal request, never through a Conduit or on expiry.
+    No removal runs within root's refuse-machine.v1 invocation for an admission (MCH-022).
     Retirement or signed loss alone never dispatches removal (ENR-012). Neither provider
     removal nor a loss declaration erases Resource data (LIF-035).
 spec:

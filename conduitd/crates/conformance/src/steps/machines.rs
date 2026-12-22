@@ -1,16 +1,26 @@
 //! DL5. Only this case adapter translates portable provider inputs.
 use super::*;
-use conduit_controller::machines;
+use conduit_controller::{admission, machines};
 
 pub(super) fn run(step: &Step<'_>) -> Checked<(Value, State)> {
     let input = step.input;
     let evidence = core::field(input, "evidence")?;
     let t = if step.kind == "machine-observe" {
-        machines::request_machine_observation(
-            step.state,
-            input["machine"].as_str().ok_or("missing Machine ID")?,
-            &evidence,
-        )
+        let machine = input["machine"].as_str().ok_or("missing Machine ID")?;
+        if input["purpose"] == "confirmation" {
+            machines::request_guest_confirmation(
+                step.state,
+                machine,
+                &evidence,
+                step.context,
+                admission::Confirmation {
+                    deadline: input["deadline"].as_str(),
+                    ..Default::default()
+                },
+            )
+        } else {
+            machines::request_machine_observation(step.state, machine, &evidence)
+        }
     } else {
         let ticket = core::field(input, "observation")?;
         let facts: Vec<machines::Fact> = core::field(input, "facts")?;

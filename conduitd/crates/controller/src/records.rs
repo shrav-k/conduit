@@ -134,6 +134,10 @@ pub(crate) fn preflight(
                     format!(
                         "{tool} reports invalid under PND-009: answer.v1 answers a notice only acknowledged."
                     )
+                } else if action["kind"] == "admission" {
+                    format!(
+                        "{tool} reports invalid under PND-009. Use admit-machine.v1 or refuse-machine.v1 with signed confirmation for an admission."
+                    )
                 } else if action["kind"] == "sign-in" {
                     format!(
                         "{tool} reports invalid under PND-009: answer.v1 does not answer a sign-in action; sign-in.v1 answers it signed-in once the expected account is verified, and retirement answers it void."
@@ -445,57 +449,62 @@ pub fn inbox(
         let Some(view) = pending::raised_view(&action, holder, state, at, ctx)? else {
             continue;
         };
-        let (op, allowed, args) = match action["kind"].as_str() {
-            Some("setup" | "notice") => {
-                let choice = if action["kind"] == "setup" {
-                    "dismissed"
-                } else {
-                    "acknowledged"
+        let answers = if crate::admission::machine_action(&action) {
+            pending::machine_routes(&action, holder, state, at, ctx)?
+        } else {
+            let (op, allowed, args) = match action["kind"].as_str() {
+                Some("setup" | "notice") => {
+                    let choice = if action["kind"] == "setup" {
+                        "dismissed"
+                    } else {
+                        "acknowledged"
+                    };
+                    (
+                        "answer.v1",
+                        json!([choice]),
+                        json!({"action":id,"answer":choice}),
+                    )
+                }
+                Some("sign-in") => {
+                    let subject = &action["subject"][0];
+                    (
+                        "sign-in.v1",
+                        json!([]),
+                        json!({"object":{"kind":subject["kind"],"name":subject["name"]}}),
+                    )
+                }
+                _ => continue,
+            };
+            let mut answers = vec![];
+            for grant in state.objects.iter().filter(|o| {
+                access::open(o)
+                    && access::id(&o["consumer"]) == &holder["id"]
+                    && access::unexpired(o, at)
+            }) {
+                let Some(local) = grant["local_name"].as_str() else {
+                    continue;
                 };
-                (
-                    "answer.v1",
-                    json!([choice]),
-                    json!({"action":id,"answer":choice}),
-                )
+                let query = access::AccessRequest {
+                    identity: identity.clone(),
+                    tool: format!("{local}.{op}"),
+                    arguments: args.clone(),
+                    serving: None,
+                    readable: true,
+                    authority_readable: true,
+                    client_capabilities: None,
+                    sign_in_login: None,
+                    sign_in_return: None,
+                };
+                let decision = access::evaluate(state, &publication, &query, ctx, false)?;
+                if decision.reason.is_none()
+                    && decision.route["conduit"] == grant["id"]
+                    && decision.route["operation"] == ctx.qualified(op)
+                {
+                    answers.push(json!({"operation":op,"route":local,"allowedAnswers":allowed}));
+                }
             }
-            Some("sign-in") => {
-                let subject = &action["subject"][0];
-                (
-                    "sign-in.v1",
-                    json!([]),
-                    json!({"object":{"kind":subject["kind"],"name":subject["name"]}}),
-                )
-            }
-            _ => continue,
+            answers
         };
-        let mut answers = vec![];
-        for grant in state.objects.iter().filter(|o| {
-            access::open(o)
-                && access::id(&o["consumer"]) == &holder["id"]
-                && access::unexpired(o, at)
-        }) {
-            let Some(local) = grant["local_name"].as_str() else {
-                continue;
-            };
-            let query = access::AccessRequest {
-                identity: identity.clone(),
-                tool: format!("{local}.{op}"),
-                arguments: args.clone(),
-                serving: None,
-                readable: true,
-                authority_readable: true,
-                client_capabilities: None,
-                sign_in_login: None,
-                sign_in_return: None,
-            };
-            let decision = access::evaluate(state, &publication, &query, ctx, false)?;
-            if decision.reason.is_none()
-                && decision.route["conduit"] == grant["id"]
-                && decision.route["operation"] == ctx.qualified(op)
-            {
-                answers.push(json!({"operation":op,"route":local,"allowedAnswers":allowed}));
-            }
-        }
         if answers.is_empty() {
             continue;
         }
@@ -522,6 +531,13 @@ pub fn inbox(
 fn public_record(value: &mut Value) {
     match value {
         Value::Object(fields) => {
+            let machine_action = fields
+                .get("kind")
+                .is_some_and(|v| v == "admission" || v == "notice")
+                && fields
+                    .get("subject")
+                    .is_some_and(|s| s[0]["kind"] == "Machine")
+                && fields.contains_key("evidence");
             fields.retain(|k, _| {
                 !matches!(
                     k.as_str(),
@@ -549,6 +565,9 @@ fn public_record(value: &mut Value) {
                 fields.remove("value");
                 fields.remove("response");
                 fields.remove("answer");
+            }
+            if machine_action {
+                fields.insert("evidence".into(), json!([]));
             }
             for v in fields.values_mut() {
                 public_record(v);
@@ -613,7 +632,7 @@ pub fn retained_view(
     let pending = pending::own_interface(state, actor, &v["sender"]);
     let visible = visible_objects(state, ctx, actor, at)?;
     let actions = if let Some(holder) = pending {
-        pending::raised_views(holder, state, at, ctx)?
+        pending::status_views(holder, state, at, ctx)?
     } else {
         vec![]
     };
@@ -1005,7 +1024,7 @@ pub(crate) fn execute(
             vec![],
         ));
         if let Some(holder) = pending::own_interface(view, &v["caller"], &v["sender"]) {
-            let actions = pending::raised_views(holder, view, &a.evidence.time, c)?;
+            let actions = pending::status_views(holder, view, &a.evidence.time, c)?;
             if !actions.is_empty() {
                 let ids: Vec<_> = actions.iter().map(|action| &action["id"]).collect();
                 t.decisions.push(decision(
@@ -1267,7 +1286,7 @@ pub(crate) fn execute(
         if o.get("spec").is_none()
             && let Some(holder) = pending::own_interface(&t.state, &v["caller"], &v["sender"])
         {
-            let actions: Vec<_> = pending::raised_views(holder, &t.state, &a.evidence.time, c)?
+            let actions: Vec<_> = pending::status_views(holder, &t.state, &a.evidence.time, c)?
                 .into_iter()
                 .filter(|action| {
                     action["subject"].as_array().is_some_and(|subjects| {
@@ -1276,7 +1295,11 @@ pub(crate) fn execute(
                 })
                 .collect();
             for action in &actions {
-                let (name, promises): (&str, &[&str]) = if action["kind"] == "notice" {
+                let (name, promises): (&str, &[&str]) = if action["kind"] == "admission" {
+                    ("show-admission", &["MCH-022", "PND-002", "PND-004"])
+                } else if crate::admission::machine_action(action) {
+                    ("show-machine-notice", &["MCH-028", "PND-002", "PND-004"])
+                } else if action["kind"] == "notice" {
                     ("show-notice", &["PND-001", "PND-002", "PND-004", "PND-007"])
                 } else if action["kind"] == "sign-in" {
                     (

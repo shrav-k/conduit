@@ -30,20 +30,26 @@
   layer: convention
   level: must
   when: >-
-    The root Interface asks refuse-machine.v1 naming an enrollment, a machine id, or both.
+    Root signs `refuse-machine.v1` for a pending admission, or separately requests closure
+    of a provider enrollment or removal of a machine from the provider's network.
   then: >-
-    For each named or enrolled machine that is pending provider removal under ENR-012
-    or has no admitted Machine, call `remove-machine.v1` within this invocation. An open named
+    For `refuse-machine.v1` require only `action`, the admission action ID. Resolve its sole
+    Machine by ID and answer refused (MCH-022, PND-003). Keep the registration and default
+    Conduit. Refusal neither closes a provider enrollment nor calls `remove-machine.v1`.
+    Within a separate provider request, call `remove-machine.v1` for each named or enrolled
+    machine pending removal under ENR-012 or without an admitted Machine. An open named
     enrollment closes refused, so a later join by it cannot be admitted. On successful
     removal the pending machine action is answered refused, or the machine-removal action
     removed. A named enrollment's action is answered refused when the enrollment closes,
     regardless of the removal's outcome. No removal happens implicitly.
   observable: >-
-    Any other actor reports refused (ACC-032). Neither input, or a named enrollment or
-    machine that does not exist, reports invalid under this rule. An active admitted Machine
-    reports conflict naming the Machine before any removal. A provider that is no
-    longer in force, is retired or is not ready reports unavailable; no replacement provider
-    is asked to remove an earlier provider's machine id. Each reason has a diagnostic naming
+    Any other actor reports refused (ACC-032). Missing `action` or any extra input to
+    `refuse-machine.v1` reports invalid (OPS-023). Refusal returns no outputs. A provider
+    request naming neither an enrollment nor a machine, or naming an unknown one, reports
+    invalid under this rule. An active admitted Machine reports conflict naming the Machine
+    before any removal. A provider that is no longer in force, is retired or is not ready
+    reports unavailable. Never ask a replacement provider to remove an earlier provider's
+    machine ID. Each reason has a diagnostic naming
     its deciding rule and cause (ACC-056, IFC-050); OPS-023 orders competing reasons. A failed
     or unknown removal is reported as such, with its cause, never as a successful removal.
     For each machine attached to the named enrollment that was not successfully removed,
@@ -79,10 +85,9 @@
     `gone`.
   then: >-
     Raise one `machine-removal` question for root with the retired Machine as subject. Keep the
-    original provider and its machine ID. Only root's separate `refuse-machine.v1` can request
-    removal from that provider's network, answering removed on success (ENR-008). Answering kept
-    dismisses the question without a provider call. Neither action erases Resource data
-    (LIF-035).
+    original provider and its machine ID. Only root can request removal from that provider's
+    network in a separate act. Answer removed on success (ENR-008). Answering kept dismisses
+    the question without a provider call. Neither action erases Resource data (LIF-035).
   observable: >-
     A report of gone raises no removal question. Repeated retirement or declaration raises
     no duplicate unanswered action. Expiry answers expired and removes nothing (PND-003).

@@ -32,13 +32,18 @@ fn id(value: &Value) -> &Value {
 }
 
 impl Operation {
+    pub(super) fn guest(&self) -> bool {
+        matches!(
+            self.operation.as_str(),
+            "admit-machine.v1" | "refuse-machine.v1"
+        )
+    }
+
     pub(super) fn identity(&self) -> bool {
         matches!(
             self.operation.as_str(),
             "admit-client.v1"
                 | "invite-client.v1"
-                | "admit-machine.v1"
-                | "refuse-machine.v1"
                 | "remove-client.v1"
                 | "freeze-client.v1"
                 | "unfreeze-client.v1"
@@ -93,8 +98,7 @@ impl Operation {
             },
             "renew-codes.v1" => Change::Renew,
             "list-clients.v1" | "list-confirmers.v1" => return Ok(None),
-            "change-steward.v1" | "transfer-root.v1" | "resume-approval.v1"
-            | "admit-machine.v1" | "refuse-machine.v1" => {
+            "change-steward.v1" | "transfer-root.v1" | "resume-approval.v1" => {
                 return Err(format!(
                     "IFC-064: {} has no implementation yet. Nothing was dispatched.",
                     self.operation

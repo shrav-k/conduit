@@ -195,7 +195,7 @@ async fn http_and_mcp_mapper_agree_on_read_confirmation_and_denial() {
     }
 }
 
-async fn post(
+pub(super) async fn post(
     lab: &mut Lab,
     ctx: &Context,
     path: &str,
@@ -297,10 +297,7 @@ async fn reserved_and_steward_routes_name_the_unavailable_operation_without_a_ch
     let mut lab = Lab::new(crate::store_checks::selected().0);
     let ctx = console::tests::context();
     found(&mut lab.writer(), &ctx);
-    let guest = json!({"machine":"guest","enrollment":"pending"});
     for (op, args) in [
-        ("admit-machine.v1", guest.clone()),
-        ("refuse-machine.v1", guest),
         (
             "change-steward.v1",
             json!({"interface":"root","oldSteward":"root","newSteward":"viewer"}),
@@ -354,7 +351,7 @@ fn matrix_input(name: &str, client: &Value) -> Value {
         }
         "revoke-confirmer.v1" => json!({"interface":"root","keyId":"first","reason":"loss"}),
         "admit-machine.v1" | "refuse-machine.v1" => {
-            json!({"machine":"guest","enrollment":"pending"})
+            json!({"action":"pending"})
         }
         "change-steward.v1" => {
             json!({"interface":"root","oldSteward":"root","newSteward":"viewer"})

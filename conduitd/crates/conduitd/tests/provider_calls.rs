@@ -1,5 +1,8 @@
-//! Role-level integration. The guest is registered, never made ready in a store. Only the
-//! role receives the explicit test admission. The private stdio peer is a double.
+//! The direct role probes use an explicit test binding. The admission tests
+//! obtain it through the signed controller path. Both use the private stdio double.
+#[path = "provider_calls/admission.rs"]
+mod admission;
+mod conduitd_support;
 use conduitd::runner::machine_provider::{
     Admission, Committed, Enclosing,
     Operation::{self, *},
@@ -122,6 +125,10 @@ impl Fixture {
         .unwrap();
         shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
         let shell = Arc::new(prepare(temp.path(), shell));
+        Self::register(temp, shell)
+    }
+
+    fn register(temp: tempfile::TempDir, shell: Arc<Shell>) -> Self {
         let core = &shell.context.core_package;
         let ops = [
             "list-machines.v1",
@@ -332,11 +339,14 @@ fn scripted_runtime_provider() {
             assert!(workload.get("tls.key").is_none() && workload.get("CONDUIT_URL").is_none());
             assert!(files.get("token").is_none() && args.get("secrets").is_none());
             let object = files["objectUri"].as_str().unwrap().to_owned();
+            if mode.starts_with("admitted-") {
+                admission::check_delivery(args);
+            }
             recorded["params"]["arguments"]
                 .as_object_mut()
                 .unwrap()
                 .remove("identity");
-            if mode != "repeat" {
+            if mode != "repeat" && !mode.starts_with("admitted-reject-") {
                 let (cert, key) = if mode == "self-signed" {
                     TestAuthority::self_signed(&object)
                 } else {
@@ -379,11 +389,25 @@ fn scripted_runtime_provider() {
                 json!({"protocolVersion":value["params"]["protocolVersion"],"serverInfo":{"name":"provider-test","version":"1"},"capabilities":{"tools":{}}})
             }
             "server/discover" => {
+                if mode == "admitted-hold-discovery" {
+                    deadline("parent released discovery", || {
+                        !directory.join("hold-discovery").try_exists().unwrap()
+                    });
+                }
                 json!({"supportedVersions":["2026-07-28"],"serverInfo":{"name":"provider-test","version":"1"},"capabilities":{"extensions":if mode == "no-extension" { json!({}) } else { json!({format!("{prefix}implementation-interface"):{"revision":"v0"}}) }}})
             }
             "tools/call" => {
                 let name = value["params"]["name"].as_str().unwrap();
 
+                if let Some(cause) = mode.strip_prefix("admitted-reject-") {
+                    assert_eq!(name, "start-instance.v1");
+                    answer(
+                        &value,
+                        json!({"jsonrpc":"2.0","result":{"content":[],"isError":true,
+                        "_meta":{format!("{prefix}outcome"):"failed",format!("{prefix}cause"):cause}}}),
+                    );
+                    continue;
+                }
                 if mode == "provider-eof" {
                     std::process::exit(0);
                 }
@@ -466,6 +490,15 @@ fn scripted_runtime_provider() {
                         }
 
                         outputs = json!({"instance":instance,"source":provider,"observedAt":"2026-12-14T12:00:00Z","state":"stopped"});
+                        if mode == "admitted-exited" {
+                            gate.take();
+                            outputs["exitCode"] = json!(0);
+                        }
+                        if mode == "admitted-held" {
+                            deadline("parent released inspection", || {
+                                !directory.join("hold-inspection").try_exists().unwrap()
+                            });
+                        }
                         if let Some(gate) = &gate {
                             outputs["state"] = json!("running");
                             if mode != "cached" {

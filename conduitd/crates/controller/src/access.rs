@@ -642,7 +642,7 @@ pub(crate) fn management<'a>(state: &'a State, name: &str, context: &Context) ->
 fn owner<'a>(state: &'a State, resource: &Value) -> Option<&'a Value> {
     object(state, &resource["owner"])
 }
-fn current_path(state: &State, consumer: &Value, target: &Value, op: &str) -> bool {
+pub(crate) fn current_path(state: &State, consumer: &Value, target: &Value, op: &str) -> bool {
     has_current_path(state, consumer, target, op, |_| true)
 }
 fn has_current_path(
@@ -905,11 +905,18 @@ pub(crate) fn routing<'a>(
             .and_then(|id| pending::action_named(state, id, None, context))
         {
             Some(action) => {
+                if action["kind"] == "notice"
+                    && crate::admission::machine_action(&action)
+                    && id(&path["target"]) == &action["subject"][0]["id"]
+                {
+                    return Ok((view.object(&path["target"])?, named));
+                }
                 let target = action_inspection_target(state, &action, context)?;
                 view.object(&json!({"id":target}))?
             }
             None => None,
         },
+        Some("admit-machine.v1" | "refuse-machine.v1") => Some(mgmt),
         Some("open.v1" | "close.v1" | "lift.v1") => Some(view.management("access")?),
         Some("reconcile.v1") => {
             let invocation = state
@@ -1207,8 +1214,10 @@ fn evaluate_path(
         return Ok(Verdict::reason("refused", "ACC-001"));
     }
     let root = view.management("root")?;
-    if contract["spec"]["reservedToRoot"] == true
-        && (object["id"] != root["id"] || request.serving.is_some())
+    if crate::admission::handles(op, context)
+        && (contract["spec"]["reservedToRoot"] != true || *caller != root["id"])
+        || contract["spec"]["reservedToRoot"] == true
+            && (object["id"] != root["id"] || request.serving.is_some())
     {
         return Ok(Verdict::reason("refused", "ACC-032"));
     }

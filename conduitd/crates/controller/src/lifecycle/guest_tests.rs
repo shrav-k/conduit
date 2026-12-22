@@ -423,9 +423,9 @@ fn runtime_change_loses_each_live_guest_instance_once() {
         evidence: &next_evidence(&t),
         cursor: 0,
     };
-    assert!(instances::runtime_changed(&mut t, a, &c, &k).unwrap());
+    assert!(instances::runtime_changed(&mut t, a, &c, &k, Some("replacement")).unwrap());
     let n = t.records.len();
-    assert!(!instances::runtime_changed(&mut t, a, &c, &k).unwrap());
+    assert!(!instances::runtime_changed(&mut t, a, &c, &k, Some("replacement")).unwrap());
     assert_eq!(t.records.len(), n);
     let r = instances::by_id(&t.state, &json!(k.instance)).unwrap();
     assert_eq!(r.phase, Phase::Lost);

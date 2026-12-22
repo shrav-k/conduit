@@ -5,6 +5,13 @@
     "kind": {
       "const": "machine-observe"
     },
+    "purpose": {
+      "const": "confirmation"
+    },
+    "deadline": {
+      "type": "string",
+      "format": "date-time"
+    },
     "evidence": {
       "type": "object",
       "additionalProperties": false,
@@ -26,6 +33,9 @@
       "type": "string",
       "minLength": 1
     }
+  },
+  "dependentRequired": {
+    "deadline": ["purpose"]
   },
   "required": [
     "kind",

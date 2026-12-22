@@ -6,6 +6,16 @@
       "reason": "Registration preserves the opaque path. A real mount must show what the machine role receives without using the S1 server Roots answer, which belongs to V-31h."
     },
     {
+      "id": "MCH-026",
+      "kind": "ahead-of-build",
+      "reason": "machines-confirmed-guest checks the committed pin, setup, loss and permanent block. With the live provider, compare the connected runtime to the pin on the same connection before each Instance call (IFC-055), including start, inspection, stop and cleanup, and again after reconnect. Substitute the runtime between observation, admission and use and verify that no effect reaches the replacement."
+    },
+    {
+      "id": "MCH-028",
+      "kind": "ahead-of-build",
+      "reason": "machines-exclusive-notice checks the marked guest with supplied observations. Check real neighbor and socket holder inventory, notice delivery and continued use on the host."
+    },
+    {
       "id": "PROTO-002",
       "kind": "ahead-of-build",
       "reason": "Registration checks the operation names and placements. The folder mount still needs proof that an empty grant permits nothing and read without write permits no change."

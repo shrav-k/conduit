@@ -6,7 +6,7 @@ use chrono::{DateTime, SecondsFormat, TimeDelta};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-fn week_after(time: &str) -> Option<String> {
+pub(crate) fn week_after(time: &str) -> Option<String> {
     Some(
         DateTime::parse_from_rfc3339(time)
             .ok()?
@@ -668,6 +668,79 @@ pub(crate) fn own_interface<'a>(
     access::object_by_id(state, caller).filter(|holder| is_interface(holder))
 }
 
+/// Use the same route, schema and restrictions for the count, list, detail
+/// and actual answer. An inspection grant alone never qualifies.
+pub(crate) fn machine_routes(
+    action: &Value,
+    holder: &Value,
+    state: &State,
+    time: &str,
+    context: &Context,
+) -> Result<Vec<Value>> {
+    if !is_root(holder, state, context) || !is_interface(holder) {
+        return Ok(vec![]);
+    }
+    let client = state.trust.active().ok().and_then(|a| {
+        a.clients
+            .iter()
+            .find(|(_, c)| holder["id"] == c.interface && a.client_status(c) == "active")
+            .map(|(id, c)| access::Client {
+                id: id.clone(),
+                name: c.name.clone(),
+            })
+    });
+    let identity = access::Identity::Object {
+        id: holder["id"]
+            .as_str()
+            .ok_or("PND-002: missing Interface ID")?
+            .into(),
+        client,
+    };
+    let publication = access::PublicationView::new(state, context);
+    let mut routes = vec![];
+    let admission = action["kind"] == "admission";
+    let ops: &[&str] = if admission {
+        &["admit-machine.v1", "refuse-machine.v1"]
+    } else {
+        &["answer.v1"]
+    };
+    for grant in state.objects.iter().filter(|o| {
+        access::open(o) && access::id(&o["consumer"]) == &holder["id"] && access::unexpired(o, time)
+    }) {
+        let Some(local) = grant["local_name"].as_str() else {
+            continue;
+        };
+        for &op in ops {
+            if !crate::grants::includes(grant, &context.qualified(op)) {
+                continue;
+            }
+            let query = access::AccessRequest {
+                identity: identity.clone(),
+                tool: format!("{local}.{op}"),
+                arguments: if admission {
+                    json!({"action":action["id"]})
+                } else {
+                    json!({"action":action["id"],"answer":"acknowledged"})
+                },
+                serving: None,
+                readable: true,
+                authority_readable: true,
+                client_capabilities: None,
+                sign_in_login: None,
+                sign_in_return: None,
+            };
+            let verdict = access::evaluate(state, &publication, &query, context, false)?;
+            if verdict.reason.is_none()
+                && verdict.route["conduit"] == grant["id"]
+                && verdict.route["operation"] == context.qualified(op)
+            {
+                routes.push(json!({"operation":op,"route":local,"allowedAnswers":if admission {json!([])} else {json!(["acknowledged"])}}));
+            }
+        }
+    }
+    Ok(routes)
+}
+
 /// PND-002: a subject can qualify by its own scope membership or through an owner.
 fn is_raised_for(
     action: &Value,
@@ -676,6 +749,12 @@ fn is_raised_for(
     time: &str,
     context: &Context,
 ) -> bool {
+    if crate::admission::machine_action(action)
+        && !machine_routes(action, holder, state, time, context)
+            .is_ok_and(|routes| !routes.is_empty())
+    {
+        return false;
+    }
     is_raised_at(action, time)
         && action.get("answer").is_none()
         && action["id"]
@@ -687,6 +766,9 @@ fn is_raised_for(
 }
 
 fn is_raised_at_holder(action: &Value, holder: &Value, state: &State, context: &Context) -> bool {
+    if crate::admission::machine_action(action) {
+        return is_interface(holder) && is_root(holder, state, context);
+    }
     is_interface(holder)
         && (is_root(holder, state, context)
             || scope_contains_subject(action, holder, state, context))
@@ -789,6 +871,9 @@ fn action_view(
     context: &Context,
 ) -> Result<Option<Value>> {
     let mut view = action.clone();
+    if action["kind"] == "admission" {
+        view["evidence"] = json!([]);
+    }
     let mut all_visible = true;
     if !is_root(holder, state, context) {
         let about = action["id"]
@@ -853,12 +938,15 @@ fn action_view(
 /// A sign-in needs a fresh signature. Enrollment is independent of the
 /// answering right, so a missing key changes the detail, never eligibility.
 pub(crate) fn awaiting_enrollment(action: &Value, holder: &Value, state: &State) -> bool {
-    action["kind"] == "sign-in"
-        && state.trust.active().is_ok_and(|a| {
-            !a.keys
-                .values()
-                .any(|k| holder["id"] == k.interface && a.key_status(k) == "active")
-        })
+    (action["kind"] == "sign-in" || action["kind"] == "admission")
+        && state
+            .trust
+            .active()
+            .map_or(action["kind"] == "admission", |a| {
+                !a.keys
+                    .values()
+                    .any(|k| holder["id"] == k.interface && a.key_status(k) == "active")
+            })
 }
 
 /// PND-004: an answer's evidence follows the action's holder and inspection rules.
@@ -926,7 +1014,40 @@ pub(crate) fn raised_views(
     Ok(views)
 }
 
-fn fact(value: Value, place: &str, proves: &str) -> Value {
+/// PND-019 rows belong only to inspection, never to counts or the inbox.
+pub(crate) fn status_views(
+    holder: &Value,
+    state: &State,
+    time: &str,
+    context: &Context,
+) -> Result<Vec<Value>> {
+    let mut views = raised_views(holder, state, time, context)?;
+    for entry in state.pending_actions.values() {
+        let action = &entry["action"];
+        if !crate::admission::machine_action(action)
+            || !is_raised_at(action, time)
+            || action.get("answer").is_some()
+            || views.iter().any(|v| v["id"] == action["id"])
+        {
+            continue;
+        }
+        let subject = &action["subject"][0];
+        if let Some(machine) = access::object_by_id(state, &subject["id"])
+            && access::may_inspect_at(state, &holder["id"], machine, context, time)?
+        {
+            let root = access::management(state, "root", context)?;
+            let waiting = action["kind"] == "admission"
+                && (awaiting_enrollment(action, root, state)
+                    || machine_routes(action, root, state, time, context)?.is_empty());
+            views.push(json!({"id":action["id"],"kind":action["kind"],"subject":[subject],
+                "expiry":action["expiry"],"state":if waiting {"awaiting-enrollment"} else {"pending"}}));
+        }
+    }
+    views.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    Ok(views)
+}
+
+pub(crate) fn fact(value: Value, place: &str, proves: &str) -> Value {
     json!({"kind":"fact", "value":value, "where":place, "proves":proves})
 }
 

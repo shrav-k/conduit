@@ -10,7 +10,12 @@ impl Founded {
         Self(
             case.steps
                 .iter()
-                .any(|s| s["input"]["kind"] == "founded-client")
+                .any(|s| {
+                    matches!(
+                        s["input"]["kind"].as_str(),
+                        Some("founded-client" | "machine-evidence")
+                    )
+                })
                 .then(Clients::default),
         )
     }
@@ -21,7 +26,7 @@ impl Founded {
         };
         let (mut actual, state) = if matches!(
             step.kind,
-            "first-start" | "register-project" | "founded-client" | "invoke"
+            "first-start" | "register-project" | "founded-client" | "invoke" | "machine-evidence"
         ) {
             Self::signed(clients, step, index)?
         } else {
@@ -46,7 +51,41 @@ impl Founded {
         let mut exchange = clients
             .exchange(step.context, &evidence.time, index, ids)
             .map_err(controller)?;
+        let reading = input
+            .get("localReading")
+            .map(|r| -> Checked<_> {
+                Ok(conduit_controller::admission::RuntimeReading {
+                    host: core::field(r, "host")?,
+                    guest: core::field(r, "guest")?,
+                    runtime: core::field(r, "runtimeIdentity")?,
+                    channel: core::field(r, "channel")?,
+                    completed: vec!["host-runtime".into()],
+                })
+            })
+            .transpose()?;
         let (mut actual, mut state) = match step.kind {
+            "machine-evidence" => {
+                let mut next = step.state.clone();
+                let id = core::field::<String>(input, "action")?;
+                if let Some(reading) = reading {
+                    let evidence = core::field(input, "evidence")?;
+                    let (trial, ch) =
+                        conduit_controller::admission::challenge(&next, &id, &evidence)
+                            .map_err(|r| controller(r.message.into()))?;
+                    next = ch
+                        .bind(reading)
+                        .answer(&trial, &ch, &evidence.time)
+                        .map_err(|r| controller(r.message.into()))?;
+                }
+                let mut trial = conduit_controller::Transition::empty(next);
+                let reply = exchange
+                    .machine_evidence(&mut trial, &id)
+                    .map_err(protocol)?;
+                (
+                    json!({"reply":reply,"external_intents":[],"decisions":[]}),
+                    trial.state,
+                )
+            }
             "founded-client" => {
                 let mut next = step.state.clone();
                 let reply = exchange
@@ -63,7 +102,7 @@ impl Founded {
             }
             "invoke" => {
                 let t = exchange
-                    .invoke(step.state.clone(), core::adapt(input)?)
+                    .invoke_with_reading(step.state.clone(), core::adapt(input)?, reading)
                     .map_err(protocol)?;
                 (
                     serde_json::to_value(&t)

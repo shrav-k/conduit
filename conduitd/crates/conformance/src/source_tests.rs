@@ -181,6 +181,7 @@ fn package_source_binds_the_permit_program_and_reply() {
             };
             let observe = |observation| {
                 let input = Input::InstanceObserved {
+                    runtime_identity: None,
                     evidence: evidence.clone(),
                     key: recorded_key(&state, setup["instance"].as_str().unwrap())
                         .unwrap()

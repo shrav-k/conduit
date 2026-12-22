@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "ACC-032",
+      "kind": "ahead-of-build",
+      "reason": "machines-placed-objects checks a reserved grant. With CLT-011, refuse registration and opening of rekey-machine.v1 for a delegate and refuse delegated or onward use before confirmation. Check the resolved reservation for nested grants (V-18p), signed trust changes (V-18i) and the management stop (V-18c, INST-018). Contrast client exit under CLT-003 and CNF-005."
+    },
+    {
       "id": "CLT-011",
       "kind": "unbuilt",
       "reason": "Compare certificate renewal for otherwise identical live and retired Machines. Refuse loss immediately, revocation, a superseded key or mismatched platform or epoch. Offer two qualifying headless steps in both orders. Require the same strongest step in the Machine Type's declared order. With no qualifying step, require CLT-011 and the acceptable steps. Check the repair, ACC-032 refusal of delegated re-key before signature checks and root replacement preserving history."
@@ -13,7 +18,7 @@
     {
       "id": "ENR-008",
       "kind": "unbuilt",
-      "reason": "Enrollment, from joining and admitting a machine to refusing and removing one, is built at the network stage, and its case comes with it."
+      "reason": "Enrollment, from joining a machine to closing an enrollment and removing a machine through root's separate provider request, is built at the network stage, and its case comes with it. Admission refusal is V-13d's action-only refuse-machine.v1."
     },
     {
       "id": "ENR-009",
@@ -23,7 +28,7 @@
     {
       "id": "ENR-012",
       "kind": "unbuilt",
-      "reason": "Enrollment, from joining and admitting a machine to refusing and removing one, is built at the network stage, and its case comes with it."
+      "reason": "Handed to Network by V-13d: refuse-machine.v1 now takes only the admission action and removes nothing. Network builds root's separate removal request that calls remove-machine.v1, answering the machine-removal action, and its case comes with it."
     },
     {
       "id": "IFC-042",
@@ -66,6 +71,11 @@
       "reason": "Exercise single redemption, signature on refusal and no automatic removal or retry. Check spent, lapsed and wrong-Machine tokens before general invitation checks for both computer and vm. Include a VM token first presented after expiry and a repeat after redemption. Emit MCH-015 with a fresh-token repair and no disclosure or state change."
     },
     {
+      "id": "MCH-016",
+      "kind": "ahead-of-build",
+      "reason": "machines-admission-evidence checks guest facts. Compare a computer's displayed fingerprint to its protected evidence and verify its derivation from the joining key."
+    },
+    {
       "id": "MCH-017",
       "kind": "unbuilt",
       "reason": "Test ordered admission checks, strongest step, explicit weaker check and typed comparison before a root signature."
@@ -73,7 +83,7 @@
     {
       "id": "MCH-018",
       "kind": "ahead-of-build",
-      "reason": "first-start-controller-machine checks the first-start record. V-13d owes the confirmed guest check. Network owes the computer checks, certificate, endpoints, epoch and lease delivery."
+      "reason": "first-start-controller-machine and machines-confirmed-guest check first start and guest admission. Check a computer's certificate, endpoints, epoch and lease delivery."
     },
     {
       "id": "MCH-029",

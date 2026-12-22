@@ -11,11 +11,13 @@ pub struct Report {
     initial: Option<String>,
     // Only admission can write the confirmed pin. Observations never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    admitted_runtime: Option<String>,
+    pub(super) admitted_runtime: Option<String>,
     outstanding: Option<Binding>,
     observed: BTreeMap<String, Observation>,
     mismatch: Option<Mismatch>,
     legacy: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) pin: Option<admission::Pin>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -24,6 +26,8 @@ struct Mismatch {
     since: String,
     heartbeat: String,
     source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    platform: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -33,6 +37,8 @@ struct Binding {
     revision: String,
     provider: String,
     issued: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    confirmation: Option<admission::Request>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -95,18 +101,19 @@ fn subject<'a>(state: &'a State, id: &str) -> std::result::Result<(&'a Value, &'
     Ok((m, provider))
 }
 
-type Fault = (&'static str, &'static str);
+pub(super) type Fault = (&'static str, &'static str);
 
-fn result(state: &State, outcome: std::result::Result<(State, Value), Fault>) -> Transition {
+fn result(state: &State, outcome: std::result::Result<Transition, Fault>) -> Transition {
     let mut t = match outcome {
-        Ok((state, reply)) => {
-            let mut t = Transition::empty(state);
-            t.reply = reply;
-            t
-        }
+        Ok(t) => t,
         Err((rule, why)) => {
             let mut t = Transition::empty(state.clone());
-            t.reply = json!({"accepted":false,"reason":"invalid","diagnostics":[{
+            let reason = if rule == "CLT-011" {
+                "refused"
+            } else {
+                "invalid"
+            };
+            t.reply = json!({"accepted":false,"reason":reason,"diagnostics":[{
                 "level":"error","ruleId":rule,"message":{"text":format!("Machine observation rejected under {rule}. {why} Nothing changed.")}
             }]});
             t
@@ -132,6 +139,45 @@ pub fn request_machine_observation(
     machine: &str,
     evidence: &Evidence,
 ) -> Transition {
+    request(state, machine, evidence, None)
+}
+
+/// A deliberate request by the embedding. An ordinary poll carries no such purpose.
+pub fn request_guest_confirmation(
+    state: &State,
+    machine: &str,
+    evidence: &Evidence,
+    context: &Context,
+    purpose: admission::Confirmation<'_>,
+) -> Transition {
+    let mut t = request(state, machine, evidence, Some((context, purpose)));
+    if t.reply["diagnostics"][0]["ruleId"] == "CLT-011" {
+        let choices = purpose.verification.acceptable();
+        let message = &mut t.reply["diagnostics"][0]["message"]["text"];
+        if let Some(text) = message.as_str() {
+            let acceptable = if choices.is_empty() {
+                format!(
+                    "Require host-runtime and all policy steps {:?}.",
+                    purpose.verification.required
+                )
+            } else {
+                format!(
+                    "Acceptable verification steps are {}.",
+                    choices.join(" or ")
+                )
+            };
+            *message = json!(format!("{text} {acceptable}"));
+        }
+    }
+    t
+}
+
+fn request(
+    state: &State,
+    machine: &str,
+    evidence: &Evidence,
+    purpose: Option<(&Context, admission::Confirmation<'_>)>,
+) -> Transition {
     result(
         state,
         (|| {
@@ -152,13 +198,18 @@ pub fn request_machine_observation(
             }) {
                 return Err(("OBS-002", "The clock precedes a previous observation."));
             }
-            let mut next = state.clone();
-            restore_history(&mut next);
+            let mut t = Transition::empty(state.clone());
+            let next = &mut t.state;
+            restore_history(next);
+            admission::expire_with_feed(next, &mut t.feed, &evidence.time);
+            let confirmation = purpose
+                .map(|(c, p)| admission::prepare(next, m, provider, &evidence.time, c, p))
+                .transpose()?;
             let id = Allocation {
                 evidence,
                 cursor: 0,
             }
-            .next(&mut next)
+            .next(next)
             .ok()
             .filter(|s| !s.is_empty())
             .ok_or(("MCH-021", "A fresh observation ID is required."))?;
@@ -170,11 +221,10 @@ pub fn request_machine_observation(
                 revision: revision.into(),
                 provider: provider.into(),
                 issued: evidence.time.clone(),
+                confirmation,
             });
-            Ok((
-                next,
-                json!({"observation":{"machine":machine,"id":id},"provider":provider}),
-            ))
+            t.reply = json!({"observation":{"machine":machine,"id":id},"provider":provider});
+            Ok(t)
         })(),
     )
 }
@@ -188,7 +238,6 @@ pub fn machine_report(
     evidence: &Evidence,
     c: &Context,
 ) -> Transition {
-    let mut batch = crate::feed::Batch::default();
     let mut t = result(
         state,
         (|| {
@@ -210,7 +259,8 @@ pub fn machine_report(
             }
             let ty = inventory::object_type(m, c)
                 .map_err(|_| ("CTR-019", "The Machine Type is missing."))?;
-            let mut next = state.clone();
+            let mut t = Transition::empty(state.clone());
+            let next = &mut t.state;
             let report = next.machine_reports.get_mut(&ticket.machine).unwrap();
             let source = format!(
                 "urn:conduit:machine:{}",
@@ -225,16 +275,44 @@ pub fn machine_report(
                 &source,
             )?;
             report.outstanding = None;
+            // Sharing and every loss consume IDs from the same report.
+            // A short supply discards the whole trial, including the ticket change.
+            let mut allocation = Allocation {
+                evidence,
+                cursor: 0,
+            };
+            let runtime_changed = admission::reported(
+                next,
+                &mut t.feed,
+                m,
+                ticket,
+                binding.confirmation.as_ref(),
+                &mut allocation,
+            )?;
             let observed = facts
                 .iter()
                 .map(|f| f.observed_at.as_str())
                 .max()
                 .unwrap_or(&evidence.time);
-            crate::feed::machine(&next, &mut batch, &ticket.machine, &source, observed);
-            Ok((next, json!({"accepted":true})))
+            crate::feed::machine(next, &mut t.feed, &ticket.machine, &source, observed);
+            let mut reply = json!({"accepted":true});
+            if binding.confirmation.is_some()
+                && let Some(action) = admission::open(next, &m["id"], "admission")
+            {
+                reply["pendingAction"] = json!([action]);
+            }
+            if runtime_changed {
+                let fault = (
+                    "REC-007",
+                    "Cannot record all Instance losses. Retry with fresh record IDs.",
+                );
+                crate::instances::runtime_changed_on(&mut t, &mut allocation, c, &ticket.machine)
+                    .map_err(|_| fault)?;
+            }
+            t.reply = reply;
+            Ok(t)
         })(),
     );
-    t.feed = batch;
     // Reports return their own Transition outside step_reviewed. Commit
     // changes to the visibility of live Instances with the Machine status.
     if t.reply["accepted"] == true {
@@ -323,8 +401,31 @@ impl Report {
         }
     }
 
-    fn value(&self, key: &str) -> Option<&Value> {
+    pub(super) fn value(&self, key: &str) -> Option<&Value> {
         self.observed.get(key)?.value.as_ref()
+    }
+
+    pub(super) fn runtime_blocked(&self) -> bool {
+        self.pin
+            .as_ref()
+            .is_some_and(|p| p.changed.is_some() || self.admitted_runtime.is_none())
+    }
+
+    pub(super) fn runtime_observation(&self) -> Option<(String, String, String)> {
+        let o = self.observed.get("runtimeIdentity")?;
+        Some((
+            o.value.as_ref()?.as_str()?.into(),
+            o.heartbeat.clone()?,
+            o.source.clone(),
+        ))
+    }
+
+    pub(super) fn facts(&self) -> Value {
+        self.observed
+            .iter()
+            .filter_map(|(name, o)| o.value.as_ref().map(|v| (name.clone(), v.clone())))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
     }
 
     fn observe(
@@ -404,6 +505,7 @@ impl Report {
                     .observed_at
                     .clone();
                 self.mismatch = Some(Mismatch {
+                    platform: Some(format!("{os}/{arch}")),
                     since: self
                         .mismatch
                         .as_ref()
@@ -598,6 +700,8 @@ fn fitness<'a>(s: &'a State, m: &'a Value) -> Fitness<'a> {
             Some("is retired")
         } else if disconnected {
             Some("is disconnected")
+        } else if report.is_some_and(Report::runtime_blocked) {
+            Some("has a permanent runtime identity change (MCH-026)")
         } else if report.is_some_and(|r| r.mismatch.is_some()) {
             Some("has a reported platform mismatch")
         } else if reachable == Some(false) && current["first_start"] != true {
@@ -627,6 +731,20 @@ fn fitness<'a>(s: &'a State, m: &'a Value) -> Fitness<'a> {
         current = parent;
     }
     fit
+}
+
+pub(super) fn available(state: &State, machine: &Value) -> bool {
+    fitness(state, machine).reason.is_none()
+}
+
+/// Return the usable binding. Revocation or a verified identity change blocks
+/// use permanently while status retains the signed pin.
+pub fn admitted_runtime<'a>(state: &'a State, machine: &str) -> Option<&'a str> {
+    let report = state.machine_reports.get(machine)?;
+    if report.runtime_blocked() {
+        return None;
+    }
+    report.admitted_runtime.as_deref().filter(|s| !s.is_empty())
 }
 
 pub(super) fn unready(s: &State, object: &Value) -> Option<String> {
@@ -755,6 +873,9 @@ pub(super) fn project(
     if isolated(spec) && admitted {
         view["sharing"] = sharing(report);
     }
+    if admitted && let Some(pin) = &report.pin {
+        view["pinnedRuntimeIdentity"] = json!(pin.runtime);
+    }
     let Some(caller) = inspect else {
         return Ok(());
     };
@@ -820,12 +941,9 @@ pub(super) fn project(
         let declared = m["platform"].as_str().unwrap_or_default();
         let mut message =
             format!("The reported platform differs from the declared platform {declared}.");
-        if admitted && let (Some(os), Some(arch)) = (report.value("os"), report.value("arch")) {
-            message = format!(
-                "The provider reports {}/{} but the Machine declares {declared}.",
-                os.as_str().unwrap(),
-                arch.as_str().unwrap()
-            );
+        if admitted && let Some(platform) = &mismatch.platform {
+            message =
+                format!("The provider reports {platform} but the Machine declares {declared}.");
         }
         conditions.push(
             json!({"type":"machine-platform-mismatch","status":"true","reason":"platform-mismatch",
@@ -833,19 +951,18 @@ pub(super) fn project(
             "lastHeartbeatTime":mismatch.heartbeat}),
         );
     }
+    if admitted
+        && let Some(pin) = &report.pin
+        && let Some(change) = &pin.changed
+    {
+        conditions.push(json!({"type":"machine-runtime-changed","status":"true",
+            "reason":"runtime-changed","source":change.source,"lastTransitionTime":change.at,
+            "lastHeartbeatTime":change.at,
+            "message":format!("MCH-026 permanently blocks this Machine. The admitted runtime was {} and the provider reported {}. Register the replacement as a new Machine.",pin.runtime,change.runtime)}));
+    }
     view["facts"] = facts;
     view["conditions"] = json!(conditions);
     Ok(())
-}
-
-/// MCH-026. A reported runtime identity cannot substitute for admission.
-pub fn admitted_runtime<'a>(state: &'a State, machine: &str) -> Option<&'a str> {
-    state
-        .machine_reports
-        .get(machine)?
-        .admitted_runtime
-        .as_deref()
-        .filter(|s| !s.is_empty())
 }
 
 #[cfg(test)]

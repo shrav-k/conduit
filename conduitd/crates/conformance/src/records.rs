@@ -345,6 +345,21 @@ pub(super) fn transition(
                     || relevant.contains(&r["data"]["serving"].to_string())
             })
             .cloned()
+            .map(|mut record| {
+                // REC-008. Compare the public Machine answer in its original
+                // position. The stored notice retains the neighbors it named.
+                if state.trust.active().is_ok()
+                    && record["type"] == "pending-action-answered"
+                    && record["data"]["answer"]["subject"][0]["kind"] == "Machine"
+                    && matches!(
+                        record["data"]["answer"]["kind"].as_str(),
+                        Some("notice" | "admission")
+                    )
+                {
+                    record["data"]["answer"]["evidence"] = json!([]);
+                }
+                record
+            })
             .collect();
         if output["records"] != json!(expected) {
             return Err("LIF-013 / REC-005: inspection omitted, added or reordered records".into());

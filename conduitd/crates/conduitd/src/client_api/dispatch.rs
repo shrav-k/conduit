@@ -277,11 +277,20 @@ impl Writer<'_> {
             let review = Review {
                 verify: &mut |s, plan| {
                     checked = true;
-                    Ok(candidate.as_ref().and_then(|issued| {
+                    let mut verified = candidate.as_ref().and_then(|issued| {
                         issued
                             .at_dispatch(s, request.who, &call.bind(plan), now)
                             .ok()
-                    }))
+                    });
+                    if request.operation.operation == "admit-machine.v1"
+                        && let Some(proof) = &mut verified
+                        && let Some(id) = plan.terms["inputs"]["action"].as_str()
+                        && let Some(reader) = &store.guest_reader
+                        && let Some(challenge) = HostChallenge::for_dispatch(s, id, &timestamp(now))
+                    {
+                        proof.live = reader.read(&challenge);
+                    }
+                    Ok(verified)
                 },
             };
             store.observe_resource_data(state);

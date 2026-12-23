@@ -1,0 +1,137 @@
+id: instances-erasure-lost-reply
+title: A fresh signed purge proves absence after reconciliation and permits separate removal
+layers: [convention]
+promises: [CNF-010]
+from: erasure-unknown
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: gone}}
+    expect:
+      records: [{type: access-decision}, {type: invocation-dispatched}, {type: invocation-ended}, {type: request-ended}]
+      reply:
+        structuredContent:
+          id: $resource
+          status: {state: retired, shutdown: confirmed, removalBlocker: resource-data, unreconciled: [$purge]}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.reconcile.v1
+        arguments: {invocation: $purge, occurred: true, checked: "Verified the original provider ledger"}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched, data: {operation: "@core#reconcile.v1"}}
+        - {type: invocation-ended, data: {invocation: $purge, attempt: 1, actor: $root, reconciled: true}}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: gone}}
+    expect:
+      records: [{type: access-decision}, {type: invocation-dispatched}, {type: invocation-ended}, {type: request-ended}]
+      reply:
+        structuredContent:
+          id: $resource
+          status: {state: retired, shutdown: confirmed, removalBlocker: resource-data, unreconciled: []}
+      external_intents: []
+  - input:
+      kind: invoke
+      key: once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $resource, revision: $revision}
+    expect:
+      reply: {isError: true, _meta: {io.github.shrav-k.conduit/reason: conflict}, structuredContent: {diagnostics: [{ruleId: LIF-035}]}}
+      records:
+        - {type: access-decision, data: {permitted: true}}
+        - {type: request-ended, data: {reason: conflict, ruleId: LIF-035}}
+      external_intents: []
+  - input:
+      kind: invoke
+      home: {resourceId: $resource, generation: absent}
+      key: verify
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $resource, revision: $revision}
+    expect:
+      reply: {pending: true, attempt: 1}
+      records:
+        - {type: confirmation}
+        - {type: confirmation, data: {decision: approve}}
+        - {type: access-decision, data: {target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {operation: "@core#purge.v1", target: $management, attempt: 1, approvalMode: signature, keyClass: hardware-claimed}}
+      external_intents:
+        - kind: resource-erasure
+          caller: $root
+          attempt: 1
+          binding: {native: true, resourceId: $resource, revision: $revision, machine: $local, provider: $local, storage: native-one}
+    capture: {verification: /reply/invocation}
+  - input:
+      kind: complete
+      invocation: $verification
+      attempt: 1
+      home: {resourceId: $resource, generation: absent}
+      completion:
+        kind: result
+        result:
+          content: []
+          _meta: {io.github.shrav-k.conduit/outcome: succeeded}
+          structuredContent: {resourceId: $resource, revision: $revision, machine: $local, storage: native-one, runtimeIdentity: null, instance: null, invocation: $verification, erased: true, verifiedAbsence: true}
+    expect:
+      reply: {isError: false, _meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $verification}}
+      records:
+        - {type: provider-call, subject: $resource, data: {phase: start, invocation: $verification, target: $local, operation: "@core#erase-resource.v1"}}
+        - {type: object-change, subject: $resource, data: {action: resource-purged, verifiedAbsence: true, actor: $root, resourceId: $resource, revision: $revision, invocation: $verification, attempt: 1, approvalMode: signature}}
+        - {type: provider-call, subject: $resource, data: {phase: end, invocation: $verification, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $verification, attempt: 1, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $verification, outcome: succeeded}}
+      external_intents: []
+  - input: {kind: restore-state}
+    expect:
+      records: []
+      reply: {restored: true}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: gone}}
+    expect:
+      records: [{type: access-decision}, {type: invocation-dispatched}, {type: invocation-ended}, {type: request-ended}]
+      reply:
+        structuredContent:
+          id: $resource
+          status: {state: retired, shutdown: confirmed, unreconciled: []}
+      absent: [/reply/structuredContent/status/removalBlocker, /reply/structuredContent/status/removal]
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Resource, name: gone}, expectedId: $resource, revision: $revision}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched, data: {operation: "@core#unregister.v1"}}
+        - {type: object-change, data: {action: removed, target: $resource}}
+        - {type: object-change}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended}
+      external_intents: []

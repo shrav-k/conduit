@@ -6,6 +6,14 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+pub(crate) fn temporary_home(o: &Value) -> bool {
+    o.get("spec").is_none()
+        && matches!(
+            o["kind"].as_str(),
+            Some("Agent" | "Interface" | "Hook" | "Machine")
+        )
+}
+
 pub(crate) fn data(s: &State, o: &Value) -> Option<crate::ResourceData> {
     if o["kind"] != "Resource" || o.get("spec").is_some() {
         return None;
@@ -266,13 +274,7 @@ pub(crate) fn confirm(
     }
     // Only positive evidence of a removed instance with a temporary home
     // authorizes cleanup. The invocation outlives record purge and restart.
-    if access::object_by_id(&t.state, id).is_some_and(|o| {
-        o.get("spec").is_none()
-            && matches!(
-                o["kind"].as_str(),
-                Some("Agent" | "Interface" | "Hook" | "Machine")
-            )
-    }) {
+    if access::object_by_id(&t.state, id).is_some_and(temporary_home) {
         t.state.invocations[i]["removed_temporary_home"] = id.clone();
     }
     // Capture the Fleet while the immutable object reference still resolves.

@@ -397,6 +397,7 @@ impl RecordFault {
                     t.decisions.clear();
                     match delivery {
                         Delivery::Handed => {
+                            crate::cleanup::provider_record(&mut t, &mut a, c, i, None)?;
                             t.state.invocations[i]["adapterHandoff"] = json!("active");
                         }
                         Delivery::Uncertain => requests::uncertain_handoff(&mut t, &mut a, c, i)?,

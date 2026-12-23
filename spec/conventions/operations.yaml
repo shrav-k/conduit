@@ -30,7 +30,8 @@
   layer: convention
   level: must
   when: >-
-    An implementation reports the outcome failed.
+    An implementation reports the outcome failed, except for a Resource purge with
+    a definite failure after a possible partial effect under IFC-055.
   then: >-
     The effect the operation's contract describes has not occurred, in whole or in part.
   observable: >-
@@ -45,9 +46,13 @@
     An implementation cannot confirm that the effect occurred, cannot confirm that it did not,
     or knows that it occurred only in part.
   then: >-
-    It reports the outcome unknown.
+    It reports the outcome unknown. The sole exception is Resource purge with
+    a definite failure after a possible partial effect under IFC-055. Report failed
+    in that case.
   observable: >-
-    The record of the invocation's end states unknown in each of those three cases.
+    The invocation's end states unknown except for that definite failure. For that
+    failure the provider-call record states `partialEffect: true` and the data claim
+    remains in place.
 
 - id: OPS-005
   title: Undispatched requests report a reason unless replaying an outcome
@@ -214,7 +219,9 @@
     reconciliation set, since `reconcile.v1` takes none. An operation that declares no
     outputs and
     is not implemented by a plain server has none to lose: a repeat of an invocation of it that
-    succeeded is answered so, with no `structuredContent`, unless OPS-024 dispatches it again.
+    succeeded is answered so, with no `structuredContent`, unless OPS-024 dispatches it again
+    or a Resource purge was reconciled without provider proof and the data claim remains.
+    In that case report conflict under LIF-035 and direct root to a fresh signed purge.
     IFC-033 omits `outputSchema` for such an operation: the protocol makes it optional, a client
     that sees one may prefer the structured result, and an empty map would hide the content.
     Where a
@@ -274,9 +281,13 @@
   when: >-
     A request arrives that matches the request of an invocation whose outcome is unknown, as
     OPS-009 describes a match: from the same object, with the same caller, target, idempotency
-    key and contents. It is a repeat.
+    key and contents. It is a repeat. Also consider a new purge of the same Resource
+    while an earlier erasure is unknown, or a repeat of a superseded erasure.
   then: >-
-    For a bounded turn under CON-040 return unknown without replay. Otherwise the repeat is
+    Report conflict for a superseded invocation (IFC-055).
+    While a Resource purge is unknown, report conflict for a different or missing key on
+    that Resource. Direct root to the matching repeat or reconciliation. For a bounded
+    turn under CON-040 return unknown without replay. Otherwise the repeat is
     dispatched as a new attempt only if the operation's contract declares `deduplicates: true`
     and the implementation is not marked `plain`. Otherwise nothing is dispatched, and the
     result gives the state unknown. Where a new attempt is answered failed while an earlier

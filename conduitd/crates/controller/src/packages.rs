@@ -1796,6 +1796,7 @@ pub fn provider_operation(name: &str) -> bool {
             | "stop-instance.v1"
             | "list-machines.v1"
             | "fetch-package.v1"
+            | "erase-resource.v1"
     )
 }
 fn check_items(
@@ -1811,6 +1812,12 @@ fn check_items(
         .flat_map(|n| strings(&indexes["core"][*n]["spec"], "operations"))
         .map(str::to_owned)
         .collect();
+    let provider = |op: &str| {
+        provider_ops.contains(op)
+            || op
+                .split_once('#')
+                .is_some_and(|(address, name)| address == core && provider_operation(name))
+    };
     for (scope, p) in projects {
         let scope_label = display_address(&env.scopes[scope].address);
         if scope == "core" {
@@ -1819,7 +1826,7 @@ fn check_items(
         for (name, item) in items(&manifest(p), "implementations") {
             if item["plain"] == true {
                 for op in strings(item, "implements") {
-                    if item["tools"].get(op).is_none() || provider_ops.contains(op) {
+                    if item["tools"].get(op).is_none() || provider(op) {
                         diagnostics.push(diag("PKG-020",format!("{scope_label}#{name}: plain implementation has no tool mapping for {op}, or implements a provider operation. Map the operation in tools or use a keyed implementation")));
                     }
                 }

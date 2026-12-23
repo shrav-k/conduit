@@ -102,7 +102,7 @@ impl Founded {
             }
             "invoke" => {
                 let t = exchange
-                    .invoke_with_reading(step.state.clone(), core::adapt(input)?, reading)
+                    .invoke_with_reading(core::observed(step)?, core::adapt(input)?, reading)
                     .map_err(protocol)?;
                 (
                     serde_json::to_value(&t)

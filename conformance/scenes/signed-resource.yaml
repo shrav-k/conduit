@@ -1,0 +1,156 @@
+files:
+  project: ../language/contracts/guard-shape/valid-fixture.json
+  manifest: ../language/contracts/guard-shape/conduit.json
+  valid-documents: ../conventions/requests/role-margin/documents.json
+steps:
+  - input:
+      kind: first-start
+      machine:
+        name: local
+        hostname: lab.example
+        labels: {kubernetes.io/hostname: lab.example, kubernetes.io/os: darwin, kubernetes.io/arch: arm64}
+        state: reachable
+      trustDomain: vectors-040.example
+    expect:
+      records:
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: console}
+      reply: {started: true}
+      external_intents: []
+    capture:
+      local: /records/2/data/target
+      management: /records/4/data/target
+      root: /records/8/data/target
+      managementRoute: /records/10/data/target
+  - input: {kind: founded-client, interface: root, name: second}
+    expect:
+      records:
+        - {type: confirmation}
+        - {type: confirmation}
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change}
+        - {type: invocation-ended}
+        - {type: request-ended}
+        - {type: evidence-read}
+        - {type: client-join}
+        - {type: client-join}
+        - {type: evidence-read}
+        - {type: confirmation}
+        - {type: confirmation}
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      reply: {client: {name: second}}
+      external_intents: []
+  - input:
+      kind: register-project
+      file: project
+      request: {sender: $root, caller: $root, conduit: $managementRoute, target: $management, operation: "@core#register.v1"}
+    expect:
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: access-decision, data: {target: $local}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: access-decision, data: {target: $local}}
+        - {type: invocation-ended}
+        - {type: request-ended}
+        - {type: confirmation}
+        - {type: confirmation}
+      reply: {accepted: true}
+      external_intents: []
+      # REC-001 records login-access and the model-login Conduit of each Agent.
+      record_ids:
+        - [/reply/objects/1/id, /records/3/data/target]
+        - [/reply/objects/7/id, /records/9/data/target]
+        - [/reply/objects/9/id, /records/11/data/target]
+    capture:
+      neighbor: /reply/objects/17/id
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: gone}}
+    expect:
+      records: [{type: access-decision}, {type: invocation-dispatched}, {type: invocation-ended}, {type: request-ended}]
+      reply: {isError: false}
+      external_intents: []
+    capture: {resource: /reply/structuredContent/id}
+  - input:
+      kind: invoke
+      home: {resourceId: $resource, generation: native-one}
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.retire.v1
+        arguments: {object: {kind: Resource, name: gone}}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched, data: {operation: "@core#retire.v1"}}
+        - {type: object-change, data: {action: retired, target: $resource}}
+        - {type: object-change}
+        - {type: object-change}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: logins.inspect.v1
+        arguments: {object: {kind: Resource, name: gone}}
+    expect:
+      records: [{type: access-decision}, {type: invocation-dispatched}, {type: invocation-ended}, {type: request-ended}]
+      reply:
+        structuredContent:
+          id: $resource
+          status: {state: retired, shutdown: confirmed, removalBlocker: resource-data}
+      external_intents: []
+    capture: {revision: /reply/structuredContent/revision}

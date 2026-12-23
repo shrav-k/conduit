@@ -259,7 +259,11 @@ use conduit_controller::Delivery;
 use reservation::{Permit, Reservations, Unsent};
 
 fn dispatch_key(intent: &Value) -> Option<Attempt> {
-    (intent["kind"] == "dispatch").then_some(())?;
+    matches!(
+        intent["kind"].as_str(),
+        Some("dispatch" | "resource-erasure")
+    )
+    .then_some(())?;
     Some((
         intent["invocation"].as_str()?.to_owned(),
         intent["attempt"].as_u64()?,
@@ -1211,10 +1215,18 @@ impl Shell {
             _ => (),
         }
         let mut stored = writer.store.take()?;
-        let (state, batch) = self.replay_held(
+        let (mut state, batch) = self.replay_held(
             Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
             &writer.held_records,
         )?;
+        if delivery == Delivery::Handed
+            && state
+                .invocations
+                .iter()
+                .any(|v| v["id"] == *id && v.get("erasure").is_some())
+        {
+            Store::observe_resource_data_at(&writer.store.directory, &mut state);
+        }
         if let Some(key) = workload {
             if let Err(block) = conduit_controller::instances::workload(&state, key) {
                 return Ok(Some(block));
@@ -1243,6 +1255,8 @@ impl Shell {
         let settlement = RecordFault::delivery(evidence, id.clone(), *n, delivery);
         let mut t = settlement.step(state, &self.context)?;
         t.feed.prepend(batch);
+        t.state.resource_data.clear();
+        t.state.resource_storage.clear();
         if (workload.is_some() || delivery == Delivery::Handed) && t.reply["ignored"] == true {
             return Err("CON-041: dispatch ended before adapter handoff".into());
         }
@@ -1884,6 +1898,57 @@ impl Shell {
                 let mut machine_offer = false;
                 let execution = match (preflight, kind) {
                     (Some(execution), _) => execution,
+                    (None, "resource-erasure") => {
+                        let permit = current
+                            .as_ref()
+                            .ok_or("REC-007: missing cleanup reservation")?;
+                        let mut sent = false;
+                        let claim = || {
+                            if !self.handoff(permit)? {
+                                return Err("REC-007: cleanup cancelled".into());
+                            }
+                            sent = true;
+                            Ok(())
+                        };
+                        let result = if intent["binding"]["native"] == true {
+                            store::erase(
+                                &self.directory,
+                                &intent,
+                                &self.context.meta_prefix,
+                                claim,
+                                #[cfg(test)]
+                                ["erase-intent", "erase-removed", "erase-mount"]
+                                    .into_iter()
+                                    .find(|site| self.trip(site)),
+                            )
+                        } else if let Some(machine) = executor.machine_dispatch() {
+                            machine.erase(self, &intent, claim)
+                        } else {
+                            Err("IFC-037: missing Machine provider".into())
+                        };
+                        #[cfg(test)]
+                        let result = if self.trip("erase-reply") {
+                            Err("lost receipt".into())
+                        } else {
+                            result
+                        };
+                        Execution::Complete(match result {
+                            Ok(result) => json!({"kind":"result","result":result}),
+                            Err(_) if sent => json!({"kind":"missing"}),
+                            Err(error) => {
+                                let rule = if intent["binding"]["native"] != true {
+                                    runner::machine_provider::erasure_rule(&error)
+                                } else if error.starts_with("REC-007:") {
+                                    "REC-007"
+                                } else if error.starts_with("OPS-012:") {
+                                    "OPS-012"
+                                } else {
+                                    "LIF-035"
+                                };
+                                json!({"kind":"erasure-refused","rule":rule})
+                            }
+                        })
+                    }
                     (None, "dispatch") => {
                         if let Some(machine) = executor.machine_dispatch() {
                             machine_offer = true;
@@ -1936,7 +2001,10 @@ impl Shell {
                 };
                 let input = match execution {
                     Execution::Complete(completion)
-                        if matches!(kind, "dispatch" | "refresh-tools-and-call") =>
+                        if matches!(
+                            kind,
+                            "dispatch" | "refresh-tools-and-call" | "resource-erasure"
+                        ) =>
                     {
                         let mut input = json!({"kind":"complete","invocation":intent["invocation"],"attempt":intent["attempt"]});
                         input["completion"] = completion;

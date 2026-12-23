@@ -1,0 +1,3 @@
+- Added: A Machine provider can opt in to erasure with durable recognition of the invocation and storage generation (D-04, D-72).
+- Changed: A failed Resource erasure retains its history and cannot release a generation for a new start (D-04, D-72).
+- Changed: An erasure refusal over an earlier receipt reports that receipt instead of no effect (D-04, D-72).

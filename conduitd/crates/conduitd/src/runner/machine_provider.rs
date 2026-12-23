@@ -68,7 +68,7 @@ pub struct Provider<'a> {
     session: Arc<Session>,
     admission: Admission,
     binding: Committed,
-    // A fresh unregister stop can name a reservation from a prior epoch.
+    // A fresh unregister stop or erasure can name an earlier reservation.
     launch_epoch: u64,
 }
 type Waiters = Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>;
@@ -1049,6 +1049,40 @@ fn record_answer(result: Result<Reply>, sent: bool, data: &mut Value) -> Option<
     observation
 }
 
+// Classify only local failures before a claim. After the claim, a
+// transport error cannot prove that the effect did not happen.
+pub(crate) fn erasure_rule(error: &str) -> &'static str {
+    if error == STALE {
+        "MCH-036"
+    } else if error == INVALID {
+        "IFC-057"
+    } else if error.starts_with("Missing held provider Type (CTR-017)") {
+        "CTR-017"
+    } else if error.starts_with(CHANGED) || error.starts_with("PRV-013:") {
+        "PRV-013"
+    } else if error.starts_with("IFC-037:") {
+        "IFC-037"
+    } else if error.starts_with("LIF-035:") {
+        "LIF-035"
+    } else if error.starts_with("REC-007:") {
+        "REC-007"
+    } else if error.contains("(MCH-019") {
+        "MCH-019"
+    } else if error.contains("(MCH-026") {
+        "MCH-026"
+    } else {
+        "IFC-055"
+    }
+}
+
+fn require_erasure(found: &Value, ext: &str) -> Result<()> {
+    require_interface(found, ext)?;
+    if found["result"]["capabilities"]["extensions"][ext]["resourceErasure"] != "v1" {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(())
+}
+
 fn require_interface(found: &Value, ext: &str) -> Result<()> {
     if !found["result"]["supportedVersions"]
         .as_array()
@@ -1688,6 +1722,100 @@ impl Inner {
         Ok(Execution::Deferred)
     }
 }
+// This provider-only call is negotiated on the same supervised connection
+// that receives it. Never pass the enclosing route, key or confirmation.
+impl super::MachineDispatch<'_> {
+    pub(crate) fn erase(
+        &self,
+        shell: &Shell,
+        intent: &Value,
+        claim: impl FnOnce() -> Result<()>,
+    ) -> Result<Value> {
+        let pin = &intent["binding"];
+        let state = shell.state()?;
+        let m = state
+            .objects
+            .iter()
+            .find(|m| m["id"] == pin["machine"])
+            .ok_or(GUEST)?;
+        let host = state
+            .objects
+            .iter()
+            .find(|m| m["first_start"] == true && m["kind"] == "Machine")
+            .ok_or(GUEST)?;
+        let admission = Admission {
+            machine: string(pin, "machine")?.into(),
+            host: string(host, "id")?.into(),
+            runtime: string(pin, "runtimeIdentity")?.into(),
+            platform: string(m, "platform")?.into(),
+            isolation: conduit_controller::machines::guest_isolation(
+                m,
+                &shell.context.core_package,
+            )
+            .ok_or(GUEST)?
+            .into(),
+        };
+        // The role checks the original placement and launch epoch against
+        // the signed storage owner. The erasure itself uses the current epoch
+        // and its own invocation and attempt at handoff.
+        let instance = string(pin, "instance")?;
+        let key = conduit_controller::instances::recorded_key(&state, instance).ok_or(STALE)?;
+        let b = Committed {
+            object: string(pin, "resourceId")?.into(),
+            instance: instance.into(),
+            provider: string(pin, "provider")?.into(),
+            revision: string(pin, "providerRevision")?.into(),
+            machine: admission.machine.clone(),
+            runtime: admission.runtime.clone(),
+            epoch: intent["epoch"].as_u64().ok_or(STALE)?,
+            generation: self.0.check(false).ok_or(STALE)?,
+            attempt: key.placement.clone(),
+        };
+        provider(&state, shell, &b.provider, &b.revision)
+            .map_err(|_| "PRV-013: missing original provider revision")?;
+        let connection = self.0.attach(key.epoch, b.clone(), admission)?;
+        self.0.handle.block_on(async {
+            let c = &shell.context;
+            let meta = |name: &str| format!("{}{name}", c.meta_prefix);
+            let ext = meta("implementation-interface");
+            let mut settings = json!({
+                "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities":{
+                    "extensions":{&ext:{"revision":"v0","resourceErasure":"v1"}}
+                }
+            });
+            let found = connection
+                .session
+                .rpc("server/discover", json!({"_meta":settings}), || {
+                    connection.check(shell, &b)
+                })
+                .await?;
+            require_erasure(&found, &ext).map_err(|_| "IFC-037: missing erasure extension")?;
+            let p = provider(&state, shell, &b.provider, &b.revision)?;
+            settings[meta("operation")] = json!(format!("{}#erase-resource.v1", c.core_package));
+            settings[meta("object")] = json!(b.provider);
+            settings[meta("revision")] = json!(b.revision);
+            settings[meta("config")] = p["config"].clone();
+            settings[meta("invocation")] = intent["invocation"].clone();
+            settings[meta("caller")] = intent["caller"].clone();
+            let params = json!({"name":"erase-resource.v1",
+                "arguments":conduit_controller::cleanup::input(pin),"_meta":settings});
+            let answer = connection
+                .session
+                .rpc("tools/call", params, || {
+                    connection.check(shell, &b)?;
+                    claim()
+                })
+                .await?;
+            connection.check(shell, &b)?;
+            if answer.get("error").is_some() {
+                return Err(AMBIGUOUS.into());
+            }
+            Ok(answer["result"].clone())
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1841,12 +1969,41 @@ mod tests {
         );
     }
     #[test]
+    fn erasure_refusals_preserve_the_deciding_rule_without_private_prose() {
+        for (error, rule) in [
+            (STALE, "MCH-036"),
+            (GUEST, "MCH-019"),
+            (CHANGED, "PRV-013"),
+            (INVALID, "IFC-057"),
+            (UNAVAILABLE, "IFC-055"),
+            (
+                "Missing held provider Type (CTR-017). Restore the installed provider.",
+                "CTR-017",
+            ),
+            ("Missing or changed runtime identity (MCH-026).", "MCH-026"),
+            ("IFC-037: missing erasure extension", "IFC-037"),
+            ("PRV-013: missing original provider revision", "PRV-013"),
+            ("LIF-035: changed storage at handoff", "LIF-035"),
+            ("REC-007: cleanup cancelled", "REC-007"),
+            ("unrecognized private error", "IFC-055"),
+        ] {
+            assert_eq!(erasure_rule(error), rule);
+            let repair = conduit_controller::cleanup::repair(rule).unwrap();
+            assert!(!repair.contains(error));
+        }
+    }
+
+    #[test]
     fn require_discovery_and_a_correlated_reply_without_reflecting_prose() {
         let mut discovery =
             json!({"result":{"supportedVersions":["2026-07-28"],"capabilities":{"extensions":{}}}});
         assert!(require_interface(&discovery, "extension").is_err());
         discovery["result"]["capabilities"]["extensions"]["extension"] = json!({"revision":"v0"});
         require_interface(&discovery, "extension").unwrap();
+        assert!(require_erasure(&discovery, "extension").is_err());
+        discovery["result"]["capabilities"]["extensions"]["extension"]["resourceErasure"] =
+            json!("v1");
+        require_erasure(&discovery, "extension").unwrap();
         let b = Committed {
             object: "o".into(),
             machine: "m".into(),

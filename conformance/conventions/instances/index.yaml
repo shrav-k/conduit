@@ -1,6 +1,49 @@
 {
   "cases": [
     {
+      "id": "instances-erasure-lost-reply",
+      "case": "conventions/instances/erasure-lost-reply/case.yaml",
+      "promises": [
+        "CNF-010"
+      ]
+    },
+    {
+      "id": "instances-erasure-refusal",
+      "case": "conventions/instances/erasure-refusal/case.yaml",
+      "promises": [
+        "CNF-010"
+      ]
+    },
+    {
+      "id": "instances-erasure-removal",
+      "case": "conventions/instances/erasure-removal/case.yaml",
+      "promises": [
+        "CNF-010"
+      ]
+    },
+    {
+      "id": "instances-erasure-repeat",
+      "case": "conventions/instances/erasure-repeat/case.yaml",
+      "promises": [
+        "CNF-010",
+        "OPS-012"
+      ]
+    },
+    {
+      "id": "instances-erasure-requirements",
+      "case": "conventions/instances/erasure-requirements/case.yaml",
+      "promises": [
+        "CNF-010"
+      ]
+    },
+    {
+      "id": "instances-erasure-success",
+      "case": "conventions/instances/erasure-success/case.yaml",
+      "promises": [
+        "CNF-010"
+      ]
+    },
+    {
       "id": "instances-provider-observation",
       "case": "conventions/instances/provider-observation/case.yaml",
       "promises": [

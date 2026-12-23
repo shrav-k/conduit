@@ -16,6 +16,7 @@ pub mod admission;
 pub mod archives;
 mod assignment;
 pub mod authority;
+pub mod cleanup;
 mod client_ids;
 mod clients;
 pub mod confirmation;
@@ -120,6 +121,8 @@ pub struct State {
     /// LIF-035: writer observations for this transition only. Never accepted on the wire.
     #[serde(skip)]
     pub resource_data: BTreeMap<String, ResourceData>,
+    #[serde(skip)]
+    pub resource_storage: BTreeMap<String, String>,
     /// One daemon fixture transition only. Never accepted from an input or store.
     #[cfg(feature = "test-hooks")]
     #[serde(skip)]
@@ -282,6 +285,7 @@ impl State {
             installed_packages: _,
             preinstalled_snapshots,
             resource_data: _,
+            resource_storage: _,
         } = self;
         #[derive(Serialize)]
         struct StateRef<'a, P> {
@@ -878,6 +882,7 @@ pub fn step_reviewed_with_source(
     let completion = completion_caller(&state, &input);
     let mut transition = step_body(state, input, context, review, exchange)?;
     transition.state.resource_data.clear();
+    transition.state.resource_storage.clear();
     #[cfg(feature = "test-hooks")]
     {
         transition.state.test_confirmed_interface_retirement = None;

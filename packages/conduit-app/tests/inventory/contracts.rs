@@ -10,15 +10,18 @@ use std::{
 pub(super) struct Operation {
     pub source: String,
     pub spec: Value,
+    resource_erasure: bool,
 }
 
 impl Operation {
     pub fn mode(&self) -> &'static str {
+        // IFC-055 erasure declares destruction without a separate effect field.
+        let destructive_erasure = self.resource_erasure && self.spec["destroysData"] == true;
         if self.spec["startsModelWork"] == true {
             "model"
         } else if self.spec.get("changes").is_some() {
             "control"
-        } else if self.spec.get("effect").is_some() {
+        } else if self.spec.get("effect").is_some() || destructive_erasure {
             "write"
         } else {
             "read"
@@ -143,6 +146,7 @@ impl Contracts {
                             let op = Operation {
                                 source: source.clone(),
                                 spec: spec.clone(),
+                                resource_erasure: owner == tree.core && name == "erase-resource.v1",
                             };
                             assert!(
                                 tree.operations.insert(key.clone(), op).is_none(),
@@ -264,6 +268,8 @@ impl Contracts {
             ),
             ("set-secret.v1", "secret store") => ("store program (no Conduit)", "controller"),
             (_, "provider only") => ("provider only", "controller"),
+            // IFC-055 discovers Resource erasure separately from machine-provider.v1.
+            (_, "") if op.resource_erasure => ("provider only", "controller"),
             ("enroll.v1" | "accept-machine.v1" | "remove-machine.v1", "") => {
                 ("provider only", "controller")
             }
@@ -344,6 +350,26 @@ impl Contracts {
 
 // Exercise the same discovery and comparison as coverage, without changing
 // shared files or manufacturing a second, smaller inventory.
+
+#[test]
+fn resource_erasure_is_only_a_provider_call() {
+    let tree = Contracts::load();
+    let name = "erase-resource.v1";
+    let key = format!("{}#{name}", tree.core);
+    assert!(!tree.targets().contains_key(&key));
+    assert!(!tree.implemented.contains(&key));
+    let row = rows(COVERAGE, 16).find(|r| r[0] == key).unwrap();
+    assert_eq!(
+        &row[3..7],
+        ["unavailable", "provider only", "controller", "write"]
+    );
+    assert_eq!(&row[9..11], ["withheld", "none"]);
+    assert!(row[12].contains("IFC-055"));
+    assert_eq!(&row[14..], ["true", "withhold"]);
+    assert!(rows(include_str!("../fixtures/cli.tsv"), 4).any(|r| {
+        r[0] == "no CLI" && r[1] == name && r[2].contains("IFC-055") && r[3] == row[11]
+    }));
+}
 
 #[test]
 fn unclassified_operations_in_core_and_packages() {

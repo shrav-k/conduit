@@ -108,12 +108,12 @@ pub(crate) fn preflight(
                     "CNF-010",
                     crate::explain::cause("unavailable", "CNF-010")?,
                 )
+            } else if crate::lifecycle::busy(s, id, None) {
+                return Ok(Some(PreflightRejection::new("conflict", "REV-014")));
+            } else if crate::cleanup::binding(s, c, resource, None).is_some() {
+                return Ok(None);
             } else {
-                (
-                    "unavailable",
-                    "LIF-035",
-                    "The provider cannot yet confirm Resource erasure. No data was erased.",
-                )
+                return Ok(Some(crate::cleanup::unverified()));
             };
         let mut rejection = PreflightRejection::new(reason, rule);
         rejection.diagnostics = Some(json!([{"ruleId":rule,"level":"error",
@@ -367,6 +367,10 @@ fn names(value: &Value, id: &Value) -> bool {
 fn invocation_names(v: &Value, id: &Value) -> bool {
     v["target"] == *id
         || v["object"] == *id
+        || (v["operation"]
+            .as_str()
+            .is_some_and(|op| op.ends_with("#purge.v1"))
+            && v["arguments"].get("resourceId") == Some(id))
         || names(&v["arguments"], id)
         || v["input_objects"]
             .as_array()
@@ -1072,6 +1076,7 @@ pub(crate) fn execute(
             "login_name",
             "login_link",
             "_resource_home",
+            "_resource_generation",
             "held",
             "schema_environment",
             "contract_scope",
@@ -1416,6 +1421,9 @@ pub(crate) fn execute(
             vec![],
         ));
     } else if v["operation"] == c.qualified("purge.v1") {
+        if args.get("resourceId").is_some() {
+            return crate::cleanup::begin(t, i);
+        }
         let before =
             chrono::DateTime::parse_from_rfc3339(args["before"].as_str().ok_or("before absent")?)
                 .map_err(|e| e.to_string())?;
@@ -1425,7 +1433,12 @@ pub(crate) fn execute(
                 r["time"].as_str().ok_or("record time absent")?,
             )
             .map_err(|e| e.to_string())?;
-            if time < before && r["data"]["action"] != "records-purged" {
+            if time < before
+                && !matches!(
+                    r["data"]["action"].as_str(),
+                    Some("records-purged" | "resource-purged")
+                )
+            {
                 removed.push(json!({"id":r["id"],"source":r["source"]}));
             }
         }
@@ -1440,12 +1453,13 @@ pub(crate) fn execute(
                 .record_gaps
                 .push(json!({"cause":"purged","before":args["before"],"records":removed}));
         }
-        requests::record(
+        crate::cleanup::tombstone(
             t,
             a,
             c,
-            "object-change",
-            json!({"target":v["target"],"invocation":v["id"],"action":"records-purged","before":args["before"],"purged":removed}),
+            i,
+            "records-purged",
+            json!({"before":args["before"],"purged":removed}),
         )?;
         outputs = json!({});
         t.decisions.push(decision(

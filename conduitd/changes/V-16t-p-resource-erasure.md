@@ -1,0 +1,3 @@
+- Added: Root can erase a retired Resource’s data with hardware-confirmed `purge.v1` while preserving records and the retirement tombstone (D-04, D-72).
+- Changed: Native Resource erasure can resume across a Machine revision change and restore owner access to unreadable directories (D-04, D-72).
+- Changed: Native Resource erasure restores owner access on macOS and on Linux without fchmodat2, and names the missing facility when it cannot, apart from a refusal by the directory itself (D-04, D-72).

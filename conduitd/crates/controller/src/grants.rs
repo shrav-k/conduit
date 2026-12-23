@@ -164,15 +164,7 @@ pub(crate) fn listed_in<'a>(path: &'a Value, core: &str) -> Result<Vec<Entry<'a>
                     && !name.is_empty()
                     && !name.contains('#')
                     && !(address == core
-                        && matches!(
-                            name,
-                            "get-secret.v1"
-                                | "start-instance.v1"
-                                | "inspect-instance.v1"
-                                | "stop-instance.v1"
-                                | "list-machines.v1"
-                                | "fetch-package.v1"
-                        ))
+                        && (name == "get-secret.v1" || crate::packages::provider_operation(name)))
             }),
             Protocol::Git => matches!(op, "fetch" | "push"),
             Protocol::Filesystem => matches!(op, "read" | "write"),
@@ -579,4 +571,12 @@ mod tests {
             assert!(!includes(&p, op));
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn erasure_is_provider_only() {
+    let path = json!({"protocol":"mcp","operations":[format!("{CORE}#erase-resource.v1")]});
+    assert!(listed(&path).is_err());
+    assert!(crate::packages::provider_operation("erase-resource.v1"));
 }

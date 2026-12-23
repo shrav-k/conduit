@@ -1,0 +1,36 @@
+id: instances-erasure-removal
+title: Removal requires its own authorized request and success repeats after removal
+layers: [convention]
+promises: [CNF-010]
+from: erasure-receipt
+files: {}
+steps:
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.unregister.v1
+        arguments: {object: {kind: Resource, name: gone}, expectedId: $resource, revision: $revision}
+    expect:
+      reply: {isError: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched, data: {operation: "@core#unregister.v1"}}
+        - {type: object-change, data: {action: removed, target: $resource}}
+        - {type: object-change}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended}
+      external_intents: []
+  - input:
+      kind: invoke
+      key: once
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.purge.v1
+        arguments: {resourceId: $resource, revision: $revision}
+    expect:
+      reply: {isError: false, _meta: {io.github.shrav-k.conduit/invocation: $purge, io.github.shrav-k.conduit/outcome: succeeded}}
+      records:
+        - {type: access-decision}
+        - {type: request-ended, data: {invocation: $purge}}
+      external_intents: []

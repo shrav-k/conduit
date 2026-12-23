@@ -1773,6 +1773,58 @@ fn verify_guest_volume() {
     );
     assert_eq!(t.state.invocations[1]["state"], "succeeded");
     reboot_guest(&mut t, &c);
+    t.state
+        .resource_storage
+        .insert(k.object.clone(), "absent".into());
+    let binding = |s: &State| {
+        crate::cleanup::binding(
+            s,
+            &c,
+            access::object_by_id(s, &json!(k.object)).unwrap(),
+            None,
+        )
+    };
+    let held = binding(&t.state).expect("stopped guest storage");
+    assert_eq!(held["storage"], k.instance);
+    // The next ID is monotonic even when the wall clock rolls back.
+    let mut history = serde_json::to_value(&t.state.instances).unwrap();
+    let mut later = history["rows"][&k.instance].clone();
+    let second = "ffffffff-ffff-7fff-bfff-ffffffffffff";
+    assert!(second > k.instance.as_str());
+    later["key"]["instance"] = json!(second);
+    later["startedAt"] = json!("2000-12-01T00:00:00Z");
+    history["rows"][second] = later;
+    let mut two = t.state.clone();
+    two.instances = serde_json::from_value(history).unwrap();
+    assert_eq!(binding(&two).unwrap()["storage"], k.instance);
+    assert_eq!(held["runtimeIdentity"], json!(k.runtime));
+    assert_eq!(held["provider"], k.provider);
+    for (id, field) in [
+        (&k.provider, "revision"),
+        (&k.provider, "state"),
+        (&k.machine, "state"),
+        (&k.object, "volume"),
+        (&k.object, "shutdown"),
+    ] {
+        let mut stale = t.state.clone();
+        stale.objects.iter_mut().find(|o| o["id"] == *id).unwrap()[field] = json!("changed");
+        assert!(binding(&stale).is_none(), "{id} {field}");
+    }
+    let mut replaced = t.state.clone();
+    crate::machines::admit_fixture(&mut replaced, &k.machine, "foreign");
+    assert!(binding(&replaced).is_none());
+    let mut debt = Transition::empty(t.state.clone());
+    instances::append(
+        &mut debt,
+        &k,
+        instances::Event::StopReply {
+            reply: instances::StopReply::Owed,
+            at: "2026-12-01T00:00:00Z".into(),
+        },
+    )
+    .unwrap();
+    let debt = debt.state;
+    assert!(binding(&debt).is_none());
     let o = access::object_by_id(&t.state, &json!(k.object)).unwrap();
     assert_eq!(o["shutdown"], "confirmed");
     assert_eq!(

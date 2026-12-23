@@ -1605,9 +1605,29 @@ retirement invocation in `status.retirement`, its shutdown state in `status.shut
 and any removal blocker in `status.removal`. Only `purge.v1` can erase Resource data.
 The Resource form takes `resourceId` and `revision` together and requires proof of
 erasure from the provider. The separate `before` form applies only to earlier records.
-The admitted-client path verifies hardware confirmation for a record cutoff.
-Without that verifier, a new cutoff returns unavailable under CNF-010 and creates
-no gap. Resource purge remains unavailable pending provider erasure support.
+Both forms require root's hardware confirmation through the admitted-client listener.
+A Resource purge binds the placement and storage generation. A private native home
+or an original Machine provider offering erasure can return an exact receipt. If a reply
+is lost, inspect the invocation and retry with the same key and fresh confirmation.
+A different or missing key conflicts while the outcome is unknown. Reconciliation
+leaves the data claim in place. The old key reports that blocker. Use a new key and
+fresh approval to finish removal or verify absence against the original intent.
+A native retry checks the Resource ID, owning Machine, provider and storage generation
+even when the Machine revision changes. Native removal restores missing owner permissions
+on verified directories and records `ownerAccessRestored` on the provider call. On Linux a
+directory without owner read permission needs `fchmodat2` (Linux 6.6 or later) or a
+mounted `/proc`; without either the failure records `erasureCause:
+owner-access-unavailable`. A refusal from the directory itself, such as an immutable or
+append-only attribute, is reported as the kernel's own error without that cause. On
+macOS such a directory is changed by name on its held, verified parent without following
+links, then reopened and checked again.
+A definite failure records `partialEffect` if permissions changed or an attempt
+may have removed data, including any attempt that stopped with its intent still open.
+A refusal over an earlier receipt reports that receipt's invocation. Each failed
+invocation's row is kept when a new one takes over. Release any mounts and retry with a
+new key and fresh approval.
+Only a verified receipt clears the blocker. Unsupported storage stays unavailable.
+A cutoff preserves both kinds of purge records and never removes Resource data.
 Unregister refuses under LIF-035 while data remains. Empty removal needs no erasure signature.
 
 Closing removes the Conduit immediately and records the consumer's lost reach without

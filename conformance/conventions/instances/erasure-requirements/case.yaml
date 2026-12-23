@@ -1,0 +1,82 @@
+id: instances-erasure-requirements
+title: Hardware confirmation follows declarations and resolved effects even without a root key change
+layers: [convention]
+promises: [CNF-010]
+from: signed-resource
+files: {}
+steps:
+  - input: {kind: confirmation-plan, operation: purge.v1}
+    expect:
+      reply: {signed: true, destroysData: true, requiredKeyClass: hardware}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, exchange: secret-write}
+    expect:
+      reply: {signed: true, destroysData: true, requiredKeyClass: hardware}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, exchange: secret-read}
+    expect:
+      reply: {signed: true, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: {kind: Operation, spec: {destroysData: true}}, parts: []}
+    expect:
+      reply: {signed: true, destroysData: true, requiredKeyClass: hardware}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: {kind: Operation, spec: {}}, parts: [{kind: Operation, spec: {destroysData: true}}]}
+    expect:
+      reply: {signed: true, destroysData: true, requiredKeyClass: hardware}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: {kind: Operation, spec: {}, annotations: {destructiveHint: true}}}
+    expect:
+      reply: {signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: retire.v1, subject: {kind: Agent, id: idle}}
+    expect:
+      reply: {signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: retire.v1, subject: {kind: Agent, id: busy, status: {conditions: [{type: running, status: "true"}]}}}
+    expect:
+      reply: {signed: true, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: retire.v1, subject: {kind: Agent, id: placed, volume: work}}
+    expect:
+      reply: {temporaryVolume: true, signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: retire.v1, subject: {kind: Resource, id: held, volume: work}}
+    expect:
+      reply: {temporaryVolume: false, signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: unregister.v1}
+    expect:
+      reply: {signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: reconcile.v1}
+    expect:
+      reply: {signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: set-up.v1}
+    expect:
+      reply: {signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: open.v1, subject: {kind: Conduit, id: grant, open: false}}
+    expect:
+      reply: {signed: true, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []
+  - input: {kind: confirmation-plan, operation: open.v1, subject: {kind: Conduit, id: grant, state: ready, open: true}}
+    expect:
+      reply: {signed: false, destroysData: false, requiredKeyClass: any}
+      records: []
+      external_intents: []

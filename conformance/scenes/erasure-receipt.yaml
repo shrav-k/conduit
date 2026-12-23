@@ -1,0 +1,28 @@
+from: signed-erasure
+files: {}
+steps:
+  - input:
+      kind: complete
+      invocation: $purge
+      attempt: 1
+      home: {resourceId: $resource, generation: absent}
+      completion:
+        kind: result
+        result:
+          content: []
+          _meta: {io.github.shrav-k.conduit/outcome: succeeded}
+          structuredContent: {resourceId: $resource, revision: $revision, machine: $local, storage: native-one, runtimeIdentity: null, instance: null, invocation: $purge, erased: true}
+    expect:
+      reply: {isError: false, _meta: {io.github.shrav-k.conduit/outcome: succeeded, io.github.shrav-k.conduit/invocation: $purge}}
+      records:
+        - {type: provider-call, subject: $resource, data: {phase: start, invocation: $purge, target: $local, operation: "@core#erase-resource.v1"}}
+        - {type: object-change, subject: $resource, data: {action: resource-purged, actor: $root, resourceId: $resource, revision: $revision, invocation: $purge, attempt: 1, approvalMode: signature}}
+        - {type: provider-call, subject: $resource, data: {phase: end, invocation: $purge, outcome: succeeded}}
+        - {type: invocation-ended, data: {invocation: $purge, attempt: 1, outcome: succeeded}}
+        - {type: request-ended, data: {invocation: $purge, outcome: succeeded}}
+      external_intents: []
+  - input: {kind: restore-state}
+    expect:
+      records: []
+      reply: {restored: true}
+      external_intents: []

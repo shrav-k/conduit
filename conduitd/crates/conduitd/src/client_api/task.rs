@@ -218,14 +218,39 @@ impl Request {
         who: &Principal,
         now: Time,
     ) -> Result<(usize, &'s Value)> {
-        locate(
+        let read = !matches!(self.action.as_str(), "cancel" | "input");
+        let result = locate(
             state,
             ctx,
             who,
             now,
             |v| v["client_task"]["id"] == self.task_id,
-            !matches!(self.action.as_str(), "cancel" | "input"),
-        )
+            read,
+        );
+        // A pre-handoff refusal rolls back the invocation. The request end
+        // still identifies its task and original authority. Disclose only
+        // the static repair, under the same current grant as a live task.
+        if read
+            && matches!(&result, Err(e) if e == HIDDEN)
+            && who.interface() == state.trust.active()?.root
+            && let Some(record) = state.records.iter().rev().find(|r| {
+                r["type"] == "request-ended"
+                    && r["data"]["taskId"] == self.task_id
+                    && r["data"]["operation"] == format!("{}#purge.v1", ctx.core_package)
+                    && r["data"]["reason"] == "unavailable"
+            })
+        {
+            let mut route = record["data"].clone();
+            route["sender"] = route["consumer"].clone();
+            let rule = route["ruleId"].as_str().unwrap_or_default();
+            if let Some(repair) = conduit_controller::cleanup::repair(rule)
+                && access::continuation(state, ctx, who.interface(), &route, true)
+                    .is_ok_and(|grant| access::unexpired(grant, &timestamp(now)))
+            {
+                return Err(format!("{rule}: {repair}"));
+            }
+        }
+        result
     }
 }
 
@@ -312,6 +337,7 @@ pub(super) fn resolve(state: &State, request: &Confirmation<'_>, now: Time) -> R
 pub(super) struct View {
     pub correction: Option<Value>,
     pub stopped: bool,
+    pub partial_erasure: bool,
     pub invocation: String,
     pub pending: bool,
     pub body: Value,
@@ -339,6 +365,7 @@ fn view(
     }
     Ok(View {
         correction: None,
+        partial_erasure: v["partialEffect"] == true && v.get("erasure").is_some(),
         stopped: v
             .pointer("/cause/0/ruleId")
             .is_some_and(|id| id == "OPS-037"),
@@ -486,6 +513,7 @@ impl Writer<'_> {
                     return Ok(View {
                         correction: Some(ended.reply.clone()),
                         stopped: false,
+                        partial_erasure: false,
                         invocation: ended.invocation.clone(),
                         pending: false,
                         body: Value::Null,

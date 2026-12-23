@@ -494,6 +494,15 @@ fn resource_purge_checks_one_immutable_subject_before_signed_dispatch() {
             reply["structuredContent"]["diagnostics"][0]["ruleId"], rule,
             "{reply}"
         );
+        if reason == "conflict" && rule == "LIF-035" {
+            assert!(
+                reply["structuredContent"]["diagnostics"][0]["message"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Retire the Resource"),
+                "{reply}"
+            );
+        }
         assert_eq!(n, shell.state().unwrap().invocations.len());
         assert!(home.exists());
     };
@@ -514,6 +523,7 @@ fn resource_purge_checks_one_immutable_subject_before_signed_dispatch() {
         json!({"resourceId":subject}),
         json!({"revision":revision}),
         json!({"resourceId":subject,"before":"2026-01-01T00:00:00Z","revision":revision}),
+        json!({"resourceId":subject,"revision":revision,"name":"shared"}),
     ] {
         purge(bad, "invalid", "OPS-033");
     }
@@ -526,6 +536,11 @@ fn resource_purge_checks_one_immutable_subject_before_signed_dispatch() {
         json!({"resourceId":subject,"revision":"stale"}),
         "conflict",
         "REV-002",
+    );
+    purge(
+        json!({"resourceId":uuid::Uuid::new_v4().to_string(),"revision":revision}),
+        "invalid",
+        "OPS-029",
     );
     purge(args, "unavailable", "CNF-010");
     refused_data(&shell, &observer, revision.clone());

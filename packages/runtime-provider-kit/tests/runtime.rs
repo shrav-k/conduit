@@ -1,3 +1,5 @@
+#[path = "runtime/erasure.rs"]
+mod erasure;
 #[path = "runtime/reasons.rs"]
 mod reasons;
 #[path = "runtime/run_v2.rs"]
@@ -2795,4 +2797,319 @@ async fn a_proved_end_of_an_incumbent_does_not_end_the_newly_probed_id() {
     assert_eq!(h.backend.stops.load(Ordering::SeqCst), 0);
     h.backend.unavailable.store(false, Ordering::SeqCst);
     h.close().await;
+}
+
+#[tokio::test]
+async fn erasure_survives_a_lost_reply_and_never_repeats_an_ambiguous_effect() {
+    for partial in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut effects = 0;
+        for restart in [false, true] {
+            let backend = Arc::new(FakeBackend::with_erasure(dir.path().to_owned()));
+            let store = Arc::new(FileStore::new(dir.path().join("ledger.json")));
+            if !restart {
+                let mut row = record(ID);
+                row.state = RunState::Stopped;
+                assert!(store.save(&row).await.is_ok());
+                std::fs::write(dir.path().join("generation"), ID).unwrap();
+            }
+            let server = Server::new(
+                backend.clone(),
+                store,
+                Arc::new(FakeGate::default()),
+                options(),
+            )
+            .await
+            .unwrap();
+            let (client, transport) = tokio::io::duplex(65536);
+            let handle = tokio::spawn(async move { server.serve_transport(transport).await });
+            let client = ().serve(client).await.unwrap();
+            backend.unavailable.store(partial, Ordering::SeqCst);
+            let input = json!({"resourceId":ID,"revision":"held","machine":"test-machine","runtimeIdentity":"test-runtime","instance":ID,"storage":ID});
+            let invoke = async |args: serde_json::Value, invocation: &str| {
+                let mut msg = serde_json::to_value(call("erase-resource.v1", args)).unwrap();
+                let meta = &mut msg["_meta"];
+                meta[names::key("invocation")] = json!(invocation);
+                meta[names::key("caller")] = json!("root");
+                meta["io.modelcontextprotocol/clientCapabilities"]["extensions"]
+                    [names::extension()]["resourceErasure"] = json!("v1");
+                client
+                    .call_tool(serde_json::from_value(msg).unwrap())
+                    .await
+                    .unwrap()
+            };
+            for field in ["storage", "machine", "runtimeIdentity", "instance"] {
+                let mut wrong = input.clone();
+                wrong[field] = json!("foreign");
+                outcome(&invoke(wrong, "one").await, "failed");
+            }
+            assert_eq!(backend.erasures.load(Ordering::SeqCst), 0);
+            let reply = invoke(input.clone(), "one").await;
+            outcome(&reply, if partial { "unknown" } else { "succeeded" });
+            if !partial {
+                let mut receipt = input.clone();
+                receipt["invocation"] = json!("one");
+                receipt["erased"] = json!(true);
+                assert_eq!(reply.structured_content, Some(receipt));
+            }
+            let proof = invoke(input.clone(), "two").await;
+            outcome(&proof, if partial { "unknown" } else { "succeeded" });
+            if !partial {
+                let proof = proof.structured_content.unwrap();
+                assert_eq!(proof["invocation"], "two");
+                assert_eq!(proof["verifiedAbsence"], true);
+            }
+            let mut changed = input;
+            changed["revision"] = json!("later");
+            outcome(&invoke(changed, "one").await, "unknown");
+            if restart {
+                backend.unavailable.store(false, Ordering::SeqCst);
+                let fenced = || {
+                    std::fs::read_dir(dir.path()).unwrap().any(|p| {
+                        p.unwrap()
+                            .file_name()
+                            .to_string_lossy()
+                            .starts_with("resource-")
+                    })
+                };
+                assert!(fenced());
+                let mut stop = fresh_args();
+                stop["instance"] = json!("unrelated-stop");
+                let _ = client
+                    .call_tool(call("stop-instance.v1", stop))
+                    .await
+                    .unwrap();
+                assert!(fenced());
+                let next = client
+                    .call_tool(call("start-instance.v1", fresh()))
+                    .await
+                    .unwrap();
+                outcome(&next, if partial { "unknown" } else { "succeeded" });
+                assert_eq!(fenced(), partial);
+            }
+            effects += backend.erasures.load(Ordering::SeqCst);
+            client.cancel().await.unwrap();
+            assert!(handle.await.unwrap().is_ok());
+        }
+        assert_eq!(effects, 1);
+    }
+}
+
+#[tokio::test]
+async fn erasure_checks_the_actual_volume_generation_before_intent() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = Arc::new(FakeBackend::with_erasure(dir.path().to_owned()));
+    let store = Arc::new(FileStore::new(dir.path().join("ledger.json")));
+    let mut row = record(ID);
+    row.state = RunState::Stopped;
+    assert!(store.save(&row).await.is_ok());
+    std::fs::write(dir.path().join("generation"), SECOND_ID).unwrap();
+    let server = Server::new(
+        backend.clone(),
+        store,
+        Arc::new(FakeGate::default()),
+        options(),
+    )
+    .await
+    .unwrap();
+    let (client, transport) = tokio::io::duplex(65536);
+    let handle = tokio::spawn(async move { server.serve_transport(transport).await });
+    let client = ().serve(client).await.unwrap();
+    let input = json!({"resourceId":ID,"revision":"held","machine":"test-machine","runtimeIdentity":"test-runtime","instance":ID,"storage":ID});
+    let mut msg = serde_json::to_value(call("erase-resource.v1", input)).unwrap();
+    let meta = &mut msg["_meta"];
+    meta[names::key("invocation")] = json!("one");
+    meta[names::key("caller")] = json!("root");
+    meta["io.modelcontextprotocol/clientCapabilities"]["extensions"][names::extension()]["resourceErasure"] =
+        json!("v1");
+    let result = client
+        .call_tool(serde_json::from_value(msg.clone()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        backend.erasures.load(Ordering::SeqCst),
+        0,
+        "replacement volume was erased"
+    );
+    outcome(&result, "failed");
+    assert_eq!(
+        serde_json::to_value(result).unwrap()["_meta"][names::key("partialEffect")],
+        false
+    );
+    std::fs::write(dir.path().join("generation"), ID).unwrap();
+    let retried = client
+        .call_tool(serde_json::from_value(msg.clone()).unwrap())
+        .await
+        .unwrap();
+    outcome(&retried, "succeeded");
+    std::fs::write(dir.path().join("generation"), SECOND_ID).unwrap();
+    let replaced = client
+        .call_tool(serde_json::from_value(msg).unwrap())
+        .await
+        .unwrap();
+    // Receipt replay with a replacement present is a definite refusal before removal.
+    outcome(&replaced, "failed");
+    let wire = serde_json::to_value(replaced).unwrap();
+    assert_eq!(wire["_meta"][names::key("partialEffect")], true);
+    assert_eq!(
+        wire["_meta"][names::key("priorErasureReceipt")],
+        retried.structured_content.unwrap()
+    );
+    assert!(
+        wire["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("LIF-035")
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("generation")).unwrap(),
+        SECOND_ID
+    );
+    assert_eq!(backend.erasures.load(Ordering::SeqCst), 1);
+    let tools = client.list_all_tools().await.unwrap();
+    let tool = serde_json::to_value(
+        tools
+            .iter()
+            .find(|t| t.name == "erase-resource.v1")
+            .unwrap(),
+    )
+    .unwrap();
+    for field in ["inputSchema", "outputSchema"] {
+        assert_eq!(tool[field]["additionalProperties"], false);
+        assert_eq!(
+            tool[field],
+            schemas::schema("erase-resource.v1", field).unwrap()
+        );
+    }
+    client.cancel().await.unwrap();
+    assert!(handle.await.unwrap().is_ok());
+}
+
+#[tokio::test]
+async fn erasure_attachment_refusal_releases_fence() {
+    interrupted_erasure("attachment", "two").await;
+}
+
+#[tokio::test]
+async fn erasure_partial_removal_allows_a_fresh_purge() {
+    interrupted_erasure("partial", "two").await;
+}
+
+#[tokio::test]
+async fn erasure_open_intent_continues_on_matching_repeat() {
+    interrupted_erasure("intent", "one").await;
+}
+
+#[tokio::test]
+async fn erasure_open_intent_is_reassigned_before_another_effect() {
+    interrupted_erasure("intent", "two").await;
+}
+
+#[tokio::test]
+async fn erasure_new_invocation_verifies_absence_after_interruption() {
+    interrupted_erasure("removed", "two").await;
+}
+
+async fn interrupted_erasure(fault: &str, next: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut effects = 0;
+    let input = json!({"resourceId":ID,"revision":"held","machine":"test-machine","runtimeIdentity":"test-runtime","instance":ID,"storage":ID});
+    for restart in [false, true] {
+        let backend = Arc::new(FakeBackend::with_erasure(dir.path().to_owned()));
+        let store = Arc::new(FileStore::new(dir.path().join("ledger.json")));
+        if !restart {
+            let mut row = record(ID);
+            row.state = RunState::Stopped;
+            store.save(&row).await.unwrap();
+            std::fs::write(dir.path().join("generation"), ID).unwrap();
+            if fault == "partial" {
+                std::fs::write(dir.path().join("removable-child"), b"before mount").unwrap();
+            }
+            backend
+                .attached
+                .store(fault == "attachment", Ordering::SeqCst);
+            backend
+                .interrupted
+                .store(fault == "intent", Ordering::SeqCst);
+            backend
+                .lost_after_removal
+                .store(fault == "removed", Ordering::SeqCst);
+        }
+        let server = Server::new(
+            backend.clone(),
+            store,
+            Arc::new(FakeGate::default()),
+            options(),
+        )
+        .await
+        .unwrap();
+        let (client, transport) = tokio::io::duplex(65536);
+        let handle = tokio::spawn(async move { server.serve_transport(transport).await });
+        let client = ().serve(client).await.unwrap();
+        let invoke = async |invocation: &str| {
+            let mut msg = serde_json::to_value(call("erase-resource.v1", input.clone())).unwrap();
+            let meta = &mut msg["_meta"];
+            meta[names::key("invocation")] = json!(invocation);
+            meta[names::key("caller")] = json!("root");
+            meta["io.modelcontextprotocol/clientCapabilities"]["extensions"][names::extension()]
+                ["resourceErasure"] = json!("v1");
+            client
+                .call_tool(serde_json::from_value(msg).unwrap())
+                .await
+                .unwrap()
+        };
+        if !restart {
+            let result = invoke("one").await;
+            if matches!(fault, "attachment" | "partial") {
+                outcome(&result, "failed");
+                assert!(dir.path().join("generation").exists());
+                assert!(!dir.path().join("removable-child").exists());
+                assert_eq!(
+                    serde_json::to_value(result).unwrap()["_meta"][names::key("partialEffect")],
+                    fault == "partial"
+                );
+                assert!(!std::fs::read_dir(dir.path()).unwrap().any(|p| {
+                    p.unwrap()
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("resource-")
+                }));
+            } else {
+                outcome(&result, "unknown");
+            }
+        } else {
+            if fault == "intent" && next == "two" {
+                // The replacement invocation can itself lose a response.
+                // Check the displaced invocation while the volume still exists.
+                backend.interrupted.store(true, Ordering::SeqCst);
+                outcome(&invoke(next).await, "unknown");
+                backend.interrupted.store(false, Ordering::SeqCst);
+                outcome(&invoke("one").await, "failed");
+                assert!(dir.path().join("generation").exists());
+                assert_eq!(backend.erasures.load(Ordering::SeqCst), 0);
+            }
+            let result = invoke(next).await;
+            outcome(&result, "succeeded");
+            let proof = result.structured_content.unwrap();
+            assert_eq!(proof["invocation"], next);
+            if fault == "removed" {
+                assert_eq!(proof["verifiedAbsence"], true);
+            }
+            assert_eq!(invoke(next).await.structured_content, Some(proof));
+            if next != "one" {
+                let stale = invoke("one").await;
+                outcome(&stale, "failed");
+                assert!(
+                    serde_json::to_value(stale).unwrap()["content"][0]["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains("OPS-012")
+                );
+            }
+        }
+        effects += backend.erasures.load(Ordering::SeqCst);
+        client.cancel().await.unwrap();
+        assert!(handle.await.unwrap().is_ok());
+    }
+    assert_eq!(effects, 1);
 }

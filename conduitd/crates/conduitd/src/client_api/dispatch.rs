@@ -192,7 +192,14 @@ pub(super) fn preview(
             .or_else(|| reply.pointer("/error/data/diagnostics/0/ruleId"))
             .and_then(Value::as_str);
         match rule {
-            Some(id) => format!("{id}: no authorized challenge for these terms"),
+            Some(id) => {
+                let detail = reply
+                    .pointer("/structuredContent/diagnostics/0/message/text")
+                    .and_then(Value::as_str)
+                    .and_then(|text| conduit_controller::cleanup::conflict(id, text))
+                    .unwrap_or("no authorized challenge for these terms");
+                format!("{id}: {detail}")
+            }
             None if transition
                 .decisions
                 .iter()

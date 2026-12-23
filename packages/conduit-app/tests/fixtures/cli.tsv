@@ -50,4 +50,5 @@ B3	conduitd status	service and authenticated health pending	V-36a-c
 no CLI	start-instance.v1	IFC-055 provider call only. B2 instance start needs a separate Interface request.	V-36a-b
 no CLI	inspect-instance.v1	IFC-055 provider call only. B2 instance list needs visible Instance facts.	V-36a-b
 no CLI	stop-instance.v1	IFC-055 provider call only. INST-018 reserves the separate management stop to root.	V-36a-b
+no CLI	erase-resource.v1	IFC-055 provider call only. Root confirms the enclosing Resource purge.	V-36a-b
 no CLI	set-secret.v1	SEC-026 controller dispatch only. B3 secret set uses the private root client exchange.	V-36a-c

@@ -461,6 +461,97 @@
     }
   },
   "operations": {
+    "erase-resource.v1": {
+      "destroysData": true,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "instance": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "machine": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "resourceId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "runtimeIdentity": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "storage": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId",
+          "revision",
+          "machine",
+          "runtimeIdentity",
+          "instance",
+          "storage"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "erased": {
+            "const": true
+          },
+          "instance": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "invocation": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "machine": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "resourceId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "runtimeIdentity": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "storage": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "verifiedAbsence": {
+            "const": true
+          }
+        },
+        "required": [
+          "resourceId",
+          "revision",
+          "machine",
+          "runtimeIdentity",
+          "instance",
+          "storage",
+          "invocation",
+          "erased"
+        ],
+        "type": "object"
+      }
+    },
     "inspect-instance.v1": {
       "destroysData": false,
       "inputSchema": {

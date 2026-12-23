@@ -870,6 +870,206 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         let cleanup = self.shutdown().await;
         result.and(cleanup)
     }
+    async fn erase(&self, args: &Value, meta: &Value) -> Result<CallToolResult> {
+        let ctx = context_from(meta, args, "erase-resource.v1").ok_or(Unavailable)?;
+        let request: Erasure = serde_json::from_value(args.clone()).map_err(|_| Unavailable)?;
+        let id = &request.resource_id;
+        let invocation = meta[names::key("invocation")].as_str().ok_or(Unavailable)?;
+        if invocation.is_empty()
+            || meta[names::key("caller")].as_str().is_none()
+            || request.storage != ctx.instance
+            || [
+                id,
+                &request.revision,
+                &ctx.machine_id,
+                &ctx.runtime_identity,
+                &ctx.instance,
+            ]
+            .iter()
+            .any(|s| s.is_empty())
+        {
+            return Ok(erasure_failed(false));
+        }
+        let slot = self.slot(id);
+        let _guard = slot.operation.lock().await;
+        let admission = self.admission(&ctx.machine_id);
+        let _admission = admission.read().await;
+        let dir = self.0.backend.erasure_directory().ok_or(Unavailable)?;
+        let intent = json!({"input":args,"invocation":invocation,"provider":ctx.provider,"revision":ctx.revision,"caller":meta[names::key("caller")]});
+        let path = erasure_file(&dir, "resource", id);
+        let owner = erasure_file(&dir, "invocation", invocation);
+        let result = erasure_file(&dir, "receipt", invocation);
+        let completed = |receipt| answer("succeeded", Some(receipt), "Erasure confirmed.");
+        let known = owner.try_exists().map_err(|_| Unavailable)?;
+        let has_receipt = result.try_exists().map_err(|_| Unavailable)?;
+        // A receipt already held for this Resource is a completed removal.
+        // Every refusal before removal reports it rather than no effect.
+        let mut earlier = None;
+        if has_receipt {
+            earlier = Some(read_erase(&result)?);
+        }
+        if has_receipt && !known {
+            return Ok(Stopped::new(false, earlier).refused(
+                "The receipt has no invocation record (LIF-035). Verify the original provider ledger.",
+            ));
+        }
+        // Read the prior result before any presence or ownership refusal.
+        // An interrupted removal may already have changed the volume.
+        let previous = erasure_row(&dir, id)?;
+        let mut prior_complete = false;
+        let mut partial = false;
+        if let Some(prior) = &previous {
+            // As on the native host, a superseded invocation is refused
+            // before any other check and claims neither effect nor absence.
+            if prior.superseded.contains(invocation) {
+                let mut reply = refusal(
+                    "failed",
+                    Cause::Ledger,
+                    "Erasure invocation superseded (OPS-012). Check the later purge before requesting another.",
+                );
+                reply
+                    .meta
+                    .get_or_insert_with(Default::default)
+                    .insert(names::key("erasureRule"), json!("OPS-012"));
+                return Ok(reply);
+            }
+            let prior_id = prior.intent["invocation"].as_str().ok_or(Unavailable)?;
+            let prior_receipt = erasure_file(&dir, "receipt", prior_id);
+            prior_complete = prior_receipt.try_exists().map_err(|_| Unavailable)?;
+            partial = prior.partial_effect.unwrap_or(!prior_complete);
+            if prior.intent == intent
+                && !prior_complete
+                && let Some(effect) = prior.partial_effect
+            {
+                return Ok(erasure_failed(effect));
+            }
+            if prior_complete && earlier.is_none() {
+                earlier = Some(read_erase(&prior_receipt)?);
+            }
+        }
+        let stopped = Stopped::new(partial, earlier);
+        let ledger = self.ledger().await?.ok_or(Unavailable)?;
+        if self.0.shutdown.is_cancelled()
+            || slot.flight.lock().unwrap().active.is_some()
+            || !slot.held_stops.lock().unwrap().is_empty()
+            || !self.0.claims.lock().unwrap().accepts(&ctx)
+            || !ledger
+                .iter()
+                .any(|r| r.object == *id && r.context.key() == ctx.key())
+        {
+            return Ok(stopped.failed());
+        }
+        for row in ledger.iter().filter(|r| r.object == *id) {
+            if row.state != RunState::Stopped
+                || row.owed_stop
+                || row.context.provider != ctx.provider
+                || row.context.revision != ctx.revision
+                || row.context.machine_id != ctx.machine_id
+                || row.context.runtime_identity != ctx.runtime_identity
+                || self.0.backend.presence(&row.context, id).await != Cleanup::Absent
+            {
+                return Ok(stopped.failed());
+            }
+        }
+        if known && read_erase(&owner)? != intent {
+            return Err(Unavailable);
+        }
+        // After release the Resource index belongs to the new generation.
+        // A historical failure still answers its own invocation.
+        if known && !has_receipt && previous.is_none() {
+            let archived = erasure_file(&dir, "failed-invocation", invocation);
+            if archived.try_exists().map_err(|_| Unavailable)? {
+                let failure: ErasureRow =
+                    serde_json::from_value(read_erase(&archived)?).map_err(|_| Unavailable)?;
+                if failure.intent != intent {
+                    return Err(Unavailable);
+                }
+                return Ok(erasure_failed(failure.partial_effect.ok_or(Unavailable)?));
+            }
+        }
+        let generation = match self.0.backend.storage_generation(&ctx, id).await {
+            Ok(generation) => generation,
+            // No handoff to the backend yet. An unreadable older intent
+            // still needs recovery before a result can be asserted for it.
+            Err(_) if !path.try_exists().map_err(|_| Unavailable)? => {
+                return Ok(stopped.failed());
+            }
+            Err(error) => return Err(error),
+        };
+        if has_receipt {
+            if generation.is_some() {
+                return Ok(stopped.refused(
+                    "Receipt replay requires the original invocation and absent storage (LIF-035). Verify the volume and ledger.",
+                ));
+            }
+            return Ok(completed(checked_receipt(&dir, &intent)?));
+        }
+        // The enclosing controller serializes signed calls and admits a
+        // different invocation only after the unknown has been reconciled.
+        // Only this slot may replace the Resource row. Its history moves
+        // with it in one durable write, including across a second crash.
+        let mut row = ErasureRow {
+            intent: intent.clone(),
+            ..Default::default()
+        };
+        if let Some(prior) = previous {
+            let prior_id = prior.intent["invocation"].as_str().ok_or(Unavailable)?;
+            let mut expected = intent.clone();
+            expected["invocation"] = json!(prior_id);
+            if prior.intent != expected {
+                return Ok(stopped.refused(
+                    "The prior erasure has a different binding (LIF-035). Verify the original storage, provider and caller.",
+                ));
+            }
+            if prior_complete {
+                checked_receipt(&dir, &prior.intent)?;
+                if generation.is_some() || prior.partial_effect.is_some() {
+                    return Ok(stopped.refused(
+                        "The earlier receipt conflicts with current storage or a failure record (LIF-035). Verify the volume and ledger.",
+                    ));
+                }
+            }
+            row.superseded = prior.superseded;
+            if prior_id != invocation {
+                row.superseded.insert(prior_id.to_owned());
+            }
+        } else if generation.is_none() {
+            // Neither a missing volume nor an invocation reservation is an intent.
+            return Ok(erasure_failed(false));
+        }
+        if generation.as_ref().is_some_and(|g| g != &request.storage) {
+            return Ok(stopped.failed());
+        }
+        if !known {
+            persist_erase(&owner, &intent, false)?;
+        }
+        if !prior_complete {
+            row.write(&path)?;
+        }
+        let mut receipt = args.clone();
+        receipt["invocation"] = json!(invocation);
+        receipt["erased"] = json!(true);
+        if generation.is_none() {
+            receipt["verifiedAbsence"] = json!(true);
+        } else {
+            match self.0.backend.erase(&ctx, &request).await? {
+                ErasureOutcome::Failed { partial_effect } => {
+                    let partial_effect = partial || partial_effect;
+                    row.partial_effect = Some(partial_effect);
+                    row.write(&path)?;
+                    archive_failure(&dir, id)?;
+                    return Ok(erasure_failed(partial_effect));
+                }
+                ErasureOutcome::Erased => {}
+            }
+            if self.0.backend.storage_generation(&ctx, id).await?.is_some() {
+                return Err(Unavailable);
+            }
+        }
+        persist_erase(&result, &receipt, false)?;
+        Ok(completed(receipt))
+    }
+
     fn supports_operation(&self, name: &str) -> bool {
         schemas::OPERATIONS.contains(&name)
     }
@@ -1086,6 +1286,34 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
                 return other_subject();
             }
         }
+        // Only a completed erasure can release this generation. An
+        // archived failure permits a fresh purge, never a start by itself.
+        let mut release = None;
+        if name == "start-instance.v1"
+            && let Some(dir) = self.0.backend.erasure_directory()
+        {
+            let row = match erasure_row(&dir, &object) {
+                Ok(row) => row,
+                Err(_) => return ledger_conflict(),
+            };
+            if let Some(row) = row {
+                let prior = &row.intent;
+                if row.partial_effect.is_some()
+                    || prior["input"]["instance"] == context.instance
+                    || prior["provider"] != context.provider
+                    || prior["input"]["runtimeIdentity"] != context.runtime_identity
+                    || prior["input"]["machine"] != context.machine_id
+                    || checked_receipt(&dir, prior).is_err()
+                    || !matches!(
+                        self.0.backend.storage_generation(&context, &object).await,
+                        Ok(None)
+                    )
+                {
+                    return ledger_conflict();
+                }
+                release = Some(dir);
+            }
+        }
         if let Some(old_gate) = slot.gate.lock().await.take() {
             old_gate.close().await;
         }
@@ -1171,6 +1399,17 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
                 Cause::Stop,
                 "Start canceled before launch (INST-004). Nothing was launched. Use a fresh Instance ID.",
             );
+        }
+        // The slot still excludes erasure. All checks and the durable
+        // start intent must precede release, including cancellation above.
+        if let Some(dir) = release
+            && release_erasure(&dir, &object).is_err()
+        {
+            cancel.cancel();
+            drop(admission);
+            drop(staged);
+            save_end(self.0.store.as_ref(), &mut record, Some(&slot)).await;
+            return ledger_conflict();
         }
         let started = self
             .0
@@ -1486,7 +1725,11 @@ fn sensitive_url(url: &str, input: &Recipients) -> bool {
 }
 impl<B: RuntimeBackend, S: StateStore, G: Gate> ServerHandler for Handler<B, S, G> {
     fn get_info(&self) -> ServerConfig {
-        serde_json::from_value(json!({"protocolVersion":"2026-07-28","serverInfo":{"name":"runtime-provider-kit","version":env!("CARGO_PKG_VERSION")},"capabilities":{"tools":{},"extensions":{names::extension():{"revision":"v0"}}}})).unwrap()
+        let mut extension = json!({"revision":"v0"});
+        if self.0.0.backend.erasure_directory().is_some() {
+            extension["resourceErasure"] = json!("v1")
+        }
+        serde_json::from_value(json!({"protocolVersion":"2026-07-28","serverInfo":{"name":"runtime-provider-kit","version":env!("CARGO_PKG_VERSION")},"capabilities":{"tools":{},"extensions":{names::extension():extension}}})).unwrap()
     }
     async fn discover(
         &self,
@@ -1503,10 +1746,19 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> ServerHandler for Handler<B, S, 
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> std::result::Result<ListToolsResult, ErrorData> {
-        let tools=schemas::OPERATIONS.iter().filter(|name| self.0.supports_operation(name)).map(|name| {
-            let mut tool=json!({"name":name,"annotations":{"destructiveHint":schemas::COPIES["operations"][name]["destroysData"]},"description":format!("Runtime provider {name}"),"inputSchema":schemas::schema(name,"inputSchema").unwrap()});
-            if let Some(output)=schemas::schema(name,"outputSchema") { tool["outputSchema"]=output; }
-            serde_json::from_value(tool).unwrap()
+        let optional = self
+            .0
+            .0
+            .backend
+            .erasure_directory()
+            .map(|_| "erase-resource.v1");
+        let tools = schemas::OPERATIONS.into_iter().chain(optional).map(|name| {
+            serde_json::from_value(json!({
+                "name":name,"annotations":{"destructiveHint":schemas::COPIES["operations"][name]["destroysData"]},
+                "description":format!("Runtime provider {name}"),
+                "inputSchema":schemas::schema(name,"inputSchema").unwrap(),
+                "outputSchema":schemas::schema(name,"outputSchema").unwrap()
+            })).unwrap()
         }).collect();
         Ok(ListToolsResult::with_all_items(tools))
     }
@@ -1536,6 +1788,17 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> ServerHandler for Handler<B, S, 
         }
         let name = request.name.to_string();
         let args = Value::Object(request.arguments.unwrap_or_default());
+        if name == "erase-resource.v1"
+            && self.0.0.backend.erasure_directory().is_some()
+            && meta["io.modelcontextprotocol/clientCapabilities"]["extensions"][names::extension()]
+                ["resourceErasure"]
+                == "v1"
+        {
+            return Ok(match self.0.erase(&args,&meta).await {
+                Ok(result)=>result,
+                Err(_)=>refusal("unknown",Cause::Ledger,"Cannot confirm erasure (LIF-035). Verify the original volume, mounts and ledger.")
+            }.into());
+        }
         if !self.0.supports_operation(&name) {
             return Ok(invalid_call_policy(
                 "Unknown provider operation (IFC-055). Select a tool advertised by this provider.",
@@ -1728,4 +1991,208 @@ mod cause_tests {
             .collect();
         assert_eq!(codes, listed);
     }
+}
+
+// Never interpret identifiers as paths. An incomplete file blocks repetition.
+fn erasure_file(dir: &std::path::Path, kind: &str, id: &str) -> std::path::PathBuf {
+    use base64::Engine;
+    let digest = ring::digest::digest(&ring::digest::SHA256, id.as_bytes());
+    dir.join(format!(
+        "{kind}-{}",
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
+    ))
+}
+fn read_erase(path: &std::path::Path) -> Result<Value> {
+    serde_json::from_slice(&std::fs::read(path).map_err(|_| Unavailable)?).map_err(|_| Unavailable)
+}
+
+fn erasure_failed(partial: bool) -> CallToolResult {
+    erasure_refused(
+        partial,
+        if partial {
+            "Erasure stopped and data may have been removed (LIF-035). Release mounts before a fresh signed purge."
+        } else {
+            "Erasure refused before removal (LIF-035). Verify ownership, absence of units and release of all mounts."
+        },
+    )
+}
+
+// A refusal before removal in this call. A receipt the ledger already holds
+// for the Resource proves an earlier removal, so it is reported explicitly
+// with a partial effect instead of a confirmed absence of effect (IFC-055).
+struct Stopped {
+    partial: bool,
+    earlier: Option<Value>,
+}
+
+impl Stopped {
+    fn new(partial: bool, earlier: Option<Value>) -> Self {
+        Self { partial, earlier }
+    }
+    fn failed(&self) -> CallToolResult {
+        match &self.earlier {
+            None => erasure_failed(self.partial),
+            Some(_) => self.refused(
+                "Erasure refused before removal (LIF-035). Verify ownership, absence of units and release of all mounts.",
+            ),
+        }
+    }
+    fn refused(&self, message: &str) -> CallToolResult {
+        let Some(receipt) = &self.earlier else {
+            return erasure_refused(self.partial, message);
+        };
+        let mut result = erasure_refused(
+            true,
+            &format!(
+                "{message} An earlier receipt confirms that a prior attempt erased this storage."
+            ),
+        );
+        result
+            .meta
+            .get_or_insert_with(Default::default)
+            .insert(names::key("priorErasureReceipt"), receipt.clone());
+        result
+    }
+}
+
+fn erasure_refused(partial: bool, message: &str) -> CallToolResult {
+    let mut result = refusal("failed", Cause::Ledger, message);
+    result
+        .meta
+        .get_or_insert_with(Default::default)
+        .insert(names::key("partialEffect"), json!(partial));
+    result
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ErasureRow {
+    intent: Value,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    superseded: std::collections::BTreeSet<String>,
+    // Presence means a definite failure, including false for no effect.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    partial_effect: Option<bool>,
+}
+
+impl ErasureRow {
+    fn write(&self, path: &std::path::Path) -> Result<()> {
+        persist_erase(
+            path,
+            &serde_json::to_value(self).map_err(|_| Unavailable)?,
+            true,
+        )
+    }
+}
+
+// The latest failure is indexed by Resource for recovery. Move it to
+// its own invocation before replacing that index or releasing a completed
+// generation. The active Resource row stays in place through this rename.
+fn retain_failure(dir: &std::path::Path, object: &str) -> Result<()> {
+    let archive = erasure_file(dir, "failed", object);
+    if archive.try_exists().map_err(|_| Unavailable)? {
+        let prior = read_erase(&archive)?;
+        let id = prior["intent"]["invocation"].as_str().ok_or(Unavailable)?;
+        std::fs::rename(archive, erasure_file(dir, "failed-invocation", id))
+            .and_then(|_| std::fs::File::open(dir)?.sync_all())
+            .map_err(|_| Unavailable)?;
+    }
+    Ok(())
+}
+
+fn release_erasure(dir: &std::path::Path, object: &str) -> Result<()> {
+    retain_failure(dir, object)?;
+    std::fs::remove_file(erasure_file(dir, "resource", object))
+        .and_then(|_| std::fs::File::open(dir)?.sync_all())
+        .map_err(|_| Unavailable)
+}
+
+fn archive_failure(dir: &std::path::Path, object: &str) -> Result<()> {
+    retain_failure(dir, object)?;
+    std::fs::rename(
+        erasure_file(dir, "resource", object),
+        erasure_file(dir, "failed", object),
+    )
+    .and_then(|_| std::fs::File::open(dir)?.sync_all())
+    .map_err(|_| Unavailable)
+}
+
+fn erasure_row(dir: &std::path::Path, object: &str) -> Result<Option<ErasureRow>> {
+    let path = erasure_file(dir, "resource", object);
+    let active = path.try_exists().map_err(|_| Unavailable)?;
+    let file = if active {
+        path
+    } else {
+        erasure_file(dir, "failed", object)
+    };
+    if !active && !file.try_exists().map_err(|_| Unavailable)? {
+        return Ok(None);
+    }
+    let raw = read_erase(&file)?;
+    // The original ledger stored the unwrapped intent.
+    let row: ErasureRow = if raw.get("input").is_some() {
+        ErasureRow {
+            intent: raw,
+            ..Default::default()
+        }
+    } else {
+        serde_json::from_value(raw).map_err(|_| Unavailable)?
+    };
+    let id = row.intent["invocation"].as_str().ok_or(Unavailable)?;
+    if row.intent["input"]["resourceId"] != object
+        || row.superseded.contains(id)
+        || read_erase(&erasure_file(dir, "invocation", id))? != row.intent
+        || !active && row.partial_effect.is_none()
+    {
+        return Err(Unavailable);
+    }
+    if active && row.partial_effect.is_some() {
+        // Finish a crash between recording the failure and dropping the fence.
+        archive_failure(dir, object)?;
+    }
+    Ok(Some(row))
+}
+
+fn checked_receipt(dir: &std::path::Path, intent: &Value) -> Result<Value> {
+    let id = intent["invocation"].as_str().ok_or(Unavailable)?;
+    let proof = read_erase(&erasure_file(dir, "receipt", id))?;
+    let mut expected = intent["input"].clone();
+    expected["invocation"] = json!(id);
+    expected["erased"] = json!(true);
+    if proof.get("verifiedAbsence").is_some() {
+        expected["verifiedAbsence"] = json!(true);
+    }
+    if proof != expected {
+        return Err(Unavailable);
+    }
+    Ok(proof)
+}
+
+// The slot serializes row replacements. Invocation bindings and receipts
+// are immutable across slots. Publish only whole, synced files.
+fn persist_erase(path: &std::path::Path, row: &Value, replace: bool) -> Result<()> {
+    use ring::rand::{SecureRandom, SystemRandom};
+    use std::io::Write;
+    let dir = path.parent().ok_or(Unavailable)?;
+    let mut random = [0; 16];
+    SystemRandom::new()
+        .fill(&mut random)
+        .map_err(|_| Unavailable)?;
+    let tmp = dir.join(format!(".erase-{:032x}", u128::from_ne_bytes(random)));
+    let mut file = std::fs::File::create_new(&tmp).map_err(|_| Unavailable)?;
+    let result = (|| {
+        file.write_all(row.to_string().as_bytes())?;
+        file.sync_all()?;
+        if replace {
+            std::fs::rename(&tmp, path)?;
+        } else {
+            std::fs::hard_link(&tmp, path)?;
+            std::fs::remove_file(&tmp)?;
+        }
+        std::fs::File::open(dir)?.sync_all()
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result.map_err(|_| Unavailable)
 }

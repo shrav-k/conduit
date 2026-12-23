@@ -10,12 +10,80 @@ pub(super) fn field<T: serde::de::DeserializeOwned>(
 }
 
 pub(super) fn run(step: &Step<'_>) -> Execution<(Value, State)> {
-    let typed = adapt(step.input)?;
-    let t = if let Some(source) = step.input.get("packageSource") {
-        from_provider(step, typed, source)?
+    if step.kind == "confirmation-plan" {
+        use conduit_controller::confirmation::{self, Requirement};
+        let input = step.input;
+        let operation = &input["operation"];
+        let mut volume = None;
+        let mut plan = match (input["exchange"].as_str(), operation.as_str()) {
+            (Some(exchange), _) => {
+                Requirement::secret(step.context, exchange)
+                    .map_err(controller)?
+                    .1
+            }
+            (_, Some("retire.v1")) => {
+                let (required, terms) =
+                    confirmation::retirement(step.state, &input["subject"], step.context)
+                        .map_err(controller)?;
+                volume = terms.get("temporaryVolume").cloned();
+                required
+            }
+            (_, Some("open.v1")) => {
+                Requirement::opening(step.context, &input["subject"], true).map_err(controller)?
+            }
+            (_, Some(name)) => Requirement::controller(step.context, name).map_err(controller)?,
+            _ => Requirement::declared(operation).map_err(controller)?,
+        };
+        for part in input["parts"].as_array().into_iter().flatten() {
+            plan.include(Requirement::declared(part).map_err(controller)?);
+        }
+        let mut reply = json!({"signed":plan.signed(),"destroysData":plan.destroys_data(),"requiredKeyClass":plan.required_class()});
+        if let Some(temporary) = volume {
+            reply["temporaryVolume"] = temporary;
+        }
+        return Ok((
+            json!({"reply":reply,"records":[],"external_intents":[]}),
+            step.state.clone(),
+        ));
+    }
+    let mut typed = adapt(step.input)?;
+    let mut state = observed(step)?;
+    let mut handoff = None;
+    if let Input::Complete {
+        evidence,
+        invocation,
+        attempt,
+        ..
+    } = &mut typed
+        && state.invocations.iter().any(|v| {
+            v["id"] == *invocation
+                && v["state"] == "in-progress"
+                && v["attempt"] == *attempt
+                && v.get("erasure").is_some()
+                && v.get("adapterHandoff").is_none()
+        })
+    {
+        let claim = conduit_controller::RecordFault::delivery(
+            evidence.clone(),
+            invocation.clone(),
+            *attempt,
+            conduit_controller::Delivery::Handed,
+        )
+        .step(state, step.context)
+        .map_err(controller)?;
+        handoff = Some((claim.records, claim.feed));
+        state = claim.state;
+        evidence.ids.retain(|id| !state.allocated_ids.contains(id));
+    }
+    let mut t = if let Some(source) = step.input.get("packageSource") {
+        from_provider(step, state, typed, source)?
     } else {
-        conduit_controller::step(step.state, typed, step.context).map_err(controller)?
+        conduit_controller::step_owned(state, typed, step.context).map_err(controller)?
     };
+    if let Some((records, feed)) = handoff {
+        t.records.splice(..0, records);
+        t.feed.prepend(feed);
+    }
     Ok((
         serde_json::to_value(&t).map_err(|e| sanitize("/result", Fault::Json(e.classify())))?,
         t.state,
@@ -26,6 +94,7 @@ pub(super) fn run(step: &Step<'_>) -> Execution<(Value, State)> {
 // reach a ready claimant before the adapter can give it that evidence.
 fn from_provider(
     step: &Step<'_>,
+    state: State,
     mut input: Input,
     source: &Value,
 ) -> Execution<conduit_controller::Transition> {
@@ -34,13 +103,8 @@ fn from_provider(
         step_with_source,
     };
     let mut decision = Exchange::Decide(None);
-    let first = step_with_source(
-        step.state.clone(),
-        input.clone(),
-        step.context,
-        &mut decision,
-    )
-    .map_err(controller)?;
+    let first =
+        step_with_source(state, input.clone(), step.context, &mut decision).map_err(controller)?;
     let Exchange::Decide(Some(plan)) = decision else {
         return Err(Failure::Product(problem(
             "PRV-017",
@@ -175,4 +239,30 @@ pub(super) fn adapt(v: &Value) -> Checked<Input> {
         },
         _ => return Err("unsupported input; choose a documented client or provider input".into()),
     })
+}
+
+// Model the store's one-transition directory observation. This is never a
+// request argument and cannot supply a receipt or a confirmation.
+pub(super) fn observed(step: &Step<'_>) -> Checked<State> {
+    let mut state = step.state.clone();
+    if let Some(home) = step.input.get("home") {
+        let id: String = field(home, "resourceId")?;
+        let generation: String = field(home, "generation")?;
+        let o = state
+            .objects
+            .iter_mut()
+            .find(|o| o["kind"] == "Resource" && o["id"] == id && o.get("spec").is_none())
+            .ok_or("missing observed Resource")?;
+        if generation != "absent" {
+            o["_resource_home"] = json!("present");
+            if o.get("_resource_generation").is_none() {
+                o["_resource_generation"] = json!(generation)
+            }
+            state
+                .resource_data
+                .insert(id.clone(), conduit_controller::ResourceData::Retained);
+        }
+        state.resource_storage.insert(id, generation);
+    }
+    Ok(state)
 }

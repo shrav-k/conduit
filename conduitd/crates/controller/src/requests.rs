@@ -34,6 +34,9 @@ pub enum Completion {
     InstanceRefused {
         cause: crate::instances::LaunchBlock,
     },
+    ErasureRefused {
+        rule: String,
+    },
     NotSent,
     NoReceiver,
     Missing,
@@ -57,6 +60,7 @@ impl std::fmt::Debug for Completion {
             Self::InstanceRefused { cause } => {
                 f.debug_tuple("InstanceRefused").field(cause).finish()
             }
+            Self::ErasureRefused { .. } => f.write_str("ErasureRefused"),
             Self::NotSent => f.write_str("NotSent"),
             Self::EpochRefused => f.write_str("EpochRefused"),
             Self::NoReceiver => f.write_str("NoReceiver"),
@@ -287,7 +291,10 @@ fn guard_reply(c: &Context, v: &Value, reply: &mut Value) {
 /// A dispatch has one delivery reservation, including when the only
 /// reserved items are guard permission and the opening measurement.
 pub fn dispatch_reserved(v: &Value) -> bool {
-    v.get("debit").is_some() || v.get("singleUse").is_some() || v.get("margin_start").is_some()
+    v.get("erasure").is_some()
+        || v.get("debit").is_some()
+        || v.get("singleUse").is_some()
+        || v.get("margin_start").is_some()
 }
 
 fn record_dispatch(
@@ -2367,6 +2374,52 @@ fn invoke_inner(
             );
         }
     }
+    // Decide only after authority, selector and repeat identity. No
+    // challenge or new invocation can bypass an unresolved erasure.
+    if op == c.qualified("purge.v1")
+        && let Some(subject) = route["arguments"].get("resourceId")
+    {
+        let conflict = if previous
+            .as_ref()
+            .is_some_and(|old| old["erasureSuperseded"] == true)
+        {
+            Some(("OPS-012", crate::cleanup::SUPERSEDED_ERASURE))
+        } else if (previous.is_none() || redispatch)
+            && t.state.invocations.iter().any(|v| {
+                v["state"] == "unknown"
+                    && v.get("erasure").is_some()
+                    && v["object"] == *subject
+                    && previous.as_ref().is_none_or(|old| old["id"] != v["id"])
+            })
+        {
+            Some(("OPS-012", crate::cleanup::UNKNOWN_ERASURE))
+        } else if let Some(old) = &previous
+            && old["state"] == "succeeded"
+            && old.get("erasure").is_some()
+            && old.get("purgeTombstone").is_none()
+            && access::object_by_id(&t.state, subject)
+                .is_some_and(|o| crate::retirement::data(&t.state, o).is_some())
+        {
+            Some(("LIF-035", crate::cleanup::UNPROVED_ERASURE))
+        } else {
+            None
+        };
+        if let Some((rule, text)) = conflict {
+            return reject_diagnostics(
+                t,
+                a,
+                c,
+                &route,
+                "conflict",
+                rule,
+                previous.as_ref().map(|v| &v["id"]),
+                None,
+                Some(json!([{
+                    "ruleId":rule,"level":"error","message":{"text":text}
+                }])),
+            );
+        }
+    }
     if (previous.is_none() || redispatch)
         && let Some((reason, rule)) = crate::lifecycle::preflight(&t.state, &route, c)?
     {
@@ -2405,6 +2458,18 @@ fn invoke_inner(
         if let Some(rejection) = rejection {
             return reject_preflight(t, a, c, &route, rejection);
         }
+    }
+    // records::preflight already applies REV-014 to in-progress management
+    // work on this subject. Only a retry must match a previous binding.
+    if redispatch
+        && op == c.qualified("purge.v1")
+        && let Some(id) = route["arguments"].get("resourceId")
+        && let Some(old) = &previous
+        && access::object_by_id(&t.state, id)
+            .and_then(|o| crate::cleanup::binding(&t.state, c, o, None))
+            .is_none_or(|binding| !crate::cleanup::same_storage(&old["erasure"], &binding))
+    {
+        return reject(t, a, c, &route, "unavailable", "LIF-035", None, None);
     }
     if (previous.is_none() || redispatch)
         && let Some(rejection) = sign_in::preflight(&t.state, &route, request, &a.evidence.time, c)?
@@ -2507,75 +2572,88 @@ fn invoke_inner(
     };
     // A retained completion consumes nothing. Every new dispatch, including
     // an onward call or retry, uses the current installed contract here.
+    use crate::confirmation::Resolution;
     let mut approved_part = None;
     let guest = crate::admission::handles(op, c);
     if guest && (!matches!(t.state.trust, crate::authority::Trust::Active(_)) || parent.is_some()) {
+        return reject(t, a, c, &route, "refused", "CNF-001", None, None);
+    }
+    if matches!(t.state.trust, crate::authority::Trust::Active(_))
+        && (op == c.qualified("admit-client.v1") || op == c.qualified("remove-client.v1"))
+    {
         return reject(t, a, c, &route, "refused", "CNF-001", None, None);
     }
     let mut admission = None;
     let signed = if needs_archive.is_some() {
         // No installation dispatch yet. Resume with verified bytes before review.
         None
-    } else if matches!(t.state.trust, crate::authority::Trust::Active(_))
-        && (op == c.qualified("admit-client.v1") || op == c.qualified("remove-client.v1"))
-    {
-        return reject(t, a, c, &route, "refused", "CNF-001", None, None);
-    } else if let Some(mut plan) = crate::confirmation::resolve(
-        &t.state,
-        c,
-        &route,
-        &contract,
-        key.as_deref(),
-        &values,
-        &a.evidence.time,
-    )? {
-        if installation.is_some() {
-            plan.terms["constraints"]["destructiveOperations"] = json!(destructive);
-        }
-        if let Some((setup, Some(approved))) = part
-            && op == c.qualified("open.v1")
-            && approved == &plan.terms
-        {
-            // The parent spent the one approval in this transition. The
-            // normal access checks and the freshly resolved terms must agree.
-            approved_part = Some(setup);
-            None
-        } else {
-            let proof = match review {
-                Some(r) if parent.is_none() => (r.verify)(&t.state, &plan)?,
-                _ => None,
-            };
-            let Some(proof) = proof.filter(|p| crate::confirmation::eligible(&t.state, &plan, p))
-            else {
+    } else {
+        match crate::confirmation::resolve(
+            &t.state,
+            c,
+            &route,
+            &contract,
+            key.as_deref(),
+            &values,
+            &a.evidence.time,
+        )? {
+            Resolution::Rejected(rejection) => return reject_preflight(t, a, c, &route, rejection),
+            Resolution::Unsigned if guest => {
                 return reject(t, a, c, &route, "refused", "CNF-001", None, None);
-            };
-            if guest {
-                match crate::admission::authorize(&mut t.state, &route, &proof, &a.evidence.time, c)
+            }
+            Resolution::Unsigned => None,
+            Resolution::Signed(mut plan) => {
+                if installation.is_some() {
+                    plan.terms["constraints"]["destructiveOperations"] = json!(destructive);
+                }
+                if let Some((setup, Some(approved))) = part
+                    && op == c.qualified("open.v1")
+                    && approved == &plan.terms
                 {
-                    Ok(approved) => admission = Some(approved),
-                    Err(r) => {
-                        return reject_diagnostics(
-                            t,
-                            a,
-                            c,
+                    // The parent spent the one approval in this transition. The
+                    // normal access checks and the freshly resolved terms must agree.
+                    approved_part = Some(setup);
+                    None
+                } else {
+                    let proof = match review {
+                        Some(r) if parent.is_none() => (r.verify)(&t.state, &plan)?,
+                        _ => None,
+                    };
+                    let Some(proof) =
+                        proof.filter(|p| crate::confirmation::eligible(&t.state, &plan, p))
+                    else {
+                        return reject(t, a, c, &route, "refused", "CNF-001", None, None);
+                    };
+                    if guest {
+                        match crate::admission::authorize(
+                            &mut t.state,
                             &route,
-                            r.reason,
-                            r.rule,
-                            None,
-                            None,
-                            Some(
-                                json!([{"level":"error","ruleId":r.rule,"message":{"text":r.message}}]),
-                            ),
-                        );
+                            &proof,
+                            &a.evidence.time,
+                            c,
+                        ) {
+                            Ok(approved) => admission = Some(approved),
+                            Err(r) => {
+                                return reject_diagnostics(
+                                    t,
+                                    a,
+                                    c,
+                                    &route,
+                                    r.reason,
+                                    r.rule,
+                                    None,
+                                    None,
+                                    Some(
+                                        json!([{"level":"error","ruleId":r.rule,"message":{"text":r.message}}]),
+                                    ),
+                                );
+                            }
+                        }
                     }
+                    Some((plan, proof))
                 }
             }
-            Some((plan, proof))
         }
-    } else if guest {
-        return reject(t, a, c, &route, "refused", "CNF-001", None, None);
-    } else {
-        None
     };
     if hold_before_dispatch(t, a, c, &target, &contract, &mut route, &access_record_id)? {
         return Ok(());
@@ -2657,6 +2735,14 @@ fn invoke_inner(
     }
     let mut approved_open = None;
     if let Some((plan, proof)) = signed {
+        if op == c.qualified("purge.v1")
+            && let Some(subject) = route["arguments"].get("resourceId")
+        {
+            invocation["object"] = subject.clone();
+            invocation["management"] = json!(true);
+            invocation["erasure"] = plan.terms["parts"][0].clone();
+            invocation["erasureEpoch"] = json!(t.state.epoch()?);
+        }
         let record = crate::confirmation::spend(&mut t.state, &plan, proof, &id, &a.evidence.time)?;
         invocation["approvalId"] = record["approvalId"].clone();
         invocation["approvalRecord"] = record;
@@ -3292,6 +3378,7 @@ pub(crate) fn finish(
     } else {
         cause
     };
+    crate::cleanup::provider_record(t, a, c, i, Some(outcome))?;
     let v = &mut t.state.invocations[i];
     v["state"] = json!(outcome);
     let cause = cause.filter(|_| outcome != "succeeded");
@@ -3482,6 +3569,28 @@ pub(crate) fn complete(
         ));
         t.reply = json!({"ignored":true});
         return Ok(());
+    }
+    if v.get("erasure").is_some() {
+        let mut a = Allocation {
+            evidence,
+            cursor: 0,
+        };
+        if handed(&v) {
+            return crate::cleanup::complete(t, &mut a, c, i, completion);
+        }
+        let rule = match &completion {
+            Completion::NoReceiver => "IFC-037",
+            Completion::ErasureRefused { rule } => rule,
+            Completion::EpochRefused => "MCH-036",
+            _ => "",
+        };
+        if let Some(repair) = crate::cleanup::repair(rule) {
+            return crate::cleanup::refused(t, &mut a, c, i, rule, repair);
+        }
+        if !matches!(completion, Completion::NotSent) {
+            t.reply = json!({"ignored":true});
+            return Ok(());
+        }
     }
     if let Completion::InstanceRefused { cause } = completion {
         let mut a = Allocation {
@@ -3946,6 +4055,7 @@ pub(crate) fn discard_proposed_dispatch(t: &mut Transition, id: &Value) {
 pub(crate) enum UnsentDispatch {
     Proposed,
     DecisionKept,
+    ErasureProvider(Value),
     ReadBack,
     NotSent,
     Delivery(&'static str),
@@ -3979,6 +4089,7 @@ fn reject_unsent(
     if matches!(
         stage,
         UnsentDispatch::ReadBack
+            | UnsentDispatch::ErasureProvider(_)
             | UnsentDispatch::NotSent
             | UnsentDispatch::Delivery(_)
             | UnsentDispatch::Instance(_)
@@ -3993,6 +4104,11 @@ fn reject_unsent(
         } else if let UnsentDispatch::Delivery(cause) = stage {
             json!({"ruleId":"REC-007","level":"error","message":{"text":format!(
                 "{operation} is unavailable under REC-007. {cause} No call was sent. Retry after the controller is ready.")}})
+        } else if let UnsentDispatch::ErasureProvider(diagnostic) = stage {
+            if v["client_task"]["id"] == v["id"] {
+                route["taskId"] = v["id"].clone();
+            }
+            diagnostic
         } else if matches!(stage, UnsentDispatch::NotSent) {
             json!({"ruleId":"REC-007","level":"error","message":{"text":format!(
                 "{operation} is unavailable under REC-007. The machine role could not send the recorded call to the worker. Check the worker's run before retrying.")}})
@@ -4022,6 +4138,61 @@ fn reject_unsent(
         compact_ended_invocation(&mut t.state.invocations[i], c);
     }
     Ok(v)
+}
+
+/// A Machine provider refused a handed erasure as superseded (OPS-012).
+/// The call reached the provider, so the attempt stays dispatched and keeps
+/// its handoff. The refusal claims neither an effect nor its absence, so the
+/// earlier outcome stands: the previous attempt's state, or unknown when no
+/// earlier answer was recorded. Later repeats meet the mark before dispatch.
+pub(crate) fn superseded_handoff(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    diagnostic: Value,
+) -> Result<()> {
+    let v = t.state.invocations[i].clone();
+    let mut route = recorded_route(&v);
+    route["dispatched"] = json!(true);
+    let fields = t.state.invocations[i]
+        .as_object_mut()
+        .ok_or("invocation is not an object")?;
+    let previous = fields.remove("previous");
+    let earlier = previous
+        .as_ref()
+        .map(|p| &p["state"])
+        .filter(|s| s.is_string() && *s != "in-progress");
+    fields.insert(
+        "state".into(),
+        earlier.cloned().unwrap_or_else(|| json!("unknown")),
+    );
+    fields.insert("erasureSuperseded".into(), json!(true));
+    if let Some(previous) = &previous {
+        for name in ["cause", "unanswered_or_succeeded", "ended"] {
+            if let Some(value) = previous.get(name) {
+                fields.insert(name.into(), value.clone());
+            }
+        }
+    }
+    if !fields.contains_key("ended") {
+        fields.insert(
+            "ended".into(),
+            json!({"time":a.evidence.time,"outcome":fields["state"]}),
+        );
+    }
+    reject_diagnostics(
+        t,
+        a,
+        c,
+        &route,
+        "conflict",
+        "OPS-012",
+        Some(&v["id"]),
+        None,
+        Some(json!([diagnostic])),
+    )?;
+    fault_reply(t, &v)
 }
 
 pub(crate) fn stop_unsent(
@@ -4653,7 +4824,10 @@ pub(crate) fn recover(t: &mut Transition, evidence: &Evidence, c: &Context) -> R
         }
         if t.state.invocations[i]["state"] == "in-progress" {
             let v = &t.state.invocations[i];
-            if v.get("guard_wait").is_some() || (v["discovery"] == "pending" && v["hook"] != true) {
+            if (v.get("erasure").is_some() && !handed(v))
+                || v.get("guard_wait").is_some()
+                || (v["discovery"] == "pending" && v["hook"] != true)
+            {
                 let removed = v.get("previous").is_none();
                 reject_unsent(t, &mut a, c, i, UnsentDispatch::DecisionKept)?;
                 if removed {
@@ -5313,6 +5487,43 @@ mod tests {
             c,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn missing_erasure_binding_is_a_structured_refusal() {
+        let (mut s, ctx) = settings_fixture();
+        s.trust = serde_json::from_value(json!({"active":{
+            "record_source":"local","controller":"test","root":"root","fence":1,
+            "clients":{},"keys":{},"approvals":{},"evidence":{},"invitations":{},"pending":{},
+            "codes":{"generation":"test","verifiers":[],"delivery":"unconfirmed"},
+            "attempts":0,"unfinished":{},"notices":[]
+        }}))
+        .unwrap();
+        let contract = json!({"kind":"Operation","spec":{"destroysData":true}});
+        for id in ["o1", "missing"] {
+            let route = json!({"operation":ctx.qualified("purge.v1"),"target":"o1","conduit":"o1",
+                "arguments":{"resourceId":id,"revision":"initial-revision"}});
+            let result = crate::confirmation::resolve(
+                &s,
+                &ctx,
+                &route,
+                &contract,
+                None,
+                &[],
+                &evidence().time,
+            );
+            let Ok(crate::confirmation::Resolution::Rejected(rejection)) = result else {
+                panic!("resolution must return a structured refusal");
+            };
+            assert_eq!(
+                (rejection.reason, rejection.rule.as_str()),
+                if id == "o1" {
+                    ("unavailable", "LIF-035")
+                } else {
+                    ("invalid", "OPS-029")
+                }
+            );
+        }
     }
 
     fn settings_fixture() -> (State, Context) {

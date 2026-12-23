@@ -1975,7 +1975,7 @@ fn refusal(
         .get("expectedId")
         .is_some_and(|id| *id != object["id"])
     {
-        return Ok(Some(Rejection::new("conflict", "LIF-037")));
+        return Ok(Some(Rejection::new("conflict", "LIF-048")));
     }
 
     let operations = [
@@ -4419,6 +4419,26 @@ mod tests {
         };
         assert_refusal(check(&state, "r", unset()), "invalid", not_string);
         assert!(check(&state, "r", set()).is_none());
+
+        for id in ["s1", "stale"] {
+            let mut pinned = route("r");
+            pinned["arguments"]["expectedId"] = json!(id);
+            let result = refusal(
+                &state,
+                &pinned,
+                &agent,
+                time,
+                set(),
+                &request,
+                &[],
+                &context,
+            )
+            .unwrap();
+            assert_eq!(
+                result.map(|r| (r.reason, r.rule)),
+                (id != "s1").then_some(("conflict", "LIF-048".into()))
+            );
+        }
 
         let in_progress = |op| {
             json!({"id":"earlier","operation":context.qualified(op),

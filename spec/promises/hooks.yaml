@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for coverage.
 
 - id: HOOK-001
+  title: Hooks cannot come from standalone documents or exports
   layer: language
   level: must
   when: >-
@@ -14,6 +15,7 @@
     (OBJ-020, SCT-001).
 
 - id: HOOK-002
+  title: Hook allowances enumerate approved triggers and actions
   layer: convention
   level: must
   when: >-
@@ -30,6 +32,7 @@
     permits no declaration under HOOK-003.
 
 - id: HOOK-003
+  title: Hook declarations name an approved allowance and budget
   layer: convention
   level: must
   when: >-
@@ -47,6 +50,7 @@
     revision on inspection.
 
 - id: HOOK-004
+  title: Committing a Hook rechecks mandate, allowance and budget
   layer: convention
   level: must
   when: >-
@@ -62,6 +66,7 @@
     caller claiming its ID.
 
 - id: HOOK-005
+  title: Only eligible matching events can trigger a Hook
   layer: convention
   level: must
   when: >-
@@ -78,6 +83,7 @@
     left (REC-002, REC-009).
 
 - id: HOOK-006
+  title: Hook readiness, limits and retirement
   layer: convention
   level: must
   when: >-

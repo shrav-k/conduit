@@ -5,6 +5,7 @@
 # Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: LIF-001
+  title: Inspection reports one lifecycle state
   layer: convention
   level: must
   when: >-
@@ -18,6 +19,7 @@
     open a narrower one (ACC-011). Templates have no state (LIF-012).
 
 - id: LIF-002
+  title: New objects start registered
   layer: language
   level: must
   when: >-
@@ -29,6 +31,7 @@
     a ready Hook under HOOK-006 or an opened default under FLEET-005.
 
 - id: LIF-003
+  title: Successful setup makes an eligible object ready
   layer: convention
   level: must
   when: >-
@@ -44,6 +47,7 @@
     opening. HOOK-006 makes a Hook ready at declaration.
 
 - id: LIF-004
+  title: Unsuccessful setup preserves lifecycle state
   layer: convention
   level: must
   when: >-
@@ -56,6 +60,7 @@
     outcome or the reason for non-dispatch.
 
 - id: LIF-005
+  title: Retirement takes effect at dispatch
   layer: convention
   level: must
   when: >-
@@ -69,6 +74,7 @@
     records (LIF-019, LIF-035).
 
 - id: LIF-006
+  title: Lifecycle state never moves backward
   layer: convention
   level: must not
   when: >-
@@ -80,6 +86,7 @@
     registered. What a request to set up a retired object reports is LIF-015.
 
 - id: LIF-007
+  title: Retirement lasts until removal
   layer: language
   level: must
   when: >-
@@ -93,6 +100,7 @@
     (LIF-031, OPS-029).
 
 - id: LIF-008
+  title: Never automatically recreate a retired declared Conduit
   layer: convention
   level: must not
   when: >-
@@ -106,6 +114,7 @@
     part still reports the conflict.
 
 - id: LIF-011
+  title: Status reports conditions alongside lifecycle state
   layer: convention
   level: must
   when: >-
@@ -122,6 +131,7 @@
     Instance state separately. LIF-047 governs Resource health.
 
 - id: LIF-012
+  title: Templates exist without lifecycle state
   layer: convention
   level: must
   when: >-
@@ -133,6 +143,7 @@
     request to set up or to retire a template reports is LIF-032.
 
 - id: LIF-013
+  title: Inspection shows resolved configuration, status, inventory and visible records
   layer: convention
   level: must
   when: >-
@@ -170,6 +181,7 @@
 # --- Retirement and unregistration.
 
 - id: LIF-014
+  title: Retired objects report shutdown status
   layer: convention
   level: must
   when: >-
@@ -182,6 +194,7 @@
     retained under LIF-035 also shows its confirmed shutdown on inspection.
 
 - id: LIF-015
+  title: Setting up or changing a retired object reports conflict
   layer: convention
   level: must
   when: >-
@@ -198,6 +211,7 @@
     retirement's use. ACC-011 governs requests through closed Conduits.
 
 - id: LIF-016
+  title: Retirement never extends beyond own holdings, required closures and cascades
   layer: convention
   level: must not
   when: >-
@@ -213,6 +227,7 @@
     Retiring a Fleet preserves shared Interfaces. ACC-039 limits use until closure.
 
 - id: LIF-017
+  title: Object unregistration checks retirement and revision
   layer: convention
   level: must
   when: >-
@@ -229,6 +244,7 @@
     authorized request naming that object reports invalid (OPS-029). LIF-012 governs templates.
 
 - id: LIF-018
+  title: Time alone cannot confirm shutdown
   layer: convention
   level: must
   when: >-
@@ -245,6 +261,7 @@
     Closing a Conduit confirms shutdown immediately (LIF-024).
 
 - id: LIF-019
+  title: Removal never erases history or redirects references
   layer: convention
   level: must not
   when: >-
@@ -262,6 +279,7 @@
     under CON-008, LIF-017 and LIF-035.
 
 - id: LIF-020
+  title: Unconfirmed member shutdown blocks owner retirement
   layer: convention
   level: must
   when: >-
@@ -275,6 +293,7 @@
     pending or unknown, prevents retirement of its owning Pool or Fleet.
 
 - id: LIF-023
+  title: Never retire an object without a retirement cause
   layer: convention
   level: must not
   when: >-
@@ -291,6 +310,7 @@
     Instance loss alone retires no object (INST-015).
 
 - id: LIF-024
+  title: Shutdown confirmation accounts for closure and retained data
   layer: convention
   level: must
   when: >-
@@ -313,6 +333,7 @@
     remains open has no shutdown status. On closure it is removed at once.
 
 - id: LIF-025
+  title: Retirement without prior setup confirms shutdown immediately
   layer: convention
   level: must
   when: >-
@@ -326,6 +347,7 @@
     was unknown.
 
 - id: LIF-026
+  title: Unconfirmed shutdown permits another retirement request
   layer: convention
   level: must
   when: >-
@@ -343,6 +365,7 @@
     after confirmation preserves that confirmation and dispatches no shutdown work (LIF-035).
 
 - id: LIF-027
+  title: Unsuccessful setup never rolls back completed parts
   layer: convention
   level: must not
   when: >-
@@ -357,6 +380,7 @@
     of a model account mismatch is a separate part (LGN-005).
 
 - id: LIF-028
+  title: Reconciliation records the effect of setup or opening
   layer: convention
   level: must
   when: >-
@@ -386,6 +410,7 @@
     tombstone under LIF-040.
 
 - id: LIF-031
+  title: Self-directed requests use references except for listed scalar IDs
   layer: convention
   level: must
   when: >-
@@ -409,12 +434,15 @@
     holds each reference in that form, under OBJ-021, and an argument or a filter that an
     implementation is sent holds it under IFC-018. So an onward request that passes on a
     reference from its object's configuration, or one its object was sent, is dispatched,
-    and the controller takes the template or object by its ID. An invocation is not a template or object: `reconcile.v1`
-    names it by the ID the controller gave it. A request that names a template or object by a reference that
+    and the controller takes the template or object by its ID. An invocation is not a template
+    or object: `reconcile.v1`
+    names it by the ID the controller gave it. A request that names a template or object by a
+    reference that
     resolves to nothing reports invalid too, under OPS-029. Where the actor is not permitted,
     OPS-023 gives refused first.
 
 - id: LIF-032
+  title: Reject setup and retirement on inapplicable kinds
   layer: convention
   level: must
   when: >-
@@ -429,6 +457,7 @@
     Registration and Instance starts still require CON-036's placement checks.
 
 - id: LIF-034
+  title: First-start objects resist retirement and unregistration
   layer: convention
   level: must
   when: >-
@@ -447,6 +476,7 @@
     Conduits on its own behalf, including its default to a Machine (CON-036).
 
 - id: LIF-035
+  title: Confirmed shutdown governs removal and Resource retention
   layer: convention
   level: must
   when: >-
@@ -485,16 +515,18 @@
     subject to OBJ-002 and LIF-041.
 
 - id: LIF-036
+  title: Unregistration requests a last stop for each retained Instance ID
   layer: convention
   level: must
   when: >-
     A request to unregister a retired object is dispatched (LIF-017).
   then: >-
-    Before removal request one last `stop-instance.v1` per retained Instance ID from its original provider,
-    even for an unreachable, disconnected or declared-lost Machine. Use the retained object,
-    Machine and Instance IDs (INST-008), regardless of reported state. Never guess an ID from a
-    label or redirect the stop to a successor. Ask for no stop where the object never had an
-    Instance. Call no retire hook, start no Instance for it and read no secret for it.
+    Before removal request one last `stop-instance.v1` per retained Instance ID from its
+    original provider, even for an unreachable, disconnected or declared-lost Machine. Use the
+    retained object, Machine and Instance IDs (INST-008), regardless of reported state.
+    Never guess an ID from a label or redirect the stop to a successor. Ask for no stop where
+    the object never had an Instance. Call no retire hook, start no Instance for it and read
+    no secret for it.
   observable: >-
     The provider call is part of `unregister.v1` for its caller. Its record names the object as
     `subject` (IFC-055, REC-002). Await the stop's result or record why it could not be
@@ -510,6 +542,7 @@
     received, including secrets, even alongside a replacement with another ID.
 
 - id: LIF-040
+  title: Closure preserves a tombstone except for controller-made objects
   layer: convention
   level: must
   when: >-
@@ -532,6 +565,7 @@
     unregistration and purge never lift a tombstone.
 
 - id: LIF-041
+  title: Matching tombstones block creation or opening
   layer: convention
   level: must
   when: >-
@@ -552,6 +586,7 @@
     is subject to this check. ACC-056 states the disclosure tiers for the diagnostic.
 
 - id: LIF-042
+  title: Each setup or retirement uses one controller invocation
   layer: language
   level: must
   when: >-
@@ -567,6 +602,7 @@
     parent's operation.
 
 - id: LIF-043
+  title: Retirement closes grants and orders shutdown work
   layer: convention
   level: must
   when: >-
@@ -589,6 +625,7 @@
     itself dispatches nothing. A later retirement still requests the applicable stop (MCH-012).
 
 - id: LIF-044
+  title: Setup orders declared openings, Instance selection and hooks
   layer: convention
   level: must
   when: >-
@@ -616,6 +653,7 @@
     hook only under OPS-021 and OPS-028.
 
 - id: LIF-045
+  title: A selected setup hook runs last
   layer: convention
   level: must
   when: >-
@@ -634,6 +672,7 @@
     IMP-008).
 
 - id: LIF-046
+  title: Retirement checks hook eligibility before starting work
   layer: convention
   level: must
   when: >-
@@ -657,6 +696,7 @@
     still-open Conduits under ACC-039. In every case proceed to the applicable stop (LIF-043).
 
 - id: LIF-047
+  title: Resource health reports use conditions declared by the Type
   layer: convention
   level: must
   when: >-
@@ -671,3 +711,22 @@
     Replacing one leaves the others alone. A later Instance inherits none. The controller takes
     no action on these reports. They change no access, lifecycle state or operation outcome and
     trigger no repair or model work.
+
+- id: LIF-048
+  title: Expected IDs check authorized references before dispatch
+  layer: convention
+  level: must
+  when: >-
+    A request for `set-up.v1`, `retire.v1`, `inspect.v1`, `unregister.v1`, `open.v1`,
+    `close.v1` or `sign-in.v1` carries `expectedId`.
+  then: >-
+    Resolve the usual reference under LIF-031, `conduit` for open and close and `object`
+    otherwise. The precondition addresses nothing and grants nothing. Apply OPS-023, including
+    access under ACC-033 and every check giving invalid, before comparing IDs. If the ID
+    differs, report conflict without dispatch or change to the target. If it matches, proceed
+    as if `expectedId` were absent.
+  observable: >-
+    On mismatch the error diagnostic names this rule and gives `expectedId` and `actualId`
+    (IFC-025). Even if a name is reused after removal (LIF-035, OBJ-002), a request expecting
+    the old ID reaches neither object. A refusal reveals only what ACC-056 permits. A missing
+    subject reports invalid after authorization (OPS-029), regardless of the expected ID.

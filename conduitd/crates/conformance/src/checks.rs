@@ -1,19 +1,14 @@
 //! Checks applied to every step result, before expectations.
 use super::*;
 
-// V-02 removed these promises while the controller still cites them in decisions.
-// The orders that delete that citing code shorten this list. Only decision checks use it.
-const DELETED_DECISION_PROMISES: &[&str] = &["LIF-037"];
-
 fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Checked<()> {
     let rules = decision["promises"]
         .as_array()
         .ok_or("decision has no promises")?;
     if rules.is_empty()
-        || rules.iter().any(|r| {
-            r.as_str()
-                .is_none_or(|s| !known.contains(s) && !DELETED_DECISION_PROMISES.contains(&s))
-        })
+        || rules
+            .iter()
+            .any(|r| r.as_str().is_none_or(|s| !known.contains(s)))
     {
         return Err("decision lacks a requiring known promise".into());
     }
@@ -582,42 +577,11 @@ mod tests {
     }
 
     #[test]
-    fn decision_accepts_a_deleted_promise_still_cited_by_the_controller() {
-        for id in DELETED_DECISION_PROMISES {
-            decision_promises(&json!({"promises":[id]}), &BTreeSet::new()).unwrap();
-        }
-    }
-
-    #[test]
-    fn decision_rejects_a_promise_neither_defined_nor_listed() {
+    fn decision_rejects_an_undefined_promise() {
         assert_eq!(
             decision_promises(&json!({"promises":["UNKNOWN-999"]}), &BTreeSet::new()).unwrap_err(),
             Diagnostic::from("decision lacks a requiring known promise")
         );
-    }
-
-    #[test]
-    fn deleted_decision_promises_are_not_defined_in_the_spec() {
-        fn check(directory: &Path) {
-            for entry in std::fs::read_dir(directory).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    check(&path);
-                } else if let Ok(text) = std::fs::read_to_string(&path) {
-                    for line in text.lines() {
-                        if let Some(id) = line.strip_prefix("- id: ") {
-                            assert!(
-                                !DELETED_DECISION_PROMISES.contains(&id.trim()),
-                                "{} defines {}",
-                                path.display(),
-                                id
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        check(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec"));
     }
 
     fn fixture() -> (Checks, Context) {

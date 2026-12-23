@@ -10,6 +10,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: NAM-001
+  title: Package addresses require a lowercase host and valid path
   layer: language
   level: must
   when: >-
@@ -32,6 +33,7 @@
     `example.org/.`, `example.org/..` and `example.org/-a` are rejected.
 
 - id: NAM-002
+  title: A qualified reference combines package address and export name
   layer: language
   level: must
   when: >-
@@ -44,18 +46,22 @@
     alone, or a path with the export as a further segment, does not.
 
 - id: NAM-003
+  title: Local references resolve among existing templates and objects
   layer: language
   level: must
   when: >-
     A reference contains neither `#` nor `/`.
   then: >-
-    It is a local reference: a reference to a template or object that exists. It is never looked up in a
+    It is a local reference: a reference to a template or object that exists. It is never looked
+    up in a
     package.
   observable: >-
-    A local reference resolves only among the templates or objects that exist. If no such template or object exists the
+    A local reference resolves only among the templates or objects that exist. If no such
+    template or object exists the
     reference is unresolved, even when an installed package exports that name.
 
 - id: NAM-004
+  title: Reject malformed or overlong export names
   layer: language
   level: must
   when: >-
@@ -69,6 +75,7 @@
     63 characters are counted over the whole name, its dots and its version segment included.
 
 - id: NAM-005
+  title: References cannot select a package version
   layer: language
   level: must
   when: >-
@@ -84,6 +91,7 @@
     address: it names another package and selects no release of `example.org/files`.
 
 - id: NAM-006
+  title: A project pins one version per package address
   layer: language
   level: must
   when: >-
@@ -97,6 +105,7 @@
     map and its other keys are MAN-001 to MAN-010.
 
 - id: NAM-007
+  title: Reject references to undeclared package addresses
   layer: language
   level: must
   when: >-
@@ -111,6 +120,7 @@
     resolved, under ACC-029.
 
 - id: NAM-008
+  title: Report unused installed pins without rejecting the submission
   layer: language
   level: must
   when: >-
@@ -124,19 +134,20 @@
     or not a document refers to it.
 
 - id: NAM-009
+  title: Registered templates keep package pins
   layer: language
   level: must
   when: >-
     A template is registered.
   then: >-
     It keeps the address, version and digest of each package it refers to, as its project's
-    manifest gave them at that moment. For the core package, which is built into the controller and
-    so has no archive and no digest, it keeps the address and the version alone. Where it refers
-    to a contract or an implementation of its own submitted project, it keeps in the same way
-    the address that the project's manifest states, its version where the manifest states one,
-    and the digest that identifies that submission's contracts under SUB-008, and it keeps each
-    implementation item of that project that it selects, as its own registration gave it, with a
-    program given as a relative path resolved under SUB-010.
+    manifest gave them at that moment. For the core package, which is built into the controller
+    and so has no archive and no digest, it keeps the address and the version alone. Where it
+    refers to a contract or an implementation of its own submitted project, it keeps in the same
+    way the address that the project's manifest states, its version where the manifest states
+    one, and the digest that identifies that submission's contracts under SUB-008, and it keeps
+    each implementation item of that project that it selects, as its own registration gave it,
+    with a program given as a relative path resolved under SUB-010.
   observable: >-
     Inspecting the template lists those packages under `packages`, a list of items that hold
     `address`, `version` and `digest`. The item of the core package has no `digest`, and the
@@ -147,6 +158,7 @@
     resolved them, so the objects made from each run that directory's programs.
 
 - id: NAM-010
+  title: Template references use the template's own pins
   layer: language
   level: must
   when: >-
@@ -159,6 +171,7 @@
     digests, whatever manifests were submitted in between.
 
 - id: NAM-011
+  title: Installed versions coexist without changing existing pins
   layer: language
   level: must
   when: >-
@@ -173,19 +186,20 @@
     nothing is substituted.
 
 - id: NAM-012
+  title: The fetch location supplies the archive for installation
   layer: language
   level: must
   when: >-
     An item of a manifest's `packages` gives `fetch`, the place to fetch the package's archive
     from.
   then: >-
-    That place is where an installation of the item's package fetches the archive from, and the
-    package is still identified by its address. Every controller accepts a `fetch` whose scheme is
-    `https` or `file`, a relative `fetch` resolving to a `file:` URL under MAN-006, and accepts
-    a `fetch` of any other scheme only where a package-source provider claims the scheme; which
-    of them fetches the archive is PRV-017. A controller may take the same bytes from a cache or
-    from a mirror that the user names. A `fetch` never carries a credential: one that a place
-    needs comes from that scheme's own mechanism.
+    That place is where an installation of the item's package fetches the archive from,
+    and the package is still identified by its address. Every controller accepts a `fetch` whose
+    scheme is `https` or `file`, a relative `fetch` resolving to a `file:` URL under MAN-006,
+    and accepts a `fetch` of any other scheme only where a package-source provider claims the
+    scheme; which of them fetches the archive is PRV-017. A controller may take the same bytes
+    from a cache or from a mirror that the user names. A `fetch` never carries a credential:
+    one that a place needs comes from that scheme's own mechanism.
   observable: >-
     Documents that refer to the address resolve unchanged whether the archive came from the
     place `fetch` gives, from a cache or from a mirror, provided the digest matches under
@@ -196,7 +210,8 @@
     `fetch`, the place the item gives. Where the reference controller's command line takes the
     archive from a cache or from a mirror that the user names, it picks that copy before it
     sends the request and gives its `file:` URL in `fetch`, once the copy's bytes hash to the
-    item's digest; how the user names a mirror is DL7. A request for `install.v1` that gives no `fetch`, for a
+    item's digest; how the user names a mirror is DL7. A request for `install.v1` that gives no
+    `fetch`, for a
     package that is not installed at that address and version, reports invalid under PKG-023,
     and so does one whose `fetch` has a scheme that neither the controller nor a package-source
     provider accepts. A registration whose manifest lists a package that is not installed is
@@ -205,6 +220,7 @@
     controller.
 
 - id: NAM-013
+  title: Installation exposes exports without registering objects
   layer: language
   level: must
   when: >-
@@ -213,9 +229,11 @@
     Nothing is registered. What it exports can be reached only by a qualified reference or, from
     a document of the package itself, in the form NAM-022 gives.
   observable: >-
-    After installation the templates or objects that exist are exactly those that existed before it.
+    After installation the templates or objects that exist are exactly
+    those that existed before it.
 
 - id: NAM-014
+  title: Package references use that package's manifest
   layer: language
   level: must
   when: >-
@@ -228,6 +246,7 @@
     package's own documents resolve to.
 
 - id: NAM-015
+  title: Distinct export names identify distinct contracts
   layer: language
   level: must
   when: >-
@@ -240,6 +259,7 @@
     `.v2`.
 
 - id: NAM-016
+  title: A Type can offer multiple capability versions
   layer: convention
   level: must
   when: >-
@@ -252,6 +272,7 @@
     `.v1` and one listing an operation from `.v2`.
 
 - id: NAM-017
+  title: Different packages or versions alone never prevent opening
   layer: convention
   level: must not
   when: >-
@@ -263,6 +284,7 @@
     Package versions are not compared when a Conduit is opened.
 
 - id: NAM-018
+  title: Contract selections use qualified or same-project references
   layer: language
   level: must
   when: >-
@@ -282,6 +304,7 @@
     not a selection: its forms are TPL-125.
 
 - id: NAM-020
+  title: Core references resolve without a package pin
   layer: language
   level: must
   when: >-
@@ -295,6 +318,7 @@
     its reference schemas among them, resolve in the same way.
 
 - id: NAM-021
+  title: The core package address is reserved
   layer: language
   level: must
   when: >-
@@ -317,6 +341,7 @@
 
 
 - id: NAM-022
+  title: A leading hash selects a local project or package member
   layer: language
   level: must
   when: >-
@@ -337,7 +362,8 @@
     one document or of one implementation, so the reference reaches at most one thing. Where no
     document and no implementation of that project or package has the name, the reference is
     unresolved, and the document that holds it is rejected under NAM-028; it is never looked up
-    among the templates or objects that exist or in another package. The exception for `from` follows from
+    among the templates or objects that exist or in another package. The exception for `from`
+    follows from
     what is registered: a project's templates are registered, unlike its contracts, so in a
     submitted project `#name` written as `from` reaches a template that an earlier submission
     registered as well as one of its own, and resolves to nothing only where no template of that
@@ -354,6 +380,7 @@
     ACC-029.
 
 - id: NAM-023
+  title: The target's contract governs requests through a Conduit
   layer: convention
   level: must
   when: >-
@@ -370,6 +397,7 @@
     outputs fail that version has the outcome unknown, under OPS-007.
 
 - id: NAM-024
+  title: Later releases may extend a contract only compatibly
   layer: language
   level: must
   when: >-
@@ -393,6 +421,7 @@
     naming the contract and the changed pointer.
 
 - id: NAM-026
+  title: An operation missing from the target version reports unavailable
   layer: convention
   level: must
   when: >-
@@ -401,15 +430,16 @@
   then: >-
     The request is not dispatched and reports unavailable.
   observable: >-
-    The target's implementation receives no call. The same request to a target that holds a
-    version which includes the operation is decided like any other. Where the version of the
-    operation's package that the target holds has no contract of the operation at all, the
-    controller presents no tool for it, under IFC-033: a consumer's call that names such a tool is
-    answered as a call to a tool that is not presented, and reports refused under IFC-012.
+    The target's implementation receives no call. The same request to a target that holds
+    a version which includes the operation is decided like any other. Where the version of
+    the operation's package that the target holds has no contract of the operation at all, the
+    controller presents no tool for it, under IFC-033: a consumer's call that names such a tool
+    is answered as a call to a tool that is not presented, and reports refused under IFC-012.
 
 
 
 - id: NAM-027
+  title: Document and implementation names must be distinct within a project
   layer: language
   level: must
   when: >-
@@ -434,6 +464,7 @@
 
 
 - id: NAM-028
+  title: Reject unresolved same-project selections
   layer: language
   level: must
   when: >-
@@ -445,19 +476,19 @@
   then: >-
     The document is rejected.
   observable: >-
-    Resolving returns a diagnostic naming the reference, and so does installation where the
-    document is a package's. Everything that could give the name a meaning is at hand, so
-    nothing is deferred: a template whose `type` is `example.org/files#local-folder.v1`, where
-    the installed version of `example.org/files` exports no such name, is rejected when it is
-    registered, and so is one whose `type` is `#notebook.v1` in a project that holds no document
-    of that name. The same holds for a value of an `implementation` map, an offered capability, a
-    `requirement`, a `$ref` under SCH-015 and every other place that NAM-018 names, and for the
-    qualified `from` of an object document or of a declared Conduit. A registration or an
-    installation whose manifest lists a package that is not installed is rejected under PKG-006
-    or PKG-028, so every package a document can name is at hand when the document is resolved.
-    `#name` written as `from` in a submitted project is not covered, because NAM-022 has it
-    resolve among the templates that exist: where none has the name, OBJ-008 registers a
-    template whose declared Conduit writes it, and TPL-102 rejects an object document that
-    writes it. A local reference to a template or object that does not exist is OBJ-008 too. The
-    registration of a rejected document reports invalid under OBJ-023, and a request to install
-    a package that holds one reports invalid under PKG-023.
+    Resolving returns a diagnostic naming the reference, and so does installation where
+    the document is a package's. Everything that could give the name a meaning is at hand,
+    so nothing is deferred: a template whose `type` is `example.org/files#local-folder.v1`,
+    where the installed version of `example.org/files` exports no such name, is rejected when
+    it is registered, and so is one whose `type` is `#notebook.v1` in a project that holds no
+    document of that name. The same holds for a value of an `implementation` map, an offered
+    capability, a `requirement`, a `$ref` under SCH-015 and every other place that NAM-018
+    names, and for the qualified `from` of an object document or of a declared Conduit.
+    A registration or an installation whose manifest lists a package that is not installed
+    is rejected under PKG-006 or PKG-028, so every package a document can name is at hand when
+    the document is resolved. `#name` written as `from` in a submitted project is not covered,
+    because NAM-022 has it resolve among the templates that exist: where none has the name,
+    OBJ-008 registers a template whose declared Conduit writes it, and TPL-102 rejects an object
+    document that writes it. A local reference to a template or object that does not exist
+    is OBJ-008 too. The registration of a rejected document reports invalid under OBJ-023,
+    and a request to install a package that holds one reports invalid under PKG-023.

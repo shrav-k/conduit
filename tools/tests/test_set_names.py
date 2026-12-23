@@ -30,7 +30,10 @@ class NamesTests(unittest.TestCase):
             self.addCleanup(changed.stop)
         self.write('spec/names.yaml', CATALOG)
         self.current, _ = names.read_names()
-        self.write('spec/interface/implementation.yaml', self.current['metaPrefix'] + 'implementation\n')
+        self.write('spec/interface/implementation.yaml',
+                   '- id: TEST-003\n  title: Name substitution\n  layer: interface\n  level: must\n'
+                   '  when: >-\n    A caller provides `token`.\n  then: >-\n    Read '
+                   + self.current['metaPrefix'] + 'implementation.\n  observable: >-\n    A reply.')
         self.write('spec/seed.md', '\n'.join(
             f'`{value}`' for value in self.current.values()) + '\n')
 
@@ -83,6 +86,7 @@ class NamesTests(unittest.TestCase):
         self.assertEqual(code, 0, output.getvalue())
         changed, retired = names.read_names()
         self.assertEqual(changed['tokenFile'], 'proof')
+        self.assertIn('`proof`', (self.root / 'spec/READING.md').read_text())
         self.assertEqual(retired, [('core operation', ('spec/', 'conduitd/')), ('old term', ())])
         self.assertIn('  - core operation @ spec/ conduitd/\n', names.NAMES.read_text())
 
@@ -268,6 +272,121 @@ class TrackingFixture(unittest.TestCase):
         self.write('spec/promises/rules.yaml', text)
 
 
+class PromiseViewTests(TrackingFixture):
+    source = 'spec/promises/rules.yaml'
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.record('TEST-001', 'Never expose a hidden name', 'must not')
+        self.second = self.record('TEST-002', 'Show the deciding rule', 'must')
+        self.write(self.source, self.first + self.second)
+
+    @staticmethod
+    def record(key, title, level):
+        return (f'- id: {key}\n  title: {title}\n  layer: convention\n  level: {level}\n'
+                '  when: >-\n    A caller asks about `<name>`.\n  then: >-\n    Use <kind>.\n'
+                '  observable: |-\n    | ID | Cause |\n    | --- | --- |\n'
+                '    | TEST-001 | `a|b`  <literal> |\n\n')
+
+    def views(self, write=False, failure=None):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = names.promise_views(write)
+        self.assertEqual(result, int(failure is not None), output.getvalue())
+        if failure:
+            self.assertIn(failure, output.getvalue())
+
+    def test_views_are_exact_and_read_only_until_regenerated(self):
+        self.views(failure=names.GENERATOR)
+        paths = [self.root / path for path in names.VIEWS]
+        self.assertFalse(any(p.exists() for p in paths))
+        self.views(write=True)
+        originals = [p.read_bytes() for p in paths]
+        self.views(write=True)
+        self.assertEqual(originals, [p.read_bytes() for p in paths])
+        for path in paths:
+            self.assertIn(names.GENERATOR, path.read_text())
+            self.assertNotRegex(path.read_text(), names.PROMISE_DEFINITION)
+            path.write_bytes(b'corrupt')
+            self.views(failure=path.name)
+            self.assertEqual(path.read_bytes(), b'corrupt')
+            self.views(write=True)
+        index, reading, machine = (p.read_text() for p in paths)
+        self.assertIn('[TEST-001](READING.md#test-001)', index)
+        self.assertIn('### TEST-001', reading)
+        self.assertIn('[Source](promises/rules.yaml#L1)', reading)
+        self.assertIn('`<name>`', reading)
+        self.assertIn(r'Use \<kind\>', reading)
+        self.assertIn('| --- | --- |\n| TEST-001 | `a|b`  <literal> |\n', reading)
+        self.assertEqual(json.loads(machine)['promises'][0], {
+            'id': 'TEST-001', 'family': 'TEST', 'file': self.source,
+            'title': 'Never expose a hidden name', 'layer': 'convention', 'level': 'must not'})
+        self.views()
+
+    def test_index_identifies_missing_duplicate_and_misplaced_ids(self):
+        self.views(write=True)
+        path = self.root / 'spec/index.json'
+        parsed = json.loads(path.read_bytes())
+        first = parsed['promises'][0]
+        first['file'] = 'spec/promises/old.yaml'
+        parsed['promises'] = [first, first]
+        path.write_text(json.dumps(parsed))
+        self.views(failure='duplicate ID TEST-001')
+        self.views(failure='TEST-001: index spec/promises/old.yaml')
+        self.views(failure='TEST-002: index None')
+
+    def test_layout_and_reader_agreement_including_uncased_ids(self):
+        self.views(write=True)
+        moved = self.root / 'spec/promises/moved.yaml'
+        (self.root / self.source).rename(moved)
+        self.views(failure='stale')
+        self.views(write=True)
+        self.assertIn('spec/promises/moved.yaml', (self.root / 'spec/index.json').read_text())
+        outside = self.root / 'spec/misplaced.yaml'
+        moved.rename(outside)
+        self.views(write=True, failure='definition scan spec/misplaced.yaml')
+        outside.rename(moved)
+        self.write('spec/promises/nested/misplaced.yaml', self.record('TEST-003', 'Outside', 'must'))
+        self.views(write=True, failure='TEST-003')
+        (self.root / 'spec/promises/nested/misplaced.yaml').unlink()
+        self.write('spec/other.md', self.first)
+        self.views(failure='defined twice')
+        self.write('spec/other.md', '')
+        moved.write_text(self.first)
+        self.views(failure='stale')
+        self.assert_refuses(names.check_retired_promises, 'TEST-002')
+        moved.unlink()
+        self.views(write=True, failure='no promises')
+
+    def test_promise_shape_title_polarity_and_uniqueness(self):
+        for original, replacement, refusal in [
+            ('Never', 'Nevertheless', 'no or never'),
+            ('Never', 'Nobody', 'no or never'),
+            ('hidden name', 'hidden name.', 'final period'),
+            ('Never', 'Never ' + 'word ' * 10, '12 words'),
+            ('Never expose a hidden name', '   ', 'nonblank string'),
+            ('Never expose a hidden name', 'true', 'nonblank string'),
+            ('Never expose', 'Never\n    expose', 'one line'),
+            ('  title:', '  extra: key\n  title:', 'in order'),
+            ('  title:', '  title: No\n  title:', 'in order'),
+            ('  title: Never expose a hidden name\n', '', 'in order'),
+            ('  layer: convention\n  level: must not', '  level: must not\n  layer: convention', 'in order'),
+            ('convention', 'other', 'choose language'),
+            ('must not', 'sometimes', 'choose must'),
+            ('TEST-001\n', 'TEST-001 # comment\n', 'bare'),
+            ('when: >-', 'when: |-', 'literal tables'),
+            ('    A caller', '   A caller', 'four spaces'),
+            ('Use <kind>.', 'x' * 93, '97 characters'),
+        ]:
+            with self.subTest(replacement=replacement):
+                self.write(self.source, self.first.replace(original, replacement, 1) + self.second)
+                self.views(write=True, failure=refusal)
+        self.write(self.source, self.first + self.record('TEST-002', 'NEVER   expose a hidden NAME', 'must'))
+        self.views(write=True, failure='duplicate title')
+        self.write(self.source, self.first + self.first)
+        self.views(write=True, failure='defined twice')
+
+
 class ChangeReadingTests(TrackingFixture):
     def test_binary_file_without_ids_adds_no_citations(self):
         (self.root / 'spec/archive.tar.gz').write_bytes(b'\x1f\x8b\x08\x00payload\n')
@@ -279,7 +398,7 @@ class ChangeReadingTests(TrackingFixture):
                     self.commit()
                 result, output = self.run_check(names.check_added_citations)
                 self.assertEqual(result, 0, output)
-                self.assertIn('Added citations: 0 citations', output)
+                self.assertIn('Promise citations:', output)
 
     def test_invalid_bytes_do_not_hide_added_citations(self):
         self.write('spec/note.md', 'Old words.\n')
@@ -407,7 +526,7 @@ class ChangeReadingTests(TrackingFixture):
         self.base()
         (self.root / 'spec/old.md').rename(self.root / 'spec/new.md')
         self.assertEqual(self.read_change().added, [])
-        self.assert_passes(names.check_added_citations)
+        self.assert_refuses(names.check_added_citations, 'TEST-999: cited and not defined')
 
     def test_edited_move_counts_in_full_until_staged(self):
         self.write('spec/old.md', 'TEST-999\n' + 'Old words.\n' * 20)
@@ -420,7 +539,7 @@ class ChangeReadingTests(TrackingFixture):
         self.assert_refuses(names.check_added_citations, 'TEST-999: cited and not defined')
         self.git('add', '-A')
         self.assertEqual(self.read_change().added, [('spec/new.md', 22, 'New words.')])
-        self.assert_passes(names.check_added_citations)
+        self.assert_refuses(names.check_added_citations, 'TEST-999: cited and not defined')
 
     def test_invalid_json_names_the_fragment(self):
         self.write('conformance/owed/v-39.yaml', 'not JSON\n')
@@ -479,6 +598,29 @@ class RetiredPromiseTests(TrackingFixture):
         self.write('spec/promises/later.yaml', self.promise('TEST-003'))
         self.commit()
         self.base()
+
+    def test_gaps_stay_closed_and_new_ids_follow_the_last_number(self):
+        path = 'spec/promises/more.yaml'
+        self.write(path, self.promise('TEST-004') + self.promise('TPL-111'))
+        self.commit()
+        self.base()
+        for key in ['TEST-003', 'TEST-006']:
+            self.write(path, (self.promise('TEST-004') + self.promise('TPL-111')
+                              + self.promise(key)))
+            self.assert_refuses(names.check_retired_promises, 'take TEST-005')
+        self.write(path, self.promise('TEST-004') + self.promise('TPL-111')
+                   + self.promise('TPL-001') + self.promise('TEST-006') + self.promise('TEST-005'))
+        self.assert_passes(names.check_retired_promises)
+
+    def test_citation_to_a_family_born_and_retired_since_the_tag(self):
+        path = 'spec/promises/short.yaml'
+        self.write(path, self.promise('SHORT-001'))
+        self.commit()
+        (self.root / path).unlink()
+        self.commit()
+        self.base()
+        self.write('spec/other.md', 'See SHORT-001.')
+        self.assert_refuses(names.check_added_citations, 'SHORT-001: cited and not defined')
 
     def test_retired_since_tag_refused(self):
         self.born_after_tag()
@@ -557,11 +699,14 @@ class AddedCitationTests(TrackingFixture):
         self.write('spec/new.md', 'TEST-999\n')
         self.assert_refuses(names.check_added_citations, 'spec/new.md:1: TEST-999: cited and not defined')
 
-    def test_unchanged_undefined_citation_passes(self):
-        self.write('spec/old.md', 'TEST-999\n')
+    def test_unchanged_undefined_citations_outside_code_fail(self):
+        for folder in ('spec', 'conformance', 'conduitd'):
+            self.write(f'{folder}/old.md', 'TEST-999\n')
         self.commit()
         self.base()
-        self.assert_passes(names.check_added_citations)
+        output = self.assert_refuses(names.check_added_citations, 'spec/old.md:1: TEST-999')
+        self.assertIn('conformance/old.md:1: TEST-999', output)
+        self.assertNotIn('conduitd/old.md', output)
 
     def test_changelog_and_unknown_family_pass(self):
         self.write('spec/changes/V-12-x.md', '- Removed: TEST-999 (D-50).\n')

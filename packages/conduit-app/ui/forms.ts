@@ -42,10 +42,13 @@ function problem(field: Field, value: Input): string | undefined {
       if (limit.maxItems != null && n > limit.maxItems) return 'Remove items to stay within ' + limit.maxItems
       if (limit.uniqueItems && new Set(value.array.map(v=>JSON.stringify(v))).size !== n) return 'Remove duplicate items.'
     }
-    if ('object' in value && limit.exclusiveSets && typeof field.control === 'object' && 'object' in field.control) {
+    if ('object' in value && typeof field.control === 'object' && 'object' in field.control) {
       const selected = field.control.object.filter(f=>value.object.some(e=>e.field === f.handle))
-      const groups = limit.exclusiveSets.filter(set=>set.every(name=>selected.some(f=>f.name === name)))
-      if (groups.length !== 1) return 'Complete exactly one group · ' + limit.exclusiveSets.map(s=>s.join(' + ')).join(' or ')
+      const complete = (set:string[])=>set.every(name=>selected.some(f=>f.name === name))
+      if (limit.excludedSet && complete(limit.excludedSet)) return 'Omit at least one of these fields · ' + limit.excludedSet.join(', ')
+      if (limit.exclusiveSets && limit.exclusiveSets.filter(complete).length !== 1) {
+        return 'Complete exactly one group · ' + limit.exclusiveSets.map(s=>s.join(' + ')).join(' or ')
+      }
     }
   }
 }

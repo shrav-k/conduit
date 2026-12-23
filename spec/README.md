@@ -15,36 +15,60 @@ listing `get-secret.v1`, which names none. Every permission is an open Conduit.
 Only a Hook has no template
 ([definitions.md](definitions.md#objects-and-documents)).
 
-Conduit innovates only on connection and access
-([ruling 40](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-40/README.md)). What is its own is its documents;
-connection, which is the Conduits; access, which is who may reach what, under which limits,
-and how access is delegated; accountability, which is what must be recorded of who did what;
-and the shape of its contracts. Everything else is a provider behind a contract that any
-existing tool can implement and that the user picks, by registering a Resource of the
-provider's type: the runtime that runs an object's implementation, the machines and where an
-object is placed on them, the fetching of packages, and the stores of secrets
-([promises/providers.yaml](promises/providers.yaml),
-[promises/secrets.yaml](promises/secrets.yaml)). The controller's own runner, its own machine
-provider and its own fetching of `https:` and `file:` URLs serve where the user picks none
-(MCH-020), and no store of secrets is built into the controller (SEC-020).
+### What each change preserves
+
+The [purpose and preservation tests](../docs/decisions.md#d-04-what-conduit-is-for-five-things-and-nine-tests)
+guide changes to the language. The promises below define behavior.
+
+- Establish a shared Resource once. A Pool owns it. Agents can use it under different
+  restrictions without receiving its credential. The login volume has the specific
+  sharing rules of LGN-013.
+- Inspect and revoke a Conduit independently of its ends. To narrow access, close
+  the Conduit and open a narrower one.
+- An Agent manages the system through the same contracts a person uses.
+- Nothing implicitly spends tokens or repeats an effect. An unknown outcome stays
+  unknown until explicitly resolved. Nothing reconciles or wakes an Agent on its own.
+- Keep each Agent's private context separate. Share through Resources, including logins.
+
+Apply these tests to a change.
+
+1. An Agent participates in the system and chooses how to reason.
+2. Each grant of access can be inspected and revoked.
+3. A shared thing has one owner. Agents reach it without copying it.
+4. Agents from different vendors can take part.
+5. Management actions are available to Agents under grants, subject to the
+   [person-only acts](../HOW-WE-WORK.md#6-what-stays-the-owners). Delegation only narrows.
+6. Nothing implicitly starts model work or repeats an effect.
+7. Every act through Conduit is attributable.
+8. The system allows multiple owners. People act through Interfaces holding grants.
+9. Placement on an isolated Machine opts into enforcement. Show each Instance as
+   `isolated`, `shared` or `native` (INST-011). For shared Instances list the neighbors
+   and socket holders that can reach the runtime and the relevant mounts, with source
+   Machine and read-only status. Classify **each restriction** separately (ACC-038).
+   - **Enforced** means Conduit enforces it with no outside bypass.
+   - **Conditional** means a container or VM enforces it but outside parties could
+     bypass it. List every such party and each mount that permits a bypass.
+   - **Advisory** means isolation prevents enforcement. Compliance depends on cooperation.
+     Conduit neither enforces the restriction nor observes compliance.
+
+   Failure to enforce is an error. Controller checks still apply, including bounds
+   on access for native Instances.
+
+### Layers
 
 The specification has three layers, and every promise says in its `layer` field which one it
 belongs to.
 
 | Layer | What it determines |
 | --- | --- |
-| `language` | What a set of documents means: which objects they make, how those relate, and what is valid. Everything here is answered by resolving, which reads the documents against what already exists, the lifecycle state and the status of the objects that exist among it, such as the labels fixed for a node under ENR-010, and runs nothing. |
+| `language` | What documents mean, which templates or objects they make, and whether they are valid in the current state. Resolution runs nothing. |
 | `convention` | The few behaviors every part must agree on, stated as invariants. There are seven shared conventions: idempotency keys and outcomes; revision-checked change; access; declared against observed state; ownership and lifecycle; records; and that nothing starts model work or repeats an effect implicitly. |
 | `interface` | The implementation protocol over MCP, the separate HTTP client API for Interface clients and how each party proves who it is. The controller calls package implementations over MCP. Agents, and Resources making onward requests, call the controller over MCP. Conduit's keys form an MCP extension. |
 
-The provider contracts are not a fourth layer. Each is a capability of the core package whose
-operations are written as any operation is, and its promises fall in the three layers: what a
-provider's type must state, how an object names its Machine provider and which Conduits may
-reach a provider are `language`, as in CTR-016, CON-034, PRV-013, SEC-005; what
-the controller asks of a provider, by a provider call or by a read of a secret, and what a provider
-must do are `convention`, as in IFC-055, INST-001, SEC-025, IFC-057 and SEC-010; and what an
-implementation of `get-secret.v1` must do with a secret, and what any implementation that is
-given one must not do with it, are `interface`, as in SEC-006 and SEC-019.
+Provider contracts use the same layers. Type, placement and grant rules include
+CTR-016, MCH-001 and CON-034. PRV-013 governs the Machine provider and package sources.
+Provider calls follow IFC-055. A secret store serves the operations of its contract
+on its Machine (SEC-005, SEC-006).
 
 Records and controller state use implementation-defined storage (DL2, DL8).
 Admitted clients use the [client API](interface/client-api.yaml). Agents and implementations
@@ -55,58 +79,42 @@ the enforcement point's proof (IFC-059, IFC-060, IFC-017).
 Whether a restriction can be enforced depends on the
 isolation of the consumer's Instance (INST-011, ACC-038).
 
-The following are deliberately outside it. How one type behaves, such as the conditions it defines
-(running or paused, for example) or a directory's edge cases, belongs to that type's contract;
-the one lifecycle that every object has is not among them, and is a shared convention. How a
-system gets from documents to running work, beyond what the promises fix, belongs to the
-provider that does it, such as how a Machine provider starts a process or where a machine
-provider places an object, which that provider's contract states; and what stays the controller's
-own, such as retries and the storage of its records, belongs to that controller's conformance
-document, which is its documented choice for every item of the [implementation-defined
-list](implementation-defined.yaml). Neither binds other controllers. The services of an Agent's
-model account stay outside the documents.
-Confining an Agent, its client's own tools included, belongs to its Machine provider, under PRV-013.
-Inspection classifies each restriction separately as `enforced`, `conditional` or `advisory`
-and lists who or what could bypass each `conditional` restriction (ACC-038).
+A Type's own behavior belongs to its contract. A provider determines how it starts
+a process within the constraints of [Machines](promises/machines.yaml) and
+[Instances](promises/instances.yaml). Each controller documents its choices on the
+[implementation-defined list](implementation-defined.yaml). An Agent's own tools
+can reach beyond its Conduits, subject to confinement by its Machine and provider
+(INST-011, PRV-013). Inspection lists the possible bypasses for each conditional
+restriction (ACC-038).
 
-Once an invocation ends, no request may serve it. Restart placement and secret reads
-have narrow exceptions (ACC-019). A declared Hook asks for a new invocation under its
+After an invocation ends, only the eligible Resource restart's placement check and
+launch reads may serve it (ACC-019). A declared Hook asks for a new invocation under its
 own grant and budget. A package hook is a callback and cannot start model work
 (HOOK-005, IMP-008).
 
 ## Status
 
-Status: a draft, incomplete, and not a release. Every area has been written as promises, and
-the core package, the JSON Schemas of documents and the manifest's format have been written
-as documents. The first build has a strict loader, a pure core on S1 and a runnable controller
-shell in [conduitd/](../conduitd/README.md).
-Portable vectors under [conformance/](../conformance/README.md) test slices of promises, and
-the [manifest](../conformance/manifest.yaml) records the coverage and its gaps; the runner reports
-how many there are.
-This remains a draft: the model and vectors do not yet cover the whole specification, and the
-next cold read follows the first build. Ruling 38, point 4, asks for agreement between the
-core, vectors and promises, and no unsafe finding in the latest round of readers.
+This specification is a draft. [The build](../conduitd/README.md) implements part
+of it. A [case](../conformance/README.md) tests a slice of each promise it cites.
+A cited promise can still be `ahead-of-build`. The
+[register of promises owed a case](../conformance/owed/README.md) names the order
+owing a case for each promise with none. `conduit-conformance --standing` reports
+the counts. The [manifest](../conformance/manifest.yaml) states the coverage policy.
 
-This page describes the specification as it stands now. The decision records are listed under
-[Where the reasons are](#where-the-reasons-are).
-
-Accepted decisions still waiting to be written are the [decision log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md)'s
-entries not done, and the spec-pending lines of the
-[archived IN_FORCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/archive/IN_FORCE.md) until a later order places them.
-The promises here determine the language; those decisions supply no missing promise.
-
-The specification alone binds. Nothing under [docs/protocol](https://github.com/shrav-k/conduit/blob/e271d1c711c9baa799c8d3e55708aedbd9be7fd1/docs/protocol/README.md) binds:
-it is the design as it stood before the specification, superseded, and kept as source material
-for the type contracts that are still to be written. A behavior that is missing from `spec/` is
-a gap in `spec/`, and no older document supplies it.
+Only this specification binds. A behavior missing here is a gap. [Decisions and
+earlier designs](#where-the-reasons-are) explain the work.
 
 ## Reading paths
 
-Begin with [definitions.md](definitions.md): its first table gives the core terms in one line
-each and links the section that holds each one's full row. [names.yaml](names.yaml) holds the
-names this version assigns. Then follow the path for what you do. Each path reads the rules as
-they stand, and none needs the records under `docs/proposals/`. Every promise is in the
-[Contents](#contents) table's files; a path only orders them.
+Start with a diagnostic's `ruleId` in the [promise index](INDEX.md). Select its ID
+for the [full text](READING.md) or its file for the source line. For example,
+[LIF-048](READING.md#lif-048) explains why an authorized request can report conflict
+after a name is reused. Look up that ID in the [standing report](#checking) to find
+its cases or the order owing one. The [JSON index](index.json) supplies the same
+lookup for programs.
+
+[Definitions](definitions.md) explains the terms. [Assigned names](names.yaml)
+gives their wire spellings. The [contents](#contents) link to each source area.
 
 ### An author of documents
 
@@ -127,7 +135,9 @@ block style remains equally legal under SCH-013. Package pins belong to the mani
    The JSON Schema of each document is in [schemas/](schemas/README.md), and the
    [example project](schemas/examples/valid/project/) shows each shape.
 2. Templates and objects: `promises/instantiation.yaml` and `promises/templates.yaml`.
-   `promises/conduits.yaml`.
+3. Ownership, placement and grants in [Pools](promises/pools.yaml),
+   [Fleets](promises/fleets.yaml), [Machines](promises/machines.yaml) and
+   [Conduits](promises/conduits.yaml).
 4. Who may reach what: `conventions/access.yaml`, whose ACC-033 lists the target that
    authorizes each management request; then
    [what access does not narrow](#what-access-does-not-narrow).
@@ -175,7 +185,8 @@ in the order of the Contents table, which is an order a reader of the Language l
    `promises/templates.yaml` and `promises/contracts.yaml`.
 3. Packages and submissions: `promises/naming.yaml`, `promises/packages.yaml`,
    `promises/manifest.yaml` and `promises/submissions.yaml`.
-   `promises/conduits.yaml` and `promises/first-start.yaml`.
+4. [Conduits](promises/conduits.yaml), [protocols](promises/protocols.yaml),
+   [first start](promises/first-start.yaml) and [confirmation](promises/confirmers.yaml).
 5. What the controller reaches behind contracts: `promises/providers.yaml`, then
    `promises/secrets.yaml`.
 6. The core package: [core/README.md](core/README.md), which lists every export with the
@@ -184,18 +195,18 @@ in the order of the Contents table, which is an order a reader of the Language l
 
 A reader of the Controller level goes on to the conventions, beginning with
 `conventions/lifecycle.yaml` and `conventions/access.yaml`, then to
-`interface/implementation.yaml`, and last to
+[the implementation protocol](interface/implementation.yaml), [identity](interface/identity.yaml),
+[the client API](interface/client-api.yaml) and [tasks](interface/tasks.yaml), and last to
 [implementation-defined.yaml](implementation-defined.yaml), each of whose items its
 conformance document states a choice for. [Limits of this version](#limits-of-this-version)
 says what the promises leave open.
 
 ## Contents
 
-The table states no count: `tools/check_schemas.py` counts what it checks, and
-[STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each promise's cases. A vector tag tests a slice
-of a promise, not necessarily its whole obligation; the [coverage
-manifest](../conformance/manifest.yaml) lists each S1 promise's vectors, or the reason it has
-none.
+The YAML records in each area are the source. The [index](INDEX.md) and
+[reading view](READING.md) are generated. Consult the
+[register](../conformance/owed/README.md) and `conduit-conformance --standing` for
+case coverage and gaps.
 
 | Path | Part | State |
 | --- | --- | --- |
@@ -213,16 +224,16 @@ none.
 | [promises/manifest.yaml](promises/manifest.yaml) | The manifest's format: the file `conduit.yaml`, `conduit.yml` or `conduit.json`, its keys, implementation items, which variables of a run they may not bind, which files of a project are its documents, and the layout of a package's archive | Draft |
 | [promises/proposals.yaml](promises/proposals.yaml) | Signed proposals and grants | Draft |
 | [promises/submissions.yaml](promises/submissions.yaml) | Handing over several documents at once, the contracts of a submitted project and the address that names them, how a template is replaced, that every controller takes a directory, and documents, files, submissions or archives beyond a limit that the controller states | Draft |
-| [promises/pools.yaml](promises/pools.yaml) | Ownership and entries | Draft |
+| [promises/pools.yaml](promises/pools.yaml) | Resource ownership | Draft |
 | [promises/fleets.yaml](promises/fleets.yaml) | Ownership, roles and authority | Draft |
 | [promises/hooks.yaml](promises/hooks.yaml) | Declarations and firing budgets | Draft |
 | [promises/machines.yaml](promises/machines.yaml) | Machines: what a Machine is, how one is declared and admitted, the tree of hosts and guests, what a Machine's provider reports, what is placed on a Machine, what happens when a Machine cannot be reached or is declared lost, the lease and the epoch | Draft |
 | [promises/conduits.yaml](promises/conduits.yaml) | What a Conduit is, what its template holds, when it exists and when it is open | Draft |
 | [promises/protocols.yaml](promises/protocols.yaml) | Protocols: how each is enforced and what its operations permit; `when:` conditions and `rate:` limits; a folder's place and the end of a folder grant; whole-host `http`; a push's ref updates; what a server may ask of a person and what it may not ask at all; and the gate in front of each non-native `mcp` server Instance | Draft |
-| [promises/first-start.yaml](promises/first-start.yaml) | The objects that exist before anything is submitted | Draft |
-| [promises/providers.yaml](promises/providers.yaml) | Providers: naming a Machine provider, inspecting its run and a run that stops unasked; the machine provider Resource and how it chooses placement; package-source providers and fetching packages | Draft |
+| [promises/first-start.yaml](promises/first-start.yaml) | Templates and objects present before the first submission | Draft |
+| [promises/providers.yaml](promises/providers.yaml) | Machine providers, Instance management and package fetching | Draft |
 | [promises/instances.yaml](promises/instances.yaml) | Instances: the running copy of an Agent or Resource on its Machine; how one is started and stopped through its Machine's provider, its ID and label, its states and end causes, its home, what follows a controller restart, and what each Instance shows of its isolation | Draft |
-| [promises/enrollment.yaml](promises/enrollment.yaml) | Managed machine enrollment: join actions, refusal, expiry, fixed labels and removal questions; joining a provider network does not establish request identity or permission | Draft |
+| [promises/enrollment.yaml](promises/enrollment.yaml) | Machine enrollment, join actions, refusal, expiry and removal | Draft |
 | [promises/pending.yaml](promises/pending.yaml) | Inbox, delays and evidence | Draft |
 | [promises/logins.yaml](promises/logins.yaml) | Logins: login Resources, one model account's subscription login each, kept in a login volume on one Machine; how a login is signed in through the controller; how an Agent reaches its login; the guard that decides each turn on the login's report; the usage and limits a call reports | Draft |
 | [promises/secrets.yaml](promises/secrets.yaml) | Secrets: how a document marks one, which Resources hold one and what else their Type may offer, who may have one read, how the controller reads one before an Instance starts, how a person sets one, and where the value may and may not go | Draft |
@@ -231,23 +242,23 @@ none.
 | [promises/confirmers.yaml](promises/confirmers.yaml) | Signing, recovery and the acts requiring confirmation | Draft |
 | [core/](core/README.md) | The core package, written out as documents: what it exports, and the promise that needs each export | Draft; its one implementation is also an export |
 | [core/conduit.yaml](core/conduit.yaml) | The core package's manifest: its address, its version, its exports and its one implementation, the controller itself | Draft |
-| [core/operations.yaml](core/operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations of the two provider capabilities that the controller invokes by provider calls, and both secret operations | Draft |
-| [core/capabilities.yaml](core/capabilities.yaml) | The Capability contracts: what `management`, `access`, Pools and Fleets offer, and the three provider capabilities | Draft |
-| [core/types.yaml](core/types.yaml) | The Type contracts: the basic Interface, Pool and Fleet types, and the types of a node, of a value Resource, of `management` and of `access` | Draft |
-| [core/requirements.yaml](core/requirements.yaml) | The Requirement contracts `bound.v1` and `shared-host.v1`, which the controller applies itself | Draft |
+| [core/operations.yaml](core/operations.yaml) | Controller operations, hooks, Machine and package-source provider calls and both secret operations | Draft |
+| [core/capabilities.yaml](core/capabilities.yaml) | Operations grouped by capability, including the three provider capabilities | Draft |
+| [core/types.yaml](core/types.yaml) | Interface, Pool, Fleet, computer and built-in Resource Types | Draft |
+| [core/requirements.yaml](core/requirements.yaml) | The bound on grants to `access` (ACC-029) | Draft |
 | [core/references.yaml](core/references.yaml) | The reference schemas: the Schema contracts that make a value a reference, `secret-reference.v1` among them | Draft |
 | [core/results.yaml](core/results.yaml) | Also pending-action.v1, evidence-item.v1 and refusal.v1; the Schema contracts `object.v1`, `diagnostic.v1`, `condition.v1`, `record.v1`, `usage.v1`, `limit-report.v1`, `limit-status.v1`, `guard-report.v1`, `guard-hold.v1`, `guard-status.v1`, `inventory.v1`, `tombstone.v1`, `provenance.v1` and `trust-domain.v1`: an object as a result names it, a diagnostic, a condition, a record, a call's usage, a call's limits, an object's limits, a login's guard report, why a call on a login was held, a login's guard state, an inventory, a tombstone, opening provenance and a trust domain | Draft |
 | [core/templates.yaml](core/templates.yaml) | The core templates, including the first-start templates, root's declared Conduits and a value Resource | Draft |
 | [schemas/](schemas/README.md) | The JSON Schemas of every document and of the manifest, each a Schema contract of the core package; which schema to use; and what a schema cannot express | Draft |
 | [schemas/document.yaml](schemas/document.yaml) | `document.v1`: any template, object or contract document | Draft |
 | [schemas/sectioned.yaml](schemas/sectioned.yaml) | `sectioned.v1` and the parts of the short form | Draft |
-| [schemas/envelope.yaml](schemas/envelope.yaml) | `apiVersion`, what every document carries, and `metadata` | Draft |
+| [schemas/envelope.yaml](schemas/envelope.yaml) | Framed version and metadata fields | Draft |
 | [schemas/templates.yaml](schemas/templates.yaml) | A template document and the parts of its `spec` | Draft |
-| [schemas/objects.yaml](schemas/objects.yaml) | An object document of each family, the value of `from`, the two nested instantiations, and `value-entries.v1` for their `values` entries | Draft |
+| [schemas/objects.yaml](schemas/objects.yaml) | Object documents, template references, declared Conduits and value bindings | Draft |
 | [schemas/contracts.yaml](schemas/contracts.yaml) | A contract document of each of the five kinds, an applied requirement and one literal login | Draft |
 | [schemas/schema.yaml](schemas/schema.yaml) | `schema.v1`: the schema profile written as a schema | Draft |
 | [schemas/manifest.yaml](schemas/manifest.yaml) | `manifest.v1` and `implementation-item.v1`: the manifest and one implementation item; and `server-package.v1`: a Package of server.json | Draft |
-| [schemas/values.yaml](schemas/values.yaml) | The small values the others share: names, addresses, the forms of a reference to an export, pointers, versions, digests, IDs, revisions and label selectors | Draft |
+| [schemas/values.yaml](schemas/values.yaml) | Shared forms for names, addresses, references, pointers, versions, digests, IDs and revisions | Draft |
 | [schemas/examples/valid](schemas/examples/valid) | Documents that the schemas accept: submitted projects, a package, and the object documents of the first-start objects | Draft; a file whose name begins with a dot is not read |
 | [schemas/examples/invalid](schemas/examples/invalid) | Documents that a schema rejects, or that are rejected when the file is read, one to a file, each file named for the promise it breaks | Draft |
 | [schemas/examples/invalid-by-rule](schemas/examples/invalid-by-rule) | Sets of documents that are valid against the schemas and are rejected by a rule no schema can express, each file named for the promise the set breaks | Draft |
@@ -264,14 +275,6 @@ none.
 | [interface/identity.yaml](interface/identity.yaml) | Identity: authenticating requests, carrying run credentials and proving who answers | Draft |
 | [implementation-defined.yaml](implementation-defined.yaml) | What is left to each controller, which it documents as its conformance document | Draft |
 
-Every area has been written as promises; step 8 of `python3 tools/check_schemas.py` gives
-how many, in all and by layer. The JSON Schemas of documents, contracts and manifests, the
-core package as documents and the manifest's file format exist: they are `schemas/`,
-`core/` and `promises/manifest.yaml`. The vectors and the core exist on S1, with the scope
-and remaining work stated above and in the [conformance
-document](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md). [Where the reasons are](#where-the-reasons-are) lists
-the decision records.
-
 The core package is one package kept in two directories. `core/` holds its manifest and
 everything a promise says it exports. `schemas/` holds the schemas of documents, which are
 Schema contracts of the same package, because one schema can use another only as a Schema
@@ -283,27 +286,14 @@ does not fix the layer of what it holds. Topic files can include `convention` an
 `interface` promises. The other two directories include `language` rules on documents
 and `convention` rules on controller behavior. A promise's own `layer` field decides.
 
-### Promise files that rulings removed
-
-A promise file whose every promise a ruling removed is taken out of the tree and listed here,
-with the IDs it held, so that none of them is ever reused.
-
-| File | IDs it held | Removed by |
-| --- | --- | --- |
-| `promises/graphs.yaml`, the static meaning of a graph and what held when a step was dispatched; its [last version](https://github.com/shrav-k/conduit/blob/0a9a32326830452d9761f4963077db4fb618918a/spec/promises/graphs.yaml) | GRA-001 to GRA-028. Consolidation pass 1 folded GRA-013 into GRA-019 and GRA-016 into GRA-020. Ruling 41 removed the rest by decision 1 of the principles review (ruling 40, point 3c): an object's own setup and retirement work is a setup hook and a retire hook, and an operation built from others is an ordinary implementation. GRA-002's rule went to LIF-044; GRA-003's to OPS-022, CON-004 and POOL-013; GRA-022's to CON-004 and POOL-013; nothing replaces the others. | [Ruling 41](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-41/README.md) |
-
-### Other IDs removed by rulings
-
-IFC-011, SCT-012, OPS-031 and REV-013 are retired identifiers. Nothing replaces them
-([ruling 78](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-78/README.md)).
-
 ## The form of a promise
 
-A promise is a data record with these fields:
+Keep one binding YAML record per promise. Use exactly these fields in order.
 
 | Field | Meaning |
 | --- | --- |
-| `id` | A stable identifier. It is never reused, and a changed promise keeps it. A removed promise is named, with where it went, in the comment at the head of its file, or, where its whole file was removed, [above](#promise-files-that-rulings-removed). |
+| `id` | A stable family prefix and number, on a bare `- id: PREFIX-NNN` line. |
+| `title` | A unique nonblank string on one line, at most 12 words, without a final period. A `must not` title contains the word **no** or **never**. Case and spacing do not distinguish titles. |
 | `layer` | `language`, `convention` or `interface`. |
 | `level` | `must`, `must not`, `should` or `may`. |
 | `when` | The situation. |
@@ -316,16 +306,20 @@ Rules for writing one:
 2. Stated as something that can be checked. If nothing could tell, it is not a promise.
 3. No sentence of the form "this does not imply". State the correct behavior as its own promise.
 4. Every term is defined in [definitions.md](definitions.md).
-5. A promise that no case's `promises` tag names, in the coverage index under `conformance/`,
-   is not yet testable and does not count as covered. Those tags are the one record of which
-   cases test a promise.
+5. Use `>-` for prose, indent its body four spaces and keep lines under 97 characters.
+   Preserve literal tables as `|-` with their significant whitespace and intact rows.
+6. Keep one area per top-level YAML file in `promises/`, `conventions/` or `interface/`.
+   Head comments can describe scope, standing, reading notes, standards and open issues.
+7. Case tags identify slices. Keep a citing case or an [owing order](../conformance/owed/README.md)
+   for every promise.
 
-The `layer` field lets coverage be counted by layer.
-
-A YAML head comment holds what its file contains, its standing, reading notes, standards,
-open issues and a register of removed IDs, including where each went and that IDs are not
-reused. Specification files carry no change narrative; the reasons are in the records listed
-under [Where the reasons are](#where-the-reasons-are).
+Under D-50 and [CONTRIBUTING rules 2–4](../CONTRIBUTING.md#writing-promises), keep the ID
+when rewording a rule or moving it within its family. A family change retires the old ID.
+At landing take the next number never used in the destination family. Leave gaps and
+the TPL-1NN block closed. The names check compares tag mentions with definitions at
+`pre-v0-reset` and the merge base and checks later retirements in Git. Record each
+removal, its destination or lack of one, and the decision in a `- Removed:` line in
+the change fragment ([rule 42](../HOW-WE-WORK.md#5-records)). Git keeps the former text.
 
 ## Conformance
 
@@ -338,8 +332,8 @@ the layer of the promises that bind it.
 | Level | Who claims it | What it covers |
 | --- | --- | --- |
 | Language | A controller | Every promise whose layer is `language`: documents in, resolved objects or diagnostics out. |
-| Controller | A controller | The Language level, plus every promise whose layer is `convention` or `interface` and whose obligation falls on the controller, plus a conformance document that documents a choice for every item of the implementation-defined list. The promises on providers count among these where the controller's own runner, machine provider and fetching keep them because no provider serves (MCH-020). |
-| Implementation | An implementation, a provider's among them | Every promise, whatever its layer, whose obligation falls on the implementation and not on the controller. Examples are IFC-008, IFC-009, IFC-019, IFC-026, IFC-031, IFC-047, SEC-006 and SEC-019. For a provider's implementation this includes the promises that bind the provider, which have the layer `convention`, such as PRV-010 to INST-003, MCH-021, INST-004, INST-005, IFC-057, IFC-059 and IFC-060. |
+| Controller | A controller | The Language level, plus every promise whose layer is `convention` or `interface` and whose obligation falls on the controller, plus a conformance document that documents a choice for every item of the implementation-defined list. When the controller acts as a provider, the corresponding provider obligations apply (MCH-020, PRV-017). |
+| Implementation | An implementation, a provider's among them | Every promise, whatever its layer, whose obligation falls on the implementation and not on the controller. Examples are IFC-008, IFC-009, IFC-019, IFC-026, IFC-031, IFC-047, SEC-006 and SEC-019. For a provider's implementation this includes the promises that bind the provider, which have the layer `convention`, such as PRV-010, MCH-021, INST-003, INST-004, INST-005, IFC-057, IFC-059 and IFC-060. |
 
 A controller that is given a document it cannot honor rejects the document and says why in a
 diagnostic. It never accepts a document and ignores part of it unsaid: where a promise leaves
@@ -350,11 +344,7 @@ read, in a diagnostic that does not reject (CTR-004, TPL-004).
 
 ## Limits of this version
 
-The sections below state what the promises leave open. They are statements, not promises,
-and nothing tests them; each point cites the promises that state its parts. The first is what
-[ruling 44](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-44/README.md) accepted on delegation and on access to
-`management` (D03 and D04 of round 6). The second is section 4 of the principles review.
-See [What this is](#what-this-is) for later work.
+These limits explain the scope of the cited promises. They add no obligations.
 
 ### What the short form's meaning covers
 
@@ -363,14 +353,9 @@ project (SCT-003, SCT-015). No short form sets up an object, opens or reopens an
 Conduit, prunes an object or lifts a tombstone. Registering a Pool or Fleet does make and open
 root's controller-made default Conduit within that registration (FLEET-005). The wire, stored
 definitions, inspection and records remain canonical; the translation itself has no stored
-provenance. After apply has completed its explicit requests, the stored definitions correspond
-to the translation apart from IDs, held package pins and configuration values changed by
-controls (TPL-113, NAM-010, REV-007).
-A closed Conduit stays closed. A replacement needs its own authorized opening (ACC-011).
-
-Plan and apply, the reference CLI's commands that bring a running project to its
-documents, are tooling composed of existing requests and no controller operation; [the CLI's
-guide](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CLI.md#duties-under-the-short-form) holds their duties and flags.
+provenance. Existing objects keep their resolved definitions and package pins
+(TPL-113, NAM-010). Controls can change configuration (REV-007).
+A closed Conduit stays closed. A new grant requires its own opening (ACC-011).
 
 ### Approving a creation bundle
 
@@ -554,9 +539,7 @@ A recovery code cannot restore a store or replace its separately held signing ma
   ACC-033). The narrowing is then the broker's, kept by its implementation and not by the
   controller, and the broker's own Conduit to `management` is as wide as any. The actor's Conduit to
   the broker applies no filter: the onward request would carry it, `management` cannot apply it,
-  and the request would report unavailable (ACC-017, ACC-015). The scenarios S1 and S2 measure
-  whether this is good enough; where it is clumsy, a focused constraint, such as a list of the
-  templates that a Conduit to `management` allows, comes back to the owner.
+  and the request would report unavailable (ACC-017, ACC-015).
 
 ### What a Conduit bounds
 
@@ -601,9 +584,9 @@ it. Each point cites the promises that state its parts; the reasons are in the
 - Programs that run as the controller's operating-system user are inside the controller's domain of
   trust, and can get past every gate: they can read the controller's keys and make its proof
   (IFC-022, IFC-059). The processes of the controller's own runner are such programs wherever it
-  runs them as that user, which DL16 states and which is usual (MCH-020, DL16), and a user who
-  names no runtime gets that runner. An Agent that is not to be trusted that far is given a
-  Machine provider that runs it apart, such as a container provider on `local` (PRV-013).
+  runs them as that user, which DL16 states and which is usual (MCH-020, DL16). To keep an Agent
+  outside that trust boundary, place it on an isolated Machine whose provider runs it apart
+  (PRV-013, INST-011).
 - No consumer can present as another, except a program that can read the credential of
   another object's run: root, and every program of the operating-system user that the run
   runs as (IFC-022). Runs that share one operating-system user, as those of the controller's own
@@ -663,7 +646,7 @@ it. Each point cites the promises that state its parts; the reasons are in the
   one final applicable stop by ID. Even non-dispatch cannot prevent removal (LIF-036).
   A provider that received the stop owes it across restarts, retirement and removal,
   exclusively for that ID (INST-005). A stop never received may never happen. The controller
-  asks for none after removal. A replacement may run beside the earlier Instance. ACC-039
+  asks for none after removal. A new object may run beside the earlier Instance. ACC-039
   limits access during retirement. After removal the old identity reaches nothing through
   Conduit (IFC-022, IFC-057).
 - A process that a run started and that left the unit by which its provider stops the run, as a
@@ -690,47 +673,44 @@ it.
 
 ## Checking
 
-Run these from the root of the repository:
+From the repository root run the [contributor checks](../CONTRIBUTING.md#checks).
+After editing promise YAML, regenerate and verify the views.
 
 ```sh
-python3 tools/set_names.py --check   # the names under spec/ agree with names.yaml
-python3 tools/check_schemas.py       # schemas, core package and examples
-git diff --check                     # whitespace errors
-python3 tools/check_docs.py          # links, in every Markdown file of the repository
+python3 tools/set_names.py --write
+python3 tools/set_names.py --check
+python3 tools/check_docs.py
+git diff --check
 ```
 
-The first three read `spec/`. The first checks that every file under `spec/` writes the names
-of [names.yaml](names.yaml) as that file states them. The second reads every file of
-documents under `core/` and `schemas/` as UTF-8 and as strict YAML or JSON, checks every schema
-against [schema-profile.md](schema-profile.md), validates every document of the core package and
-every valid example against the schemas, checks that every invalid example is rejected, checks
-the references among those files, and applies a few of the rules that no schema can express,
-among them that a `default` satisfies its schema (SCH-019). It needs PyYAML and jsonschema,
-and runs itself again under `/usr/bin/python3` where the first interpreter lacks them. The
-third finds whitespace errors in what was changed, and needs a Git working tree.
+The read-only names check verifies assigned names, record form, IDs, citations, the
+register and generated bytes. The loader and conformance tests compare their independent
+ID scans to the JSON index. The documentation check verifies links across the repository.
 
-The fourth, `check_docs.py`, covers the whole repository: it checks the links between all its
-Markdown files, those under `spec/` among them. It is not for a copy that holds `spec/` alone,
-because files under `spec/` link to records under `docs/`. These are the four checks that
-[CONTRIBUTING.md](../CONTRIBUTING.md#checks) lists, and that page says what each needs. None of them is a
-conformance vector: no promise is tested yet.
+From `conduitd/`, request standing or execute the [cases](../conformance/README.md#running).
+
+```sh
+cargo run --release --locked -p conduit-conformance -- --standing
+cargo run --release --locked -p conduit-conformance
+```
 
 ## Existing standards first
 
-Where an existing standard or widely used practice covers a need, the specification adopts it
-rather than defining its own. This holds for everything that is not connection and access: the
-schemas, the packages and the wire, and the infrastructure that the provider contracts reach,
-whose shapes follow the Container Runtime Interface and the node lifecycle and well-known
-labels of Kubernetes, Git's remote helpers, and the typed stores of External Secrets Operator
-and Dapr. The proof of who is who takes the forms of SPIFFE's X509-SVID and JWT-SVID, and the
-protocol's own authorization, and a gate is made of existing tools, such as a mutual TLS proxy,
-a service mesh or the protocol's authorization, as each provider's contract states (DL13,
-IFC-059). [schema-profile.md](schema-profile.md) lists what is relied on for documents, and the
-comment at the head of each promise file names the standards that its promises follow.
+Conduit defines connection and access. Its documents use the standards in the
+[schema profile](schema-profile.md), its implementation protocol uses MCP (IFC-002),
+and its identity rules use SPIFFE (FST-007, DL13). Providers implement the contracts
+behind these interfaces.
 
 ## Where the reasons are
 
-These records hold the decisions and their reasons. The specification governs where they differ.
+The [current decisions](../docs/decisions.md) explain the design. Git preserves
+earlier texts, including the [former graph rules](https://github.com/shrav-k/conduit/blob/0a9a32326830452d9761f4963077db4fb618918a/spec/promises/graphs.yaml)
+and [ruling 78](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-78/README.md).
+The following records give historical context.
+
+- [Ruling 40](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-40/README.md) and [ruling 44](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-44/README.md).
+- The earlier [decision log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md) and [archive of decisions in force](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/archive/IN_FORCE.md).
+- The former [protocol notes](https://github.com/shrav-k/conduit/blob/e271d1c711c9baa799c8d3e55708aedbd9be7fd1/docs/protocol/README.md), [conformance document](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) and [CLI duties under the short form](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CLI.md#duties-under-the-short-form).
 
 - [The core package and schemas](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/core-and-schemas/README.md): the batch's decisions and alternatives.
 - [Round 5 decisions](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/reaudit/round-5/DECISIONS.md): the fifth re-audit's settlements.

@@ -1024,7 +1024,7 @@ fn uncertain_home_blocks_removal_after_conflicts() {
     );
     assert_eq!(
         stale["structuredContent"]["diagnostics"][0]["ruleId"],
-        "LIF-037"
+        "LIF-048"
     );
     assert!(observer.stops.lock().unwrap().is_empty());
     remove["expectedId"] = retired["id"].clone();
@@ -1669,7 +1669,7 @@ fn late_stop_and_cleanup_do_not_follow_a_namesake() {
         "conflict"
     );
     let diagnostic = &stale["structuredContent"]["diagnostics"][0];
-    assert_eq!(diagnostic["ruleId"], "LIF-037");
+    assert_eq!(diagnostic["ruleId"], "LIF-048");
     assert_eq!(diagnostic["properties"]["expectedId"], old["id"]);
     assert_eq!(diagnostic["properties"]["actualId"], next);
     let start = Start::default();

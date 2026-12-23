@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for coverage.
 
 - id: IFC-061
+  title: Local clients use HTTP over a private Unix socket
   layer: interface
   level: must
   when: >-
@@ -23,6 +24,7 @@
     inventing an HTTP reply.
 
 - id: IFC-062
+  title: Client requests require device-bound proof
   layer: interface
   level: must
   when: >-
@@ -49,6 +51,7 @@
     IFC-062. A client credential fails at every Instance listener and conversely.
 
 - id: IFC-063
+  title: Remote connections verify pinned controller identity and epoch
   layer: interface
   level: must
   when: >-
@@ -65,6 +68,7 @@
     rules.
 
 - id: IFC-064
+  title: The client API binds authorized Interface operations
   layer: interface
   level: must
   when: >-
@@ -205,6 +209,7 @@
     Pool authorization uses `sign-in.v1` (PND-009).
 
 - id: IFC-065
+  title: HTTP headers carry applicable Conduit extension keys
   layer: interface
   level: must
   when: >-
@@ -226,6 +231,7 @@
     correlation and restrictions only.
 
 - id: IFC-066
+  title: Local authorization uses canonical request proof
   layer: interface
   level: must
   when: >-
@@ -243,6 +249,7 @@
     first dispatch. No signature or nonce enters a record.
 
 - id: IFC-067
+  title: Client responses convey outcomes and reasons over HTTP
   layer: interface
   level: must
   when: >-
@@ -266,6 +273,7 @@
     invalid. Preserve protocol errors on their own binding.
 
 - id: IFC-068
+  title: Private client exchanges use designated POST routes
   layer: interface
   level: must
   when: >-
@@ -307,6 +315,7 @@
     without its contents.
 
 - id: IFC-069
+  title: Signatures bind a purpose and canonical JSON payload
   layer: interface
   level: must
   when: >-
@@ -333,6 +342,7 @@
     or as proof of a request, enrollment, act or answer.
 
 - id: IFC-070
+  title: Confirmation challenges bind the final operation and request key
   layer: interface
   level: must
   when: >-
@@ -358,6 +368,7 @@
     execute the act. CNF-016 decides final use.
 
 - id: IFC-071
+  title: Possession proofs bind the required enrollment or authentication fields
   layer: interface
   level: must
   when: >-
@@ -379,6 +390,7 @@
     even if the device began signing before it.
 
 - id: IFC-079
+  title: The inbox rechecks visibility at fetch and delivery
   layer: interface
   level: must
   when: >-

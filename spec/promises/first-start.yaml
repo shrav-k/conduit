@@ -7,6 +7,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: FST-001
+  title: First start creates the protected objects
   layer: language
   level: must
   when: >-
@@ -16,14 +17,15 @@
     `management`, `access` and `store` owned by `core` and naming no Machine, and the Interface
     `root` with its first admitted client and enrolled key.
   observable: >-
-    Inspection lists exactly those six objects, apart from Conduits. Each is identified by its
-    ID: a promise naming a first-start object means the object made at first start. A name is
-    fixed under OBJ-011. The controller's Machine is ready, from `computer`, with its configured
-    name, platform and lease (OBJ-029, MCH-023). Its status shows its reported hostname, OS,
-    architecture, reachability and its `conduitd` version with their times and sources (MCH-021).
-    The trust domain is generated and recorded under FST-007.
+    Inspection lists exactly those six objects, apart from Conduits. Each is identified
+    by its ID: a promise naming a first-start object means the object made at first start.
+    A name is fixed under OBJ-011. The controller's Machine is ready, from `computer`, with
+    its configured name, platform and lease (OBJ-029, MCH-023). Its status shows its reported
+    hostname, OS, architecture, reachability and its `conduitd` version with their times
+    and sources (MCH-021). The trust domain is generated and recorded under FST-007.
 
 - id: FST-002
+  title: First start opens root's initial Conduits
   layer: convention
   level: must
   when: >-
@@ -43,6 +45,7 @@
     may close its Machine default (ACC-024).
 
 - id: FST-003
+  title: First start creates no additional objects
   layer: convention
   level: must not
   when: >-
@@ -55,6 +58,7 @@
     other implementation.
 
 - id: FST-005
+  title: First-start objects expose their core templates
   layer: language
   level: must
   when: >-
@@ -68,6 +72,7 @@
     `root-pool` and `root-machine`.
 
 - id: FST-006
+  title: Protected first-start templates reject ordinary instantiation
   layer: language
   level: must
   when: >-
@@ -82,6 +87,7 @@
     them. The template `computer` is available to a project registering a Machine (MCH-023).
 
 - id: FST-007
+  title: Initialization generates a permanent trust domain for the store
   layer: convention
   level: must
   when: >-
@@ -104,6 +110,7 @@
     credential.
 
 - id: FST-008
+  title: The store reports committed size and a review threshold
   layer: convention
   level: must
   when: >-

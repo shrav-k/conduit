@@ -711,11 +711,6 @@
       "reason": "Its cases were retired by V-03a: change-retirement-hook-failed, change-retirement-hook-failed-remote, e4-tombstone-part, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown, setup-optional, setup-pool-entry, setup-review-dependencies-failed, setup-review-dependencies-succeeded, setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect, setup-review-pool-cancel, setup-review-relative-provider, setup-review-retire-before-run, setup-review-retire-channel-succeeded, setup-review-retire-channel-unknown, setup-review-retire-run-succeeded, setup-review-retire-run-unknown, setup-run-channels, setup-run-failed, setup-run-partial, setup-run-unknown, setup-run-unknown-run, setup-sender, setup-sender-no-access, setup-sender-onward."
     },
     {
-      "id": "OPS-023",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-identity, access-routing, access-s1-exact-access, access-s1-pool-authority, e4-tombstone-order, expected-id-access-order, expected-id-close, expected-id-open, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool, records-authority, records-expected-id, records-keyed-conflict, records-keyed-invalid, records-keyed-refused, register-agent-non-root, requests-reason-order, requests-reconcile-false, requests-records-inputs-invalid, requests-sign-in-fixed-port, requests-stop-takes-no-new-request, root-consumer-register-invalid, root-consumer-register-onward-invalid."
-    },
-    {
       "id": "OPS-025",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-reason-reconsidered."

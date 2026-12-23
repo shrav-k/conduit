@@ -20,17 +20,43 @@ fn defined() -> BTreeSet<String> {
             }
         }
     }
-    files
+    let mut ids = BTreeSet::new();
+    for path in files
         .iter()
-        .filter(|path| path.extension().is_some_and(|e| e == "yaml"))
-        .flat_map(|path| {
-            let text = std::fs::read_to_string(path).expect("a file");
-            text.lines()
-                .filter_map(|line| line.strip_prefix("- id: "))
-                .map(|id| id.trim().to_string())
-                .collect::<Vec<_>>()
-        })
-        .collect()
+        .filter(|p| p.extension().is_some_and(|e| e == "yaml"))
+    {
+        let text = std::fs::read_to_string(path).expect("a file");
+        for id in text.lines().filter_map(|line| line.strip_prefix("- id: ")) {
+            assert!(
+                ids.insert(id.trim().to_string()),
+                "duplicate definition {id} in {}",
+                path.display()
+            );
+        }
+    }
+    ids
+}
+
+#[test]
+fn loader_promise_ids_match_index() {
+    let index: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(spec_dir().join("index.json")).unwrap()).unwrap();
+    let mut expected = BTreeSet::new();
+    for row in index["promises"].as_array().unwrap() {
+        let id = row["id"].as_str().unwrap();
+        assert!(expected.insert(id.to_owned()), "duplicate index entry {id}");
+    }
+    let mut ids = defined();
+    ids.retain(|id| {
+        !id.strip_prefix("DL")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    });
+    assert!(!ids.is_empty(), "loader found no promises");
+    let differences: Vec<_> = ids.symmetric_difference(&expected).collect();
+    assert!(
+        differences.is_empty(),
+        "loader and spec/index.json disagree on {differences:?}"
+    );
 }
 
 #[test]

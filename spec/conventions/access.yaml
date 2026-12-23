@@ -7,6 +7,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: ACC-001
+  title: Refuse requests without a qualifying open Conduit
   layer: convention
   level: must
   when: >-
@@ -28,6 +29,7 @@
     The refusal carries ACC-056's diagnostic and follows its disclosure tiers.
 
 - id: ACC-002
+  title: Decide access before invoking the target
   layer: convention
   level: must
   when: >-
@@ -46,6 +48,7 @@
     record of invocation.
 
 - id: ACC-003
+  title: An open Conduit authorizes only listed operations
   layer: convention
   level: must
   when: >-
@@ -64,6 +67,7 @@
     lists none is ready once it is opened, and every request through it reports refused.
 
 - id: ACC-005
+  title: Setup opens each declared Conduit through an opening request
   layer: convention
   level: must
   when: >-
@@ -85,6 +89,7 @@
     determines the setup outcome.
 
 - id: ACC-006
+  title: Opening requires the sender's authority under its bound
   layer: convention
   level: must
   when: >-
@@ -105,6 +110,7 @@
     ACC-029 on a bounded route.
 
 - id: ACC-008
+  title: Apply all restrictions of the authorizing grant
   layer: convention
   level: must
   when: >-
@@ -128,6 +134,7 @@
     Adding a restriction never makes a previously refused request succeed.
 
 - id: ACC-009
+  title: Other routes do not contribute restrictions
   layer: convention
   level: must
   when: >-
@@ -142,6 +149,7 @@
     unless one of the restrictions that do apply forbids it.
 
 - id: ACC-011
+  title: Closure ends the grant
   layer: convention
   level: must
   when: >-
@@ -153,7 +161,8 @@
     removed, under LIF-035, and its tools are no longer presented to its consumer, under
     IFC-013. A request through it is decided under ACC-001 from the Conduits that are open,
     under ACC-036, and OPS-023 puts refused before invalid, so it reports refused, as a request
-    that no Conduit ever permitted does, although the controller still holds the closed Conduit's ID
+    that no Conduit ever permitted does, although the controller still holds the closed
+    Conduit's ID
     in the state of the invocations dispatched through it, under OPS-008, and in its records,
     under LIF-019. A request that names the closed Conduit itself, to open, close or inspect it,
     reports invalid under OPS-029, because it no longer exists, or, to open or close it, refused
@@ -164,6 +173,7 @@
     loss at either end closes the Conduit immediately (CON-008). Until closure apply ACC-039.
 
 - id: ACC-012
+  title: Closing requires authority through the access Resource
   layer: convention
   level: must
   when: >-
@@ -188,6 +198,7 @@
     for a controller-made Conduit.
 
 - id: ACC-014
+  title: An unevaluable restriction prevents the requested work
   layer: convention
   level: must
   when: >-
@@ -209,6 +220,7 @@
     access state is unknown, the diagnostic names ACC-037 alone.
 
 - id: ACC-015
+  title: An unsupported filter prevents dispatch
   layer: convention
   level: must
   when: >-
@@ -239,6 +251,7 @@
     a restriction is never dropped because the implementation cannot apply it.
 
 - id: ACC-016
+  title: Onward requests need the serving object's own grant
   layer: convention
   level: must
   when: >-
@@ -246,14 +259,15 @@
   then: >-
     That onward request is permitted only under the object's own open Conduit to that target.
   observable: >-
-    If the object has no open Conduit to the onward target that lists the operation, the
-    onward request reports refused, whatever Conduits the caller is the consumer of. The onward
-    request names the invocation it serves in `io.github.shrav-k.conduit/serving`, and one from
-    an object that is not an actor and that names none reports refused. The request the controller
-    then sends to the onward target names the object's own Conduit in
-    `io.github.shrav-k.conduit/conduit`.
+    If the object has no open Conduit to the onward target that lists the operation,
+    the onward request reports refused, whatever Conduits the caller is the consumer of.
+    The onward request names the invocation it serves in `io.github.shrav-k.conduit/serving`,
+    and one from an object that is not an actor and that names none reports refused.
+    The request the controller then sends to the onward target names the object's own
+    Conduit in `io.github.shrav-k.conduit/conduit`.
 
 - id: ACC-017
+  title: Onward requests carry the original caller's identity
   layer: convention
   level: must
   when: >-
@@ -282,6 +296,7 @@
     object's own Conduit filters (SEC-011). A private read under SEC-007 carries none.
 
 - id: ACC-018
+  title: Lifecycle hooks use the object's selected implementation
   layer: convention
   level: must
   when: >-
@@ -314,6 +329,7 @@
     is therefore an empty list, under IFC-018.
 
 - id: ACC-019
+  title: Never serve an ended invocation outside the Resource restart exception
   layer: convention
   level: must not
   when: >-
@@ -326,27 +342,27 @@
     attempt under INST-007, for the caller of the setup that last started it (CON-036, SEC-011).
   observable: >-
     A Hook firing is an independent request under HOOK-005. A recorded cause never
-    authorizes serving it. Once an invocation has ended, a new request that names it in
-    `io.github.shrav-k.conduit/serving` is not dispatched and reports refused, as IFC-028
-    states, whatever Conduits are open then. A previously permitted request still waiting under
-    LGN-006 when the invocation it serves ends instead reports unavailable at its dispatch
-    check, with no second access-decision record; it is not dispatched.
-    Apart from that placement request and that read, the controller itself
-    dispatches no request for the invocation or for its caller afterwards: no Operation contract
-    carries a mark for work that
-    is to start or to run later, under CTR-002, and the controller presents no tool with which an
-    implementation could extend service, under IFC-012. Later work requires a fresh request
-    by an actor or a declared Hook through a then-open Conduit. Decide it when made under
-    ACC-036 and record its actual caller (REC-001). Other senders need a live invocation
-    to serve (IFC-021, IFC-028). A launch read under SEC-010 occurs within the
-    setup or retirement that needs the start (SEC-011), or for that INST-007 attempt. Recheck
-    the object's own Conduit to the secret Resource and its filters for each read. A provider
-    never restarts an ended Instance (PRV-010). An invocation that outlasts its call has
-    not ended: IFC-016 says how its result is read, and until it ends its onward requests are
-    decided under ACC-016 and ACC-017, like any other. A new attempt is dispatched only for a
-    repeat that the caller makes, under IMP-007.
+    authorizes serving it. Once an invocation has ended, a new request that names
+    it in `io.github.shrav-k.conduit/serving` is not dispatched and reports refused,
+    as IFC-028 states, whatever Conduits are open then. A previously permitted request still
+    waiting under LGN-006 when the invocation it serves ends instead reports unavailable
+    at its dispatch check, with no second access-decision record; it is not dispatched.
+    Apart from that placement request and that read, the controller itself dispatches no
+    request for the invocation or for its caller afterwards: no Operation contract carries
+    a mark for work that is to start or to run later, under CTR-002, and the controller
+    presents no tool with which an implementation could extend service, under IFC-012. Later
+    work requires a fresh request by an actor or a declared Hook through a then-open Conduit.
+    Decide it when made under ACC-036 and record its actual caller (REC-001). Other senders
+    need a live invocation to serve (IFC-021, IFC-028). A launch read under SEC-010 occurs
+    within the setup or retirement that needs the start (SEC-011), or for that INST-007 attempt.
+    Recheck the object's own Conduit to the secret Resource and its filters for each read.
+    A provider never restarts an ended Instance (PRV-010). An invocation that outlasts its call
+    has not ended: IFC-016 says how its result is read, and until it ends its onward requests
+    are decided under ACC-016 and ACC-017, like any other. A new attempt is dispatched only
+    for a repeat that the caller makes, under IMP-007.
 
 - id: ACC-022
+  title: Root starts with unbounded access
   layer: convention
   level: must
   when: >-
@@ -354,13 +370,15 @@
   then: >-
     The root Interface's Conduit to `access` has no bound.
   observable: >-
-    The root Interface can open a Conduit to any target that is not retired, for any operation the
-    target offers, apart from what ACC-032, ACC-058, CON-034 and SEC-009 rule out, and every bound
-    is within its own. A Conduit whose consumer is retired is not opened either, under CON-031. A
-    right to open that has no bound is unlimited, under ACC-029, and ACC-030 says who may open or
-    close another one. Its Conduit lists `lift.v1`, so root can lift any tombstone under ACC-053.
+    The root Interface can open a Conduit to any target that is not retired, for any operation
+    the target offers, apart from what ACC-032, ACC-058, CON-034 and SEC-009 rule out,
+    and every bound is within its own. A Conduit whose consumer is retired is not opened
+    either, under CON-031. A right to open that has no bound is unlimited, under ACC-029,
+    and ACC-030 says who may open or close another one. Its Conduit lists `lift.v1`,
+    so root can lift any tombstone under ACC-053.
 
 - id: ACC-024
+  title: Never close a protected root grant
   layer: convention
   level: must not
   when: >-
@@ -376,6 +394,7 @@
     another Conduit to it. The close ends no Instance (CON-036).
 
 - id: ACC-028
+  title: Ownership and shared placement grant no permission
   layer: convention
   level: must not
   when: >-
@@ -389,6 +408,7 @@
     the operation, just as it does between objects on different Machines.
 
 - id: ACC-029
+  title: The controller enforces access bounds
   layer: convention
   level: must
   when: >-
@@ -412,6 +432,7 @@
     bound never requires a filter on the granted Conduit (ACC-030).
 
 - id: ACC-030
+  title: Delegation stays within the sender's bound
   layer: convention
   level: must
   when: >-
@@ -433,6 +454,7 @@
     It cannot approve creation. A carried filter gives unavailable (ACC-017, ACC-015).
 
 - id: ACC-032
+  title: Only root acting for itself may invoke reserved operations
   layer: convention
   level: must
   when: >-
@@ -470,6 +492,7 @@
     through them are dispatched as for any other operation.
 
 - id: ACC-033
+  title: Each request needs authority on its designated target
   layer: convention
   level: must
   when: >-
@@ -591,6 +614,7 @@
     under CNF-001. A missing route reports refused with ACC-056's diagnostic.
 
 - id: ACC-034
+  title: Closure preserves dispatched work but restricts onward calls
   layer: convention
   level: must
   when: >-
@@ -618,6 +642,7 @@
     to that consumer's own retirement.
 
 - id: ACC-036
+  title: Each access decision uses current grants within the lease
   layer: convention
   level: must
   when: >-
@@ -642,6 +667,7 @@
     REC-001. No decision is kept to stand in for a later one.
 
 - id: ACC-037
+  title: Indeterminate Conduit state makes access unavailable
   layer: convention
   level: must
   when: >-
@@ -653,15 +679,16 @@
     examined or reported.
   observable: >-
     The target's implementation receives no call, and no earlier decision is used in place
-    of the one that cannot be made, even between objects on one Machine.
-    OPS-023 puts this case where refused stands in its order: the request reports
-    unavailable whatever else is wrong with it, and its result carries one diagnostic naming
-    ACC-037 and no template or object, since the actor has not been found to be permitted. Only a
-    request that cannot be read reports another reason, invalid. The same request made once
-    the state can be established is decided as any other. Whether the controller reports at once
-    or first waits, and for how long, is DL4 of the implementation-defined list.
+    of the one that cannot be made, even between objects on one Machine. OPS-023 puts this case
+    where refused stands in its order: the request reports unavailable whatever else is wrong
+    with it, and its result carries one diagnostic naming ACC-037 and no template or object,
+    since the actor has not been found to be permitted. Only a request that cannot be read
+    reports another reason, invalid. The same request made once the state can be established
+    is decided as any other. Whether the controller reports at once or first waits, and for how
+    long, is DL4 of the implementation-defined list.
 
 - id: ACC-038
+  title: Inspection classifies each restriction and identifies possible bypasses
   layer: convention
   level: must
   when: >-
@@ -697,6 +724,7 @@
     under the same tests.
 
 - id: ACC-039
+  title: A retired consumer retains only limited retirement access
   layer: convention
   level: must
   when: >-
@@ -711,30 +739,30 @@
     under LIF-046 and SEC-011. Every other such request is not
     dispatched, and reports refused.
   observable: >-
-    From the moment the consumer is retired, under LIF-005, a request that the consumer makes on
-    its own behalf, and an onward request that serves any invocation other than those of its
-    retirement, report refused, although the Conduit's state is still ready and its tools are
-    still presented. An onward request that the consumer's retire hook makes through the Conduit
-    is dispatched, and so is an onward request that names, in
-    `io.github.shrav-k.conduit/serving`, the invocation of that hook or of an onward request
-    that serves it, and so is the controller's read of a secret through the Conduit before the run
-    that the retirement asks for, to serve that hook. This
-    holds for a further retirement under LIF-026 as for the first. It ends when the Conduit is
-    closed under CON-008, including at target retirement, consumer shutdown confirmation
-    or removal, signed Machine loss at either end or explicit close under ACC-012.
-    Every other check of a request through the Conduit is made as for any
-    request. The same holds for an onward request that is made
+    From the moment the consumer is retired, under LIF-005, a request that the consumer
+    makes on its own behalf, and an onward request that serves any invocation other than
+    those of its retirement, report refused, although the Conduit's state is still ready
+    and its tools are still presented. An onward request that the consumer's retire hook
+    makes through the Conduit is dispatched, and so is an onward request that names,
+    in `io.github.shrav-k.conduit/serving`, the invocation of that hook or of an onward
+    request that serves it, and so is the controller's read of a secret through the Conduit
+    before the run that the retirement asks for, to serve that hook. This holds for a further
+    retirement under LIF-026 as for the first. It ends when the Conduit is closed under CON-008,
+    including at target retirement, consumer shutdown confirmation or removal, signed Machine
+    loss at either end or explicit close under ACC-012. Every other check of a request through
+    the Conduit is made as for any request. The same holds for an onward request that is made
     through another Conduit. Where a Resource serves an invocation that a request of an Agent
-    began, and the Agent is retired while the invocation is in progress, an onward request of
-    the Resource that names that invocation, or that names an invocation which serves it through
-    others, reports refused from that moment, although the Resource's own Conduit is open and
-    its consumer is not retired. So an onward request is dispatched only where each Conduit of
-    its chain is open, under ACC-034, and none of them has a retired consumer, that consumer's
-    own retirement apart. The invocation itself runs to its end. A hook is not an onward
-    request, and the stop of the consumer's run is a provider call, under IFC-055 and INST-002,
-    which is not a request and which no Conduit permits, under CON-034.
+    began, and the Agent is retired while the invocation is in progress, an onward request
+    of the Resource that names that invocation, or that names an invocation which serves it
+    through others, reports refused from that moment, although the Resource's own Conduit
+    is open and its consumer is not retired. So an onward request is dispatched only where
+    each Conduit of its chain is open, under ACC-034, and none of them has a retired consumer,
+    that consumer's own retirement apart. The invocation itself runs to its end. A hook is not
+    an onward request, and the stop of the consumer's run is a provider call, under IFC-055
+    and INST-002, which is not a request and which no Conduit permits, under CON-034.
 
 - id: ACC-044
+  title: Opening provenance stays with the grant and tombstone
   layer: convention
   level: must
   when: >-
@@ -754,6 +782,7 @@
     stays separate from records. `provenance.v1` adds no record field.
 
 - id: ACC-053
+  title: Lifting a tombstone requires covering authority
   layer: convention
   level: must
   when: >-
@@ -779,6 +808,7 @@
     tiers for the result.
 
 - id: ACC-054
+  title: Root must authorize grants to itself
   layer: convention
   level: must
   when: >-
@@ -795,6 +825,7 @@
     FLEET-005 and CON-036.
 
 - id: ACC-055
+  title: Reconciliation requires authority covering the original request
   layer: convention
   level: must
   when: >-
@@ -819,6 +850,7 @@
     sender in this version (FLEET-004).
 
 - id: ACC-056
+  title: Refusal diagnostics identify the deciding rule within disclosure limits
   layer: convention
   level: must
   when: >-
@@ -987,6 +1019,7 @@
     | PROTO-013 | Each update a push carries must be readable and under refs/heads/. |
 
 - id: ACC-057
+  title: Agent, Machine and value registration require root authority
   layer: convention
   level: must
   when: >-
@@ -1006,6 +1039,7 @@
     in ACC-033 row 1 or 1A is insufficient for another actor or an onward request serving root.
 
 - id: ACC-058
+  title: Agents request or withdraw access on their own behalf
   layer: convention
   level: must
   when: >-
@@ -1093,6 +1127,7 @@
     | a login's guard control | it changes a login's usage levers, which only an Interface's client tunes. No Conduit whose consumer is an Agent may list it (LGN-002). | If a login's levers hold your work, say so in your reply; an Interface tunes them. |
 
 - id: ACC-060
+  title: Opening checks grant terms and expiry
   layer: convention
   level: must
   when: >-
@@ -1114,6 +1149,7 @@
     removal, inspection reports invalid (ACC-011).
 
 - id: ACC-061
+  title: Grant duration stays within the grantor's ceiling
   layer: convention
   level: must
   when: >-
@@ -1133,6 +1169,7 @@
     and end (ACC-044). Closing that route alone leaves earlier grants in force (ACC-030).
 
 - id: ACC-062
+  title: Access asks serialize escalation, resolution and expiry
   layer: convention
   level: must
   when: >-
@@ -1168,6 +1205,7 @@
     asking Conduit. Refuse a missing, closed or expired route (ACC-001).
 
 - id: ACC-063
+  title: Agent questions bind to the Fleet question grant
   layer: convention
   level: must
   when: >-
@@ -1191,6 +1229,7 @@
     PROTO-008 instead.
 
 - id: ACC-064
+  title: Steering and interruption require eligible grants
   layer: convention
   level: must
   when: >-

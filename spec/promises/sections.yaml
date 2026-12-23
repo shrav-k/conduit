@@ -5,6 +5,7 @@
 # The reasons are in the records listed in spec/README.md, Where the reasons are.
 
 - id: SCT-001
+  title: A map without kind is a sectioned document
   layer: language
   level: must
   when: >-
@@ -23,6 +24,7 @@
     the wire accepts framed documents only.
 
 - id: SCT-002
+  title: Sectioned documents inherit the manifest version when omitted
   layer: language
   level: must
   when: >-
@@ -32,12 +34,13 @@
     `apiVersion`. With neither it is rejected. Every document its translation makes carries
     that version.
   observable: >-
-    An unknown version is one OBJ-017 rejects; a Schema contract rejects it, so it is reported
-    under SUB-005, at the authored place under SCT-014. OBJ-024 applies to the effective version,
-    including its prohibition on mixing versions' names. The manifest's version is not changed
-    by translation.
+    An unknown version is one OBJ-017 rejects; a Schema contract rejects it, so it
+    is reported under SUB-005, at the authored place under SCT-014. OBJ-024 applies
+    to the effective version, including its prohibition on mixing versions' names.
+    The manifest's version is not changed by translation.
 
 - id: SCT-003
+  title: Sectioned documents mean their framed translations
   layer: language
   level: must
   when: >-
@@ -56,14 +59,16 @@
     locates diagnostics in the authored text.
 
 - id: SCT-004
+  title: Translation depends only on authored documents and versions
   layer: language
   level: must
   when: >-
     The translation of a project or package is computed.
   then: >-
-    It depends only on the authored documents and their SCT-002 versions. It reads no package,
-    contract, stored template or object, caller, file name, directory or environment. File boundaries
-    determine only the per-file rules SCT-011 and SCT-017; renaming a file changes nothing.
+    It depends only on the authored documents and their SCT-002 versions.
+    It reads no package, contract, stored template or object, caller, file name,
+    directory or environment. File boundaries determine only the per-file rules SCT-011
+    and SCT-017; renaming a file changes nothing.
   observable: >-
     The same text translates to equal documents under SCH-007, regardless of key or file order
     (SUB-001). An unchanged definition keeps its generated names across a replacement or pin
@@ -72,6 +77,7 @@
     or requirement arguments is rewritten; OBJ-021 and SEC-001 still govern their values.
 
 - id: SCT-005
+  title: Template sections use defined family keys
   layer: language
   level: must
   when: >-
@@ -87,6 +93,7 @@
     apply as for a framed template. Every generated document carries SCT-002's version.
 
 - id: SCT-006
+  title: A definition's section fixes its family
   layer: language
   level: must
   when: >-
@@ -108,6 +115,7 @@
     from a template, including one made in the same submission.
 
 - id: SCT-007
+  title: Each consumption creates a named standalone Conduit
   layer: language
   level: must
   when: >-
@@ -130,11 +138,14 @@
     SCT-008 applies before the documents are resolved.
 
 - id: SCT-008
+  title: Management and access grants restrict consumption shorthand
   layer: language
   level: must
   when: >-
-    A `consumes` item targets the Resource `management`, or targets the Resource `access` without an
-    explicitly written core `bound.v1` requirement, unless it is an inline MCP list or map naming only
+    A `consumes` item targets the Resource `management`, or targets the Resource `access`
+    without an
+    explicitly written core `bound.v1` requirement, unless it is an inline MCP list or map
+    naming only
     `request-access.v1`, `withdraw-access-request.v1` or both (ACC-058).
   then: >-
     The sectioned document is rejected. Such a Conduit is written in the `conduits` section,
@@ -144,9 +155,11 @@
     `access` and explicitly applying the core `bound.v1` is permitted, subject to all
     canonical checks. A referenced item cannot establish the bound by reading its template
     during translation (SCT-004), so a Conduit to `access` made from a template is written in
-    `conduits`. There is no lookup of a package or a stored template or object to decide this syntax rule.
+    `conduits`. There is no lookup of a package or a stored template or object to decide this
+    syntax rule.
 
 - id: SCT-009
+  title: Operator shorthand applies only to eligible objects
   layer: language
   level: must
   when: >-
@@ -168,6 +181,7 @@
     request under ACC-024.
 
 - id: SCT-011
+  title: A file can specify a single Fleet default
   layer: language
   level: must
   when: >-
@@ -186,6 +200,7 @@
 
 
 - id: SCT-013
+  title: Sectioned names and generated names must be valid and distinct
   layer: language
   level: must
   when: >-
@@ -204,6 +219,7 @@
     retain OBJ-022's rule.
 
 - id: SCT-014
+  title: Sectioned diagnostics point to the authored text
   layer: language
   level: must
   when: >-
@@ -227,12 +243,14 @@
     secret reference is echoed (SEC-003).
 
 - id: SCT-015
+  title: Sectioned and translated registrations yield equivalent results
   layer: language
   level: must
   when: >-
     A controller implements sectioned documents, by any method of translation.
   then: >-
-    The templates or objects, records and reason equal those of registering the translated documents in an
+    The templates or objects, records and reason equal those of registering the translated
+    documents in an
     equal initial state. The diagnostics have the same `ruleId` and `level`, with authored
     locations under SCT-014.
   observable: >-
@@ -243,6 +261,7 @@
     repeat or change of a pin. Names remain stable under SCT-004.
 
 - id: SCT-016
+  title: Explicit Conduit sections specify both ends
   layer: language
   level: must
   when: >-
@@ -264,6 +283,7 @@
     restricts only `consumes`, never this section.
 
 - id: SCT-017
+  title: A file can specify a single Pool default
   layer: language
   level: must
   when: >-
@@ -281,6 +301,7 @@
     Conduit is translated: FLEET-005 makes the default. A package accepts no `pool` (MAN-011).
 
 - id: SCT-018
+  title: An inline Machine definition creates a template and object
   layer: language
   level: must
   when: >-

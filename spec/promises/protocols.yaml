@@ -9,6 +9,7 @@
 # spec/README.md, 'Where the reasons are'.
 
 - id: PROTO-001
+  title: The consumer's machine role enforces access
   layer: convention
   level: must
   when: >-
@@ -30,6 +31,7 @@
     Inspecting the open Conduit names the Machine whose machine role enforces it (ACC-038).
 
 - id: PROTO-002
+  title: Protocol operations define the reach of a Conduit
   layer: convention
   level: must
   when: >-
@@ -57,6 +59,7 @@
     `secret-reference.v1`, is never taken for the credential.
 
 - id: PROTO-003
+  title: Filesystem Conduits require a folder Resource
   layer: language
   level: must
   when: >-
@@ -74,6 +77,7 @@
     Machine.
 
 - id: PROTO-004
+  title: Whole-host HTTP limits reach to declared hosts
   layer: convention
   level: must
   when: >-
@@ -90,6 +94,7 @@
     naming PROTO-004, the Conduit and the host.
 
 - id: PROTO-005
+  title: Operation conditions use protocol-specific CEL variables
   layer: language
   level: must
   when: >-
@@ -112,6 +117,7 @@
     Check before listing, fetching, delivery and answering. Missing facts grant nothing.
 
 - id: PROTO-006
+  title: The consumer's enforcer evaluates each request condition once
   layer: convention
   level: must
   when: >-
@@ -127,6 +133,7 @@
     The refusal names this promise as its deciding rule (ACC-056).
 
 - id: PROTO-007
+  title: Rate limits count calls by Conduit and operation
   layer: convention
   level: must
   when: >-
@@ -152,6 +159,7 @@
     registered.
 
 - id: PROTO-008
+  title: Tool elicitation follows the active MCP call
   layer: interface
   level: must
   when: >-
@@ -185,6 +193,7 @@
     under PND-012. Older server sessions follow PROTO-009 immediately.
 
 - id: PROTO-009
+  title: Sampling, roots and older elicitation requests receive a local response
   layer: interface
   level: must
   when: >-
@@ -207,6 +216,7 @@
     record names the server Instance and the Conduits of the calls in flight.
 
 - id: PROTO-010
+  title: Filesystem access ends at the Conduit's deadline
   layer: convention
   level: must
   when: >-
@@ -223,6 +233,7 @@
     ready at expiry still reads ready unless it has since been retired.
 
 - id: PROTO-011
+  title: A gate starts beside each non-native Instance
   layer: convention
   level: must
   when: >-
@@ -240,6 +251,7 @@
     declines and PROTO-012's shared session.
 
 - id: PROTO-012
+  title: Callers share one gate session to the server
   layer: interface
   level: must
   when: >-
@@ -255,6 +267,7 @@
     result. The server sees one client.
 
 - id: PROTO-013
+  title: Git pushes check every ref update before forwarding
   layer: convention
   level: must
   when: >-

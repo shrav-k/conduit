@@ -25,6 +25,7 @@
                   "Schema"
                 ],
                 "excludedPattern": null,
+                "excludedSet": null,
                 "exclusiveMaximum": null,
                 "exclusiveMinimum": null,
                 "exclusiveSets": null,
@@ -102,6 +103,7 @@
               {
                 "enum": null,
                 "excludedPattern": null,
+                "excludedSet": null,
                 "exclusiveMaximum": null,
                 "exclusiveMinimum": null,
                 "exclusiveSets": null,
@@ -142,6 +144,7 @@
               {
                 "enum": null,
                 "excludedPattern": "^-|[^A-Za-z0-9-]",
+                "excludedSet": null,
                 "exclusiveMaximum": null,
                 "exclusiveMinimum": null,
                 "exclusiveSets": null,

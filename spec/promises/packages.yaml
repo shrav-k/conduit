@@ -8,6 +8,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: PKG-001
+  title: Package versions must follow the specified syntax
   layer: language
   level: must
   when: >-
@@ -18,6 +19,7 @@
     Installation returns a diagnostic naming the version, and the package is not available.
 
 - id: PKG-003
+  title: An installed version must match the manifest exactly
   layer: language
   level: must
   when: >-
@@ -33,6 +35,7 @@
     digest decides whether they are the same package, under PKG-021.
 
 - id: PKG-004
+  title: The digest covers the distributed archive bytes
   layer: language
   level: must
   when: >-
@@ -46,6 +49,7 @@
     diagnostic naming it.
 
 - id: PKG-005
+  title: Objects retain the package pins of their templates
   layer: language
   level: must
   when: >-
@@ -61,6 +65,7 @@
     core package by its address and version alone, since it has no digest.
 
 - id: PKG-006
+  title: Registration and template replacement require installed pins
   layer: language
   level: must
   when: >-
@@ -72,17 +77,18 @@
     package.
   observable: >-
     Nothing is registered or replaced, and the request is not dispatched and reports invalid
-    under OBJ-023 or SUB-009. A registration fetches no package and installs none, whatever its
-    manifest lists: a package is installed only by a request for `install.v1`, and `fetch` in an
-    item of `packages` is the place such an installation fetches from, under NAM-012. Every
-    package that a manifest lists is installed first, as Terraform's `init` and Helm's build of
-    a chart's dependencies come first; the reference controller's command line may offer one command
-    that installs them, which is no promise. So every check that needs a package is made when
-    the document is resolved, and none is deferred to making an object. An installed package can
-    still be removed later, and an object document whose template uses one that is not
-    installed is then rejected under PKG-007.
+    under OBJ-023 or SUB-009. A registration fetches no package and installs none, whatever
+    its manifest lists: a package is installed only by a request for `install.v1`, and `fetch`
+    in an item of `packages` is the place such an installation fetches from, under NAM-012.
+    Every package that a manifest lists is installed first, as Terraform's `init` and Helm's
+    build of a chart's dependencies come first; the reference controller's command line may
+    offer one command that installs them, which is no promise. So every check that needs
+    a package is made when the document is resolved, and none is deferred to making an object.
+    An installed package can still be removed later, and an object document whose template uses
+    one that is not installed is then rejected under PKG-007.
 
 - id: PKG-007
+  title: Reject instantiation with a missing template package
   layer: language
   level: must
   when: >-
@@ -93,6 +99,7 @@
     Resolving returns a diagnostic naming the package and the version required.
 
 - id: PKG-012
+  title: Export names must be unique
   layer: language
   level: must
   when: >-
@@ -105,6 +112,7 @@
     NAM-027, whether or not the package exports that document.
 
 - id: PKG-016
+  title: Non-plain implementations never depend on having served another object
   layer: interface
   level: must not
   when: >-
@@ -119,6 +127,7 @@
 # --- address in the same way.
 
 - id: PKG-017
+  title: A package declares its address and version
   layer: language
   level: must
   when: >-
@@ -132,6 +141,7 @@
     manifest that is handed over for registration.
 
 - id: PKG-018
+  title: Exports determine which package documents others can reference
   layer: language
   level: must
   when: >-
@@ -148,6 +158,7 @@
     export, in the same canonical form.
 
 - id: PKG-019
+  title: Named package implementations declare the operations they serve
   layer: language
   level: must
   when: >-
@@ -172,6 +183,7 @@
     the controller itself, in the core package's own manifest, under MAN-012.
 
 - id: PKG-020
+  title: Existing servers declare plain mode and their tool bindings
   layer: language
   level: must
   when: >-
@@ -227,6 +239,7 @@
 
 
 - id: PKG-021
+  title: An installed digest must match the manifest
   layer: language
   level: must
   when: >-
@@ -241,6 +254,7 @@
 
 
 - id: PKG-022
+  title: Package archives use gzip-compressed tar
   layer: language
   level: must
   when: >-
@@ -248,14 +262,16 @@
   then: >-
     The package is rejected.
   observable: >-
-    Installation returns a diagnostic naming the archive. The digest of PKG-004 is taken over
-    the gzip-compressed file exactly as distributed, not over the tar file inside it or over the
-    files that tar file holds. What the archive holds, and where, is MAN-013 and MAN-014. Which
-    of the tar formats and extensions a controller reads is DL7 of the implementation-defined list.
+    Installation returns a diagnostic naming the archive. The digest of PKG-004 is taken
+    over the gzip-compressed file exactly as distributed, not over the tar file inside
+    it or over the files that tar file holds. What the archive holds, and where,
+    is MAN-013 and MAN-014. Which of the tar formats and extensions a controller reads
+    is DL7 of the implementation-defined list.
 
 
 
 - id: PKG-023
+  title: Rejected packages and invalid fetch inputs report invalid
   layer: convention
   level: must
   when: >-
@@ -273,14 +289,15 @@
     MAN-011 and MAN-014, and for a request to install a package at the core package's address,
     under NAM-021. An archive that cannot be fetched now is PKG-024, a package already installed
     with another digest is PKG-025, and one already installed with the same digest is PKG-027;
-    nothing is fetched for those two, so a request for one needs no `fetch`. A request has no
-    directory to resolve a relative `fetch` against, as MAN-006 states, and one that gives a
-    relative `fetch`, or one with user information, reports invalid whether or not the package
-    is already installed. Every controller accepts `https` and `file`, and other schemes are those
-    that a package-source provider claims, under NAM-012 and PRV-017. Where the actor is not
-    permitted, or another reason also applies, OPS-023 says which is reported.
+    nothing is fetched for those two, so a request for one needs no `fetch`. A request has
+    no directory to resolve a relative `fetch` against, as MAN-006 states, and one that gives
+    a relative `fetch`, or one with user information, reports invalid whether or not the package
+    is already installed. Every controller accepts `https` and `file`, and other schemes are
+    those that a package-source provider claims, under NAM-012 and PRV-017. Where the actor
+    is not permitted, or another reason also applies, OPS-023 says which is reported.
 
 - id: PKG-024
+  title: An inaccessible archive reports unavailable
   layer: convention
   level: must
   when: >-
@@ -295,6 +312,7 @@
     Requests to install one address and version are decided one at a time under PKG-032.
 
 - id: PKG-025
+  title: A different digest at an installed version reports conflict
   layer: convention
   level: must
   when: >-
@@ -316,6 +334,7 @@
 
 
 - id: PKG-026
+  title: Reject downloaded bytes with the wrong digest
   layer: language
   level: must
   when: >-
@@ -331,6 +350,7 @@
     installed: such a request is PKG-025 or PKG-027.
 
 - id: PKG-027
+  title: Installing an identical package again leaves it unchanged
   layer: convention
   level: must
   when: >-
@@ -354,6 +374,7 @@
     each from what is installed once the earlier requests have ended.
 
 - id: PKG-028
+  title: Package dependencies must already be installed
   layer: language
   level: must
   when: >-
@@ -363,18 +384,19 @@
     The installation is rejected, with a diagnostic naming each package its manifest lists that
     is not installed.
   observable: >-
-    The request reports invalid under PKG-023, and nothing is installed. No package is fetched
-    or installed because another package lists it, as none is because the manifest of a
-    registration lists it under PKG-006: each is installed first, by a request of its own. As
-    under PKG-006, the reference controller's command line may offer one command that installs
-    them first, through every dependency and each by a request of its own, which is no promise. So
-    every check on the package's documents that needs another package is made when the package
-    is installed. An object document whose template needs a package that is no longer
-    installed is rejected under PKG-007.
+    The request reports invalid under PKG-023, and nothing is installed. No package
+    is fetched or installed because another package lists it, as none is because the manifest
+    of a registration lists it under PKG-006: each is installed first, by a request of its own.
+    As under PKG-006, the reference controller's command line may offer one command
+    that installs them first, through every dependency and each by a request of its own,
+    which is no promise. So every check on the package's documents that needs another package
+    is made when the package is installed. An object document whose template needs a package
+    that is no longer installed is rejected under PKG-007.
 
 
 
 - id: PKG-029
+  title: Held submissions can block installation at their address
   layer: convention
   level: must
   when: >-
@@ -388,7 +410,8 @@
     Nothing is installed, and the contracts of the submitted project keep that address. A
     qualified reference at the address would otherwise name both the project's contracts, under
     SUB-008, and the package's exports; MAN-016 rules out the other order, a submitted project
-    that states the address of an installed package. No template or object exists for a contract after its
+    that states the address of an installed package. No template or object exists for a contract
+    after its
     submission, under SUB-008, so once no template or object holds a submission at the
     address, a package may be installed there: an item of a bound's `operations` that names
     `address#name` then covers the installed package's operation of that name, under ACC-029.
@@ -398,6 +421,7 @@
 
 
 - id: PKG-031
+  title: Packages should export Conduit templates for common uses
   layer: language
   level: should
   when: >-
@@ -417,6 +441,7 @@
     before apply, including widening through a pin change.
 
 - id: PKG-032
+  title: Installation decisions serialize by address and version
   layer: convention
   level: must
   when: >-
@@ -448,6 +473,7 @@
     Cargo likewise waits for the lock on its package cache before proceeding.
 
 - id: PKG-033
+  title: Selected programs must cover each runnable Machine kind
   layer: language
   level: must
   when: >-

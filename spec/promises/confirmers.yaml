@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for coverage.
 
 - id: CNF-001
+  title: Confirmation binds an authorized client and enrolled signer
   layer: convention
   level: must
   when: >-
@@ -25,6 +26,7 @@
     permission.
 
 - id: CNF-002
+  title: Initialization verifies the founding client and hardware root key together
   layer: convention
   level: must
   when: >-
@@ -43,6 +45,7 @@
     file or restored store never bootstraps, admits another client or reprints codes.
 
 - id: CNF-003
+  title: Root signs each confirmer enrollment locally
   layer: convention
   level: must
   when: >-
@@ -60,6 +63,7 @@
     a key cannot confirm. Root cannot sign as a delegate.
 
 - id: CNF-004
+  title: Confirmer inspection reports identity, status and enrollment class
   layer: convention
   level: must
   when: >-
@@ -82,6 +86,7 @@
     CNF-001. Keeping a client's authentication key in hardware cannot satisfy this check.
 
 - id: CNF-005
+  title: Unsigned routine revocation covers only the client's own non-root device key
   layer: convention
   level: must
   when: >-
@@ -102,6 +107,7 @@
     alone revokes no key.
 
 - id: CNF-006
+  title: Key compromise and routine rotation affect standing approvals differently
   layer: convention
   level: must
   when: >-
@@ -135,6 +141,7 @@
     Omit Machine identities. Closing a grant alone never orders running work to end.
 
 - id: CNF-007
+  title: Renewal replaces all earlier recovery codes atomically
   layer: convention
   level: must
   when: >-
@@ -149,6 +156,7 @@
     again. Each change takes effect immediately with notice at this installation.
 
 - id: CNF-008
+  title: Console recovery spends one code on a restricted transaction
   layer: convention
   level: must
   when: >-
@@ -175,6 +183,7 @@
     material.
 
 - id: CNF-009
+  title: Root transfer requires a hardware signature over the succession
   layer: convention
   level: must
   when: >-
@@ -190,6 +199,7 @@
     transfers nothing.
 
 - id: CNF-010
+  title: Destructive acts require hardware confirmation
   layer: convention
   level: must
   when: >-
@@ -217,6 +227,7 @@
     declaration at install (CTR-002).
 
 - id: CNF-011
+  title: Installation, limit increases and creation approvals require confirmation
   layer: convention
   level: must
   when: >-
@@ -240,6 +251,7 @@
     future grants.
 
 - id: CNF-012
+  title: Confirmation depends on the effect of the act
   layer: convention
   level: must
   when: >-
@@ -270,6 +282,7 @@
     continuing work would end. Protocol loss, lease expiry and timeouts remain effective.
 
 - id: CNF-013
+  title: A challenge binds the resolved act and its authority
   layer: convention
   level: must
   when: >-
@@ -291,6 +304,7 @@
     verification.
 
 - id: CNF-014
+  title: Private and secret values need distinct confirmation handling
   layer: convention
   level: must
   when: >-
@@ -307,6 +321,7 @@
     Changing either value defeats approval. A repeat cannot reproduce a secret read.
 
 - id: CNF-015
+  title: The signer checks the controller prompt and matches devices
   layer: convention
   level: must
   when: >-
@@ -324,6 +339,7 @@
     final-use token. No feed supplies them. Denial ends the challenge without effect.
 
 - id: CNF-016
+  title: The controller rechecks authority at decision and use
   layer: convention
   level: must
   when: >-
@@ -344,6 +360,7 @@
     continuing client.
 
 - id: CNF-017
+  title: Records link approvals and changes to their participants
   layer: convention
   level: must
   when: >-

@@ -607,6 +607,11 @@ fn defined_promises(repository: &Path) -> Result<BTreeSet<String>> {
             }
         }
     }
+    if known_promises.is_empty() {
+        return Err(
+            "spec/: no promises found. Check the area folders (CONTRIBUTING rule 1)".into(),
+        );
+    }
     Ok(known_promises)
 }
 
@@ -845,6 +850,29 @@ fn run_steps(
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
+
+    #[test]
+    fn runner_and_schema_promise_ids_match_index() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let index: Value =
+            serde_json::from_slice(&std::fs::read(root.join("spec/index.json")).unwrap()).unwrap();
+        let mut expected = BTreeSet::new();
+        for item in index["promises"].as_array().unwrap() {
+            let id = item["id"].as_str().unwrap();
+            assert!(expected.insert(id.to_owned()), "duplicate index entry {id}");
+        }
+        assert!(!expected.is_empty(), "spec/index.json contains no promises");
+        for (reader, ids) in [
+            ("runner", defined_promises(&root).unwrap()),
+            ("schema", schemas::scanned_promises(&root.join("spec"))),
+        ] {
+            let differences: Vec<_> = ids.symmetric_difference(&expected).collect();
+            assert!(
+                differences.is_empty(),
+                "{reader} and spec/index.json disagree on {differences:?}"
+            );
+        }
+    }
 
     #[test]
     fn thread_count_requires_positive_ascii_integers() {

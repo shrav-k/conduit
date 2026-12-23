@@ -333,3 +333,29 @@ fn publication(
     }
     Ok(())
 }
+
+/// Scan the bare ID lines independently of the runner's YAML traversal.
+#[cfg(test)]
+pub(super) fn scanned_promises(spec: &Path) -> BTreeSet<String> {
+    fn visit(directory: &Path, ids: &mut BTreeSet<String>) {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                visit(&path, ids);
+            } else if let Ok(text) = std::fs::read_to_string(&path) {
+                for id in text.lines().filter_map(|line| line.strip_prefix("- id: ")) {
+                    if id.contains('-') {
+                        assert!(
+                            ids.insert(id.to_owned()),
+                            "duplicate definition {id} in {}",
+                            path.display()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let mut ids = BTreeSet::new();
+    visit(spec, &mut ids);
+    ids
+}

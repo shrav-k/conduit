@@ -1155,7 +1155,7 @@ fn reject_diagnostics(
         "PKG-024" if t.records.iter().any(|r| r["type"] == "provider-call" && r["data"]["ruleId"] == "PRV-017") =>
             Some(format!("{subject} reports unavailable under PKG-024. The provider reply no longer matches the authorized request and package (PRV-017). Check the provider and submit a new install request.")),
         "PKG-023" => Some("Installation is invalid under PKG-023. Supply an absolute URI without user information using file, https or a scheme claimed by a package-source provider.".into()),
-        "LIF-037" => {
+        "LIF-048" => {
             let args = &route["arguments"];
             let reference = args
                 .get("object")
@@ -1211,7 +1211,7 @@ fn reject_diagnostics(
             }
         }});
     }
-    if rule == "LIF-037" {
+    if rule == "LIF-048" {
         let args = &route["arguments"];
         let reference = args
             .get("object")

@@ -167,6 +167,23 @@ test('generated validation focuses and describes the rejected field, preserving 
   }
 })
 
+test('a complete excluded set blocks submission even when a field is null',()=>{
+  const {doc,root,one}=dom()
+  const object=['first','second'].map((name,i)=>({name,handle:i+1,control:'text',required:false,nullable:true,limits:[]}))
+  const form={handle:'pair',read:'list',root:{handle:0,required:true,control:{object},limits:[{excludedSet:['first','second']}]}}
+  const sent=[]
+  root.appendChild(readForm(elements(doc),form,[],entries=>sent.push(entries)))
+  const [first,second]=Array.from(root.querySelectorAll('select'))
+  first.value='value'
+  second.value='null'
+  one('button.primary').click()
+  assert.match(root.textContent,/IFC-065 · Omit at least one of these fields · first, second/)
+  assert.deepEqual(sent,[])
+  first.value='omit'
+  one('button.primary').click()
+  assert.deepEqual(sent,[[{field:2,value:'null'}]])
+})
+
 test('nested controls transmit only bound fields, with omission distinct from null and empty text',()=>{
   const {doc,root,one}=dom()
   const field=(handle,name,control,required=true,nullable=false)=>({handle,name,control,required,nullable,limits:[]})

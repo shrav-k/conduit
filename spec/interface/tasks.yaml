@@ -2,6 +2,7 @@
 # Standing: draft specification. See spec/README.md for coverage.
 
 - id: IFC-072
+  title: The controller owns long operations beyond the client wait
   layer: interface
   level: must
   when: >-
@@ -27,6 +28,7 @@
     Detach returns the ID. Losing a reader detaches (OPS-027).
 
 - id: IFC-073
+  title: Task input uses fresh single-use request state
   layer: interface
   level: must
   when: >-
@@ -69,6 +71,7 @@
     fails or is uncertain. Never reopen it on retry, handoff or restart.
 
 - id: IFC-074
+  title: Clients page through committed Fleet history
   layer: interface
   level: must
   when: >-
@@ -87,6 +90,7 @@
     ID, kind and authorized change on pages as in IFC-075.
 
 - id: IFC-075
+  title: Journal streams resume with saved state
   layer: interface
   level: must
   when: >-
@@ -104,6 +108,7 @@
     committed progress even on another verified route.
 
 - id: IFC-076
+  title: Authorize before reading cursors and releasing events
   layer: interface
   level: must
   when: >-
@@ -124,6 +129,7 @@
     if still authorized and end.
 
 - id: IFC-077
+  title: Retained events arrive at least once and apply once
   layer: interface
   level: must
   when: >-
@@ -139,6 +145,7 @@
     it twice or skip the other.
 
 - id: IFC-078
+  title: Agents subscribe to permitted changes over MCP
   layer: interface
   level: must
   when: >-
@@ -154,6 +161,7 @@
     stay independent. Recheck IFC-016 for task updates.
 
 - id: IFC-080
+  title: Lookup accepts only defined correlation or identity forms
   layer: interface
   level: must
   when: >-

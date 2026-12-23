@@ -6,6 +6,7 @@
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: POOL-001
+  title: One Pool owns a Resource throughout its life
   layer: language
   level: must
   when: >-
@@ -17,6 +18,7 @@
     with a diagnostic. Inspecting a Resource at any later time reports the same owner.
 
 - id: POOL-004
+  title: A Resource cannot join a retired Pool
   layer: language
   level: must
   when: >-

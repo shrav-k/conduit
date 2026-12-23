@@ -74,7 +74,7 @@ its own behalf: the controller rejects a submitted document that does (OBJ-009),
 reports invalid (LIF-031). An onward request may hold it, because the controller handed it to the
 object that sends it. `set-up.v1`, `retire.v1`, `inspect.v1`, `unregister.v1`, `open.v1` and `close.v1` take the
 optional input `expectedId`, an `id.v1` and not a reference: it names nothing, and where the
-reference resolves to an object with another ID the request reports conflict.
+reference resolves to an object with another ID the request reports conflict (LIF-048).
 For Resource erasure, `purge.v1` addresses the retired Resource by scalar `resourceId`
 with its current `revision` (LIF-031, LIF-035).
 

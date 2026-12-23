@@ -13,6 +13,7 @@
 # spec/README.md, 'Where the reasons are'.
 
 - id: IFC-001
+  title: Programs serve operations over MCP
   layer: interface
   level: must
   when: >-
@@ -42,6 +43,7 @@
     error -32020, because its headers disagree with its body, is sent once more (IFC-046).
 
 - id: IFC-002
+  title: Controllers and participating implementations support the MCP baseline
   layer: interface
   level: must
   when: >-
@@ -52,6 +54,7 @@
     The two can complete a request together at that revision.
 
 - id: IFC-003
+  title: Peers may negotiate another supported MCP revision
   layer: interface
   level: may
   when: >-
@@ -65,6 +68,7 @@
     call that starts model work ends unknown without a resend.
 
 - id: IFC-004
+  title: Alternative revisions must provide required call features
   layer: interface
   level: must
   when: >-
@@ -82,6 +86,7 @@
     keyed hook.
 
 - id: IFC-005
+  title: Changing the MCP baseline requires a new specification version
   layer: interface
   level: must
   when: >-
@@ -93,6 +98,7 @@
     That version determines the required baseline.
 
 - id: IFC-006
+  title: Extension calls carry Conduit keys in metadata
   layer: interface
   level: must
   when: >-
@@ -123,6 +129,7 @@
     IFC-055 gives provider calls their own keys.
 
 - id: IFC-007
+  title: Plain calls never declare the extension or exceed permitted metadata
   layer: interface
   level: must not
   when: >-
@@ -138,6 +145,7 @@
     Error -32021 from either kind of plain call follows IFC-010.
 
 - id: IFC-008
+  title: Reject unsupported extension revisions without acting
   layer: interface
   level: must
   when: >-
@@ -151,6 +159,7 @@
     A server that advertised the revision at discovery but rejects it at use leaves no effect.
 
 - id: IFC-009
+  title: Participating implementations report one outcome or reason
   layer: interface
   level: must
   when: >-
@@ -169,6 +178,7 @@
     reason, even if the result also supplied a restriction.
 
 - id: IFC-010
+  title: Plain results cannot supply trusted identity or trace claims
   layer: interface
   level: must
   when: >-
@@ -190,6 +200,7 @@
     sign-in. A negotiated tool question alone never ends a call.
 
 - id: IFC-012
+  title: Consumers see tools derived from their open grants
   layer: interface
   level: must
   when: >-
@@ -217,6 +228,7 @@
     1 cannot distinguish closed from never presented beyond the supplied spelling.
 
 - id: IFC-013
+  title: Closing a Conduit withdraws its tools
   layer: interface
   level: must
   when: >-
@@ -230,6 +242,7 @@
     restrictions (OPS-024).
 
 - id: IFC-014
+  title: Reject duplicate local or tool names for a consumer
   layer: language
   level: must
   when: >-
@@ -246,6 +259,7 @@
     characters (OBJ-001, OBJ-022, NAM-004), keeping the dotted name within 128.
 
 - id: IFC-015
+  title: Onward requests use the controller's consumer server
   layer: interface
   level: must
   when: >-
@@ -258,6 +272,7 @@
     (IFC-020), and are decided as that object's requests are (ACC-016, ACC-017).
 
 - id: IFC-016
+  title: MCP tasks require support from both parties
   layer: interface
   level: must
   when: >-
@@ -287,6 +302,7 @@
     model account. Apply PROTO-008 to other questions, IFC-009 or IFC-010 otherwise.
 
 - id: IFC-017
+  title: Calls reach Instance programs only through their attach stream
   layer: interface
   level: must
   when: >-
@@ -319,6 +335,7 @@
 
 
 - id: IFC-018
+  title: Filter metadata lists each applicable occurrence
   layer: interface
   level: must
   when: >-
@@ -338,6 +355,7 @@
     list never includes `bound.v1`.
 
 - id: IFC-019
+  title: Implementations filter both work and return
   layer: interface
   level: must
   when: >-
@@ -352,6 +370,7 @@
     prohibiting the operation gives refused. Neither case yields an effect or an outcome.
 
 - id: IFC-020
+  title: Onward requests identify the invocation they serve
   layer: interface
   level: must
   when: >-
@@ -368,6 +387,7 @@
     restrictions. The onward call has its own invocation ID.
 
 - id: IFC-021
+  title: Requests without a served invocation require independent authority
   layer: interface
   level: must
   when: >-
@@ -382,6 +402,7 @@
     claimed invocation. Client proof is unavailable to a Resource run (CLT-002).
 
 - id: IFC-022
+  title: Request proof establishes one consumer by ID
   layer: interface
   level: must
   when: >-
@@ -400,6 +421,7 @@
     Only current Conduits permit operations.
 
 - id: IFC-023
+  title: Consumers may supply a nonempty idempotency key
   layer: interface
   level: may
   when: >-
@@ -413,6 +435,7 @@
     requests without keys begin separate invocations.
 
 - id: IFC-025
+  title: Final tool results identify outcomes, reasons and deciding diagnostics
   layer: interface
   level: must
   when: >-
@@ -438,6 +461,7 @@
     and the `pendingAction` list per PND-019 without prompts or evidence.
 
 - id: IFC-026
+  title: Filter rejection prevents work and identifies the restriction
   layer: interface
   level: must
   when: >-
@@ -453,6 +477,7 @@
     (IFC-009).
 
 - id: IFC-027
+  title: Implementation reasons end requests without outcomes
   layer: interface
   level: must
   when: >-
@@ -465,6 +490,7 @@
     consumer's enforcer decided. A later filter refusal leaves that decision intact.
 
 - id: IFC-028
+  title: Invalid serving claims cannot become independent requests
   layer: interface
   level: must
   when: >-
@@ -482,6 +508,7 @@
 # --- The names a version assigns.
 
 - id: IFC-029
+  title: Each request or result uses one specification version
   layer: interface
   level: must
   when: >-
@@ -499,6 +526,7 @@
     Mixed request prefixes prevent work even if the declared revision is supported.
 
 - id: IFC-030
+  title: Never forward consumer authentication material to implementations
   layer: interface
   level: must not
   when: >-
@@ -516,6 +544,7 @@
     to present, and its Machine's provider keeps it (IFC-057).
 
 - id: IFC-031
+  title: Never forward Conduit keys to an outside service
   layer: interface
   level: must not
   when: >-
@@ -528,6 +557,7 @@
     request through the controller instead names its served invocation (IFC-020).
 
 - id: IFC-032
+  title: Unidentified consumers receive neither tools nor dispatch
   layer: interface
   level: must
   when: >-
@@ -544,6 +574,7 @@
     unreadable state. Neither invents a caller.
 
 - id: IFC-033
+  title: Tool definitions derive from the target's Operation contract
   layer: interface
   level: must
   when: >-
@@ -571,6 +602,7 @@
     output schema when present and omits `structuredContent` otherwise (IFC-025).
 
 - id: IFC-036
+  title: Protocol errors precede tool results and dispatch
   layer: interface
   level: must
   when: >-
@@ -593,6 +625,7 @@
     rejected request did not end.
 
 - id: IFC-037
+  title: Check extension support before the first participating call
   layer: interface
   level: must
   when: >-
@@ -624,6 +657,7 @@
     reaches, so this promise does not cover it.
 
 - id: IFC-038
+  title: The controller advertises tools and applicable extensions
   layer: interface
   level: must
   when: >-
@@ -640,6 +674,7 @@
     supplies the revision for IFC-036.
 
 - id: IFC-039
+  title: MCP trace context uses reserved request keys
   layer: interface
   level: must
   when: >-
@@ -651,6 +686,7 @@
     No key under Conduit's prefix carries trace context.
 
 - id: IFC-040
+  title: Trace context never establishes identity or authority
   layer: interface
   level: must not
   when: >-
@@ -663,6 +699,7 @@
     filters unchanged (IFC-022, IFC-006, IFC-018, IFC-020).
 
 - id: IFC-042
+  title: Consumer connections require valid object proof
   layer: interface
   level: must
   when: >-
@@ -679,6 +716,7 @@
     native Instance presents its `token` to the whole `CONDUIT_URL` (IFC-057).
 
 - id: IFC-045
+  title: Declare only applicable MCP capabilities
   layer: interface
   level: must
   when: >-
@@ -698,6 +736,7 @@
     Keyed implementations must have done nothing and report failed (IFC-047).
 
 - id: IFC-046
+  title: Protocol rejection permits one retry only for eligible operations
   layer: interface
   level: must
   when: >-
@@ -716,6 +755,7 @@
     deduplicating model operation receives no resend.
 
 - id: IFC-047
+  title: Implementations check client capabilities before acting
   layer: interface
   level: must
   when: >-
@@ -732,6 +772,7 @@
     its -32021 follows IFC-010.
 
 - id: IFC-050
+  title: Explanations identify the operation, result and deciding rule
   layer: interface
   level: must
   when: >-
@@ -752,6 +793,7 @@
     its own deciding rule.
 
 - id: IFC-049
+  title: URL elicitation requires declared client support
   layer: interface
   level: must
   when: >-
@@ -823,6 +865,7 @@
     direct completion on that Machine under PND-013.
 
 - id: IFC-055
+  title: Provider calls follow a separate dispatch path
   layer: convention
   level: must
   when: >-
@@ -872,10 +915,12 @@
     provider record that cannot be read or written (INST-005); `subject` names an Instance ID
     held for another subject (INST-008); and `ended` names an ended Instance (PRV-010). For a
     failed call the machine role uses a recognized code to choose a local diagnostic. A
-    missing or unrecognized code leaves the failure intact. The record carries no message text from the provider. The code has no
+    missing or unrecognized code leaves the failure intact. The record carries no message text
+    from the provider. The code has no
     bearing on the outcome or on the checks for a reason under IFC-009.
 
 - id: IFC-081
+  title: Turn interventions use designated capabilities and operations
   layer: interface
   level: must
   when: >-

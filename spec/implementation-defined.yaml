@@ -40,8 +40,8 @@
   subject: First start
   document: >-
     What triggers it, what an interrupted or repeated one does, and how repair works. How the
-    unique SPIFFE trust domain is configured or generated and kept under FST-007, including
-    across restarts and moves; its value is fixed after first start.
+    controller generates the unique SPIFFE trust domain at initialization and keeps it fixed
+    for the life of the store, including across restarts and moves (FST-007).
 - id: DL7
   subject: Packages
   document: >-

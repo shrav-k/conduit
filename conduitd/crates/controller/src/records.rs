@@ -165,6 +165,18 @@ pub(crate) fn preflight(
         return Ok(Some(rejection));
     }
     if route["operation"] == c.qualified("inspect.v1") {
+        // OPS-033: the input takes one selector. Refuse both before resolving the Instance
+        // or comparing expectedId, so an Instance selector never skips LIF-048 (OPS-023).
+        if args.get("object").is_some() && args.get("instance").is_some() {
+            let tool = route["tool"].as_str().ok_or("inspect route has no tool")?;
+            let text = format!(
+                "{tool} reports invalid under OPS-033: inspect.v1 takes either object or instance, not both, so no Instance was resolved and no ID was compared. Name the object alone, with expectedId to check its ID, or give the Instance ID or current label alone."
+            );
+            let mut rejection = PreflightRejection::new("invalid", "OPS-033");
+            rejection.diagnostics =
+                Some(json!([{"ruleId":"OPS-033","level":"error","message":{"text":text}}]));
+            return Ok(Some(rejection));
+        }
         if let Some(selector) = args.get("instance") {
             return Ok(crate::instances::inspect(s, &route["caller"], selector, c)?
                 .err()
@@ -177,7 +189,7 @@ pub(crate) fn preflight(
         let o = access::object(s, &args["object"])
             .ok_or("inspection object absent after validation")?;
         if args.get("expectedId").is_some_and(|id| *id != o["id"]) {
-            return Ok(Some(PreflightRejection::new("conflict", "LIF-037")));
+            return Ok(Some(PreflightRejection::new("conflict", "LIF-048")));
         }
     }
     if route["operation"] == c.qualified("replace.v1") {
@@ -2084,6 +2096,44 @@ mod answer_tests {
             answer_record(&root.reply["structuredContent"]["records"]),
             stored
         );
+    }
+
+    #[test]
+    fn inspection_with_both_selectors_is_invalid_before_the_instance_or_its_id() {
+        // This fixture's inspect.v1 accepts any object, so the controller alone decides.
+        let (state, c) = notice_fixture();
+        let inspect = |step, arguments| {
+            invoke(
+                &state,
+                &c,
+                step,
+                NOW,
+                ("root", "pool.inspect.v1"),
+                arguments,
+                None,
+            )
+        };
+        let instance = inspect(1, json!({"instance":"shared@machine"}));
+        assert_eq!(
+            instance.reply["_meta"]["test/outcome"], "succeeded",
+            "{}",
+            instance.reply
+        );
+        let id = &instance.reply["structuredContent"]["id"];
+        assert!(id.is_string(), "{}", instance.reply);
+        let both = json!({"object":{"kind":"Resource","name":"shared"},"instance":id});
+        let mut stale = both.clone();
+        stale["expectedId"] = json!("prior-object");
+        for (step, arguments) in [(2, both), (3, stale)] {
+            let t = inspect(step, arguments);
+            assert_eq!(t.reply["_meta"]["test/reason"], "invalid", "{}", t.reply);
+            let diagnostic = &t.reply["structuredContent"]["diagnostics"][0];
+            assert_eq!(diagnostic["ruleId"], "OPS-033", "{}", t.reply);
+            assert!(diagnostic.get("properties").is_none(), "{}", t.reply);
+            assert!(t.reply["structuredContent"].get("id").is_none());
+            assert!(!t.decisions.iter().any(|d| d.action == "inspect-instance"));
+            assert_eq!(t.state.invocations, state.invocations);
+        }
     }
 
     #[test]

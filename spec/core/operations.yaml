@@ -68,7 +68,7 @@
 #     that the actor expects the object it names to have, as Kubernetes's `preconditions.uid`
 #     is: it names nothing and grants nothing, and where the reference resolves to an object
 #     with another ID, as when a name was given to another object after the first was removed,
-#     the request reports conflict and changes nothing.
+#     the request reports conflict and changes nothing (LIF-048).
 #   - What a request that is not dispatched says beyond its reason, it says in `diagnostics`
 #     in its result's `structuredContent`, whether or not the operation declares an output
 #     of that name, and one that reports invalid or conflict carries there an error
@@ -250,15 +250,15 @@ kind: Operation
 metadata:
   name: unregister.v1
   description: >-
-    Remove a template (LIF-012) or a retired object (LIF-017) through `management`. Require the
-    current revision. Apply LIF-034 first, then refuse under LIF-035 while Resource data
-    remains, even with a signature. Direct the caller to `purge.v1`. Otherwise a live object or
-    retirement in progress reports conflict. Where `expectedId` differs from the ID now at that
-    name, report conflict and change nothing. On dispatch ask the original provider for the last
-    applicable Instance stop (LIF-036). Remove the object even if that stop remains uncertain.
-    Preserve records and data under LIF-019 and clean up only an Agent's temporary home under
-    LIF-035. After removal neither name nor ID resolves to it. An authorized request for the
-    missing object reports invalid (OPS-029).
+    Remove a template (LIF-012) or a retired object (LIF-017) through `management`. Require
+    the current revision. Apply LIF-034 first, then refuse under LIF-035 while Resource data
+    remains, even with a signature. Direct the caller to `purge.v1`. Otherwise a live object
+    or retirement in progress reports conflict. Where `expectedId` differs from the ID now
+    at that name, report conflict and change nothing (LIF-048). On dispatch ask the original
+    provider for the last applicable Instance stop (LIF-036). Remove the object even if
+    that stop remains uncertain. Preserve records and data under LIF-019 and clean up only
+    an Agent's temporary home under LIF-035. After removal neither name nor ID resolves to it.
+    An authorized request for the missing object reports invalid (OPS-029).
 spec:
   inputSchema:
     type: object
@@ -352,7 +352,7 @@ metadata:
     form, or `checked` false where that login's Type states no `guard` (LGN-010). `records`
     holds the records that name the object, each as a CloudEvent. For objects and templates,
     always return `recordGaps` and `recordsComplete` (REC-006). Where `expectedId`
-    is given and the object named has another ID, the request reports conflict.
+    is given and the object named has another ID, the request reports conflict (LIF-048).
 
     An Agent is inspected through its owning Fleet, or management where that Fleet is retired.
     An object that does not exist has no owning Pool or Fleet. Every other object follows
@@ -397,7 +397,7 @@ spec:
     oneOf:
     - required: [object]
     - required: [instance]
-      not: {required: [expectedId]}
+    not: {required: [instance, expectedId]}
   outputSchema:
     type: object
     properties:
@@ -707,7 +707,7 @@ metadata:
     request to set up a Machine, Conduit or template reports invalid (LIF-032), as does
     one naming a missing object. Use `open.v1` for a Conduit. Where `expectedId` is
     given and the object named has another ID, the request reports conflict and nothing is set
-    up.
+    up (LIF-048).
 
     A Fleet setup has no parts (FLEET-001). A tombstone matching a setup part prevents dispatch
     of that part with conflict (LIF-041).
@@ -761,7 +761,7 @@ metadata:
     Fleet with members whose shutdown is unconfirmed reports conflict, naming each blocker
     (LIF-020). Apply MCH-006 to Machines. A template or Conduit reports invalid (LIF-032). Use
     `close.v1` for a Conduit. A missing object reports invalid (OPS-029). An `expectedId`
-    mismatch reports conflict and retires nothing. LIF-040 governs tombstones.
+    mismatch reports conflict and retires nothing (LIF-048). LIF-040 governs tombstones.
 spec:
   inputSchema:
     type: object
@@ -994,7 +994,7 @@ metadata:
     Conduit preserves its original provenance (ACC-044).
 
     Where expectedId is given and the resolved Conduit has another ID, the request reports conflict
-    and changes nothing, after the access decision.
+    and changes nothing, after the access decision (LIF-048).
 spec:
   inputSchema:
     type: object
@@ -1033,7 +1033,7 @@ metadata:
     provenance (ACC-044).
 
     Where expectedId is given and the resolved Conduit has another ID, the request reports conflict
-    and changes nothing, after the access decision.
+    and changes nothing, after the access decision (LIF-048).
 spec:
   inputSchema:
     type: object
@@ -1686,7 +1686,7 @@ metadata:
   name: sign-in.v1
   description: >-
     Root or an authorized Interface acting for itself signs in a login Resource through
-    its Pool (LGN-004). An Agent target is invalid. First run model-account-hook.
+    its Pool (LGN-004, LIF-048). An Agent target is invalid. First run model-account-hook.
     The expected model account succeeds. On no match or a failed or unknown check,
     sign-in-hook gives a URL. For device, enter the displayed code in the browser.
     For typed-code, enter the browser-issued code privately once on this task

@@ -22,9 +22,6 @@ fn configure(shell: &mut Shell) {
 fn a_consumer_s_credential_is_not_read_without_an_enforcer() {
     let repository = repository();
     let parent = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
-    // Clear inherited setgid before init creates its private directories (D-36).
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(parent.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let store = parent.path().join("store");
     let markers = ["credential-marker-17a"];
     let port = test_endpoint(&store, &markers);

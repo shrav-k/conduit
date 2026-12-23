@@ -269,7 +269,6 @@ fn trusted_ancestors(base: &Path) -> bool {
 impl SocketRoot {
     fn create(temporary: &Path) -> io::Result<Self> {
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-        use rustix::fs::{Mode, mkdirat};
 
         loop {
             // One prefix byte and seven random characters leave room for the store.
@@ -281,12 +280,18 @@ impl SocketRoot {
             socket_address(&path)?;
             let parent = CleanupDirectory::open(&base)?;
             let name = CString::new(name)?;
-            match mkdirat(&parent.file, &name, Mode::RWXU) {
-                Err(rustix::io::Errno::EXIST) => continue,
-                result => result?,
-            }
+            // Exactly 0700 even under a setgid temporary directory.
+            let Some(created) = super::exact_directory_at(&parent.file, &name, 0o700)? else {
+                continue;
+            };
             let entry = CleanupEntry::capture(parent, &name)?.ok_or_else(super::changed_entry)?;
             let dir = entry.directory.as_ref().ok_or_else(super::changed_entry)?;
+            if !dir
+                .identity
+                .same_inode(CleanupDirectory::file_identity(&created)?)
+            {
+                return Err(super::changed_entry());
+            }
             let marker = dir.open_at(c".owner", libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL)?;
             return Ok(Self {
                 path,
@@ -475,5 +480,37 @@ mod socket_tests {
         assert!(socket_address(&at_limit).is_ok());
         let too_long = Path::new("/").join(format!("{}é", "x".repeat(remaining - 2)));
         assert!(socket_address(&too_long).is_err());
+    }
+}
+
+// Linux gives a directory made inside a setgid directory the setgid bit; macOS does
+// not, and Darwin's listener refuses a group-writable socket ancestor (IFC-061).
+#[cfg(test)]
+mod setgid_parent {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    const SHARED: u32 = if cfg!(target_os = "linux") {
+        0o2770
+    } else {
+        0o2750
+    };
+
+    fn mode(path: &Path) -> u32 {
+        fs::symlink_metadata(path).unwrap().mode() & 0o7777
+    }
+
+    #[test]
+    fn socket_root_is_exactly_0700_under_a_setgid_parent() {
+        let base = socket_parent(&std::env::temp_dir(), ".tmpXXXXXX/cXXXXXXX");
+        let temp = tempfile::tempdir_in(base).unwrap();
+        fs::set_permissions(temp.path(), fs::Permissions::from_mode(SHARED)).unwrap();
+        assert_eq!(mode(temp.path()), SHARED);
+        let root = SocketRoot::create(temp.path()).unwrap();
+        assert_eq!(root.path.parent(), Some(temp.path()));
+        assert_eq!(mode(&root.path), 0o700, "{:?}", root.path);
+        root.remove().unwrap();
+        assert!(!root.path.exists());
+        assert_eq!(mode(temp.path()), SHARED);
     }
 }

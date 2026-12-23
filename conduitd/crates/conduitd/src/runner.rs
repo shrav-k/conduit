@@ -2200,8 +2200,10 @@ fn build_program_copy(root: &Path, members: &ProgramMembers<'_>) -> Result<()> {
     for (name, member) in members {
         let path = root.join(name);
         match member {
+            // Exactly 0700 while building, even under a setgid parent; sealed to 0555 below.
             None | Some(Member::Directory) => {
-                fs::create_dir_all(&path).map_err(|e| format!("program directory: {e}"))?;
+                crate::store::exact_directory_all(&path, 0o700)
+                    .map_err(|e| format!("program directory: {e}"))?;
             }
             Some(Member::File { bytes, mode }) => {
                 fs::write(&path, bytes).map_err(|e| format!("program write: {e}"))?;

@@ -3,8 +3,8 @@
 use crate::{Result, store};
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, DirBuilder, File},
-    os::unix::fs::{DirBuilderExt, MetadataExt},
+    fs::{self, File},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -173,13 +173,11 @@ impl Fence {
         let parent = self.directory.parent().unwrap();
         if self.highest == 0 {
             self.read()?;
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(parent.parent().unwrap())
-                .map_err(|e| {
-                    self.failure(format!("Cannot create the configuration directory ({e})"))
-                })?;
+            store::exact_directory_all(parent.parent().unwrap(), 0o700).map_err(|e| {
+                self.failure(format!(
+                    "Cannot create the configuration directory with mode 0700 ({e})"
+                ))
+            })?;
             for path in [parent, self.directory.as_path()] {
                 store::private_directory(path)
                     .map_err(|e| self.failure(format!("Cannot prepare {} ({e})", display(path))))?;
@@ -284,5 +282,30 @@ mod tests {
                 .observe(1)
                 .is_err()
         );
+    }
+
+    // Linux gives each new directory a setgid parent's bit; macOS never does.
+    #[test]
+    fn epoch_directories_under_a_setgid_parent_are_exactly_0700() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o2770)).unwrap();
+        let mode = |path: &Path| fs::symlink_metadata(path).unwrap().mode() & 0o7777;
+        assert_eq!(mode(temp.path()), 0o2770);
+        let config = temp.path().join("nested/config");
+        let mut fence = Fence::new(&config, "one.example").unwrap();
+        fence.accept(1).unwrap();
+        fence.preflight(1).unwrap();
+        let role = config.join("machine-role");
+        for dir in [
+            temp.path().join("nested"),
+            config,
+            role,
+            fence.directory.clone(),
+        ] {
+            assert_eq!(mode(&dir), 0o700, "{dir:?}");
+        }
+        assert_eq!(mode(&fence.directory.join("epoch")), 0o600);
+        assert_eq!(mode(temp.path()), 0o2770);
     }
 }

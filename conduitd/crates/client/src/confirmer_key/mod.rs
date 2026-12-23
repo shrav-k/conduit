@@ -429,3 +429,10 @@ impl Client {
         Ok(msg.proof(std::mem::take(&mut sig), c.public_key))
     }
 }
+
+/// Check a disposable installation and its slots, starting at the fixture
+/// boundary. No signer, keys or credentials are required or returned.
+#[cfg(feature = "test-hooks")]
+pub fn check_custody_for_test(installation: &Path) -> Result<()> {
+    Store::open_from(installation, installation).map(drop)
+}

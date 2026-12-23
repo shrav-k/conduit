@@ -1880,3 +1880,122 @@ fn store_grant_through_cli() {
     }
     assert_eq!(id, inspect());
 }
+
+// Linux gives a directory made inside a setgid directory the setgid bit, whatever mode
+// mkdir asks for; macOS does not. Darwin's listener also refuses a group-writable ancestor
+// of the client socket (IFC-061), so there the shared parent omits group write.
+mod setgid_parent {
+    use super::*;
+    use std::os::unix::fs::FileTypeExt;
+
+    const SHARED: u32 = if cfg!(target_os = "linux") {
+        0o2770
+    } else {
+        0o2750
+    };
+
+    fn mode(path: &Path, expected: u32) {
+        let actual = fs::symlink_metadata(path).unwrap().mode() & 0o7777;
+        assert_eq!(
+            actual, expected,
+            "{path:?} has mode {actual:04o}, expected {expected:04o}"
+        );
+    }
+
+    fn shared(path: &Path) {
+        fs::set_permissions(path, fs::Permissions::from_mode(SHARED)).unwrap();
+        mode(path, SHARED);
+    }
+
+    // Every directory in the store is exactly 0700, but sealed program copies (0555).
+    fn store_directories(store: &Path) {
+        fn visit(path: &Path, sealed: bool) {
+            let metadata = fs::symlink_metadata(path).unwrap();
+            if !metadata.is_dir() {
+                return;
+            }
+            let name = path.file_name().unwrap().to_string_lossy();
+            let sealed = sealed
+                || (path.parent().and_then(Path::file_name) == Some("programs".as_ref())
+                    && !name.starts_with(".building-"));
+            mode(path, if sealed { 0o555 } else { 0o700 });
+            for entry in fs::read_dir(path).unwrap() {
+                visit(&entry.unwrap().path(), sealed);
+            }
+        }
+        visit(store, false);
+    }
+
+    #[test]
+    fn controller_init_and_run_under_a_shared_parent() {
+        let mut lab = Lab::new();
+        let base = lab.temp.path().to_owned();
+        shared(&base);
+        lab.secrets = base.join("private/secrets");
+        lab.config["secretsDirectory"] = json!(lab.secrets);
+        lab.listening();
+        assert_eq!(lab.initialized()["epoch"], 1);
+        assert_eq!(conduitd::store_checks::marker(&lab.store).1, 1);
+        mode(&base.join("private"), 0o700);
+        mode(&lab.secrets, 0o700);
+        mode(&lab.store, 0o700);
+        for file in conduitd::store_checks::store_files(&lab.store) {
+            mode(&file, 0o600);
+        }
+        let mut server = lab.serve();
+        for name in ["work", "programs", "run-groups"] {
+            mode(&lab.store.join(name), 0o700);
+        }
+        store_directories(&lab.store);
+        mode(&base.join("client"), 0o700);
+        mode(&base, SHARED);
+        stop(&mut server);
+    }
+
+    #[test]
+    fn run_creates_epoch_evidence_under_a_shared_parent() {
+        let mut lab = Lab::new();
+        lab.listening();
+        lab.initialized();
+        let config = lab.temp.path().join("client");
+        let role = config.join("machine-role");
+        assert!(!role.exists(), "init already made {role:?}");
+        if config.exists() {
+            shared(&config);
+        } else {
+            shared(lab.temp.path());
+        }
+        let mut server = lab.serve();
+        mode(&role, 0o700);
+        for entry in fs::read_dir(&role).unwrap() {
+            let domain = entry.unwrap().path();
+            mode(&domain, 0o700);
+            mode(&domain.join("epoch"), 0o600);
+        }
+        stop(&mut server);
+    }
+
+    #[test]
+    fn client_socket_parent_is_private_at_bind() {
+        let mut lab = Lab::new();
+        let shared_parent = lab.temp.path().join("shared");
+        fs::create_dir(&shared_parent).unwrap();
+        shared(&shared_parent);
+        lab.store = shared_parent.join("store");
+        lab.config["storeDirectory"] = json!(lab.store);
+        lab.listening();
+        lab.initialized();
+        mode(&lab.store, 0o700);
+        let mut server = lab.serve();
+        let socket = lab.store.join("client.sock");
+        assert!(
+            fs::symlink_metadata(&socket)
+                .unwrap()
+                .file_type()
+                .is_socket()
+        );
+        mode(&socket, 0o600);
+        store_directories(&lab.store);
+        stop(&mut server);
+    }
+}

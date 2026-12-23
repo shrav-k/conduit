@@ -3,8 +3,7 @@
 use crate::{Config, Result, author, local_controller_url, store};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, DirBuilder},
-    os::unix::fs::DirBuilderExt,
+    fs,
     path::{Path, PathBuf},
 };
 
@@ -152,11 +151,26 @@ pub(crate) fn cache_archive(hex: &str, bytes: &[u8]) {
     }
 }
 
+// Each missing configuration directory is made exactly 0700, even under a setgid parent.
 fn write_private(directory: &Path, name: &str, bytes: &[u8]) -> Result<()> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)
-        .map_err(|error| error.to_string())?;
+    store::exact_directory_all(directory, 0o700)
+        .map_err(|error| format!("cannot create its directory with mode 0700: {error}"))?;
     store::atomic_write(directory, name, bytes)
+}
+
+// Linux would give each new directory the parent's setgid bit; macOS never does.
+#[cfg(test)]
+#[test]
+fn private_cache_under_a_setgid_parent_is_exactly_0700() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let temp = tempfile::tempdir().unwrap();
+    let mode = |path: &Path| fs::symlink_metadata(path).unwrap().mode() & 0o7777;
+    fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o2770)).unwrap();
+    assert_eq!(mode(temp.path()), 0o2770);
+    let cache = temp.path().join("config/packages");
+    write_private(&cache, "archive", b"test").unwrap();
+    assert_eq!(mode(cache.parent().unwrap()), 0o700);
+    assert_eq!(mode(&cache), 0o700);
+    assert_eq!(mode(&cache.join("archive")), 0o600);
+    assert_eq!(mode(temp.path()), 0o2770);
 }

@@ -1,0 +1,1 @@
+- Fixed: Every directory conduitd creates is set to exactly its intended mode on the opened directory before any use, so a setgid parent on Linux no longer stops `controller init`, `run`, the Machine epoch evidence or the client socket; a directory it finds keeps its mode and its usual check (D-36).

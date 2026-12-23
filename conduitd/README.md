@@ -717,6 +717,14 @@ From this directory, write `conduitd.yaml`. The store's parent directory must ex
 An existing empty store directory must have mode 0700. `controller init` creates the secrets
 directory if missing; `run` refuses a missing one. Either way it must be a real directory,
 mode 0700, owned by the running user.
+Every directory conduitd creates itself (the store and its folders, missing
+`secretsDirectory` components, the configuration directory and its `machine-role` evidence)
+is set to exactly the mode it intends on the opened directory before any use: 0700, or 0555
+once a program copy is sealed. On Linux a directory made inside a setgid directory inherits
+the setgid bit; conduitd clears it, so a setgid parent does not stop `init` or `run`. A
+directory conduitd finds rather than creates keeps its mode and its usual check, so an
+existing `packages` or `secretsDirectory` with a set-ID or sticky bit is refused, naming the
+mode found.
 
 ```yaml
 role: controller

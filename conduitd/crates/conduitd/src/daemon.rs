@@ -233,7 +233,7 @@ pub(crate) fn secrets(directory: &Path, create: bool) -> Result<fs::File> {
 // Init can inspect an uncreated directory without making it. Walk every
 // existing component with NOFOLLOW even when the final entry is absent.
 fn open_secrets(directory: &Path, create: bool) -> Result<Option<fs::File>> {
-    use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
+    use rustix::fs::{Mode, OFlags, open, openat};
     let failure = |cause: &str| {
         format!(
             "secretsDirectory {}: {cause}. Expected a real directory with mode 0700 owned by the running user and no extended ACL (D-36). Remove links and create it privately. Startup stopped and nothing changed",
@@ -257,8 +257,18 @@ fn open_secrets(directory: &Path, create: bool) -> Result<Option<fs::File>> {
             if !create {
                 return Ok(None);
             }
-            mkdirat(&dir, name, Mode::RWXU).map_err(|_| failure("cannot create a directory"))?;
-            opened = openat(&dir, name, flags, Mode::empty());
+            // A new component is exactly 0700 before the walk goes on, even under a setgid parent.
+            let entry = std::ffi::CString::new(name.as_encoded_bytes())
+                .map_err(|_| failure("invalid directory component"))?;
+            opened = match crate::store::exact_directory_at(&dir, &entry, 0o700) {
+                Ok(Some(created)) => Ok(created.into()),
+                Ok(None) => openat(&dir, name, flags, Mode::empty()),
+                Err(e) => {
+                    return Err(failure(&format!(
+                        "cannot create a directory with mode 0700 ({e})"
+                    )));
+                }
+            };
         }
         dir = fs::File::from(opened.map_err(|_| {
             let kind = match rustix::fs::statat(&dir, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW) {

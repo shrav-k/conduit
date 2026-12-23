@@ -17,10 +17,10 @@ use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::ffi::{CStr, CString};
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd};
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::{
     cell::RefCell,
@@ -350,18 +350,167 @@ pub(crate) fn read_committed(directory: &Path) -> Result<Stored> {
     decode(directory, read_any(directory)?).map(|(stored, _)| stored)
 }
 
-fn create_store_directory(path: &Path) -> Result<fs::Metadata> {
-    match DirBuilder::new().mode(0o700).create(path) {
-        Ok(()) => {
-            if let Some(parent) = path.parent() {
-                File::open(parent)
-                    .and_then(|f| f.sync_all())
-                    .map_err(|e| e.to_string())?;
-            }
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(e.to_string()),
+/// Make the directory `name` in `parent` at exactly `mode`, the one way conduitd creates a
+/// directory. Linux gives a directory made inside a setgid directory the setgid bit whatever
+/// mode mkdir asks for; macOS does not. So the new entry is opened without following links,
+/// checked to be a directory the running user owns and the inode mkdirat made, and set to
+/// exactly `mode` on that descriptor, clearing inherited set-ID and sticky bits before anything
+/// uses or checks it.
+/// `Ok(Some)` holds the new directory. `Ok(None)` means the name already existed: it is left
+/// as found, for the caller's own checks.
+pub(crate) fn exact_directory_at(
+    parent: &File,
+    name: &CStr,
+    mode: u32,
+) -> std::io::Result<Option<File>> {
+    exact_directory_after(parent, name, mode, || {})
+}
+
+// The hook lets tests give a just-created directory the bits Linux would have inherited.
+fn exact_directory_after(
+    parent: &File,
+    name: &CStr,
+    mode: u32,
+    after_create: impl FnOnce(),
+) -> std::io::Result<Option<File>> {
+    use std::os::unix::fs::MetadataExt;
+    let mode_t = mode as libc::mode_t;
+    // SAFETY: name is one NUL-terminated entry relative to a live directory descriptor.
+    if unsafe { libc::mkdirat(parent.as_raw_fd(), name.as_ptr(), mode_t) } != 0 {
+        let error = std::io::Error::last_os_error();
+        return match error.kind() {
+            std::io::ErrorKind::AlreadyExists => Ok(None),
+            _ => Err(error),
+        };
     }
+    // The inode mkdirat just made, read by name at once, so the descriptor below can be tied to it.
+    let made = {
+        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: as above; fstatat initializes stat on success.
+        if unsafe {
+            libc::fstatat(
+                parent.as_raw_fd(),
+                name.as_ptr(),
+                stat.as_mut_ptr(),
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        } != 0
+        {
+            let error = std::io::Error::last_os_error();
+            return Err(std::io::Error::new(
+                error.kind(),
+                format!("cannot read the new directory without following links ({error})"),
+            ));
+        }
+        EntryIdentity::from_stat(unsafe { stat.assume_init() })
+    };
+    after_create();
+    // SAFETY: as above; ownership of a successful descriptor passes to File.
+    let fd = unsafe {
+        libc::openat(
+            parent.as_raw_fd(),
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        let error = std::io::Error::last_os_error();
+        return Err(std::io::Error::new(
+            error.kind(),
+            format!("cannot open the new directory without following links ({error})"),
+        ));
+    }
+    let directory = unsafe { File::from_raw_fd(fd) };
+    let found = directory.metadata()?;
+    // SAFETY: geteuid takes no arguments and cannot fail.
+    let user = unsafe { libc::geteuid() };
+    if !found.is_dir() || found.uid() != user {
+        return Err(std::io::Error::other(format!(
+            "the new entry is a {} owned by UID {}, expected a directory owned by UID {user}",
+            archive_file_kind(found.file_type()),
+            found.uid()
+        )));
+    }
+    // Only the inode mkdirat made has its mode set: a directory renamed into the name since,
+    // even one the running user owns, is refused unchanged. The new directory may already hold
+    // entries, since another conduitd creator that found it may be filling it. The identity is
+    // read by name right after mkdirat, so a rename inside that short window is not caught.
+    let opened = CleanupDirectory::file_identity(&directory)?;
+    if !opened.same_inode(made) {
+        return Err(std::io::Error::other(
+            "the new directory was replaced by another inode before its mode was set; refused, \
+             so conduitd changes the mode only of the directory it just created",
+        ));
+    }
+    // SAFETY: the descriptor is live; fchmod sets every permission bit, special bits included.
+    if unsafe { libc::fchmod(directory.as_raw_fd(), mode_t) } != 0 {
+        let error = std::io::Error::last_os_error();
+        return Err(std::io::Error::new(
+            error.kind(),
+            format!(
+                "cannot set the new directory from mode {:04o} to {mode:04o} ({error})",
+                found.mode() & 0o7777
+            ),
+        ));
+    }
+    let set = directory.metadata()?.mode() & 0o7777;
+    if set != mode {
+        return Err(std::io::Error::other(format!(
+            "the new directory has mode {set:04o} after setting {mode:04o}"
+        )));
+    }
+    Ok(Some(directory))
+}
+
+/// `exact_directory_at` by path: the parent is opened as found and synced after a creation.
+/// Returns whether the directory was created now.
+pub(crate) fn exact_directory(path: &Path, mode: u32) -> std::io::Result<bool> {
+    use std::os::unix::ffi::OsStrExt;
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        // The root, or a path ending in `..`, names an entry that already exists.
+        return fs::symlink_metadata(path).map(|_| false);
+    };
+    let parent = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let name = CString::new(name.as_bytes())
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "NUL in a path"))?;
+    let directory = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_CLOEXEC)
+        .open(parent)?;
+    let created = exact_directory_at(&directory, &name, mode)?.is_some();
+    if created {
+        directory.sync_all()?;
+    }
+    Ok(created)
+}
+
+/// `exact_directory` for `path` and each missing ancestor, every one created at `mode`.
+pub(crate) fn exact_directory_all(path: &Path, mode: u32) -> std::io::Result<()> {
+    match exact_directory(path, mode) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            match path.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => {
+                    exact_directory_all(parent, mode)?
+                }
+                _ => return Err(error),
+            }
+            exact_directory(path, mode).map(drop)
+        }
+        result => result.map(drop),
+    }
+}
+
+fn create_store_directory(path: &Path) -> Result<fs::Metadata> {
+    exact_directory(path, 0o700).map_err(|e| {
+        format!(
+            "cannot create store directory {} with mode 0700: {e}",
+            path.display()
+        )
+    })?;
     fs::symlink_metadata(path).map_err(|e| e.to_string())
 }
 
@@ -369,9 +518,16 @@ fn is_private_directory(metadata: &fs::Metadata) -> bool {
     metadata.is_dir() && metadata.permissions().mode() & 0o777 == 0o700
 }
 
+// A directory found rather than created keeps the check it always had.
 pub(crate) fn private_directory(path: &Path) -> Result<()> {
-    if !is_private_directory(&create_store_directory(path)?) {
-        return Err("store directories must be real directories with mode 0700".into());
+    let metadata = create_store_directory(path)?;
+    if !is_private_directory(&metadata) {
+        return Err(format!(
+            "store directories must be real directories with mode 0700; found {} {} with mode {:04o}",
+            archive_file_kind(metadata.file_type()),
+            path.display(),
+            metadata.permissions().mode() & 0o7777
+        ));
     }
     Ok(())
 }
@@ -1107,8 +1263,13 @@ impl Store {
         let files = unpack(bytes).map_err(|(rule, message)| format!("{rule}: {message}"))?;
         let archives = self.directory.join("packages");
         let hex = archive_hex(digest)?;
-        if !is_archive_directory(&create_store_directory(&archives)?) {
-            return Err("packages must be a real directory with mode 0700".into());
+        let metadata = create_store_directory(&archives)?;
+        if !is_archive_directory(&metadata) {
+            return Err(format!(
+                "packages must be a real directory with mode 0700; found a {} with mode {:04o}",
+                archive_file_kind(metadata.file_type()),
+                metadata.permissions().mode() & 0o7777
+            ));
         }
         atomic_write(&archives, hex, bytes)?;
         if digest_difference(state, digest, &files).is_none() {
@@ -2053,4 +2214,179 @@ fn version_two_requires_status_epoch_and_waiting_instruction_stamp() {
         .unwrap()
         .remove("epoch");
     assert!(check_epoch(&state, 1).is_err());
+}
+
+// Linux gives a directory made inside a setgid directory the setgid bit; macOS does not,
+// so the first test sets the inherited bits itself between mkdir and the helper's fchmod.
+#[cfg(test)]
+mod exact_directory_tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+
+    const SHARED: u32 = 0o2770;
+
+    fn mode(path: &Path) -> u32 {
+        fs::symlink_metadata(path).unwrap().mode() & 0o7777
+    }
+
+    fn shared_parent() -> tempfile::TempDir {
+        let temp = tempfile::tempdir().unwrap();
+        fs::set_permissions(temp.path(), fs::Permissions::from_mode(SHARED)).unwrap();
+        assert_eq!(mode(temp.path()), SHARED);
+        temp
+    }
+
+    fn open(path: &Path) -> File {
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY)
+            .open(path)
+            .unwrap()
+    }
+
+    #[test]
+    fn inherited_set_id_and_sticky_bits_are_cleared_on_a_new_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        for inherited in [0o2700, 0o3700, 0o6700] {
+            let path = temp.path().join(format!("new-{inherited:o}"));
+            let name = CString::new(path.file_name().unwrap().as_encoded_bytes()).unwrap();
+            let created = exact_directory_after(&open(temp.path()), &name, 0o700, || {
+                fs::set_permissions(&path, fs::Permissions::from_mode(inherited)).unwrap();
+                assert_eq!(mode(&path), inherited, "the stand-in for inheritance");
+            })
+            .unwrap()
+            .expect("created now");
+            assert_eq!(created.metadata().unwrap().mode() & 0o7777, 0o700);
+            assert_eq!(mode(&path), 0o700, "{path:?}");
+        }
+    }
+
+    // A group member renames the fresh entry away and one of the user's own directories into
+    // its name between mkdirat and fchmod: the helper refuses and leaves that directory's mode.
+    // A directory another creator fills meanwhile is the same inode and is still set.
+    #[test]
+    fn a_directory_swapped_in_before_fchmod_is_refused_unchanged() {
+        let temp = shared_parent();
+        for (case, filled) in [("swapped-full", true), ("swapped-empty", false)] {
+            let path = temp.path().join(case);
+            let own = temp.path().join(format!("{case}-project"));
+            fs::create_dir(&own).unwrap();
+            if filled {
+                fs::write(own.join("notes"), b"kept").unwrap();
+            }
+            fs::set_permissions(&own, fs::Permissions::from_mode(SHARED)).unwrap();
+            let name = CString::new(case).unwrap();
+            let error = exact_directory_after(&open(temp.path()), &name, 0o700, || {
+                fs::rename(&path, temp.path().join(format!("{case}-moved"))).unwrap();
+                fs::rename(&own, &path).unwrap();
+            })
+            .unwrap_err();
+            let message = error.to_string();
+            assert!(
+                message.contains("another inode") && message.contains("refused"),
+                "{message}"
+            );
+            assert_eq!(
+                mode(&path),
+                SHARED,
+                "{case}: the swapped-in directory keeps its mode"
+            );
+        }
+        let path = temp.path().join("filled");
+        let name = CString::new("filled").unwrap();
+        let created = exact_directory_after(&open(temp.path()), &name, 0o700, || {
+            fs::write(path.join("written"), b"x").unwrap();
+        })
+        .unwrap()
+        .expect("created now");
+        assert_eq!(created.metadata().unwrap().mode() & 0o7777, 0o700);
+        assert_eq!(mode(&path), 0o700);
+    }
+
+    #[test]
+    fn the_helper_sets_the_mode_it_intends_whatever_the_umask_allowed() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("group");
+        let name = CString::new("group").unwrap();
+        // mkdir applies the umask (usually 022, which removes group write); fchmod does not.
+        let created = exact_directory_at(&open(temp.path()), &name, 0o770);
+        assert!(created.unwrap().is_some());
+        assert_eq!(mode(&path), 0o770);
+    }
+
+    #[test]
+    fn an_existing_directory_is_left_exactly_as_found() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("found");
+        fs::create_dir(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o2700)).unwrap();
+        assert!(!exact_directory(&path, 0o700).unwrap());
+        assert_eq!(mode(&path), 0o2700);
+        let link = temp.path().join("link");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(!exact_directory(&link, 0o700).unwrap());
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        let error = private_directory(&link).unwrap_err();
+        assert!(
+            error.contains("symbolic link") && error.contains("0700"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn missing_ancestors_and_store_directories_under_a_setgid_parent_are_exactly_0700() {
+        let temp = shared_parent();
+        let nested = temp.path().join("a/b/c");
+        exact_directory_all(&nested, 0o700).unwrap();
+        for path in [temp.path().join("a"), temp.path().join("a/b"), nested] {
+            assert_eq!(mode(&path), 0o700, "{path:?}");
+        }
+        let store = temp.path().join("store");
+        private_directory(&store).unwrap();
+        for name in [
+            "clients",
+            "objects",
+            "client-tokens",
+            "packages",
+            "runs",
+            "work",
+            "programs",
+            "run-groups",
+            "http-bridges",
+            "providers",
+        ] {
+            private_directory(&store.join(name)).unwrap();
+            assert_eq!(mode(&store.join(name)), 0o700, "{name}");
+        }
+        assert_eq!(mode(&store), 0o700);
+        assert_eq!(mode(temp.path()), SHARED);
+    }
+
+    #[test]
+    fn files_written_under_a_setgid_parent_stay_0600() {
+        let temp = shared_parent();
+        atomic_write(temp.path(), "file", b"test").unwrap();
+        let file = temp.path().join("file");
+        assert!(fs::symlink_metadata(&file).unwrap().is_file());
+        assert_eq!(mode(&file), 0o600);
+    }
+
+    #[test]
+    fn new_private_directories_pass_confirmer_custody() {
+        let temp = shared_parent();
+        let install = temp.path().join("install");
+        let slots = install.join("slots");
+        for path in [&install, &slots] {
+            private_directory(path).unwrap();
+            assert_eq!(mode(path), 0o700, "{path:?}");
+        }
+        conduit_client::confirmer_key::check_custody_for_test(&install).unwrap();
+        // A found directory with an inherited bit is refused, naming the mode.
+        fs::set_permissions(&slots, fs::Permissions::from_mode(0o2700)).unwrap();
+        let error = conduit_client::confirmer_key::check_custody_for_test(&install)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("2700") && error.contains("0700"), "{error}");
+        assert_eq!(mode(&slots), 0o2700);
+    }
 }

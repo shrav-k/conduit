@@ -54,6 +54,8 @@ spec:
   - github.com/shrav-k/conduit/core#pool-management.v1
   requires:
   - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#propose-creation.v1
+  - github.com/shrav-k/conduit/core#approve-creation.v1
   - github.com/shrav-k/conduit/core#inspect.v1
   - github.com/shrav-k/conduit/core#set-up.v1
   - github.com/shrav-k/conduit/core#retire.v1
@@ -126,6 +128,8 @@ spec:
   - github.com/shrav-k/conduit/core#object-management.v1
   requires:
   - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#propose-creation.v1
+  - github.com/shrav-k/conduit/core#approve-creation.v1
   - github.com/shrav-k/conduit/core#replace.v1
   - github.com/shrav-k/conduit/core#unregister.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -181,6 +185,8 @@ spec:
   - github.com/shrav-k/conduit/core#fleet-management.v1
   requires:
   - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#propose-creation.v1
+  - github.com/shrav-k/conduit/core#approve-creation.v1
   - github.com/shrav-k/conduit/core#inspect.v1
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#set-up.v1

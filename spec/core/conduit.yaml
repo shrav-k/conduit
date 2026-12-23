@@ -85,6 +85,8 @@ exports:
   - secret.v1
   # Operations (operations.yaml).
   - register.v1
+  - propose-creation.v1
+  - approve-creation.v1
   - replace.v1
   - unregister.v1
   - inspect.v1
@@ -213,6 +215,8 @@ implementations:
   controller:
     implements:
       - github.com/shrav-k/conduit/core#register.v1
+      - github.com/shrav-k/conduit/core#propose-creation.v1
+      - github.com/shrav-k/conduit/core#approve-creation.v1
       - github.com/shrav-k/conduit/core#replace.v1
       - github.com/shrav-k/conduit/core#unregister.v1
       - github.com/shrav-k/conduit/core#inspect.v1

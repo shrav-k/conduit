@@ -31,10 +31,57 @@
       ]
     },
     {
+      "id": "first-start-creation-decisions",
+      "case": "conventions/first-start/creation-decisions/case.yaml",
+      "promises": [
+        "ACC-057",
+        "CON-027",
+        "OBJ-013",
+        "PND-003",
+        "PRP-001",
+        "PRP-002",
+        "PRP-003",
+        "PRP-004",
+        "PRP-005",
+        "PRP-007",
+        "PRP-009"
+      ]
+    },
+    {
+      "id": "first-start-project-proposal",
+      "case": "conventions/first-start/project-proposal/case.yaml",
+      "promises": [
+        "PRP-002",
+        "PRP-007"
+      ]
+    },
+    {
       "id": "first-start-protected",
       "case": "conventions/first-start/protected/case.yaml",
       "promises": [
         "LIF-034"
+      ]
+    },
+    {
+      "id": "first-start-signed-creation",
+      "case": "conventions/first-start/signed-creation/case.yaml",
+      "promises": [
+        "ACC-033",
+        "ACC-044",
+        "ACC-061",
+        "FLEET-005",
+        "PND-001",
+        "PND-003",
+        "PRP-001",
+        "PRP-002",
+        "PRP-003",
+        "PRP-004",
+        "PRP-005",
+        "PRP-006",
+        "PRP-007",
+        "PRP-009",
+        "SUB-006",
+        "TPL-116"
       ]
     },
     {

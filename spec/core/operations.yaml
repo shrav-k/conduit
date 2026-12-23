@@ -110,7 +110,9 @@ kind: Operation
 metadata:
   name: register.v1
   description: >-
-    Register the documents of one submission. The `documents` and the `manifest` of one request
+    Register the documents of one submission. If it would create an Interface, Pool or
+    Resource, submit the whole project through propose-creation.v1 instead (PRP-001).
+    The `documents` and the `manifest` of one request
     are one project: the documents and the one manifest handed over together. Templates and
     objects are added to the objects that exist, registering an object document makes an object
     from its template, and contracts and implementations are made available to the project. No
@@ -143,7 +145,7 @@ metadata:
     registered in this submission. An Agent requires its Fleet owner and only root may submit an
     Agent, Machine or value Resource on its own behalf (ACC-057). Only root registers root-consumed
     Conduits (ACC-054). No Conduit that lists an operation reserved to root is registered for
-    another consumer (ACC-032). Registering a Pool, Fleet or Machine also makes and opens
+    another consumer (ACC-032). Registration of a Pool, Fleet or Machine also makes and opens
     root's default Conduit (FLEET-005, CON-036), reported among objects. A matching tombstone
     reports conflict after access and invalid checks (LIF-041). A submitted project's Type
     whose login states a client ID also stated by a Type held at another address reports
@@ -185,6 +187,265 @@ spec:
   effect: >-
     Adds the templates and objects that the documents make, and the nested objects of those objects,
     to the objects that exist.
+  deduplicates: true
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: propose-creation.v1
+  description: >-
+    Propose a complete submission as an Agent or Interface acting for itself (PRP-002).
+    Use a Conduit to the sponsoring Pool or Fleet. An Agent uses its own Fleet when
+    proposing for a Fleet. Root may use management, naming a sponsor there or using
+    management itself as subject (ACC-033 row 0). Supply framed documents as for
+    register.v1. Each document number is a zero-based index in this submitted array.
+    An opening names a Conduit document or a declared Conduit by its consumer document
+    and nested name. Request each opening once, omitting mandatory defaults. Omit
+    expires for no end (ACC-061). Give one lifetime, steward and invitation request per
+    new Interface. A dedicated invitation names only its peer (PRP-006). Supply no
+    invitation code or proof. A private value requires a separate signed root
+    confirmation of this proposal over the protected client channel. To replace
+    a value, supply its current ID in replaceValue. A refusal preserves that ID.
+
+    The proposalId is the creation pending action's ID. To edit or withdraw, give
+    its current ID and revision on the original route. An edit supplies the whole
+    replacement and returns a new ID, revision and expiry, voiding the old action
+    atomically. Withdrawal returns the void action's original ID, revision and expiry.
+    Ask for status by ID and revision as the original proposer through the same
+    Conduit. Return the current state and any rejection reason without the review.
+    No proposal reserves a name, opens a grant or registers anything.
+spec:
+  inputSchema:
+    type: object
+    properties:
+      action: {enum: [propose, edit, withdraw, status]}
+      replaceValue: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      proposalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+      sponsor:
+        type: object
+        properties:
+          kind: {enum: [Fleet, Pool]}
+          name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+        required: [kind, name]
+        additionalProperties: false
+      manifest: {$ref: github.com/shrav-k/conduit/core#manifest.v1}
+      documents:
+        type: array
+        minItems: 1
+        items: {$ref: github.com/shrav-k/conduit/core#document.v1}
+      openings:
+        type: array
+        uniqueItems: true
+        items:
+          type: object
+          properties:
+            document: {type: integer, minimum: 0}
+            nested: {$ref: github.com/shrav-k/conduit/core#name.v1}
+            expires: {type: string, format: date-time}
+          required: [document]
+          additionalProperties: false
+      interfaces:
+        type: array
+        uniqueItems: true
+        items:
+          type: object
+          properties:
+            document: {type: integer, minimum: 0}
+            steward: {$ref: github.com/shrav-k/conduit/core#name.v1}
+            lifetime: {enum: [shared, fleet-scoped]}
+            invitation:
+              type: object
+              properties:
+                purpose: {const: client}
+                expiry: {type: string, format: date-time}
+                peer: {$ref: github.com/shrav-k/conduit/core#id.v1}
+              required: [purpose, expiry]
+              additionalProperties: false
+          required: [document, steward, lifetime, invitation]
+          additionalProperties: false
+    required: [action]
+    additionalProperties: false
+    oneOf:
+    - properties: {action: {const: propose}, proposalId: false, revision: false}
+      required: [documents]
+    - properties: {action: {const: edit}}
+      required: [proposalId, revision, documents]
+    - properties:
+        action: {enum: [withdraw, status]}
+        replaceValue: false
+        sponsor: false
+        manifest: false
+        documents: false
+        openings: false
+        interfaces: false
+      required: [proposalId, revision]
+  outputSchema:
+    type: object
+    properties:
+      proposalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+      expiry: {type: string, format: date-time}
+      state: {enum: [pending, void, expired, rejected, applied]}
+      reason: {type: string}
+    required: [proposalId, revision, expiry, state]
+    additionalProperties: false
+  effect: Records a pending proposal or voids an existing proposal under PRP-002.
+  deduplicates: true
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: approve-creation.v1
+  description: >-
+    Review, approve or reject one creation action by its proposalId and revision.
+    Use one Interface acting for itself on one route (ACC-033 row 0). The controller
+    selects approval routes for each resolved member and checks all effect rights.
+    Only a qualified reviewer can see the proposal. Review returns the proposedTerms
+    and effectiveDifference of IFC-079 without deciding anything. The controller
+    supplies the exact terms for confirmation (PRP-003, CNF-013). An approval needs
+    one current signature for the entire bundle. Reject with a nonblank reason.
+
+    On approval return the applied proposal revision, all registered IDs and revisions,
+    the granted Conduits with their states and ends (omit expires for no end), and
+    invitation references. Return neither a proof nor a redeemable code. Leave other
+    Conduits registered. Repeat by original invocation after a lost reply (PRP-007).
+spec:
+  inputSchema:
+    type: object
+    properties:
+      action: {enum: [review, approve, reject]}
+      proposalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+      reason:
+        type: string
+        # At least one character outside Unicode White_Space (PRP-007, SCH-016).
+        pattern: "[^\u0009-\u000D \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]"
+    required: [action, proposalId, revision]
+    additionalProperties: false
+    if: {properties: {action: {const: reject}}}
+    then: {required: [reason]}
+    else: {properties: {reason: false}}
+  outputSchema:
+    type: object
+    properties:
+      proposalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+      state: {enum: [pending, applied, rejected]}
+      proposedTerms:
+        type: object
+        properties:
+          proposalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+          revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+          proposer: {$ref: github.com/shrav-k/conduit/core#object.v1}
+          sponsor: {$ref: github.com/shrav-k/conduit/core#object.v1}
+          expiry: {type: string, format: date-time}
+          cause: {$ref: github.com/shrav-k/conduit/core#id.v1}
+          route: {$ref: github.com/shrav-k/conduit/core#id.v1}
+          documents:
+            type: array
+            minItems: 1
+            items: {$ref: github.com/shrav-k/conduit/core#document.v1}
+          manifest: {$ref: github.com/shrav-k/conduit/core#manifest.v1}
+        required: [proposalId, revision, proposer, sponsor, expiry, cause, route, documents]
+        additionalProperties: false
+      effectiveDifference:
+        type: object
+        properties:
+          members:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              properties:
+                local: {$ref: github.com/shrav-k/conduit/core#id.v1}
+                kind: {enum: [Interface, Pool, Resource, Machine, Fleet, Agent, Conduit]}
+                name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+                template: {type: boolean}
+                resolved: {type: object}
+                approvalRoute: {$ref: github.com/shrav-k/conduit/core#id.v1}
+              required: [local, kind, name, template, resolved]
+              additionalProperties: false
+          references:
+            type: array
+            items:
+              type: object
+              properties:
+                id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+                revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+              required: [id, revision]
+              additionalProperties: false
+          defaults:
+            type: array
+            items: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            uniqueItems: true
+          openings:
+            type: array
+            items:
+              type: object
+              properties:
+                local: {$ref: github.com/shrav-k/conduit/core#id.v1}
+                expires: {type: string, format: date-time}
+              required: [local]
+              additionalProperties: false
+          interfaces:
+            type: array
+            items: {type: object}
+        required: [members, references, defaults, openings, interfaces]
+        additionalProperties: false
+      objects:
+        type: array
+        minItems: 1
+        items:
+          allOf:
+          - $ref: github.com/shrav-k/conduit/core#object.v1
+          - properties:
+              revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+            required: [revision]
+      grants:
+        type: array
+        items:
+          type: object
+          properties:
+            id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            state: {const: ready}
+            expires: {type: string, format: date-time}
+          required: [id, state]
+          additionalProperties: false
+      invitations:
+        type: array
+        items:
+          type: object
+          properties:
+            interface: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            reference: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            expiry: {type: string, format: date-time}
+          required: [interface, reference, expiry]
+          additionalProperties: false
+    required: [proposalId, revision, state]
+    additionalProperties: false
+    oneOf:
+    - properties:
+        state: {const: pending}
+        objects: false
+        grants: false
+        invitations: false
+      required: [proposedTerms, effectiveDifference]
+    - properties:
+        state: {const: applied}
+        proposedTerms: false
+        effectiveDifference: false
+      required: [objects, grants, invitations]
+    - properties:
+        state: {const: rejected}
+        proposedTerms: false
+        effectiveDifference: false
+        objects: false
+        grants: false
+        invitations: false
+  effect: >-
+    Records a rejection or applies the signed submission, requested grants, mandatory
+    defaults and single-use invitations together once (PRP-005). Starts no work.
   deduplicates: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0

@@ -9,15 +9,14 @@ use std::sync::{
 };
 use std::time::Duration as Wall;
 
-fn prepare(shell: &Shell, guard_ask: bool) -> String {
+fn prepare(shell: &Shell, ids: &Value, peer: Peer, guard_ask: bool) -> String {
     let mut registration = assignment_tests::registration(shell, true);
     for doc in registration["project"]["documents"].as_array_mut().unwrap() {
         if doc["metadata"]["name"] == "first" {
             doc["consumer"]["name"] = json!("root");
         }
     }
-    let reply = shell.submit(registration, &crate::MissingExecutor).unwrap();
-    assert_eq!(reply["accepted"], true, "{}", reply["diagnostics"]);
+    founded::project(shell, ids, peer, registration);
     let worker = {
         let mut locked = shell.writer.lock().unwrap();
         Writer::new(&mut locked, Publisher::Shell(shell))
@@ -163,8 +162,8 @@ async fn request(
 }
 
 async fn run(case: Case) {
-    let (_dir, shell, ids, _) = wait_for("socket fixture", serving_fixture()).await;
-    let target = prepare(&shell, case == Case::Guard);
+    let (_dir, shell, ids, peer) = wait_for("socket fixture", serving_fixture()).await;
+    let target = prepare(&shell, &ids, peer, case == Case::Guard);
     let socket = service::bind(&shell).unwrap().unwrap();
     let path = socket.path().to_owned();
     let stop = CancellationToken::new();

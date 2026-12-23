@@ -100,6 +100,28 @@ impl Founded {
                     next,
                 )
             }
+            "register-project" => {
+                let (input, _) = packages::project_input(
+                    step.base,
+                    input["file"].as_str().ok_or("missing project fixture")?,
+                    &step.case.files,
+                    step.spec,
+                    Some(packages::Registration {
+                        request: &input["request"],
+                        evidence: &input["evidence"],
+                        order: usize::from(input["reverse"] == true),
+                        framed: false,
+                    }),
+                )?;
+                let t = exchange
+                    .project(step.state.clone(), input)
+                    .map_err(protocol)?;
+                (
+                    serde_json::to_value(&t)
+                        .map_err(|e| sanitize("/result", Fault::Json(e.classify())))?,
+                    t.state,
+                )
+            }
             "invoke" => {
                 let t = exchange
                     .invoke_with_reading(step.state.clone(), core::adapt(input)?, reading)
@@ -114,9 +136,6 @@ impl Founded {
         };
         if step.kind == "first-start" && actual["reply"]["started"] == true {
             state = exchange.found(input.clone(), &state).map_err(protocol)?;
-        }
-        if step.kind == "register-project" && actual["reply"]["accepted"] == true {
-            exchange.created(step.state, &mut state).map_err(protocol)?;
         }
         if step.kind != "invoke" {
             actual["records"] = json!(&state.records[step.state.records.len()..]);
@@ -215,6 +234,7 @@ mod tests {
             core::adapt(&input).unwrap(),
             &suite.context,
             Some(conduit_controller::confirmation::Review {
+                unmatched_proof: false,
                 verify: &mut |_, plan| {
                     reviewed = Some(plan.terms.clone());
                     Ok(None)

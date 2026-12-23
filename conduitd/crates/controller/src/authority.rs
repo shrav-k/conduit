@@ -256,6 +256,10 @@ impl Trust {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProtectedItem {
+    Creation {
+        submission: Value,
+        members: Value,
+    },
     Device {
         issuance: String,
         initiator: String,

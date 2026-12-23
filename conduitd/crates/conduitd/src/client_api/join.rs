@@ -213,6 +213,9 @@ pub(super) fn redeem(
         .as_ref()
         .is_some_and(|i| !i.delivered || !invitation::current(a, i))
         || contact.kind != "device-p256"
+        // CLT-008. A device proof cannot supply the peer's independently
+        // compared identity. Only pairing can admit that sole client.
+        || state.objects.iter().any(|o|o["id"]==invitation.subject && o["kind"]=="Interface" && o.get("peer").is_some())
         || contact.subject != invitation.subject
         || contact.purpose != invitation.purpose
         || now >= instant(&invitation.expires)?

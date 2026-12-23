@@ -1,0 +1,186 @@
+id: first-start-creation-decisions
+title: A bad target publishes nothing and rejection is separate from the next approval
+layers: [convention]
+profile: first-build
+initial: {recipe: empty}
+promises: [ACC-057, CON-027, OBJ-013, PND-003, PRP-001, PRP-002, PRP-003, PRP-004, PRP-005, PRP-007, PRP-009]
+files: {}
+steps:
+- input:
+    kind: first-start
+    trustDomain: project.example
+    machine:
+      name: local
+      hostname: lab.example
+      labels: {kubernetes.io/hostname: lab.example, kubernetes.io/os: linux, kubernetes.io/arch: arm64}
+      state: reachable
+    evidence:
+      time: '2026-12-01T12:00:00Z'
+      revisions: [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10]
+      suffixes: [abc01, abc02, abc03, abc04]
+      ids: [00000000-0000-4000-8000-000000000001, 00000000-0000-4000-8000-000000000002, 00000000-0000-4000-8000-000000000003,
+            00000000-0000-4000-8000-000000000004, 00000000-0000-4000-8000-000000000005, 00000000-0000-4000-8000-000000000006,
+            00000000-0000-4000-8000-000000000007, 00000000-0000-4000-8000-000000000008, 00000000-0000-4000-8000-000000000009,
+            00000000-0000-4000-8000-000000000010, 00000000-0000-4000-8000-000000000011, 00000000-0000-4000-8000-000000000012,
+            00000000-0000-4000-8000-000000000013, 00000000-0000-4000-8000-000000000014, 00000000-0000-4000-8000-000000000015,
+            00000000-0000-4000-8000-000000000016, 00000000-0000-4000-8000-000000000017, 00000000-0000-4000-8000-000000000018,
+            00000000-0000-4000-8000-000000000019, 00000000-0000-4000-8000-000000000020, 00000000-0000-4000-8000-000000000021,
+            00000000-0000-4000-8000-000000000022, 00000000-0000-4000-8000-000000000023, 00000000-0000-4000-8000-000000000024,
+            00000000-0000-4000-8000-000000000025, 00000000-0000-4000-8000-000000000026, 00000000-0000-4000-8000-000000000027,
+            00000000-0000-4000-8000-000000000028, 00000000-0000-4000-8000-000000000029, 00000000-0000-4000-8000-000000000030]
+  expect:
+    reply: {started: true}
+    state: {started: true}
+    required_promises: []
+    record_facts: []
+    external_intents: []
+- input:
+    kind: invoke
+    request:
+      identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}
+      tool: management.propose-creation.v1
+      arguments:
+        action: propose
+        documents:
+        - {apiVersion: github.com/shrav-k/conduit/v0, kind: Pool, metadata: {name: lab}, from: '@core#pool'}
+        - {apiVersion: github.com/shrav-k/conduit/v0, kind: Conduit, metadata: {name: read}, spec: {protocol: mcp, operations: ['@core#list.v1']}}
+        - {apiVersion: github.com/shrav-k/conduit/v0, kind: Conduit, metadata: {name: invalid}, from: read, target: {kind: Interface, name: root}, consumer: {kind: Interface, name: root}}
+    evidence:
+      time: '2026-12-01T12:00:01Z'
+      revisions: [r1, r2, r3, r4, r5]
+      suffixes: [abc05, abc06]
+      ids: [00000000-0000-4000-a018-000001000001, 00000000-0000-4000-a018-000001000002, 00000000-0000-4000-a018-000001000003,
+            00000000-0000-4000-a018-000001000004, 00000000-0000-4000-a018-000001000005, 00000000-0000-4000-a018-000001000006,
+            00000000-0000-4000-a018-000001000007, 00000000-0000-4000-a018-000001000008, 00000000-0000-4000-a018-000001000009,
+            00000000-0000-4000-a018-000001000010, 00000000-0000-4000-a018-000001000011, 00000000-0000-4000-a018-000001000012,
+            00000000-0000-4000-a018-000001000013, 00000000-0000-4000-a018-000001000014, 00000000-0000-4000-a018-000001000015,
+            00000000-0000-4000-a018-000001000016, 00000000-0000-4000-a018-000001000017, 00000000-0000-4000-a018-000001000018]
+  expect:
+    reply: {isError: true, _meta: {io.github.shrav-k.conduit/reason: invalid}, structuredContent: {diagnostics: [{ruleId: OPS-033}]}}
+    external_intents: []
+- input:
+    kind: invoke
+    request:
+      identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}
+      tool: management.approve-creation.v1
+      arguments:
+        {action: review, proposalId: absent, revision: r1}
+    evidence:
+      time: '2026-12-01T12:00:02Z'
+      revisions: [r1, r2, r3, r4, r5]
+      suffixes: [abc05, abc06]
+      ids: [00000000-0000-4000-a018-000002000001, 00000000-0000-4000-a018-000002000002, 00000000-0000-4000-a018-000002000003,
+            00000000-0000-4000-a018-000002000004, 00000000-0000-4000-a018-000002000005, 00000000-0000-4000-a018-000002000006,
+            00000000-0000-4000-a018-000002000007, 00000000-0000-4000-a018-000002000008, 00000000-0000-4000-a018-000002000009]
+  expect:
+    reply: {isError: true, _meta: {io.github.shrav-k.conduit/reason: refused}, structuredContent: {diagnostics: [{ruleId: PRP-004}]}}
+    external_intents: []
+- input:
+    kind: invoke
+    request:
+      identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}
+      tool: management.propose-creation.v1
+      arguments:
+        action: propose
+        documents:
+        - {apiVersion: github.com/shrav-k/conduit/v0, kind: Pool, metadata: {name: lab}, from: '@core#pool'}
+    evidence:
+      time: '2026-12-01T12:00:03Z'
+      revisions: [r1, r2, r3, r4, r5]
+      suffixes: [abc05, abc06]
+      ids: [00000000-0000-4000-a018-000003000001, 00000000-0000-4000-a018-000003000002, 00000000-0000-4000-a018-000003000003,
+            00000000-0000-4000-a018-000003000004, 00000000-0000-4000-a018-000003000005, 00000000-0000-4000-a018-000003000006,
+            00000000-0000-4000-a018-000003000007, 00000000-0000-4000-a018-000003000008, 00000000-0000-4000-a018-000003000009,
+            00000000-0000-4000-a018-000003000010, 00000000-0000-4000-a018-000003000011, 00000000-0000-4000-a018-000003000012,
+            00000000-0000-4000-a018-000003000013, 00000000-0000-4000-a018-000003000014, 00000000-0000-4000-a018-000003000015,
+            00000000-0000-4000-a018-000003000016, 00000000-0000-4000-a018-000003000017, 00000000-0000-4000-a018-000003000018]
+  expect:
+    reply: {isError: false, structuredContent: {state: pending}}
+    external_intents: []
+  capture: {draft: /reply/structuredContent/proposalId, draftRev: /reply/structuredContent/revision}
+- input:
+    kind: invoke
+    request:
+      identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}
+      tool: management.approve-creation.v1
+      arguments:
+        {action: reject, proposalId: $draft, revision: $draftRev, reason: Change the location}
+    evidence:
+      time: '2026-12-01T12:00:04Z'
+      revisions: [r1, r2, r3, r4, r5]
+      suffixes: [abc05, abc06]
+      ids: [00000000-0000-4000-a018-000004000001, 00000000-0000-4000-a018-000004000002, 00000000-0000-4000-a018-000004000003,
+            00000000-0000-4000-a018-000004000004, 00000000-0000-4000-a018-000004000005, 00000000-0000-4000-a018-000004000006,
+            00000000-0000-4000-a018-000004000007, 00000000-0000-4000-a018-000004000008, 00000000-0000-4000-a018-000004000009]
+  expect:
+    reply: {isError: false, structuredContent: {state: rejected, proposalId: $draft}}
+    external_intents: []
+- input:
+    kind: invoke
+    request:
+      identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}
+      tool: management.propose-creation.v1
+      arguments:
+        {action: status, proposalId: $draft, revision: $draftRev}
+    evidence:
+      time: '2026-12-01T12:00:05Z'
+      revisions: [r1, r2, r3, r4, r5]
+      suffixes: [abc05, abc06]
+      ids: [00000000-0000-4000-a018-000005000001, 00000000-0000-4000-a018-000005000002, 00000000-0000-4000-a018-000005000003,
+            00000000-0000-4000-a018-000005000004, 00000000-0000-4000-a018-000005000005, 00000000-0000-4000-a018-000005000006,
+            00000000-0000-4000-a018-000005000007, 00000000-0000-4000-a018-000005000008, 00000000-0000-4000-a018-000005000009]
+  expect:
+    reply: {isError: false, structuredContent: {state: rejected, reason: Change the location}}
+    external_intents: []
+- input:
+    kind: invoke
+    request:
+      identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}
+      tool: management.propose-creation.v1
+      arguments:
+        action: propose
+        documents:
+        - {apiVersion: github.com/shrav-k/conduit/v0, kind: Pool, metadata: {name: lab}, from: '@core#pool'}
+        - {apiVersion: github.com/shrav-k/conduit/v0, kind: Resource, metadata: {name: setting}, from: '@core#value', owner: core, arguments: {value: 47}}
+    evidence:
+      time: '2026-12-01T12:00:06Z'
+      revisions: [r1, r2, r3, r4, r5]
+      suffixes: [abc05, abc06]
+      ids: [00000000-0000-4000-a018-000006000001, 00000000-0000-4000-a018-000006000002, 00000000-0000-4000-a018-000006000003,
+            00000000-0000-4000-a018-000006000004, 00000000-0000-4000-a018-000006000005, 00000000-0000-4000-a018-000006000006,
+            00000000-0000-4000-a018-000006000007, 00000000-0000-4000-a018-000006000008, 00000000-0000-4000-a018-000006000009,
+            00000000-0000-4000-a018-000006000010, 00000000-0000-4000-a018-000006000011, 00000000-0000-4000-a018-000006000012,
+            00000000-0000-4000-a018-000006000013, 00000000-0000-4000-a018-000006000014, 00000000-0000-4000-a018-000006000015,
+            00000000-0000-4000-a018-000006000016, 00000000-0000-4000-a018-000006000017, 00000000-0000-4000-a018-000006000018]
+  expect:
+    reply: {isError: false, structuredContent: {state: pending}}
+    external_intents: []
+  capture: {next: /reply/structuredContent/proposalId, nextRev: /reply/structuredContent/revision}
+- input:
+    kind: invoke
+    request:
+      identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}
+      tool: management.approve-creation.v1
+      arguments:
+        {action: approve, proposalId: $next, revision: $nextRev}
+    evidence:
+      time: '2026-12-01T12:00:07Z'
+      revisions: [r1, r2, r3, r4, r5]
+      suffixes: [abc05, abc06]
+      ids: [00000000-0000-4000-a018-000007000001, 00000000-0000-4000-a018-000007000002, 00000000-0000-4000-a018-000007000003,
+            00000000-0000-4000-a018-000007000004, 00000000-0000-4000-a018-000007000005, 00000000-0000-4000-a018-000007000006,
+            00000000-0000-4000-a018-000007000007, 00000000-0000-4000-a018-000007000008, 00000000-0000-4000-a018-000007000009,
+            00000000-0000-4000-a018-000007000010, 00000000-0000-4000-a018-000007000011, 00000000-0000-4000-a018-000007000012,
+            00000000-0000-4000-a018-000007000013, 00000000-0000-4000-a018-000007000014, 00000000-0000-4000-a018-000007000015,
+            00000000-0000-4000-a018-000007000016, 00000000-0000-4000-a018-000007000017, 00000000-0000-4000-a018-000007000018]
+  expect:
+    reply: {isError: false, structuredContent: {state: applied, proposalId: $next}}
+    external_intents: []
+- input:
+    kind: founded-client
+    interface: root
+    name: fixture
+    evidence: {time: '2026-12-01T12:00:08Z'}
+  expect:
+    reply: {client: {name: fixture, interface: {kind: Interface, name: root}}}
+    external_intents: []

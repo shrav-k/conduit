@@ -1601,6 +1601,113 @@ mod backend_tests {
     }
 
     #[test]
+    fn creation_proposal_replays_and_edits_atomically_across_both_stores() {
+        let context =
+            crate::boundary::context(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
+                .unwrap();
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../conformance/conventions/machines/registered-not-ready/case.yaml"
+        ))
+        .unwrap();
+        let start = serde_json::from_value(fixture["steps"][0]["input"].clone()).unwrap();
+        let initial = conduit_controller::step(&State::default(), start, &context)
+            .unwrap()
+            .state;
+        let documents = json!([{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Pool",
+            "metadata":{"name":"lab"},"from":"github.com/shrav-k/conduit/core#pool"}]);
+        let send = |s: &State, key: &str, args: &Value| {
+            let n = s.allocated_ids.len();
+            let input = serde_json::from_value(json!({
+                "kind":"invoke","key":key,
+                "request":{"identity":{"kind":"object","id":"00000000-0000-4000-8000-000000000005"},
+                    "tool":"management.propose-creation.v1","arguments":args},
+                "evidence":{"time":"2026-12-01T12:00:00Z",
+                    "ids":(1..32).map(|i|format!("00000000-0000-4000-a013-{n:06}{i:06}")).collect::<Vec<_>>(),
+                    "suffixes":["lab01"],"revisions":["p1","p2","p3"]}
+            })).unwrap();
+            let t = conduit_controller::step(s, input, &context).unwrap();
+            assert_eq!(t.reply["isError"], false, "{}", t.reply);
+            assert_eq!(t.state.objects, initial.objects);
+            assert!(t.external_intents.is_empty());
+            t
+        };
+        let propose = json!({"action":"propose","documents":documents});
+        let sent = send(&initial, "first", &propose);
+        let receipt = &sent.reply["structuredContent"];
+        let edit = json!({"action":"edit","proposalId":receipt["proposalId"],
+            "revision":receipt["revision"],"documents":documents});
+        let changed = send(&sent.state, "edit", &edit);
+        assert_eq!(changed.state.pending_actions.len(), 2);
+        let times = BTreeMap::new();
+        for backend in [Backend::File, Backend::Sqlite] {
+            let directory = tempfile::tempdir().unwrap();
+            fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            let open = || Store::open(directory.path(), backend, Marker::of(backend)).unwrap();
+            let store = open();
+            store.write_state(&sent.state, &times).unwrap();
+            // Lose the first reply. Reopen and retry with fresh allocation evidence.
+            drop(store);
+            let store = open();
+            let loaded = store.read().unwrap().state;
+            let replay = send(&loaded, "first", &propose);
+            assert_eq!(&replay.reply["structuredContent"], receipt);
+            assert_eq!(replay.state.pending_actions, sent.state.pending_actions);
+            store.fault.replace(Some(WriteFault::Write));
+            assert_eq!(
+                store
+                    .write_state(&changed.state, &times)
+                    .err()
+                    .unwrap()
+                    .outcome,
+                Outcome::NotLanded
+            );
+            drop(store);
+            let store = open();
+            assert_eq!(
+                store.read().unwrap().state.pending_actions,
+                sent.state.pending_actions
+            );
+            store.fault.replace(Some(WriteFault::DirectorySync));
+            assert_eq!(
+                store
+                    .write_state(&changed.state, &times)
+                    .err()
+                    .unwrap()
+                    .outcome,
+                Outcome::MayHaveLanded
+            );
+            drop(store);
+            let store = open();
+            let loaded = store.read().unwrap().state;
+            assert_eq!(loaded.pending_actions, changed.state.pending_actions);
+            let replay = send(&loaded, "edit", &edit);
+            assert_eq!(
+                replay.reply["structuredContent"],
+                changed.reply["structuredContent"]
+            );
+            assert_eq!(replay.state.pending_actions, changed.state.pending_actions);
+            if backend == Backend::Sqlite {
+                store.fault.replace(Some(WriteFault::AtCommit));
+                for _ in 0..2 {
+                    assert_eq!(
+                        store
+                            .write_state(&replay.state, &times)
+                            .err()
+                            .unwrap()
+                            .outcome,
+                        Outcome::Unknown
+                    );
+                }
+                drop(store);
+                assert_eq!(
+                    open().read().unwrap().state.pending_actions,
+                    changed.state.pending_actions
+                );
+            }
+        }
+    }
+
+    #[test]
     fn protocol_grants_survive_both_stores() {
         let op = "example.org/p#read.v1";
         let state = State {

@@ -43,7 +43,16 @@ impl Executor for Worker {
 }
 
 fn register(shell: &Shell, ids: &Value, peer: Peer) -> (String, zeroize::Zeroizing<String>) {
-    let mut registration = assignment_tests::registration(shell, false);
+    let registration = assignment_tests::registration(shell, false);
+    project(shell, ids, peer, registration)
+}
+
+pub(super) fn project(
+    shell: &Shell,
+    ids: &Value,
+    peer: Peer,
+    mut registration: Value,
+) -> (String, zeroize::Zeroizing<String>) {
     let at = timestamp(now());
     registration["evidence"] = crate::evidence("register-project", &at, 256).unwrap();
     let input = serde_json::from_value(registration).unwrap();
@@ -51,14 +60,13 @@ fn register(shell: &Shell, ids: &Value, peer: Peer) -> (String, zeroize::Zeroizi
     let mut locked = shell.writer.lock().unwrap();
     let subject = Writer::new(&mut locked, Publisher::Shell(shell))
         .update_with_feed(|s, batch| {
-            let mut next = conduit_controller::step(s, input, &shell.context)?;
-            assert_eq!(next.reply["accepted"], true);
             let draws = (1..=64)
                 .map(|n| format!("00000000-0000-4000-b018-{n:012}"))
                 .collect();
-            clients
+            let next = clients
                 .exchange(&shell.context, &at, 1, draws)?
-                .activate(s, &mut next.state)?;
+                .project(s.clone(), input)?;
+            assert_eq!(next.reply["accepted"], true);
             *s = next.state;
             *batch = next.feed;
             for o in &mut s.objects {
@@ -336,4 +344,177 @@ async fn founded_client_dispatch() {
     let locked = lab.store.as_ref().unwrap();
     locked.reservations.audit();
     assert!(locked.reservations.is_empty());
+}
+
+#[tokio::test]
+async fn creation_live_seed_and_dispatch_invitation_start_nothing() {
+    let (_dir, shell, mut root, _) = serving_fixture().await;
+    let socket = service::bind(&shell).unwrap().unwrap();
+    let path = socket.path().to_owned();
+    let stop = CancellationToken::new();
+    let exec = Arc::new(crate::server::ServingExecutor::new(Arc::new(
+        crate::MissingExecutor,
+    )));
+    let server = tokio::spawn(service::serve(socket, shell.clone(), exec, stop.clone()));
+    let mut inputs = crate::client_api::tests::creation::bundle(&shell.context).inputs;
+    inputs["documents"][0]["machine"] = json!("local");
+    for end in ["/interfaces/0/invitation/expiry", "/openings/0/expires"] {
+        *inputs.pointer_mut(end).unwrap() = json!("2099-01-01T00:00:00Z");
+    }
+    let before = shell.state().unwrap();
+    root["route"] = json!("management");
+    let sent = request(
+        &path,
+        &root,
+        "/operations/propose-creation.v1",
+        inputs,
+        None,
+        200,
+    )
+    .await;
+    assert_eq!(before.objects, shell.state().unwrap().objects);
+    let approved = approved(
+        &path,
+        &root,
+        "approve-creation.v1",
+        "management",
+        json!({"action":"approve","proposalId":sent["proposalId"],"revision":sent["revision"]}),
+    )
+    .await;
+    let receipt = &approved["invitations"][0];
+    let evidence = json!({"invitationId":receipt["reference"]});
+    let code = request(
+        &path,
+        &root,
+        "/client/evidence",
+        evidence.clone(),
+        None,
+        200,
+    )
+    .await;
+    assert!(code["invitation"].is_string());
+    request(&path, &root, "/client/evidence", evidence, None, 403).await;
+    let state = shell.state().unwrap();
+    assert!(
+        state
+            .objects
+            .iter()
+            .any(|o| o["name"] == "dispatch" && o["id"] == receipt["interface"])
+    );
+    assert_eq!(
+        before.trust.active().unwrap().clients.len(),
+        state.trust.active().unwrap().clients.len()
+    );
+    assert_eq!(state.invocations.len() - before.invocations.len(), 2);
+    stop.cancel();
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn creation_agent_asks_on_mcp_and_only_the_original_route_reads_the_signed_answer() {
+    let (_dir, shell, root, _) = serving_fixture().await;
+    let agent = uuid::Uuid::new_v4().to_string();
+    let core = &shell.context.core_package;
+    {
+        let mut held = shell.writer.lock().unwrap();
+        Writer::new(&mut held, Publisher::Shell(&shell))
+            .update(|s| {
+                s.objects
+                    .push(json!({"kind":"Agent","id":agent,"name":"sample","state":"ready"}));
+                s.allocated_ids.insert(agent.clone());
+                for route in ["ask", "other"] {
+                    let mut path = s
+                        .objects
+                        .iter()
+                        .find(|p| p["local_name"] == "core")
+                        .unwrap()
+                        .clone();
+                    path["consumer"] = json!({"kind":"Agent","id":agent});
+                    path["name"] = json!(route);
+                    path["local_name"] = json!(route);
+                    path["id"] = json!(route);
+                    path["operations"] = json!([
+                        format!("{core}#propose-creation.v1"),
+                        format!("{core}#approve-creation.v1")
+                    ]);
+                    s.objects.push(path);
+                    s.allocated_ids.insert(route.into());
+                }
+                Ok(())
+            })
+            .unwrap();
+    }
+    let (client, stop, task) = crate::client_api::tests::parity::mcp_agent(&shell, &agent).await;
+    let call = |tool: &str, args: Value| {
+        serde_json::from_value(json!({"name":tool,"arguments":args})).unwrap()
+    };
+    let args = json!({"action":"propose","documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Pool","metadata":{"name":"trial"},"from":format!("{core}#pool")}]});
+    let sent = client
+        .call_tool(call("ask.propose-creation.v1", args))
+        .await
+        .unwrap();
+    assert_eq!(sent.is_error, Some(false), "{:?}", sent.meta);
+    let r = sent.structured_content.unwrap();
+    let mut decision =
+        json!({"action":"approve","proposalId":r["proposalId"],"revision":r["revision"]});
+    let refused = client
+        .call_tool(call("ask.approve-creation.v1", decision.clone()))
+        .await
+        .unwrap();
+    assert_eq!(refused.is_error, Some(true));
+    assert!(
+        !shell
+            .state()
+            .unwrap()
+            .objects
+            .iter()
+            .any(|o| o["name"] == "trial")
+    );
+    let socket = service::bind(&shell).unwrap().unwrap();
+    let path = socket.path().to_owned();
+    let shutdown = CancellationToken::new();
+    let exec = Arc::new(crate::server::ServingExecutor::new(Arc::new(
+        crate::MissingExecutor,
+    )));
+    let server = tokio::spawn(service::serve(
+        socket,
+        shell.clone(),
+        exec,
+        shutdown.clone(),
+    ));
+    let answer = approved(
+        &path,
+        &root,
+        "approve-creation.v1",
+        "management",
+        decision.clone(),
+    )
+    .await;
+    assert_eq!(answer["state"], "applied");
+    decision["action"] = json!("status");
+    let wrong = client
+        .call_tool(call("other.propose-creation.v1", decision.clone()))
+        .await
+        .unwrap();
+    assert_eq!(wrong.is_error, Some(true));
+    let status = client
+        .call_tool(call("ask.propose-creation.v1", decision))
+        .await
+        .unwrap()
+        .structured_content
+        .unwrap();
+    assert_eq!(status["state"], "applied");
+    assert!(status.get("documents").is_none());
+    let state = shell.state().unwrap();
+    let entry = &state.pending_actions[r["proposalId"].as_str().unwrap()];
+    assert_eq!(entry["proposer"], agent);
+    assert_eq!(
+        entry["action"]["answer"]["actor"],
+        state.trust.active().unwrap().root
+    );
+    shutdown.cancel();
+    server.await.unwrap().unwrap();
+    client.cancel().await.unwrap();
+    stop.cancel();
+    task.abort();
 }

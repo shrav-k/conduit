@@ -319,6 +319,9 @@
               "name": "management.answer.v1"
             },
             {
+              "name": "management.approve-creation.v1"
+            },
+            {
               "name": "management.declare-lost.v1"
             },
             {
@@ -329,6 +332,9 @@
             },
             {
               "name": "management.list.v1"
+            },
+            {
+              "name": "management.propose-creation.v1"
             },
             {
               "name": "management.purge.v1"

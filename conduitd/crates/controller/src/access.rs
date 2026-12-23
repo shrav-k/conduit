@@ -1222,6 +1222,34 @@ fn evaluate_path(
         return Ok(Verdict::reason("refused", "ACC-032"));
     }
     let registration = op == context.qualified("register.v1");
+    let proposing = op == context.qualified(crate::proposals::PROPOSE);
+    let deciding = op == context.qualified(crate::proposals::APPROVE);
+    if proposing || deciding {
+        if request.serving.is_some()
+            || object["id"] != *caller
+            || !(object["kind"] == "Interface" || proposing && object["kind"] == "Agent")
+        {
+            return Ok(Verdict::reason(
+                "refused",
+                if proposing { "PRP-002" } else { "PRP-004" },
+            ));
+        }
+        if !crate::proposals::permits_route(
+            object,
+            target,
+            root,
+            view.management("management")?,
+            &request.arguments,
+        ) {
+            return Ok(Verdict::reason("refused", "ACC-033"));
+        }
+        if deciding && state.trust.active().is_err() {
+            return Ok(Verdict::reason("refused", "PRP-004"));
+        }
+        if !crate::proposals::may_edit(state, &request.arguments, object, path) {
+            return Ok(Verdict::reason("refused", "PRP-002"));
+        }
+    }
     // ACC-057 precedes owner authority and validity.
     if object["id"] != root["id"] || request.serving.is_some() {
         if registration {
@@ -1636,7 +1664,7 @@ fn evaluate_path(
     let validator = schemas::standalone_validator(&publication["tool"]["inputSchema"], &args)?;
     if !validator.is_valid(&args)? {
         // SCT-001 and SUB-005 distinguish a sectioned document on the framed-only wire.
-        if registration {
+        if registration || proposing {
             let items: BTreeSet<_> = sectioned_wire_items(&request.arguments).collect();
             if !items.is_empty() {
                 let mut verdict = Verdict::reason("invalid", "SUB-005");
@@ -1664,7 +1692,11 @@ fn evaluate_path(
     }
     // LIF-031 applies to the caller's reference input. Authored references inside
     // registration documents are checked separately under OBJ-009.
-    if request.serving.is_none() && !registration && op != context.qualified("replace.v1") {
+    if request.serving.is_none()
+        && !registration
+        && !proposing
+        && op != context.qualified("replace.v1")
+    {
         let has_id = |scope: &str, schema: &Value, supplied: &Value, filled: &Value| {
             crate::registration::request_has_id(
                 &env,
@@ -1746,7 +1778,7 @@ fn evaluate_path(
             }
         }
     }
-    if registration
+    if (registration || proposing)
         && let Some(index) = values(&request.arguments, "documents").position(|d| {
             crate::PROTECTED_TEMPLATES
                 .iter()
@@ -1781,7 +1813,10 @@ fn evaluate_path(
     if !defer && !schemas::offered_operation(target, op, &context.core_package)? {
         return Ok(Verdict::reason("unavailable", "NAM-026"));
     }
-    if let Some((reason, rule)) = crate::grants::restriction(path, op) {
+    // ACC-033 row 0 evaluates kind on each selected member route.
+    if !(deciding && crate::proposals::kind_only(path, op))
+        && let Some((reason, rule)) = crate::grants::restriction(path, op)
+    {
         return Ok(Verdict::reason(reason, rule));
     }
     for filter in &filters {

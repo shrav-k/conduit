@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "ACC-057",
+      "kind": "ahead-of-build",
+      "reason": "Signed creation checks root confirmation for a mixed private value. Check the coordinator exception for exactly one Agent from a role. Refuse other registrations and mixed bundles by that Agent."
+    },
+    {
       "id": "FLEET-001",
       "kind": "ahead-of-build",
       "reason": "Its cases were retired by V-03a: access-fixed-kind-references, fleet-object. Translation checks the core Fleet frame only. Recheck forbidden arguments, external Types and templates, no setup parts and ownership of declared Hooks but no login Resources. Send only demonstrated behavior still lacking a case to V-39."
@@ -164,6 +169,11 @@
       "id": "TPL-102",
       "kind": "ahead-of-build",
       "reason": "Keep missing-template and nested source checks for document families. Contrast a checked Hook created without a template with a rejected standalone Hook frame."
+    },
+    {
+      "id": "TPL-116",
+      "kind": "ahead-of-build",
+      "reason": "The signed project case checks a mandatory default and an explicitly approved opening. Check generated Resources and exact role openings with no implicit setup or additional grant."
     }
   ]
 }

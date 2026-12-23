@@ -1,8 +1,8 @@
 [
   {
     "name": "founding",
-    "sha256": "503447654b84ef6568cea3b8e861638cb68f55f6cbb460e351518383467e090e",
-    "signature": "MEUCIQCJ18Naplq2gdUpsuO3rfM9gRsgbx7Y-1ZagYr91TjQdwIgCwIZCBdTQKWjtpv-AAr17kHbqFWAjrIZQkSKqp9tg50",
+    "sha256": "ba05b423342c0a2665305aa5099ec436f77ef5b50bbaf3e59ef7e5c102078d84",
+    "signature": "MEUCIQC8-SnW7yZerhwanyyPZwAuUxn7XBL3UUWLUXy2F-EfCAIgJjJvIaQYkr9Gwun4bas1LMBnrMRBoZ28OmTJU8Qfu98",
     "signed": "console-founding.json",
     "terms": {
       "admission": {
@@ -35,6 +35,8 @@
           "open": true,
           "operations": [
             "github.com/shrav-k/conduit/core#register.v1",
+            "github.com/shrav-k/conduit/core#propose-creation.v1",
+            "github.com/shrav-k/conduit/core#approve-creation.v1",
             "github.com/shrav-k/conduit/core#replace.v1",
             "github.com/shrav-k/conduit/core#unregister.v1",
             "github.com/shrav-k/conduit/core#inspect.v1",

@@ -1464,6 +1464,11 @@ spec:
           $ref: github.com/shrav-k/conduit/core#id.v1
         invocation:
           $ref: github.com/shrav-k/conduit/core#id.v1
+        revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+        client: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        route: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        approvalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        reason: {type: string, minLength: 1}
         at:
           type: string
           format: date-time

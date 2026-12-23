@@ -382,7 +382,9 @@ fn author_commands_require_serve_and_make_recorded_requests() {
     let current = state(&store);
     for operation in [
         "install.v1",
-        "register.v1",
+        // PRP-001 requires both operations for the first project Pool.
+        "propose-creation.v1",
+        "approve-creation.v1",
         "replace.v1",
         "retire.v1",
         "unregister.v1",

@@ -982,9 +982,9 @@ fn matrix_refusal_pairs_claimed() {
     }
 }
 
-// Install and register the inert fixture without setting it up. Its file
-// claim must keep the direct reader idle even when the source cannot deliver.
-pub(crate) fn claim_file(shell: &Shell, root: &Value) {
+// Both the unfounded store tests and the founded socket tests use this same
+// inert source. Leave publication to the caller and never start the provider.
+pub(crate) fn install_file_source(shell: &Shell) -> (Value, Value) {
     let base = repository().join("conformance/conventions/providers/package-source");
     let mut archive = boundary::value(&base.join("source.json")).unwrap();
     archive["completion"] =
@@ -1000,6 +1000,13 @@ pub(crate) fn claim_file(shell: &Shell, root: &Value) {
     let manifest = boundary::value(&base.join("manifest.json")).unwrap();
     let documents: Value =
         serde_json::from_slice(&fs::read(base.join("objects.json")).unwrap()).unwrap();
+    (manifest, documents)
+}
+
+// In the unfounded store the file claim must keep the direct reader idle
+// even when the source cannot deliver.
+fn claim_file(shell: &Shell, root: &Value) {
+    let (manifest, documents) = install_file_source(shell);
     let state = shell.state().unwrap();
     let path = state
         .objects

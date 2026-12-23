@@ -143,6 +143,9 @@ pub type Verify<'a> = dyn FnMut(&State, &Resolved) -> Result<Option<Verified>> +
 /// Physical facts are observed under the same writer as dispatch. No
 /// clearance is carried in the JSON representation of an Input.
 pub struct Review<'a> {
+    /// The caller supplied a proof with no matching live challenge for this
+    /// request. This can only cause a refusal, never authorize a dispatch.
+    pub unmatched_proof: bool,
     pub verify: &'a mut Verify<'a>,
 }
 
@@ -258,10 +261,13 @@ pub(crate) fn resolve(
                 constraints["admission"] = json!(review);
             }
         }
+        Some(crate::proposals::APPROVE) if args["action"] == "approve" => {
+            required = required.with(Effect::Signed)?;
+        }
         Some("install.v1" | "sign-in.v1" | "declare-lost.v1" | "lift.v1") => {
             required = required.with(Effect::Signed)?;
         }
-        Some("register.v1") if !values.is_empty() => {
+        Some("register.v1" | crate::proposals::PROPOSE) if !values.is_empty() => {
             // ACC-057 is checked before preflight. Never authorize an onward
             // value setting, even if the original caller was root.
             if route["consumer"] != a.root || route["caller"] != a.root {

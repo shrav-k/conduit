@@ -290,7 +290,12 @@ fn founding_set(
         .iter()
         .find(|g| g["localName"] == "management")
         .ok_or("CNF-002: the founding set is missing root's management grant (FST-002)")?;
-    for name in ["admit-machine.v1", "refuse-machine.v1"] {
+    for name in [
+        "admit-machine.v1",
+        "refuse-machine.v1",
+        "propose-creation.v1",
+        "approve-creation.v1",
+    ] {
         if !conduit_controller::grants::includes(
             management,
             &format!("{}#{name}", context.core_package),

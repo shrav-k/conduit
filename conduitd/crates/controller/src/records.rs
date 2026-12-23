@@ -458,6 +458,15 @@ pub fn inbox(
         {
             continue;
         }
+        if action["kind"] == "creation" {
+            if let Some(detail) = crate::proposals::inbox(state, ctx, holder, &action, at) {
+                if selected.is_some() {
+                    return Ok(detail);
+                }
+                ids.push(id.to_owned());
+            }
+            continue;
+        }
         let Some(view) = pending::raised_view(&action, holder, state, at, ctx)? else {
             continue;
         };
@@ -641,6 +650,22 @@ pub fn retained_view(
 ) -> Result<Option<Value>> {
     let actor = &v["caller"];
     let root = *actor == state.trust.active()?.root;
+    if v["operation"] == ctx.qualified(crate::proposals::APPROVE)
+        && v["arguments"]["action"] == "review"
+    {
+        let Some(entry) = out["proposalId"]
+            .as_str()
+            .and_then(|id| state.pending_actions.get(id))
+        else {
+            return Ok(None);
+        };
+        let Some(holder) = pending::own_interface(state, actor, &v["sender"]) else {
+            return Ok(None);
+        };
+        if crate::proposals::inbox(state, ctx, holder, &entry["action"], at).is_none() {
+            return Ok(None);
+        }
+    }
     let pending = pending::own_interface(state, actor, &v["sender"]);
     let visible = visible_objects(state, ctx, actor, at)?;
     let actions = if let Some(holder) = pending {
@@ -1311,6 +1336,8 @@ pub(crate) fn execute(
                     ("show-admission", &["MCH-022", "PND-002", "PND-004"])
                 } else if crate::admission::machine_action(action) {
                     ("show-machine-notice", &["MCH-028", "PND-002", "PND-004"])
+                } else if action["kind"] == "creation" {
+                    ("show-creation-status", &["PND-019", "PRP-009"])
                 } else if action["kind"] == "notice" {
                     ("show-notice", &["PND-001", "PND-002", "PND-004", "PND-007"])
                 } else if action["kind"] == "sign-in" {

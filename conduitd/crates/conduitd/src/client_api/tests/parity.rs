@@ -367,6 +367,10 @@ fn matrix_input(name: &str, client: &Value) -> Value {
         "install.v1" => {
             json!({"address":"example.org/sample","version":"0.1.0","digest":format!("sha256:{}","a".repeat(64))})
         }
+        "propose-creation.v1" => json!({"action":"propose","documents":[]}),
+        "approve-creation.v1" => {
+            json!({"action":"approve","proposalId":"absent","revision":"first"})
+        }
         "register.v1" => json!({"documents":[]}),
         "replace.v1" => json!({"template":{},"revision":"first"}),
         "unregister.v1" => json!({"object":{"kind":"Resource","name":"absent"},"revision":"first"}),
@@ -845,7 +849,7 @@ async fn private_delivery_is_single_use_and_never_reaches_retained_output() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-async fn mcp_agent(
+pub(super) async fn mcp_agent(
     shell: &Arc<crate::Shell>,
     agent: &str,
 ) -> (
@@ -1364,14 +1368,14 @@ async fn probe_common_path_signed_act_records_its_signer() {
     let (mut lab, ctx, _) = verifier_lab();
     let key = key_id(&lab.writer(), "first");
     let marker = "synthetic-private-setting-392";
-    let args = json!({"documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Resource",
+    let args = json!({"action":"propose","documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Resource",
         "metadata":{"name":"sample-setting"},"from":format!("{}#value",ctx.core_package),
         "owner":"core","arguments":{"value":marker}}]});
     let issue = post(
         &mut lab,
         &ctx,
         "/client/challenge",
-        json!({"route":"management","operation":"register.v1","inputs":args}),
+        json!({"route":"management","operation":"propose-creation.v1","inputs":args}),
         None,
         200,
     )
@@ -1385,15 +1389,16 @@ async fn probe_common_path_signed_act_records_its_signer() {
         200,
     )
     .await;
-    post(
+    let sent = post(
         &mut lab,
         &ctx,
-        "/operations/register.v1",
+        "/operations/propose-creation.v1",
         args,
         signed_act::proof(&issue),
         200,
     )
     .await;
+    let issue = publish_value(&mut lab, &ctx, &sent, &key).await;
     let id = lab.state().invocations.last().unwrap()["id"].clone();
     lab.reopen();
     let export = post(
@@ -1420,6 +1425,7 @@ async fn probe_common_path_signed_act_records_its_signer() {
             "access-decision",
             "invocation-dispatched",
             "object-change",
+            "pending-action-answered",
             "invocation-ended",
             "request-ended"
         ]
@@ -1431,7 +1437,7 @@ async fn probe_common_path_signed_act_records_its_signer() {
         );
         assert_eq!(event["data"]["keyId"], key);
     }
-    probe_signed_act_record_members_match_the_published_vector(&events[3]["data"], &issue, &key);
+    probe_signed_act_record_members_match_the_published_vector(&events[4]["data"], &issue, &key);
     for private in [
         marker,
         issue["requestToken"].as_str().unwrap(),
@@ -1621,8 +1627,8 @@ async fn verifier_private_value_confirmation() {
     let (mut lab, ctx, _) = verifier_lab();
     let doc = json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Resource","metadata":{"name":"private-setting"},
         "from":format!("{}#value",ctx.core_package),"owner":"core","arguments":{"value":"example"}});
-    let inputs = json!({"documents":[doc]});
-    let body = json!({"operation":"register.v1","route":"management","inputs":inputs});
+    let inputs = json!({"action":"propose","documents":[doc]});
+    let body = json!({"operation":"propose-creation.v1","route":"management","inputs":inputs});
     let issue = post(&mut lab, &ctx, "/client/challenge", body, None, 200).await;
     assert!(
         issue["challenge"]["prompt"]
@@ -1636,7 +1642,7 @@ async fn verifier_private_value_confirmation() {
 async fn private_value_approval_binds_typed_terms_and_saves_only_the_reviewed_document() {
     let (mut lab, ctx, _) = verifier_lab();
     let key = key_id(&lab.writer(), "first");
-    let mut args = json!({"documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Resource",
+    let mut args = json!({"action":"propose","documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Resource",
         "metadata":{"name":"sample-setting"},"from":format!("{}#value",ctx.core_package),
         "owner":"core","arguments":{"value":47}}]});
     for decision in ["deny", "approve"] {
@@ -1644,7 +1650,7 @@ async fn private_value_approval_binds_typed_terms_and_saves_only_the_reviewed_do
             &mut lab,
             &ctx,
             "/client/challenge",
-            json!({"operation":"register.v1","route":"management","inputs":args}),
+            json!({"operation":"propose-creation.v1","route":"management","inputs":args}),
             None,
             200,
         )
@@ -1675,7 +1681,7 @@ async fn private_value_approval_binds_typed_terms_and_saves_only_the_reviewed_do
         post(
             &mut lab,
             &ctx,
-            "/operations/register.v1",
+            "/operations/propose-creation.v1",
             changed,
             signed_act::proof(&issue),
             403,
@@ -1688,15 +1694,22 @@ async fn private_value_approval_binds_typed_terms_and_saves_only_the_reviewed_do
                 .any(|o| o["name"] == "sample-setting")
         );
         if decision == "approve" {
-            post(
+            let sent = post(
                 &mut lab,
                 &ctx,
-                "/operations/register.v1",
+                "/operations/propose-creation.v1",
                 args.clone(),
                 signed_act::proof(&issue),
                 200,
             )
             .await;
+            assert!(
+                !lab.state()
+                    .objects
+                    .iter()
+                    .any(|o| o["name"] == "sample-setting")
+            );
+            publish_value(&mut lab, &ctx, &sent, &key).await;
         }
     }
     lab.reopen();
@@ -1707,6 +1720,7 @@ async fn private_value_approval_binds_typed_terms_and_saves_only_the_reviewed_do
         .filter(|o| o["name"] == "sample-setting");
     assert_eq!(matches.next().unwrap()["config"]["value"], 47);
     assert!(matches.next().is_none());
+    args.as_object_mut().unwrap().remove("action");
     args["documents"][0] = json!({"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Pool","metadata":{"name":"example-pool"},"spec":{"type":format!("{}#pool.v1",ctx.core_package)}});
     post(&mut lab, &ctx, "/operations/register.v1", args, None, 200).await;
 }
@@ -2104,3 +2118,37 @@ async fn probe_unsent_private_delivery_names_its_own_rule() {
 }
 
 mod feed;
+
+async fn publish_value(lab: &mut Lab, ctx: &Context, sent: &Value, key: &str) -> Value {
+    let inputs =
+        json!({"action":"approve","proposalId":sent["proposalId"],"revision":sent["revision"]});
+    let issue = post(
+        lab,
+        ctx,
+        "/client/challenge",
+        json!({"operation":"approve-creation.v1","route":"management","inputs":inputs}),
+        None,
+        200,
+    )
+    .await;
+    post(
+        lab,
+        ctx,
+        "/client/answer",
+        signed_act::answer(&issue, key, "first", "approve"),
+        None,
+        200,
+    )
+    .await;
+    let response = post(
+        lab,
+        ctx,
+        "/operations/approve-creation.v1",
+        inputs,
+        signed_act::proof(&issue),
+        200,
+    )
+    .await;
+    assert_eq!(response["state"], "applied");
+    issue
+}

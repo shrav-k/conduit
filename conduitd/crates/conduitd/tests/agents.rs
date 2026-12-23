@@ -393,7 +393,7 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         } else if d["metadata"]["name"] == "codex-turn" {
             d["spec"] =
                 json!({"protocol":"mcp","operations":["example.org/conduit/agent#turn.v1"]});
-        } else if d["kind"] == "Resource" {
+        } else if d["kind"] == "Resource" && d.get("from").is_some() {
             let path = parent.join(d["metadata"]["name"].as_str().unwrap());
             fs::create_dir(&path).unwrap();
             d["arguments"]["root"] = json!(path);
@@ -425,18 +425,10 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         "--ignored",
         "--nocapture"
     ]);
-    let state = shell.state().unwrap();
-    let root_id = id(&shell, "root");
-    let route = state
-        .objects
-        .iter()
-        .find(|o| o["local_name"] == "management" && o["consumer"] == root_id)
-        .unwrap();
     common::install(&shell, &root, snapshots, &mut project);
     let registration_started = Instant::now();
-    let registered=shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":project,"request":{"sender":root_id,"caller":root_id,"conduit":route["id"],"target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}),&MissingExecutor).unwrap();
+    conduitd::client_api::fixture::create_s1(&shell, project).unwrap();
     let registration_time = registration_started.elapsed();
-    assert_eq!(registered["accepted"], true, "{registered}");
     for name in ["root-workspace", "turn-a", "turn-b"] {
         invoke(
             &shell,

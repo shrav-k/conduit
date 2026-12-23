@@ -745,9 +745,13 @@ fn normalized(key: &str) -> String {
 
 // IFC-065 reserves transport metadata at the boundary. Package members
 // and authored names below it are governed by their own schemas.
-fn public_object(v: &Value) -> bool {
+fn public_object(v: &Value, rejection_reason: bool) -> bool {
     v.as_object().is_some_and(|m| {
         !m.keys().any(|key| {
+            // PRP-007's reason is application data on a rejection and its status.
+            if rejection_reason && key == "reason" {
+                return false;
+            }
             let lower = key.to_ascii_lowercase();
             lower == "_meta"
                 || lower.starts_with(NAMES["metaPrefix"].as_str().expect("metaPrefix"))
@@ -786,23 +790,81 @@ fn no_private_evidence(v: &Value) -> bool {
 }
 
 pub(crate) fn ordinary(v: &Value) -> bool {
-    public_object(v) && safe_fields(v, false)
+    public_object(v, false) && safe_fields(v, Fields::Ordinary)
 }
 
 fn public_result(operation: &str, v: &Value) -> bool {
-    public_object(v)
-        && (!CONTRACTS.controller.contains(operation)
-            || safe_fields(v, operation == core("inspect.v1")))
+    let rejection = v["state"] == "rejected" && operation == core("propose-creation.v1");
+    if !public_object(v, rejection) {
+        return false;
+    }
+    if !CONTRACTS.controller.contains(operation) {
+        return true;
+    }
+    let fields = if operation == core("inspect.v1") {
+        Fields::Inspection
+    } else if operation == core("approve-creation.v1") {
+        Fields::Review
+    } else {
+        Fields::Ordinary
+    };
+    safe_fields(v, fields)
+}
+
+#[derive(Clone, Copy)]
+enum Fields {
+    Ordinary,
+    Inspection,
+    Review,
+    Difference,
+}
+
+// The bundled schema leaves each review row open. Only the six fields
+// emitted for a proposed Interface can accompany public invitation terms.
+fn interface_terms(v: &Value) -> bool {
+    closed!(InterfaceTerms {
+        local: Id,
+        lifetime: String,
+        steward: Id,
+        commitment: Id,
+        installation: Id,
+        invitation: Value
+    });
+    projection::<InterfaceTerms>(v).is_some_and(|row| {
+        matches!(row.lifetime.as_str(), "shared" | "fleet-scoped")
+            && invitation_terms(&row.invitation)
+    })
+}
+
+// PRP-006 exposes the request for an invitation, never the redeemable material.
+fn invitation_terms(v: &Value) -> bool {
+    v["purpose"] == "client"
+        && projection::<Time>(&v["expiry"]).is_some()
+        && v.get("peer")
+            .is_none_or(|peer| projection::<Id>(peer).is_some())
+        && v.as_object().is_some_and(|m| {
+            m.keys()
+                .all(|k| matches!(k.as_str(), "purpose" | "expiry" | "peer"))
+        })
 }
 
 // Only controller results and private exchanges have reserved delivery
 // fields. The inspected declaration has already passed its own closed schema.
-fn safe_fields(v: &Value, inspection: bool) -> bool {
+fn safe_fields(v: &Value, fields: Fields) -> bool {
     match v {
-        Value::Array(values) => values.iter().all(|child| safe_fields(child, false)),
+        Value::Array(values) => values.iter().all(|child| safe_fields(child, fields)),
         Value::Object(m) => m.iter().all(|(k, child)| {
-            if inspection && k == "declared" {
-                return true;
+            match (fields, k.as_str()) {
+                (Fields::Inspection, "declared") => return true,
+                (Fields::Review, "effectiveDifference") => {
+                    return safe_fields(child, Fields::Difference);
+                }
+                (Fields::Difference, "interfaces") => {
+                    return child
+                        .as_array()
+                        .is_some_and(|rows| rows.iter().all(interface_terms));
+                }
+                _ => {}
             }
             let lower = k.to_ascii_lowercase();
             !matches!(
@@ -828,7 +890,7 @@ fn safe_fields(v: &Value, inspection: bool) -> bool {
                 && !lower.starts_with(NAMES["metaPrefix"].as_str().expect("metaPrefix"))
                 && !lower.starts_with("conduit-")
                 && !lower.starts_with("conduit_")
-                && safe_fields(child, false)
+                && safe_fields(child, Fields::Ordinary)
         }),
         _ => true,
     }
@@ -1130,7 +1192,8 @@ impl Descriptor {
         let fields = args.as_object().ok_or(Error::input(
             "IFC-064 expected an argument object. Supply a JSON object.",
         ))?;
-        if !public_object(args)
+        let rejection = args["action"] == "reject" && self.operation == core("approve-creation.v1");
+        if !public_object(args, rejection)
             || fields.keys().any(|key| {
                 let k = normalized(key);
                 matches!(
@@ -1556,6 +1619,22 @@ mod tests {
                     "diagnostics":diagnostics}),
             ),
             (
+                "propose-creation",
+                json!({"action":"propose","documents":[declared],
+                    "interfaces":[{"document":0,"steward":"root","lifetime":"shared",
+                        "invitation":{"purpose":"client","expiry":time}}]}),
+                json!({"proposalId":"draft","revision":"one","expiry":time,"state":"pending"}),
+            ),
+            (
+                "approve-creation",
+                json!({"action":"approve","proposalId":"draft","revision":"one"}),
+                json!({"proposalId":"draft","revision":"one","state":"applied",
+                    "objects":[{"kind":"Interface","name":"viewer","id":"actor","revision":"one"},
+                        {"kind":"Conduit","name":"read","id":"grant","revision":"two"}],
+                    "grants":[{"id":"grant","state":"ready","expires":time}],
+                    "invitations":[{"interface":"actor","reference":"invite","expiry":time}]}),
+            ),
+            (
                 "replace",
                 json!({"template":git_mirror(),"revision":"one"}),
                 json!({"revision":"two","diagnostics":diagnostics}),
@@ -1650,6 +1729,203 @@ mod tests {
             assert!(covered.insert(core(&export)));
         }
         assert_eq!(covered, inventory);
+    }
+
+    #[test]
+    fn propose_creation_decodes_rejected_status() {
+        check_descriptor(
+            "propose-creation.v1",
+            json!({"action":"status","proposalId":"draft","revision":"one"}),
+            json!({"proposalId":"draft","revision":"one","expiry":"2026-12-08T12:00:00Z",
+                "state":"rejected","reason":"Change the location"}),
+        );
+    }
+
+    fn creation_review() -> (Value, Value) {
+        let expiry = "2026-12-08T12:00:00Z";
+        let args = json!({"action":"review","proposalId":"draft","revision":"one"});
+        let review = json!({"proposalId":"draft","revision":"one","state":"pending",
+            "proposedTerms":{"proposalId":"draft","revision":"one","expiry":expiry,
+                "proposer":{"kind":"Interface","name":"root","id":"actor"},
+                "sponsor":{"kind":"Resource","name":"management","id":"management"},
+                "cause":"request","route":"path","documents":[{"apiVersion":NAMES["apiVersion"],
+                    "kind":"Interface","metadata":{"name":"viewer"},"from":"console"}]},
+            "effectiveDifference":{"members":[{"local":"local-1","kind":"Interface","name":"viewer",
+                "template":false,"resolved":{"name":"viewer"},"approvalRoute":"path"}],
+                "references":[],"defaults":[],"openings":[],"interfaces":[{"local":"local-1",
+                    "lifetime":"shared","steward":"actor","commitment":"ref","installation":"controller",
+                    "invitation":{"purpose":"client","expiry":expiry}}]}});
+        (args, review)
+    }
+
+    #[test]
+    fn creation_review_refuses_invitation_code_beside_public_terms() {
+        let (args, mut review) = creation_review();
+        let call = Descriptor::core("approve-creation.v1")
+            .unwrap()
+            .prepare("management", &serde_json::to_vec(&args).unwrap())
+            .unwrap();
+        let accepted = |output: &Value| {
+            let direct = (call.decode)(&serde_json::to_vec(output).unwrap()).is_some();
+            let lookup = retained(
+                call.operation(),
+                json!({"outcome":"succeeded","outputs":output}),
+            );
+            (direct, lookup)
+        };
+        assert_eq!(accepted(&review), (true, true));
+        review["effectiveDifference"]["interfaces"][0]["invitationCode"] = json!("synthetic");
+        assert_eq!(accepted(&review), (false, false), "(direct, lookup)");
+    }
+
+    #[test]
+    fn approve_creation_decodes_review_and_rejection() {
+        let (args, mut review) = creation_review();
+        let export = "approve-creation.v1";
+        check_descriptor(export, args.clone(), review.clone());
+        let descriptor = Descriptor::core(export).unwrap();
+        let call = descriptor
+            .prepare("management", &serde_json::to_vec(&args).unwrap())
+            .unwrap();
+        review["effectiveDifference"]["interfaces"][0]["invitation"]["code"] = json!("private");
+        assert!((call.decode)(&serde_json::to_vec(&review).unwrap()).is_none());
+        assert!(!retained(
+            call.operation(),
+            json!({"outcome":"succeeded","outputs":review})
+        ));
+
+        let mut reject = json!({"action":"reject","proposalId":"draft","revision":"one","reason":"Change the location"});
+        check_descriptor(
+            export,
+            reject.clone(),
+            json!({"proposalId":"draft","revision":"one","state":"rejected"}),
+        );
+        reject["reason"] = json!("  ");
+        assert!(
+            descriptor
+                .prepare("management", &serde_json::to_vec(&reject).unwrap())
+                .is_err()
+        );
+    }
+
+    fn check_creation_problem(export: &str, args: &Value, status: u16, rule: &str, cause: &str) {
+        use crate::Observation;
+
+        let call = Descriptor::core(export)
+            .unwrap()
+            .prepare("management", &serde_json::to_vec(args).unwrap())
+            .unwrap();
+        let (reason, title) = match status {
+            400 => ("invalid", "Invalid request"),
+            401 | 403 => ("refused", "Request refused"),
+            409 => ("conflict", "Request conflict"),
+            _ => unreachable!(),
+        };
+        let mut headers = hyper::HeaderMap::new();
+        headers.insert("content-type", "application/problem+json".parse().unwrap());
+        headers.insert("conduit-reason", reason.parse().unwrap());
+        if status != 401 {
+            headers.insert(
+                "conduit-interface",
+                encode("actor").unwrap().parse().unwrap(),
+            );
+        }
+        let mut diagnostic = json!({"ruleId":rule,"level":"error","message":{"text":cause}});
+        if reason == "refused" {
+            let named = json!({"tool":format!("management.{export}"),"conduit":"management"});
+            let refusal = match rule {
+                "CLT-004" => json!({"tier":1,"operation":core(export),"cause":cause,
+                    "named":{"tool":call.wire.path}}),
+                "CNF-001" => json!({"tier":2,"operation":core(export),"cause":cause,"named":named,
+                    "exists":true,"target":{"kind":"Resource","name":"management","id":"management"},
+                    "conduits":[{"name":"management","as":"management","state":"open","protocol":"mcp",
+                        "operations":[core(export)]}]}),
+                _ => json!({"tier":1,"operation":core(export),"cause":cause,"named":named}),
+            };
+            diagnostic["properties"] = json!({"refusal":refusal});
+        }
+        let body = json!({"type":format!("/problems/{reason}"),"title":title,"status":status,
+            "detail":cause,"diagnostic":diagnostic});
+        let response = crate::transport::Response {
+            status,
+            headers,
+            body: Zeroizing::new(serde_json::to_vec(&body).unwrap()),
+        };
+        let reply = response
+            .operation(&call.wire, call.operation, call.idempotency, call.decode)
+            .unwrap();
+        assert_eq!(reply.operation, Some(core(export)));
+        let problem = match (status, reply.observation) {
+            (400, Observation::Invalid(p))
+            | (401, Observation::Frozen(p))
+            | (403, Observation::Refused(p))
+            | (409, Observation::Conflict(p)) => p,
+            _ => panic!("unexpected observation for {export} under {rule}"),
+        };
+        assert_eq!(problem.diagnostic().value(), &diagnostic);
+    }
+
+    #[test]
+    fn propose_creation_decodes_refusal() {
+        check_creation_problem(
+            "propose-creation.v1",
+            &json!({"action":"withdraw","proposalId":"draft","revision":"one"}),
+            403,
+            "PRP-002",
+            "Propose as an Agent or Interface. Change only your own proposal.",
+        );
+        check_creation_problem(
+            "propose-creation.v1",
+            &json!({"action":"propose","documents":[{"apiVersion":NAMES["apiVersion"],
+                "kind":"Interface","metadata":{"name":"viewer"},"from":"console"}]}),
+            400,
+            "PRP-006",
+            "Each new Interface needs a steward, lifetime and invitation.",
+        );
+        // The private value needs its own confirmation before a proposal can be raised.
+        check_creation_problem(
+            "propose-creation.v1",
+            &json!({"action":"propose","documents":[{"apiVersion":NAMES["apiVersion"],
+                "kind":"Resource","metadata":{"name":"setting"},"from":core("value"),
+                "owner":"core","arguments":{"value":47}}]}),
+            403,
+            "CNF-001",
+            "Obtain a current signature for these terms from the required Interface.",
+        );
+    }
+
+    #[test]
+    fn approve_creation_decodes_refusals_and_conflicts() {
+        let args = json!({"action":"approve","proposalId":"draft","revision":"one"});
+        for (status, rule, cause) in [
+            (
+                403,
+                "PRP-004",
+                "Only an Interface acting for itself reviews or decides creation. Select a proposal available to it.",
+            ),
+            (
+                403,
+                "CNF-001",
+                "Obtain a current signature for these terms from the required Interface.",
+            ),
+            (
+                401,
+                "CLT-004",
+                "This client is frozen. Keep its key and seek a signed thaw (IFC-062).",
+            ),
+            (
+                409,
+                "PRP-003",
+                "The resolved effects have changed. Submit a fresh proposal.",
+            ),
+            (
+                409,
+                "PRP-007",
+                "This revision is no longer pending. Refresh the proposal.",
+            ),
+        ] {
+            check_creation_problem("approve-creation.v1", &args, status, rule, cause);
+        }
     }
 
     #[test]

@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "CON-027",
+      "kind": "ahead-of-build",
+      "reason": "Interface targets fail for declarations, framed and translated inputs, and creation proposals. Check Machine consumers and eligible ends independently."
+    },
+    {
       "id": "CON-035",
       "kind": "unbuilt",
       "reason": "V-14 builds a Machine as a consumer; its case shows a Conduit from a Machine to one of its guests not made, and a Machine's open Conduit enforced for an Instance on it, with the tool listed, the supplying Conduit's restrictions applied and the Machine recorded as consumer."
@@ -19,6 +24,11 @@
       "id": "IFC-038",
       "kind": "ahead-of-build",
       "reason": "Its cases were retired by V-03a: access-current-tools, change-t4. The Agent case checks private lists and listChanged across close. Exercise the merged list on a Machine grant change, with discovery at v0 and notifications only to the affected objects' subscribed streams, including a fresh read after a missed notification."
+    },
+    {
+      "id": "OBJ-013",
+      "kind": "ahead-of-build",
+      "reason": "The signed creation cases reject a wrong endpoint and accept an Interface consumer. Check Machine consumers and independently reject a supplied Hook endpoint under the role rules in V-30f."
     }
   ]
 }

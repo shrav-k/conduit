@@ -2,6 +2,7 @@
 //! the client and guard run as separate programs.
 use super::fixtures;
 use crate as conduitd;
+use crate::MissingExecutor;
 use crate::wait_support;
 #[path = "../tests/conduitd_support/mod.rs"]
 mod conduitd_support;
@@ -90,6 +91,32 @@ fn script_command(name: &str) -> Value {
         "--ignored",
         "--nocapture"
     ])
+}
+
+pub(crate) fn register(
+    shell: &Shell,
+    project: conduit_controller::packages::Project,
+    markers: &[&str],
+) -> Value {
+    let root = locate(shell, "Interface", "root");
+    let management = shell
+        .state()
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| {
+            o["kind"] == "Conduit" && o["consumer"] == root["id"] && o["local_name"] == "management"
+        })
+        .unwrap()
+        .clone();
+    let registration = shell.submit(json!({
+        "kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":project,
+        "request":{"sender":root["id"],"caller":root["id"],"conduit":management["id"],
+          "target":management["target"],"operation":format!("{}#register.v1",shell.context.core_package)}
+    }), &MissingExecutor).unwrap();
+    no_marker(registration.to_string().as_bytes(), markers);
+    assert_eq!(registration["accepted"], true, "{registration}");
+    root
 }
 
 fn digest(value: &str) -> String {
@@ -212,8 +239,9 @@ fn restart_with_lease(renew: bool) {
             doc["spec"].as_object_mut().unwrap().remove("requirements");
         }
     }
-    let root = register(shell, project, &markers);
+    let root = locate(shell, "Interface", "root");
     controller.serve(port);
+    register_signed(&store, project, &markers);
     let pool_setup = setup(&store, &markers, "Pool", "demo", true);
     assert_eq!(pool_setup["_meta"][format!("{META}outcome")], "succeeded");
     setup(&store, &markers, "Resource", "fixture-secret", true);
@@ -482,8 +510,8 @@ fn a_provider_that_ends_during_a_read_is_not_relaunched_after_shutdown() {
     let mut project = project(&repository);
     project.manifest.as_mut().unwrap()["implementations"]["store-exec"]["command"] =
         script_command("provider_closes_transport_on_read");
-    register(&controller.shell, project, &[]);
     controller.serve(port);
+    register_signed(&store, project, &[]);
     let provider = locate(&controller.shell, "Resource", "fixture-secret");
     let consumer = locate(&controller.shell, "Resource", "consumer");
     setup(&store, &[], "Resource", "fixture-secret", true);
@@ -589,7 +617,8 @@ fn no_agent_or_resource_run_is_given_a_client_token() {
                 doc["spec"].as_object_mut().unwrap().remove("requirements");
             }
         }
-        register(&shell, project, &[]);
+        controller.serve(port);
+        register_signed(&store, project, &markers);
         let provider = locate(&shell, "Resource", "fixture-secret");
         let api = shell.context.templates["root-management"]["apiVersion"].clone();
         let core = &shell.context.core_package;
@@ -597,7 +626,6 @@ fn no_agent_or_resource_run_is_given_a_client_token() {
             json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"client-test-fleet"},"from":format!("{core}#fleet")}),
         ];
         docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer-t","machine":"local","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
-        controller.serve(port);
         let registration = cli(
             &store,
             &markers,
@@ -703,8 +731,8 @@ fn private_store_delivery_uses_the_runner_and_forgets_partial_and_lost_replies()
             _ => {}
         }
     }
-    register(&controller.shell, project, &markers);
     controller.serve(port);
+    register_signed(&store, project, &markers);
     setup(&store, &markers, "Resource", "fixture-secret", true);
     for index in 0..markers.len() {
         // The program admitted at init owns each connection, including

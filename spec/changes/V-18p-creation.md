@@ -1,0 +1,1 @@
+- Added: The founding management grant includes proposal and approval operations. Their contracts describe the submitted documents, review, invitation references and applied grants (PRP-001, PRP-003, PRP-005).

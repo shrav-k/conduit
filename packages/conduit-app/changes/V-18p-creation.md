@@ -1,0 +1,1 @@
+- Changed: The reader inventory withholds creation proposals for the project flow and creation decisions for native review (PRP-002, PRP-004).

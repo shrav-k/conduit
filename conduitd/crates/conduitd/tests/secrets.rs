@@ -91,8 +91,8 @@ fn a_consumer_s_credential_is_not_read_without_an_enforcer() {
         conduit("checkout", "read-repository", "worker", "source"),
         conduit("source-credential", "secret-read", "source", "fixture-secret"),
     ]);
-    register(&controller.shell, project, &markers);
     controller.serve(port);
+    register_signed(&store, project, &markers);
     setup(&store, &markers, "Resource", "fixture-secret", true);
     for name in ["checkout", "source-credential"] {
         let arguments = json!({"conduit":name}).to_string();
